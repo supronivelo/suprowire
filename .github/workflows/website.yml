@@ -37,6 +37,9 @@ jobs:
           node --check web/site.js
           test -z "$(find web -type l -print -quit)"
           grep -Fq 'rel="canonical" href="https://www.suprowire.dev/"' web/index.html
+          test -s web/assets/suprowire-share.jpg
+          grep -Fq 'property="og:image" content="https://www.suprowire.dev/assets/suprowire-share.jpg"' web/index.html
+          grep -Fq 'name="twitter:image" content="https://www.suprowire.dev/assets/suprowire-share.jpg"' web/index.html
           mkdir _site
           cp -R web/index.html web/404.html web/site.css web/site.js web/assets _site/
       - name: Link to the latest published release

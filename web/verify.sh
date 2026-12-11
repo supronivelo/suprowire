@@ -25,6 +25,7 @@ for origin in https://suprowire.pages.dev "$site"; do
   check_file "$origin/" index.html 200
   check_file "$origin/site.js" site.js 200
   check_file "$origin/site.css" site.css 200
+  check_file "$origin/assets/suprowire-share.jpg" assets/suprowire-share.jpg 200
   check_file "$origin/README.md" 404.html 404
 done
 

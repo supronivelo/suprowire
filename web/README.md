@@ -57,6 +57,9 @@ Cloudflare manages HTTPS and the following settings independently of the workflo
 
 - The project mark comes from [docs/images](../docs/images/suprowire.svg).
   The illustration was generated for this site and encoded as WebP.
+- The [link preview](assets/suprowire-share.jpg) is a 1200 × 630 JPEG of
+  the wordmark and the same illustration. Its Open Graph and X card tags
+  live in the initial HTML so link previews work without JavaScript.
 - [Geist and Geist Mono](https://vercel.com/font) are served locally from
   Fontsource. The OFL licenses are in `assets/fonts/`.
 - [Codex](https://lobehub.com/icons/codex) and
