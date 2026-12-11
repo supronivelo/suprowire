@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from platform import machine
 
 
 def cargo(*args):
@@ -53,10 +54,18 @@ def package(version, target):
             filename = binary + (".exe" if windows else "")
             path = bundle / "bin" / filename
             shutil.copy2(Path("target/release") / filename, path)
-            reported = subprocess.check_output([str(path), "--version"], text=True).strip()
-            if reported != f"{binary} {version}":
-                raise RuntimeError(f"Wrong executable version: {reported}")
-            checksum = hashlib.sha256(path.read_bytes()).hexdigest()
+            data = path.read_bytes()
+            if target == "aarch64-apple-darwin" and machine() != "arm64":
+                # Intel macOS can verify the Mach-O and its ad hoc signature, but cannot run it.
+                subprocess.run(["lipo", path, "-verify_arch", "arm64"], check=True)
+                subprocess.run(["codesign", "--verify", "--strict", path], check=True)
+                if version.encode() not in data:
+                    raise RuntimeError(f"Missing package version in {filename}")
+            else:
+                reported = subprocess.check_output([str(path), "--version"], text=True).strip()
+                if reported != f"{binary} {version}":
+                    raise RuntimeError(f"Wrong executable version: {reported}")
+            checksum = hashlib.sha256(data).hexdigest()
             print(f"{checksum}  bin/{filename}", file=sums)
     shutil.make_archive(f"dist/archives/{name}", "zip" if windows else "gztar", "target/bundle", name)
 
