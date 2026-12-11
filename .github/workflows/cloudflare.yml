@@ -51,5 +51,6 @@ jobs:
           SUPROWIRE_HOST: ${{ vars.SUPROWIRE_HOST }}
           SUPROWIRE_WORKSPACE: ${{ vars.SUPROWIRE_WORKSPACE }}
           SUPROWIRE_OWNER: ${{ vars.SUPROWIRE_OWNER }}
+          SUPROWIRE_CLAIM_SHA256: ${{ secrets.SUPROWIRE_CLAIM_SHA256 }}
           SUPROWIRE_OWNER_SHA256: ${{ secrets.SUPROWIRE_OWNER_SHA256 }}
         run: node cloudflare/deploy.mjs

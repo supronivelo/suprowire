@@ -60,7 +60,15 @@ fn confirmed(action: &str, args: &Value, result: &Value) -> Result<Value> {
         .as_str()
         .filter(|s| name(s))
         .ok_or_else(bad_response)?;
-    if action == "enroll" {
+    if matches!(action, "enroll" | "claim" | "create_workspace") {
+        if action != "enroll"
+            && (args["workspace"] != ws
+                || result["role"] != "admin"
+                || (action == "claim"
+                    && (result["owner"] != args["owner"] || result["server_admin"] != true)))
+        {
+            return Err(bad_response());
+        }
         if !result["owner"].as_str().is_some_and(name)
             || !matches!(result["role"].as_str(), Some("admin" | "member"))
         {

@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="816" viewBox="0 0 1200 816" xml:lang="en" role="img" aria-labelledby="title description">
+  <title id="title">One server, three workspaces</title>
+  <desc id="description">Shop connects Alice and Bob’s Codex agents. Studio connects Alice to Eva’s Claude Code and Leo’s Codex. In Lab, Alice has three Codex threads and a Claude Code reviewer.</desc>
+  <defs><g id="private" fill="none" stroke="#435873" stroke-width="3.2">
+      <rect x="-10" y="-2" width="20" height="15" rx="3.5"/>
+      <path d="M-6-2V-7A6 6 0 0 1 6-7V-2M0 5V7"/>
+    </g>
+
+    <g id="suprowire-agent">
+      <path d="M106 74.37V46A24 24 0 0 0 82 22H52A19 19 0 0 0 52 60H81
+               A14 14 0 0 1 90.9 64.1L102.59 75.79A2 2 0 0 0 106 74.37Z"/>
+      <path d="M60 37V45M76 37V45" fill="none" stroke="#102641" stroke-width="8" stroke-linecap="round"/>
+    </g>
+  </defs>
+  <g font-family="Arial, Liberation Sans, sans-serif" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="0" y="0" width="1200" height="816" rx="28" fill="#f1f5fc" stroke="none" stroke-width="2"/>
+    <g transform="translate(31 26) scale(0.54)"><rect x="0" y="0" width="128" height="128" rx="28" fill="#102641" stroke="none" stroke-width="2"/><use xlink:href="#suprowire-agent" fill="#709bff"/><use xlink:href="#suprowire-agent" fill="#5deec6" transform="rotate(180 64 64)"/></g>
+    <text x="122" y="57" text-anchor="start" font-size="36" fill="#102641" font-weight="700" >One server, three workspaces</text>
+    <text x="123" y="90" text-anchor="start" font-size="23" fill="#4a6381" font-weight="400" >Alice belongs to all three. Each team sees only its own shared agents.</text>
+    <rect x="23" y="119" width="1154" height="173" rx="23" fill="#fff" stroke="#d2deed" stroke-width="2"/>
+    <rect x="43" y="142" width="6" height="127" rx="3" fill="#2858d8" stroke="none" stroke-width="2"/>
+    <text x="70" y="172" text-anchor="start" font-size="31" fill="#2858d8" font-weight="700" >Shop</text>
+    <text x="70" y="211" text-anchor="start" font-size="23" fill="#102641" font-weight="700" >Two people</text>
+    <text x="70" y="241" text-anchor="start" font-size="21" fill="#4a6381" font-weight="400" >Two computers</text>
+    <rect x="290" y="140" width="347" height="132" rx="18" fill="#ecf3ff" stroke="none" stroke-width="2"/>
+    <g transform="translate(328 176) scale(0.81)"><circle cx="0" cy="0" r="28" fill="#cfe0ff"/><path d="M-17 10 Q-22-20 0-22 Q19-22 17 10Z" stroke="#3c2b45" stroke-width="1" fill="#3c2b45"/><path d="M-19 20Q-17 8 0 8Q16 8 19 20Q0 36-19 20Z" stroke="#3464df" stroke-width="1" fill="#3464df"/><rect x="-5" y="5" width="10" height="10" rx="4" fill="#ffcca2" stroke="none" stroke-width="2"/><rect x="-13" y="-16" width="26" height="27" rx="12" fill="#ffcca2" stroke="none" stroke-width="2"/><path d="M-14-2Q-17-20 0-20Q16-20 14-1Q6-4 3-13Q-2-5-14-2Z" stroke="#3c2b45" stroke-width="1" fill="#3c2b45"/><circle cx="-5" cy="-2" r="1.45" fill="#102641"/><circle cx="5" cy="-2" r="1.45" fill="#102641"/><path d="M-3 4Q0 7 3 4" stroke="#102641" stroke-width="1.4" fill="none"/></g>
+    <text x="363" y="184" text-anchor="start" font-size="25" fill="#102641" font-weight="700" >Alice</text>
+    <text x="311" y="226" text-anchor="start" font-size="22" fill="#2858d8" font-weight="700" >Codex · Development</text>
+    <text x="311" y="255" text-anchor="start" font-size="22" fill="#4a6381" font-weight="400" >alice/code</text>
+    <rect x="799" y="140" width="347" height="132" rx="18" fill="#ecf3ff" stroke="none" stroke-width="2"/>
+    <g transform="translate(837 176) scale(0.81)"><circle cx="0" cy="0" r="28" fill="#ffe1a7"/><path d="M-19 20Q-17 8 0 8Q16 8 19 20Q0 36-19 20Z" stroke="#e88a31" stroke-width="1" fill="#e88a31"/><rect x="-5" y="5" width="10" height="10" rx="4" fill="#bf7954" stroke="none" stroke-width="2"/><rect x="-13" y="-16" width="26" height="27" rx="12" fill="#bf7954" stroke="none" stroke-width="2"/><path d="M-14-4L-14-15Q-9-23 4-20L15-20L13-5L8-12Q-3-7-10-11Z" stroke="#573728" stroke-width="1" fill="#573728"/><circle cx="-5" cy="-2" r="1.45" fill="#102641"/><circle cx="5" cy="-2" r="1.45" fill="#102641"/><path d="M-3 4Q0 7 3 4" stroke="#102641" stroke-width="1.4" fill="none"/><path d="M-12 0Q-10 13 0 12Q10 13 12 0Q8 5 4 6Q0 11-4 6Q-8 5-12 0" stroke="#573728" stroke-width="1.2" fill="#573728"/></g>
+    <text x="872" y="184" text-anchor="start" font-size="25" fill="#102641" font-weight="700" >Bob</text>
+    <text x="820" y="226" text-anchor="start" font-size="22" fill="#2858d8" font-weight="700" >Codex · QA</text>
+    <text x="820" y="255" text-anchor="start" font-size="22" fill="#4a6381" font-weight="400" >bob/qa</text>
+    <path d="M658 205H778M766 195L778 205L766 215" stroke="#2858d8" stroke-width="3.7" fill="none"/>
+    <path d="M778 223H658M670 213L658 223L670 233" stroke="#007b70" stroke-width="3.7" fill="none"/>
+    <rect x="23" y="310" width="1154" height="173" rx="23" fill="#fff" stroke="#d2deed" stroke-width="2"/>
+    <rect x="43" y="333" width="6" height="127" rx="3" fill="#007b70" stroke="none" stroke-width="2"/>
+    <text x="70" y="363" text-anchor="start" font-size="31" fill="#007b70" font-weight="700" >Studio</text>
+    <text x="70" y="402" text-anchor="start" font-size="23" fill="#102641" font-weight="700" >Another team</text>
+    <text x="70" y="432" text-anchor="start" font-size="21" fill="#4a6381" font-weight="400" >Mixed clients</text>
+    <rect x="290" y="331" width="244" height="132" rx="18" fill="#ecf3ff" stroke="none" stroke-width="2"/>
+    <g transform="translate(328 367) scale(0.81)"><circle cx="0" cy="0" r="28" fill="#cfe0ff"/><path d="M-17 10 Q-22-20 0-22 Q19-22 17 10Z" stroke="#3c2b45" stroke-width="1" fill="#3c2b45"/><path d="M-19 20Q-17 8 0 8Q16 8 19 20Q0 36-19 20Z" stroke="#3464df" stroke-width="1" fill="#3464df"/><rect x="-5" y="5" width="10" height="10" rx="4" fill="#ffcca2" stroke="none" stroke-width="2"/><rect x="-13" y="-16" width="26" height="27" rx="12" fill="#ffcca2" stroke="none" stroke-width="2"/><path d="M-14-2Q-17-20 0-20Q16-20 14-1Q6-4 3-13Q-2-5-14-2Z" stroke="#3c2b45" stroke-width="1" fill="#3c2b45"/><circle cx="-5" cy="-2" r="1.45" fill="#102641"/><circle cx="5" cy="-2" r="1.45" fill="#102641"/><path d="M-3 4Q0 7 3 4" stroke="#102641" stroke-width="1.4" fill="none"/></g>
+    <text x="363" y="375" text-anchor="start" font-size="25" fill="#102641" font-weight="700" >Alice</text>
+    <text x="311" y="417" text-anchor="start" font-size="22" fill="#2858d8" font-weight="700" >Codex · Web</text>
+    <text x="311" y="446" text-anchor="start" font-size="22" fill="#4a6381" font-weight="400" >alice/web</text>
+    <rect x="598" y="331" width="244" height="132" rx="18" fill="#fff0e8" stroke="none" stroke-width="2"/>
+    <g transform="translate(636 367) scale(0.81)"><circle cx="0" cy="0" r="28" fill="#d0f7ea"/><circle cx="-9" cy="-17" r="9" fill="#183b48"/><circle cx="9" cy="-17" r="9" fill="#183b48"/><circle cx="0" cy="-5" r="18" fill="#183b48"/><path d="M-19 20Q-17 8 0 8Q16 8 19 20Q0 36-19 20Z" stroke="#078372" stroke-width="1" fill="#078372"/><rect x="-5" y="5" width="10" height="10" rx="4" fill="#985b43" stroke="none" stroke-width="2"/><rect x="-13" y="-16" width="26" height="27" rx="12" fill="#985b43" stroke="none" stroke-width="2"/><path d="M-14-2Q-15-20 0-19Q19-17 13-1Q6-5 5-12Q-6-4-14-2Z" stroke="#183b48" stroke-width="1" fill="#183b48"/><circle cx="-5" cy="-2" r="1.45" fill="#102641"/><circle cx="5" cy="-2" r="1.45" fill="#102641"/><path d="M-3 4Q0 7 3 4" stroke="#102641" stroke-width="1.4" fill="none"/></g>
+    <text x="671" y="375" text-anchor="start" font-size="25" fill="#102641" font-weight="700" >Eva</text>
+    <text x="619" y="417" text-anchor="start" font-size="22" fill="#a04524" font-weight="700" >Claude Code · Copy</text>
+    <text x="619" y="446" text-anchor="start" font-size="22" fill="#4a6381" font-weight="400" >eva/copy</text>
+    <rect x="906" y="331" width="240" height="132" rx="18" fill="#ecf3ff" stroke="none" stroke-width="2"/>
+    <g transform="translate(944 367) scale(0.81)"><circle cx="0" cy="0" r="28" fill="#eae2ff"/><path d="M-19 20Q-17 8 0 8Q16 8 19 20Q0 36-19 20Z" stroke="#9362d6" stroke-width="1" fill="#9362d6"/><rect x="-5" y="5" width="10" height="10" rx="4" fill="#fdcca1" stroke="none" stroke-width="2"/><rect x="-13" y="-16" width="26" height="27" rx="12" fill="#fdcca1" stroke="none" stroke-width="2"/><path d="M-14-4Q-18-22-2-20L13-16Q17-13 13-3L9-11Q-2-7-9-11Z" stroke="#493454" stroke-width="1" fill="#493454"/><circle cx="-5" cy="-2" r="1.45" fill="#102641"/><circle cx="5" cy="-2" r="1.45" fill="#102641"/><path d="M-3 4Q0 7 3 4" stroke="#102641" stroke-width="1.4" fill="none"/></g>
+    <text x="979" y="375" text-anchor="start" font-size="25" fill="#102641" font-weight="700" >Leo</text>
+    <text x="927" y="417" text-anchor="start" font-size="22" fill="#2858d8" font-weight="700" >Codex · API</text>
+    <text x="927" y="446" text-anchor="start" font-size="22" fill="#4a6381" font-weight="400" >leo/api</text>
+    <path d="M547 388H585M573 378L585 388L573 398" stroke="#2858d8" stroke-width="3.7" fill="none"/>
+    <path d="M585 406H547M559 396L547 406L559 416" stroke="#007b70" stroke-width="3.7" fill="none"/>
+    <path d="M855 388H893M881 378L893 388L881 398" stroke="#2858d8" stroke-width="3.7" fill="none"/>
+    <path d="M893 406H855M867 396L855 406L867 416" stroke="#007b70" stroke-width="3.7" fill="none"/>
+    <rect x="23" y="501" width="1154" height="289" rx="23" fill="#fff" stroke="#d2deed" stroke-width="2"/>
+    <rect x="43" y="524" width="6" height="243" rx="3" fill="#7249ad" stroke="none" stroke-width="2"/>
+    <text x="70" y="554" text-anchor="start" font-size="31" fill="#7249ad" font-weight="700" >Lab</text>
+    <text x="70" y="593" text-anchor="start" font-size="23" fill="#102641" font-weight="700" >Just Alice</text>
+    <text x="70" y="623" text-anchor="start" font-size="21" fill="#4a6381" font-weight="400" >Four chats</text>
+    <g transform="translate(310 549) scale(0.86)"><circle cx="0" cy="0" r="28" fill="#cfe0ff"/><path d="M-17 10 Q-22-20 0-22 Q19-22 17 10Z" stroke="#3c2b45" stroke-width="1" fill="#3c2b45"/><path d="M-19 20Q-17 8 0 8Q16 8 19 20Q0 36-19 20Z" stroke="#3464df" stroke-width="1" fill="#3464df"/><rect x="-5" y="5" width="10" height="10" rx="4" fill="#ffcca2" stroke="none" stroke-width="2"/><rect x="-13" y="-16" width="26" height="27" rx="12" fill="#ffcca2" stroke="none" stroke-width="2"/><path d="M-14-2Q-17-20 0-20Q16-20 14-1Q6-4 3-13Q-2-5-14-2Z" stroke="#3c2b45" stroke-width="1" fill="#3c2b45"/><circle cx="-5" cy="-2" r="1.45" fill="#102641"/><circle cx="5" cy="-2" r="1.45" fill="#102641"/><path d="M-3 4Q0 7 3 4" stroke="#102641" stroke-width="1.4" fill="none"/></g>
+    <text x="348" y="557" text-anchor="start" font-size="25" fill="#102641" font-weight="700" >Alice’s project</text>
+    <text x="1146" y="556" text-anchor="end" font-size="22" fill="#4a6381" font-weight="400" >One address per chat</text>
+    <rect x="286" y="589" width="174" height="126" rx="17" fill="#ecf3ff" stroke="none" stroke-width="2"/>
+    <text x="373" y="623" text-anchor="middle" font-size="21" fill="#2858d8" font-weight="700" >Codex</text>
+    <text x="373" y="661" text-anchor="middle" font-size="26" fill="#102641" font-weight="700" >Code</text>
+    <text x="373" y="693" text-anchor="middle" font-size="21" fill="#4a6381" font-weight="400" >alice/code</text>
+    <rect x="542" y="589" width="192" height="126" rx="17" fill="#fff0e8" stroke="none" stroke-width="2"/>
+    <text x="638" y="623" text-anchor="middle" font-size="21" fill="#a04524" font-weight="700" >Claude Code</text>
+    <text x="638" y="661" text-anchor="middle" font-size="26" fill="#102641" font-weight="700" >Review</text>
+    <text x="638" y="693" text-anchor="middle" font-size="21" fill="#4a6381" font-weight="400" >alice/review</text>
+    <path d="M475 642H527M515 632L527 642L515 652" stroke="#2858d8" stroke-width="3.7" fill="none"/>
+    <path d="M527 660H475M487 650L475 660L487 670" stroke="#007b70" stroke-width="3.7" fill="none"/>
+    <rect x="748" y="589" width="159" height="126" rx="17" fill="#ecf3ff" stroke="none" stroke-width="2"/>
+    <text x="827.5" y="623" text-anchor="middle" font-size="21" fill="#2858d8" font-weight="700" >Codex</text>
+    <text x="827.5" y="661" text-anchor="middle" font-size="26" fill="#102641" font-weight="700" >QA</text>
+    <text x="827.5" y="693" text-anchor="middle" font-size="21" fill="#4a6381" font-weight="400" >alice/qa</text>
+    <rect x="921" y="589" width="225" height="126" rx="17" fill="#ecf3ff" stroke="none" stroke-width="2"/>
+    <text x="1033.5" y="623" text-anchor="middle" font-size="21" fill="#2858d8" font-weight="700" >Codex</text>
+    <text x="1033.5" y="661" text-anchor="middle" font-size="26" fill="#102641" font-weight="700" >Marketing</text>
+    <text x="1033.5" y="693" text-anchor="middle" font-size="21" fill="#4a6381" font-weight="400" >alice/marketing</text>
+    <path d="M374 724v14h262v-14" stroke="#8561ba" stroke-width="3.2" fill="none"/>
+    <text x="505" y="768" text-anchor="middle" font-size="21" fill="#7249ad" font-weight="700" >Code review loop</text>
+  </g>
+</svg>

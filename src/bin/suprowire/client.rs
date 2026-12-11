@@ -1,4 +1,5 @@
 //! One exact origin and one principal. Neither transport follows redirects.
+use futures_util::{SinkExt, StreamExt};
 use http_body_util::{BodyExt, Full};
 use hyper::{
     Request, Response,
@@ -13,7 +14,8 @@ use hyper_util::{
 use serde_json::{Value, json};
 use std::{
     net::{IpAddr, Ipv6Addr},
-    time::Duration,
+    sync::Arc,
+    time::{Duration, Instant},
 };
 use suprowire::{Error, Result, attachment, canonical_id, token};
 use tokio::{net::TcpStream, time::timeout};
@@ -88,7 +90,8 @@ enum Transport {
 pub struct Client {
     pub url: String,
     pub token: Option<String>,
-    http: Transport,
+    http: Arc<Transport>,
+    rpc: Arc<tokio::sync::Mutex<Option<(Events, Instant)>>>,
 }
 
 fn network() -> Error {
@@ -124,7 +127,8 @@ impl Client {
         Ok(Self {
             url,
             token: key,
-            http,
+            http: Arc::new(http),
+            rpc: Default::default(),
         })
     }
 
@@ -140,6 +144,13 @@ impl Client {
     }
 
     pub async fn call(&self, action: &str, args: Value) -> Result<Value> {
+        if suprowire::realtime(action)
+            && let Some(data) = timeout(Duration::from_secs(45), self.exchange(action, &args))
+                .await
+                .map_err(|_| network())??
+        {
+            return Ok(data);
+        }
         let body = serde_json::to_vec(&args).map_err(|_| Error::invalid("request"))?;
         drop(args);
         timeout(Duration::from_secs(45), async {
@@ -225,7 +236,7 @@ impl Client {
         let req = request
             .body(Full::new(Bytes::from(body)))
             .map_err(|_| network())?;
-        let res = match &self.http {
+        let res = match self.http.as_ref() {
             Transport::Local(http) => http.request(req).await,
             Transport::Tls(http) => http.request(req).await,
         }
@@ -240,34 +251,68 @@ impl Client {
         }
         if !status.is_success() {
             let error = json_response(res).await?;
-            // Never echo server-provided free text. It can contain credentials.
-            let code = error["error"]["code"]
-                .as_str()
-                .filter(|s| {
-                    (1..=40).contains(&s.len())
-                        && s.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
-                })
-                .unwrap_or("request_failed");
-            return Err(Error::new(
-                status.as_u16(),
-                code,
-                format!(
-                    "SuproWire rejected the request ({}, {code}).",
-                    status.as_u16()
-                ),
-            ));
+            return Err(rejection(status.as_u16(), &error));
         }
         Ok(res)
     }
 
+    // One in-flight RPC per connection. Taking the socket out of the pool
+    // discards it on cancellation or any uncertain response. Never replay a
+    // submitted write over HTTP after a socket failure.
+    async fn exchange(&self, action: &str, args: &Value) -> Result<Option<Value>> {
+        use tungstenite::Message;
+        let mut slot = self.rpc.lock().await;
+        let mut socket = if let Some((socket, _)) = slot
+            .take()
+            .filter(|(_, t)| t.elapsed() < Duration::from_secs(30))
+        {
+            socket
+        } else {
+            match self.socket("rpc", MAX_RESPONSE).await {
+                Ok(ws) => ws,
+                // Older servers support authenticated HTTP and only the events socket.
+                Err(e) if e.code == "handshake" && matches!(e.status, 404 | 405 | 426) => {
+                    return Ok(None);
+                }
+                Err(e) => return Err(e),
+            }
+        };
+        let request = json!({"action":action,"args":args}).to_string();
+        socket
+            .send(Message::Text(request.into()))
+            .await
+            .map_err(|_| network())?;
+        let response: Value = loop {
+            match socket.next().await {
+                Some(Ok(Message::Ping(_))) => socket.flush().await.map_err(|_| network())?,
+                Some(Ok(Message::Pong(_))) => continue,
+                Some(Ok(Message::Text(text))) => {
+                    break serde_json::from_str(&text).map_err(|_| bad_response())?;
+                }
+                _ => return Err(network()),
+            }
+        };
+        if let Some(data) = response.get("data").filter(|d| d.is_object()) {
+            *slot = Some((socket, Instant::now()));
+            return Ok(Some(data.clone()));
+        }
+        let status = response["status"]
+            .as_u64()
+            .filter(|s| (400..=599).contains(s))
+            .ok_or_else(bad_response)? as u16;
+        Err(rejection(status, &response))
+    }
     pub async fn events(&self) -> Result<Events> {
-        let url = format!("{}/v1/events", self.url.replacen("http", "ws", 1));
+        self.socket("events", 4096).await
+    }
+    async fn socket(&self, route: &str, limit: usize) -> Result<Events> {
+        let url = format!("{}/v1/{route}", self.url.replacen("http", "ws", 1));
         let mut req = url.into_client_request().map_err(|_| network())?;
         req.headers_mut()
             .insert(header::AUTHORIZATION, self.authorization()?);
         let config = WebSocketConfig::default()
-            .max_message_size(Some(4096))
-            .max_frame_size(Some(4096));
+            .max_message_size(Some(limit))
+            .max_frame_size(Some(limit));
         match timeout(
             Duration::from_secs(10),
             connect_async_with_config(req, Some(config), true),
@@ -293,6 +338,21 @@ impl Client {
             _ => Err(network()),
         }
     }
+}
+
+// Server-provided free text can contain credentials.
+fn rejection(status: u16, error: &Value) -> Error {
+    let code = error["error"]["code"]
+        .as_str()
+        .filter(|s| {
+            (1..=40).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
+        })
+        .unwrap_or("request_failed");
+    Error::new(
+        status,
+        code,
+        format!("SuproWire rejected the request ({status}, {code})."),
+    )
 }
 
 async fn read_bounded(res: Response<Incoming>, limit: usize) -> Result<Vec<u8>> {

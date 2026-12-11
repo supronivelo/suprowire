@@ -82,6 +82,7 @@ impl Params for Array {
     }
 }
 macro_rules! params {
+    () => { js_sys::Array::new() };
     ($($value:expr),+ $(,)?) => {{
         let args = js_sys::Array::new();
         $(args.push(&$crate::db::Bind::bind(&$value));)+

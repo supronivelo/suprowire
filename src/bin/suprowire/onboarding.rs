@@ -1,0 +1,261 @@
+//! A local-only setup path. No owner action is part of the chat-facing MCP catalog.
+use crate::{
+    client::{Client, bad_response, origin},
+    install,
+    pairing::{self, Destination, Host},
+    profile,
+};
+use clap::{Args, Subcommand};
+use serde_json::{Value, json};
+use std::{
+    env,
+    io::{Read, Write},
+    path::{Path, PathBuf},
+};
+use suprowire::{Error, Result, files, name, sha256, token};
+
+#[derive(Args)]
+#[command(group(clap::ArgGroup::new("source").args(["first_stdin","first_file","invite_stdin","invite_file"])))]
+pub struct Onboard {
+    /// Your SuproWire HTTPS origin (loopback HTTP is allowed).
+    url: String,
+    #[command(flatten)]
+    destination: Destination,
+    /// Read the installation proof from the host over a private pipe.
+    #[arg(long)]
+    first_stdin: bool,
+    #[arg(long)]
+    first_file: Option<PathBuf>,
+    #[arg(long)]
+    invite_stdin: bool,
+    #[arg(long)]
+    invite_file: Option<PathBuf>,
+    /// First administrator's local username, overridden only at first setup.
+    #[arg(long)]
+    owner: Option<String>,
+    /// The client integration was already installed on this device.
+    #[arg(long)]
+    installed: bool,
+}
+
+fn private_dir(url: &str) -> Result<PathBuf> {
+    let base = env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| env::home_dir().map(|p| p.join(".local/share")))
+        .ok_or_else(|| Error::invalid("home directory"))?;
+    Ok(base.join("suprowire").join(&sha256(url)[..16]))
+}
+fn access_key(path: Option<&Path>) -> Result<String> {
+    if let Some(path) = path {
+        let mut value = String::new();
+        files::open(path, false)?
+            .take(256)
+            .read_to_string(&mut value)?;
+        if !token(value.trim()) {
+            return Err(Error::invalid("private setup file"));
+        }
+        Ok(value.trim().into())
+    } else {
+        crate::invitation(true)
+    }
+}
+
+pub async fn onboard(mut opts: Onboard) -> Result<Value> {
+    let url = origin(&opts.url)?;
+    let host = Host::detect(opts.destination.client)?;
+    host.session(None)?;
+    let first = opts.first_stdin || opts.first_file.is_some();
+    let invited = opts.invite_stdin || opts.invite_file.is_some();
+    let requested = opts.destination.workspace.as_deref();
+    if requested.is_some_and(|s| !name(s))
+        || opts.destination.slot.as_deref().is_some_and(|s| !name(s))
+    {
+        return Err(Error::invalid("workspace or slot"));
+    }
+    if !first && !invited {
+        pairing::restore_defaults().await?;
+    }
+    let mut admin = None;
+    let ws = if let Some(ws) = pairing::workspace_for(&url, requested)?
+        && !invited
+        && !first
+    {
+        ws
+    } else if first || invited {
+        let key = access_key(opts.first_file.as_deref().or(opts.invite_file.as_deref()))?;
+        let root = private_dir(&url)?;
+        let (client, action, args, dir) = if first {
+            let owner = opts
+                .owner
+                .or_else(|| env::var("USER").ok().filter(|s| name(s)))
+                .unwrap_or_else(|| "admin".into());
+            if !name(&owner) {
+                return Err(Error::invalid("owner"));
+            }
+            let ws = requested.unwrap_or("main");
+            (
+                Client::new(&url, Some(key))?,
+                "claim",
+                json!({"workspace":ws,"owner":owner}),
+                ws.to_owned(),
+            )
+        } else {
+            let dir = format!("invite-{}", &sha256(&key)[..16]);
+            (
+                Client::new(&url, None)?,
+                "enroll",
+                json!({"invitation":key}),
+                dir,
+            )
+        };
+        let path = root.join(dir).join("owner.json");
+        if !path.try_exists()? {
+            profile::provision(&client, &path, action, args).await?;
+        }
+        let saved = profile::load(&path)?;
+        if saved.url != url {
+            return Err(Error::invalid("saved server"));
+        }
+        let info = saved.call("me", json!({})).await?;
+        let ws = info["workspace"]
+            .as_str()
+            .filter(|s| name(s))
+            .ok_or_else(bad_response)?;
+        if requested.is_some_and(|w| w != ws) {
+            return Err(Error::invalid("invited workspace"));
+        }
+        if first && info["server_admin"] != true {
+            return Err(Error::invalid("server administrator"));
+        }
+        pairing::remember_owner(&path, &info)?;
+        admin = Some(info["server_admin"] == true);
+        ws.to_owned()
+    } else {
+        return Err(Error::local(
+            "setup_required",
+            "No account is configured for this server. On a new installation pipe suprowire-server first-key into onboard --first-stdin. Otherwise select --invite-file PATH or configure an existing profile.",
+        ));
+    };
+    opts.destination.workspace = Some(ws);
+    opts.destination.client = Some(host);
+    if !opts.installed {
+        install::install(vec![host]).await?;
+    }
+    let mut result = pairing::connect(opts.destination, None).await?;
+    if let Some(admin) = admin {
+        result["server_admin"] = json!(admin)
+    }
+    Ok(result)
+}
+
+#[derive(Args)]
+pub struct Workspace {
+    /// Local owner account to use. Defaults to the primary workspace.
+    #[arg(long, conflicts_with = "profile")]
+    workspace: Option<String>,
+    #[command(subcommand)]
+    command: Management,
+}
+#[derive(Subcommand)]
+enum Management {
+    /// Identify the selected owner and their permissions.
+    Me,
+    /// List your addresses, including their visibility.
+    Agents,
+    /// Set which of your agents teammates can contact.
+    Visibility {
+        name: String,
+        #[arg(value_parser=["private","workspace"])]
+        visibility: String,
+    },
+    /// List the workspaces on this server (server admin).
+    List,
+    /// Create a workspace and keep a separate owner key locally.
+    Create { name: String },
+    /// List members and administrator roles for this workspace.
+    Members,
+    /// Save a single-use invitation to a new private file, without printing its key.
+    Invite {
+        owner: String,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Set a member's role in this workspace.
+    Role {
+        owner: String,
+        #[arg(value_parser=["member","admin"])]
+        role: String,
+    },
+    /// Separately delegate or remove server authority for a workspace admin.
+    ServerRole {
+        owner: String,
+        #[arg(value_parser=["grant","revoke"])]
+        permission: String,
+    },
+}
+
+pub async fn manage(options: Workspace, explicit: Option<&Path>) -> Result<Value> {
+    let path = match explicit {
+        Some(p) => profile::expand(p),
+        None => {
+            pairing::restore_defaults().await?;
+            pairing::owner_path(options.workspace.as_deref())?
+        }
+    };
+    let client = profile::load(&path)?;
+    match options.command {
+        Management::Me => client.call("me", json!({})).await,
+        Management::Agents => client.call("agents", json!({})).await,
+        Management::Visibility { name, visibility } => {
+            client
+                .call("visibility", json!({"name":name,"visibility":visibility}))
+                .await
+        }
+        Management::List => client.call("workspaces", json!({})).await,
+        Management::Members => client.call("members", json!({})).await,
+        Management::Role { owner, role } => {
+            client
+                .call("set_role", json!({"owner":owner,"role":role}))
+                .await
+        }
+        Management::ServerRole { owner, permission } => {
+            client
+                .call(
+                    "server_role",
+                    json!({"owner":owner,"enabled":permission=="grant"}),
+                )
+                .await
+        }
+        Management::Create { name: ws } => {
+            if !name(&ws) {
+                return Err(Error::invalid("workspace"));
+            }
+            let dir = private_dir(&client.url)?.join(&ws);
+            let owner = dir.join("owner.json");
+            let info =
+                profile::provision(&client, &owner, "create_workspace", json!({"workspace":ws}))
+                    .await?;
+            pairing::remember_owner(&owner, &info)?;
+            Ok(info)
+        }
+        Management::Invite { owner, out } => {
+            if out.symlink_metadata().is_ok() {
+                return Err(Error::invalid("new invitation path"));
+            }
+            let dir = files::parent(&out);
+            files::mkdir(dir)?;
+            let mut file = tempfile::NamedTempFile::new_in(dir)?;
+            let info = client.call("invite", json!({"owner":owner})).await?;
+            let key = info["invitation"]
+                .as_str()
+                .filter(|s| token(s))
+                .ok_or_else(bad_response)?;
+            writeln!(file, "{key}")?;
+            files::publish(&file, &out)?;
+            Ok(
+                json!({"owner":owner,"workspace":info["workspace"],"expires_at":info["expires_at"],"file":out}),
+            )
+        }
+    }
+}

@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { initSync, version, schema, request, subscriber, upload, download } from "./pkg/core.js";
+import { initSync, version, schema, request, rpc, subscriber, upload, download } from "./pkg/core.js";
 import compiled from "./pkg/core_bg.wasm";
 
 initSync({ module: compiled });
@@ -28,7 +28,7 @@ export default {
     if (!health && !/^\/v1\/[a-z_]+$/.test(url.pathname)) {
       return failure(404, "http_error", "Not Found");
     }
-    if (req.method !== (health || url.pathname === "/v1/events" ? "GET" : "POST")) {
+    if (req.method !== (health || url.pathname === "/v1/events" || url.pathname === "/v1/rpc" ? "GET" : "POST")) {
       return failure(405, "http_error", "Method Not Allowed");
     }
     if (!health && url.pathname !== "/v1/enroll" &&
@@ -82,13 +82,30 @@ export class Mailbox extends DurableObject {
                 part INTEGER NOT NULL, data BLOB NOT NULL,
                 PRIMARY KEY (image_id, part))`);
       // A deploy or object restart must never reset an existing owner's key.
-      if (sql.exec("SELECT 1 FROM owners LIMIT 1").toArray().length) return;
+      if (sql.exec("SELECT 1 FROM owners LIMIT 1").toArray().length) {
+        // Upgrade the explicitly configured original administrator only. Never
+        // promote an arbitrary pre-existing workspace or reset its credentials.
+        if (env.OWNER_SHA256 && !sql.exec("SELECT 1 FROM server_admins LIMIT 1").toArray().length) {
+          sql.exec(`INSERT OR IGNORE INTO server_admins SELECT workspace,owner FROM owners
+                    WHERE workspace=? AND owner=? AND role='admin' AND token_hash=?`,
+                    env.WORKSPACE, env.OWNER, env.OWNER_SHA256);
+        }
+        return;
+      }
+      if (/^[0-9a-f]{64}$/.test(env.CLAIM_SHA256 ?? "")) {
+        sql.exec(`INSERT INTO installation(id,proof_hash,expires) VALUES(1,?,?)
+                  ON CONFLICT(id) DO UPDATE SET proof_hash=excluded.proof_hash,expires=excluded.expires
+                  WHERE claimed_hash IS NULL AND proof_hash<>excluded.proof_hash`,
+                 env.CLAIM_SHA256, Math.floor(Date.now() / 1000) + 86400);
+        return;
+      }
       const name = /^[a-z][a-z0-9_-]{0,31}$/;
       if (!name.test(env.WORKSPACE ?? "") || !name.test(env.OWNER ?? "") ||
           !/^[0-9a-f]{64}$/.test(env.OWNER_SHA256 ?? "")) throw new Error("Missing bootstrap settings");
       sql.exec("INSERT INTO issued_keys VALUES (?)", env.OWNER_SHA256);
       sql.exec(`INSERT INTO owners(workspace, owner, role, claimed, expires, token_hash)
                 VALUES (?, ?, 'admin', 1, 0, ?)`, env.WORKSPACE, env.OWNER, env.OWNER_SHA256);
+      sql.exec("INSERT INTO server_admins VALUES(?,?)", env.WORKSPACE, env.OWNER);
     });
   }
 
@@ -101,7 +118,7 @@ export class Mailbox extends DurableObject {
       }
       const route = path.slice("/v1/".length);
       const key = route === "enroll" ? "" : await digest(req.headers.get("authorization").slice(7));
-      if (route === "events") return this.subscribe(req, key);
+      if (route === "events" || route === "rpc") return this.subscribe(req, key, route);
       const isUpload = route === "suprowire_upload_file";
       const isDownload = route === "suprowire_get_file";
       const isImage = /^(suprowire|relay)_(get|upload)_image$/.test(route);
@@ -144,10 +161,16 @@ export class Mailbox extends DurableObject {
     }
   }
 
-  subscribe(req, key) {
+  subscribe(req, key, route) {
     const tag = subscriber(this.query, key);
     if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") {
       return failure(426, "upgrade_required", "WebSocket upgrade required.");
+    }
+    if (route === "rpc") {
+      const [client, server] = Object.values(new WebSocketPair());
+      this.ctx.acceptWebSocket(server);
+      server.serializeAttachment({ rpc: key });
+      return new Response(null, { status: 101, webSocket: client, headers });
     }
     if (this.ctx.getWebSockets(tag).some(socket => socket.readyState === WebSocket.OPEN)) {
       return failure(409, "already_connected", "An active receiver owns this address.");
@@ -172,7 +195,26 @@ export class Mailbox extends DurableObject {
       }
     }
   }
-  webSocketMessage(ws) { ws.close(1008, "Notifications only"); }
+  webSocketMessage(ws, message) {
+    const key = ws.deserializeAttachment()?.rpc;
+    if (!key || typeof message !== "string") return ws.close(1008, "Unsupported message");
+    if (message.length > 256 * 1024) return ws.close(1009, "Request too large");
+    const bytes = new TextEncoder().encode(message);
+    try {
+      const result = JSON.parse(this.ctx.storage.transactionSync(() => rpc(this.query, key, bytes)));
+      this.hints(result);
+      ws.send(JSON.stringify({ data: result.data }));
+    } catch (error) {
+      if (typeof error === "string") {
+        try {
+          const { status, error: detail } = JSON.parse(error);
+          ws.send(JSON.stringify({ status, error: detail }));
+          return;
+        } catch { /* malformed internal error */ }
+      }
+      ws.close(1011, "Request failed");
+    }
+  }
   webSocketClose(ws) { ws.close(); }
   webSocketError(ws) { ws.close(1011, "Socket failure"); }
 }

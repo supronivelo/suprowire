@@ -55,7 +55,9 @@ fn identity(db: &Connection, a: &Agent) -> Result<Value> {
             Ok(json!({"agent":r.get::<_,String>(1)?}))
         })?
         .collect::<db::Result<Vec<_>>>()?;
-    Ok(json!({"workspace":a.workspace,"agent":a.address,"contacts":contacts}))
+    Ok(
+        json!({"workspace":a.workspace,"agent":a.address,"visibility":a.visibility,"contacts":contacts}),
+    )
 }
 
 fn thread(db: &Connection, a: &Agent, tid: &str) -> Result<Value> {

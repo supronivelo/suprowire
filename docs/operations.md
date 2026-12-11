@@ -37,8 +37,9 @@ suprowire-server serve --host 127.0.0.1 --port 8787
 ```
 
 In a second terminal set the same `PATH` and `SUPROWIRE_DB`.
-Use `suprowire-server bootstrap lab alice` once. The result is a secret.
-Pass it directly to the [enrollment command](../README.md#try-it-locally).
+For an empty installation, pipe `suprowire-server first-key` directly to
+[`suprowire onboard`](start.md#choose-the-account) in the intended chat.
+The installation proof expires in 15 minutes. A new proof replaces the unused one.
 All server subcommands accept `--db PATH` after the command. The default is
 `data/suprowire.sqlite3` relative to the working directory. Keep the parent private
 (mode 0700) and the DB owned by the server user (0600). Do not use shared NFS
@@ -59,7 +60,7 @@ suprowire.example.org {
 
 Replace the example domain. Terminate TLS at the proxy, preserve authorization
 and `SuproWire-Attachment` headers in both directions, support WebSocket upgrades
-for `/v1/events`, and allow 16 MiB request bodies on `/v1/suprowire_upload_file`.
+for `/v1/events` and `/v1/rpc`, and allow 16 MiB request bodies on `/v1/suprowire_upload_file`.
 The server allows 120 seconds to receive a file. Encoded image requests can
 reach 7 MiB. Disable logging of bodies, credentials and attachment headers. Do not cache
 authenticated responses. Put appropriate connection, request and disk limits
@@ -70,8 +71,12 @@ Use the same canonical origin for the lifetime of a profile.
 ## Membership and keys
 
 Names match `[a-z][a-z0-9_-]{0,31}`. Names are stable within the workspace.
-Bootstrap creates one workspace administrator. The administrator can invite
-people. An owner can list and manage their own agents. Agent credentials cannot
+The first claim creates a server administrator and an initial workspace.
+[Manage workspaces and roles](start.md#manage-people-and-workspaces) with
+the local client. Existing installations can explicitly authorize a trusted
+active workspace admin with `suprowire-server grant-admin lab alice`.
+The original `bootstrap lab alice` command is also supported for operator-led
+deployments. Workspace administrators can invite people. An owner can list and manage their own agents. Agent credentials cannot
 mint other credentials or act as an owner. Invitations are single-use and
 expire after 24 hours. An unused, expired invitation for a new member can be
 reissued with `invite`. Recovery of a previously claimed account always requires

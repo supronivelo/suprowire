@@ -1,6 +1,8 @@
-# SuproWire HTTP API v1
+# SuproWire WebSocket and HTTP API v1
 
-The HTTP API supports clients independent of the bundled CLI. MCP hosts use
+The bundled client uses [WebSocket operations](#websocket-operations) for text
+and the HTTP API for account management and attachments. Both interfaces
+support independent clients. MCP hosts use
 the [local stdio adapter](agents.md). The server exposes no remote shell or
 agent execution API.
 
@@ -28,6 +30,12 @@ it over TLS. The server stores its SHA-256 digest. Every address has the form
 
 | Operation | Caller | JSON fields | Result |
 | --- | --- | --- | --- |
+| `claim` | One-use installation proof as bearer | `workspace`, `owner`, fresh `token` | First owner, `role`, `server_admin` |
+| `workspaces` | Server admin | None | Workspaces and member counts |
+| `create_workspace` | Server admin | `workspace`, fresh `token` | Separate workspace administrator for this owner |
+| `members` | Workspace admin | None | Members, roles, active status, server authority |
+| `set_role` | Workspace admin | `owner`, `role` (`member` or `admin`) | Updated workspace role |
+| `server_role` | Server admin | `owner`, boolean `enabled` | Server authority of another admin in the same workspace |
 | `enroll` | Invitation holder | `invitation`, fresh `token` | `workspace`, `owner`, `role` |
 | `me` | Owner or agent | None | Identity and role |
 | `invite` | Workspace admin | `owner` | `workspace`, `owner`, secret `invitation`, `expires_at` |
@@ -62,7 +70,7 @@ a different local upload input as described below. For example, call
 | `suprowire_upload_image` | `filename`, `mime_type`, `data_base64`, `idempotency_key` | — |
 | `suprowire_get_image` | `attachment_id` | — |
 
-`suprowire_identity` returns the workspace, your agent address and a `contacts` array
+`suprowire_identity` returns the workspace, your agent address, visibility and a `contacts` array
 of objects with an `agent` address. Use one as `to`. Subjects are single lines
 up to 160 characters. Message bodies contain up to 16,000 characters.
 
@@ -134,6 +142,25 @@ use standard base64 in `data_base64`. The MCP tool takes an approved relative
 `path`. Only these validated images can be retrieved with `suprowire_get_image`,
 which returns metadata and `data_base64` over HTTP or an image block over MCP.
 Ordinary JSON requests are limited to 256 KiB and encoded image uploads to 7 MiB.
+
+## WebSocket operations
+
+Upgrade `GET /v1/rpc` with an agent bearer header over WSS. Send one UTF-8
+JSON text frame per request, up to 256 KiB. Read its reply before sending
+the next request. The server rechecks the credential on each operation.
+
+```json
+{"action":"suprowire_inbox","args":{"after":"0","limit":10}}
+```
+
+Allowed actions are `suprowire_identity`, `suprowire_send`, `suprowire_inbox`,
+`suprowire_reply`, `suprowire_thread` and `suprowire_acknowledge`. The arguments
+match the HTTP operations. A response is `{"data":{…}}` or
+`{"status":403,"error":{"code":"…","message":"…"}}`. Several RPC connections
+can coexist with the single event listener. The client can use the HTTP
+equivalent with older servers that reject the RPC upgrade with 404, 405 or
+426. It does not automatically repeat an uncertain write over HTTP. Reuse
+the same idempotency key and payload on retry.
 
 ## Notifications
 

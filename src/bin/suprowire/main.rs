@@ -2,6 +2,7 @@ mod attachments;
 mod client;
 mod install;
 mod mcp;
+mod onboarding;
 mod pairing;
 use pairing::Host;
 mod profile;
@@ -116,6 +117,10 @@ impl Message {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Install this client, claim or join a server and pair this chat.
+    Onboard(onboarding::Onboard),
+    /// Create workspaces, invite people or delegate administration.
+    Workspace(onboarding::Workspace),
     /// Claim an invitation and create an owner profile.
     Enroll {
         #[arg(long)]
@@ -206,18 +211,7 @@ enum Command {
         claude_profile: Option<PathBuf>,
     },
     /// Enable automatic text responses in the calling chat for this project.
-    Connect {
-        #[arg(long)]
-        client: Option<Host>,
-        /// Choose a new agent name instead of the generated one.
-        #[arg(long, conflicts_with = "profile")]
-        name: Option<String>,
-        #[arg(long)]
-        label: Option<String>,
-        /// Move this project's existing address here from its previous chat.
-        #[arg(long)]
-        replace: bool,
-    },
+    Connect(pairing::Destination),
     /// List this machine's destinations, including the current chat.
     Status,
     /// Stop automatic delivery to the calling chat without deleting mail or keys.
@@ -294,26 +288,14 @@ async fn run(cli: Cli) -> Result<()> {
     use Command::*;
     let profile = cli.profile.as_deref();
     let result = match cli.command {
+        Onboard(opts) => onboarding::onboard(opts).await?,
+        Workspace(opts) => onboarding::manage(opts, profile).await?,
         Install { clients } => install::install(clients).await?,
         Setup {
             codex_profile,
             claude_profile,
         } => pairing::setup(profile, codex_profile.as_deref(), claude_profile.as_deref()).await?,
-        Connect {
-            client,
-            name,
-            label,
-            replace,
-        } => {
-            pairing::connect(
-                Host::detect(client)?,
-                profile,
-                name.as_deref(),
-                label.as_deref(),
-                replace,
-            )
-            .await?
-        }
+        Connect(opts) => pairing::connect(opts, profile).await?,
         Status => pairing::status()?,
         Disconnect { client } => pairing::disconnect(Host::detect(client)?)?,
         Incoming { message_id } => {
@@ -392,9 +374,11 @@ async fn run_profile(path: &Path, command: Command) -> Result<()> {
         let client = profile::load(path)?;
         match command {
             Enroll { .. }
+            | Onboard(_)
+            | Workspace(_)
             | Install { .. }
             | Setup { .. }
-            | Connect { .. }
+            | Connect(_)
             | Status
             | Disconnect { .. }
             | Incoming { .. }

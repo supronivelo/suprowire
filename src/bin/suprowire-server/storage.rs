@@ -36,6 +36,7 @@ pub fn initialize(path: &Path, create: bool) -> Result<Connection> {
     let id: i64 = db.query_row("PRAGMA application_id", [], |r| r.get(0))?;
     let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
     if (id, version) == (0x41524c59, 1) {
+        db.execute_batch(include_str!("administration.sql"))?;
         return Ok(db);
     }
     if id != 0
@@ -52,6 +53,7 @@ pub fn initialize(path: &Path, create: bool) -> Result<Connection> {
     db.execute_batch("PRAGMA journal_mode=WAL;")?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     tx.execute_batch(include_str!("schema.sql"))?;
+    tx.execute_batch(include_str!("administration.sql"))?;
     tx.execute_batch("PRAGMA application_id=0x41524C59; PRAGMA user_version=1;")?;
     tx.commit()?;
     Ok(db)

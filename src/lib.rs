@@ -160,6 +160,20 @@ pub fn fingerprint(value: &Value) -> String {
     sha256(bytes)
 }
 
+/// Text operations allowed on the agent WebSocket. Management and file transfer
+/// deliberately have no representation on this transport.
+pub fn realtime(action: &str) -> bool {
+    matches!(
+        action,
+        "suprowire_identity"
+            | "suprowire_send"
+            | "suprowire_reply"
+            | "suprowire_inbox"
+            | "suprowire_thread"
+            | "suprowire_acknowledge"
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

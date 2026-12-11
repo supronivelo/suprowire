@@ -42,7 +42,7 @@ pub fn valid_name(s: &str) -> Result<()> {
     }
 }
 
-fn digest(raw: &str) -> Result<String> {
+pub(crate) fn digest(raw: &str) -> Result<String> {
     if !token(raw) {
         return Err(Error::new(
             400,
@@ -58,7 +58,7 @@ fn reused() -> Error {
 }
 
 // Keep retired digests as tombstones, even across addresses and workspaces.
-fn issue(db: &Connection, key: &str) -> Result<()> {
+pub(crate) fn issue(db: &Connection, key: &str) -> Result<()> {
     if db.execute("INSERT OR IGNORE INTO issued_keys VALUES (?)", [key])? == 0 {
         return Err(reused());
     }
@@ -287,6 +287,19 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
         .ok_or_else(unauthorized)?;
     let ws = identity["workspace"].as_str().unwrap();
     let user = identity["owner"].as_str().unwrap();
+    if matches!(
+        action,
+        "workspaces" | "create_workspace" | "members" | "set_role" | "server_role"
+    ) {
+        return crate::administration::manage(
+            db,
+            ws,
+            user,
+            identity["role"] == "admin",
+            action,
+            args,
+        );
+    }
     if !matches!(
         action,
         "me" | "agents" | "invite" | "register" | "rotate" | "revoke" | "visibility"
@@ -297,7 +310,12 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
         serde_json::from_value(Value::Object([(action.into(), args)].into_iter().collect()))
             .map_err(|_| Error::invalid("request"))?;
     let agent = match &command {
-        Manage::Me {} => return Ok(identity),
+        Manage::Me {} => {
+            let root = crate::administration::server_admin(db, ws, user)?;
+            let mut result = identity;
+            result["server_admin"] = json!(root);
+            return Ok(result);
+        }
         Manage::Agents {} => {
             let mut query = db.prepare(
                 "SELECT owner || '/' || name, visibility, active FROM agents

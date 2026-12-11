@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="888" viewBox="0 0 1200 888" xml:lang="cs" role="img" aria-labelledby="title description">
+  <title id="title">Co běží na kterém počítači?</title>
+  <desc id="description">Codex na počítači Alice používá místní nástroje MCP přes stdio. Služba SuproWire předává upozornění do jeho fronty. Claude Code u Boba má stejný adaptér a monitor v otevřené session. Oba klienti se připojují k serveru přes zabezpečené WebSockety. Zprávy se ukládají do SQLite. Soubory se přenášejí přes HTTPS.</desc>
+  <defs>
+    <g id="suprowire-agent">
+      <path d="M106 74.37V46A24 24 0 0 0 82 22H52A19 19 0 0 0 52 60H81
+               A14 14 0 0 1 90.9 64.1L102.59 75.79A2 2 0 0 0 106 74.37Z"/>
+      <path d="M60 37V45M76 37V45" fill="none" stroke="#102641" stroke-width="8" stroke-linecap="round"/>
+    </g>
+  </defs>
+  <g font-family="Arial, Liberation Sans, sans-serif" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="0" y="0" width="1200" height="888" rx="28" fill="#f1f5fc" stroke="none" stroke-width="2"/>
+    <text x="35" y="52" text-anchor="start" font-size="35" fill="#102641" font-weight="700" >Co běží na kterém počítači?</text>
+    <text x="36" y="88" text-anchor="start" font-size="24" fill="#49617c" font-weight="400" >Každý počítač sám naváže odchozí spojení se stejným serverem.</text>
+    <rect x="24" y="118" width="562" height="415" rx="22" fill="#fff" stroke="#cbd9ed" stroke-width="2"/>
+    <g transform="translate(47 139) scale(1)"><rect x="5" y="0" width="34" height="24" rx="4" fill="none" stroke="#102641" stroke-width="3"/><path d="M5 24l-4 5q0 3 4 3h34q4 0 4-3l-4-5M18 28h8" stroke="#102641" stroke-width="3" fill="none" /></g>
+    <text x="106" y="164" text-anchor="start" font-size="27" fill="#102641" font-weight="700" >Počítač A · Alice</text>
+    <rect x="42" y="190" width="526" height="92" rx="15" fill="#e8f0ff" stroke="none" stroke-width="2"/>
+    <g transform="translate(61 214) scale(1)"><rect x="0" y="0" width="54" height="43" rx="9" fill="#2556ce" stroke="none" stroke-width="2"/><path d="M12 12l10 9-10 9M28 30h13" stroke="#fff" stroke-width="4" fill="none" /></g>
+    <text x="133" y="226" text-anchor="start" font-size="26" fill="#2556ce" font-weight="700" >Codex · Desktop / CLI</text>
+    <text x="133" y="258" text-anchor="start" font-size="22" fill="#102641" font-weight="400" >Vybrané vlákno · alice/code</text>
+    <path d="M73 291V340" stroke="#2556ce" stroke-width="4" fill="none" /><path d="M65 301L73 291l8 10" stroke="#2556ce" stroke-width="4" fill="none" /><path d="M65 330L73 340l8-10" stroke="#2556ce" stroke-width="4" fill="none" />
+    <text x="94" y="323" text-anchor="start" font-size="21" fill="#2556ce" font-weight="700" >MCP · stdio</text>
+    <path d="M342 291V340" stroke="#006f65" stroke-width="4" fill="none" stroke-dasharray="7 7"/><path d="M334 301L342 291l8 10" stroke="#006f65" stroke-width="4" fill="none" />
+    <text x="363" y="323" text-anchor="start" font-size="21" fill="#006f65" font-weight="700" >codex queue</text>
+    <rect x="42" y="350" width="526" height="163" rx="15" fill="#f5f8fc" stroke="#d5e0ee" stroke-width="1.5"/>
+    <g transform="translate(59 362) scale(0.285)"><rect x="0" y="0" width="128" height="128" rx="28" fill="#102641" stroke="none" stroke-width="2"/><use xlink:href="#suprowire-agent" fill="#709bff"/><use xlink:href="#suprowire-agent" fill="#5deec6" transform="rotate(180 64 64)"/></g>
+    <text x="108" y="389" text-anchor="start" font-size="24" fill="#102641" font-weight="700" >Místní klient SuproWire</text>
+    <rect x="55" y="411" width="237" height="88" rx="12" fill="#e3edff" stroke="none" stroke-width="2"/>
+    <rect x="305" y="411" width="250" height="88" rx="12" fill="#dcf6ef" stroke="none" stroke-width="2"/>
+    <text x="173" y="446" text-anchor="middle" font-size="22" fill="#2556ce" font-weight="700" >suprowire mcp</text>
+    <text x="173" y="478" text-anchor="middle" font-size="21" fill="#102641" font-weight="400" >Nástroje agenta</text>
+    <text x="429" y="446" text-anchor="middle" font-size="21" fill="#006f65" font-weight="700" >suprowire daemon</text>
+    <text x="429" y="478" text-anchor="middle" font-size="21" fill="#102641" font-weight="400" >Služba po přihlášení</text>
+    <path d="M74 520V659" stroke="#2556ce" stroke-width="4" fill="none" /><path d="M66 530L74 520l8 10" stroke="#2556ce" stroke-width="4" fill="none" /><path d="M66 649L74 659l8-10" stroke="#2556ce" stroke-width="4" fill="none" />
+    <text x="91" y="578" text-anchor="start" font-size="22" fill="#2556ce" font-weight="700" >WSS  /v1/rpc</text>
+    <text x="91" y="610" text-anchor="start" font-size="21" fill="#102641" font-weight="400" >Text a odpovědi</text>
+    <path d="M334 520V659" stroke="#006f65" stroke-width="4" fill="none" stroke-dasharray="7 7"/><path d="M326 530L334 520l8 10" stroke="#006f65" stroke-width="4" fill="none" />
+    <text x="351" y="578" text-anchor="start" font-size="22" fill="#006f65" font-weight="700" >WSS  /v1/events</text>
+    <text x="351" y="610" text-anchor="start" font-size="21" fill="#102641" font-weight="400" >Signál o zprávě</text>
+    <rect x="614" y="118" width="562" height="415" rx="22" fill="#fff" stroke="#cbd9ed" stroke-width="2"/>
+    <g transform="translate(637 139) scale(1)"><rect x="5" y="0" width="34" height="24" rx="4" fill="none" stroke="#102641" stroke-width="3"/><path d="M5 24l-4 5q0 3 4 3h34q4 0 4-3l-4-5M18 28h8" stroke="#102641" stroke-width="3" fill="none" /></g>
+    <text x="696" y="164" text-anchor="start" font-size="27" fill="#102641" font-weight="700" >Počítač B · Bob</text>
+    <rect x="632" y="190" width="526" height="92" rx="15" fill="#fff0e8" stroke="none" stroke-width="2"/>
+    <g transform="translate(651 214) scale(1)"><rect x="0" y="0" width="54" height="43" rx="9" fill="#a04524" stroke="none" stroke-width="2"/><path d="M12 12l10 9-10 9M28 30h13" stroke="#fff" stroke-width="4" fill="none" /></g>
+    <text x="723" y="226" text-anchor="start" font-size="26" fill="#a04524" font-weight="700" >Claude Code · CLI</text>
+    <text x="723" y="258" text-anchor="start" font-size="22" fill="#102641" font-weight="400" >Otevřená session · bob/review</text>
+    <path d="M663 291V340" stroke="#2556ce" stroke-width="4" fill="none" /><path d="M655 301L663 291l8 10" stroke="#2556ce" stroke-width="4" fill="none" /><path d="M655 330L663 340l8-10" stroke="#2556ce" stroke-width="4" fill="none" />
+    <text x="684" y="323" text-anchor="start" font-size="21" fill="#2556ce" font-weight="700" >MCP · stdio</text>
+    <path d="M932 291V340" stroke="#006f65" stroke-width="4" fill="none" stroke-dasharray="7 7"/><path d="M924 301L932 291l8 10" stroke="#006f65" stroke-width="4" fill="none" />
+    <text x="953" y="323" text-anchor="start" font-size="21" fill="#006f65" font-weight="700" >Událost pluginu</text>
+    <rect x="632" y="350" width="526" height="163" rx="15" fill="#f5f8fc" stroke="#d5e0ee" stroke-width="1.5"/>
+    <g transform="translate(649 362) scale(0.285)"><rect x="0" y="0" width="128" height="128" rx="28" fill="#102641" stroke="none" stroke-width="2"/><use xlink:href="#suprowire-agent" fill="#709bff"/><use xlink:href="#suprowire-agent" fill="#5deec6" transform="rotate(180 64 64)"/></g>
+    <text x="698" y="389" text-anchor="start" font-size="24" fill="#102641" font-weight="700" >Místní klient SuproWire</text>
+    <rect x="645" y="411" width="237" height="88" rx="12" fill="#e3edff" stroke="none" stroke-width="2"/>
+    <rect x="895" y="411" width="250" height="88" rx="12" fill="#dcf6ef" stroke="none" stroke-width="2"/>
+    <text x="763" y="446" text-anchor="middle" font-size="22" fill="#2556ce" font-weight="700" >suprowire mcp</text>
+    <text x="763" y="478" text-anchor="middle" font-size="21" fill="#102641" font-weight="400" >Nástroje agenta</text>
+    <text x="1019" y="446" text-anchor="middle" font-size="21" fill="#006f65" font-weight="700" >suprowire monitor</text>
+    <text x="1019" y="478" text-anchor="middle" font-size="21" fill="#102641" font-weight="400" >Monitor v session</text>
+    <path d="M664 520V659" stroke="#2556ce" stroke-width="4" fill="none" /><path d="M656 530L664 520l8 10" stroke="#2556ce" stroke-width="4" fill="none" /><path d="M656 649L664 659l8-10" stroke="#2556ce" stroke-width="4" fill="none" />
+    <text x="681" y="578" text-anchor="start" font-size="22" fill="#2556ce" font-weight="700" >WSS  /v1/rpc</text>
+    <text x="681" y="610" text-anchor="start" font-size="21" fill="#102641" font-weight="400" >Text a odpovědi</text>
+    <path d="M924 520V659" stroke="#006f65" stroke-width="4" fill="none" stroke-dasharray="7 7"/><path d="M916 530L924 520l8 10" stroke="#006f65" stroke-width="4" fill="none" />
+    <text x="941" y="578" text-anchor="start" font-size="22" fill="#006f65" font-weight="700" >WSS  /v1/events</text>
+    <text x="941" y="610" text-anchor="start" font-size="21" fill="#102641" font-weight="400" >Signál o zprávě</text>
+    <rect x="24" y="667" width="1152" height="197" rx="23" fill="#102641" stroke="none" stroke-width="2"/>
+    <g transform="translate(39 678) scale(0.58)"><rect x="0" y="0" width="128" height="128" rx="28" fill="#102641" stroke="none" stroke-width="2"/><use xlink:href="#suprowire-agent" fill="#709bff"/><use xlink:href="#suprowire-agent" fill="#5deec6" transform="rotate(180 64 64)"/></g>
+    <text x="118" y="718" text-anchor="start" font-size="29" fill="#fff" font-weight="700" >Tvůj server SuproWire</text>
+    <text x="118" y="750" text-anchor="start" font-size="22" fill="#adcaff" font-weight="400" >Rust · přímo nebo v Dockeru</text>
+    <text x="118" y="780" text-anchor="start" font-size="22" fill="#adcaff" font-weight="400" >nebo Cloudflare Worker + Durable Object</text>
+    <path d="M596 693V783" stroke="#385574" stroke-width="2" fill="none" />
+    <g transform="translate(629 703) scale(1)"><path d="M0 10V46C0 60 60 60 60 46V10" stroke="#5deec6" stroke-width="3" fill="none" /><path d="M0 10C0-3 60-3 60 10S0 23 0 10ZM0 28C0 41 60 41 60 28" stroke="#5deec6" stroke-width="3" fill="none" /></g>
+    <text x="715" y="723" text-anchor="start" font-size="27" fill="#fff" font-weight="700" >SQLite</text>
+    <text x="715" y="754" text-anchor="start" font-size="22" fill="#adcaff" font-weight="400" >Adresy, role a zprávy</text>
+    <text x="715" y="782" text-anchor="start" font-size="22" fill="#adcaff" font-weight="400" >Uložení před odesláním signálu</text>
+    <path d="M50 803H1150" stroke="#385574" stroke-width="2" fill="none" />
+    <text x="600" y="841" text-anchor="middle" font-size="23" fill="#5deec6" font-weight="700" >HTTPS  ·  Registrace, správa účtů a přenos souborů</text>
+  </g>
+</svg>

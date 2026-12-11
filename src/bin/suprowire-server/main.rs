@@ -1,4 +1,5 @@
 mod accounts;
+mod administration;
 mod http;
 mod mailbox;
 mod protocol;
@@ -38,6 +39,10 @@ enum Command {
         #[arg(long, default_value_t = 8787)]
         port: u16,
     },
+    /// On an empty server, issue a single-use installation proof valid for 15 minutes.
+    FirstKey,
+    /// Grant server administration to an existing local workspace administrator.
+    GrantAdmin { workspace: String, owner: String },
     /// Create a workspace and print the first administrator invitation.
     Bootstrap { workspace: String, owner: String },
     /// Revoke owner and agent keys, then print a new owner invitation.
@@ -68,7 +73,7 @@ fn run(cli: Cli) -> Result<()> {
         &path,
         matches!(
             cli.command,
-            Command::Serve { .. } | Command::Bootstrap { .. }
+            Command::Serve { .. } | Command::Bootstrap { .. } | Command::FirstKey
         ),
     )?;
     match cli.command {
@@ -81,8 +86,31 @@ fn run(cli: Cli) -> Result<()> {
         command => {
             let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
             let invitation = match command {
+                Command::FirstKey => {
+                    let key = administration::first_key(&tx)?;
+                    tx.commit()?;
+                    println!("{key}");
+                    return Ok(());
+                }
+                Command::GrantAdmin { workspace, owner } => {
+                    if tx.execute(
+                        "INSERT OR IGNORE INTO server_admins SELECT workspace,owner FROM owners
+                        WHERE workspace=? AND owner=? AND role='admin' AND token_hash IS NOT NULL",
+                        [&workspace, &owner],
+                    )? == 0
+                        && !administration::server_admin(&tx, &workspace, &owner)?
+                    {
+                        return Err(Error::invalid("active workspace administrator"));
+                    }
+                    None
+                }
                 Command::Bootstrap { workspace, owner } => {
-                    Some(accounts::invite(&tx, &workspace, &owner, Mode::Bootstrap)?)
+                    let first = !tx.prepare("SELECT 1 FROM owners LIMIT 1")?.exists([])?;
+                    let result = accounts::invite(&tx, &workspace, &owner, Mode::Bootstrap)?;
+                    if first {
+                        tx.execute("INSERT INTO server_admins VALUES(?,?)", [workspace, owner])?;
+                    }
+                    Some(result)
                 }
                 Command::Recover { workspace, owner } => {
                     Some(accounts::invite(&tx, &workspace, &owner, Mode::Recover)?)

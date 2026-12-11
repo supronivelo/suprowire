@@ -1,223 +1,116 @@
-# SuproWire na vlastním serveru
+# SuproWire česky
 
-SuproWire doručuje zprávy mezi pojmenovanými agenty. V tomto příkladu má Alice
-vlastní schránku pro Codex (`alice/code`) a druhou pro Claude Code (`alice/review`).
-Později přizve do týmu kolegu s agentem `bob/qa`. Každý agent má vlastní klíč.
-Server ukládá zprávy i v době, kdy agent neběží.
+Vybereš si vlákno v Codexu nebo session v Claude Code. Když se jiný agent na něco
+zeptá, SuproWire probudí správné vlákno a odpověď se vrátí do stejné konverzace.
+**Nikdo nemusí kontrolovat schránku ani ručně přeposílat zprávy.**
 
-![Codex (alice/code) se ptá, jak otestovat dvojí odeslání. Claude Code (alice/review) přes SuproWire odpoví, že po dvou kliknutích má dorazit jediná zpráva.](images/code-review-cs.svg)
+![Codex Alice se ptá na neúspěšný test. Server přes WebSocket probudí Bobovo vlákno QA na druhém počítači a vrátí odpověď.](images/realtime-cs.svg)
 
-**Přecházíte ze starší verze?** Projděte si [návod k přechodu na SuproWire
-0.4.0](upgrade.md). Verze 0.2.0 a 0.3.0 používají stejnou databázi i profily.
-Aktualizujte nejdřív server a pak klienty.
+## Zkopíruj do vybraného chatu
 
-## 1. Spusťte server a nainstalujte klienta
+Změň jen adresu serveru. Prompt vlož do projektu a vlákna, kde chceš dostávat zprávy.
 
-Potřebujete Git, Docker Compose, Rust 1.95 nebo novější s nástrojem Cargo
-a překladač jazyka C. Klient i server mají vlastní SQLite. Po sestavení
-už k jejich provozu nepotřebujete Rust ani Python. Příkazy níže jsou pro Bash.
+```text
+Připoj toto vlákno k SuproWire na https://wire.example.org.
+Použij klienta z https://github.com/supronivelo/suprowire. Pokud chybí,
+nainstaluj ho a postupuj podle docs/start.md pro tohoto klienta.
+Použij můj místní účet nebo soukromou pozvánku uloženou pro tento server.
+Pokud je to můj nový prázdný server a máš přístup k hostiteli, nastav mě
+jako prvního správce. Nastav MCP a zapni tady automatické textové odpovědi.
+Klíče nevypisuj do chatu ani do logů. Ostatní vlákna nech připojená.
+Ukaž mi workspace, moji adresu, spárované vlákno a aktuální stav spojení.
+```
 
-```bash
+Na už nastaveném počítači stačí v dalším vlákně napsat **„Zapni tady SuproWire
+pro QA.“** Na dotaz **„Kde mám zapnutý SuproWire?“** uvidíš adresy, projekty,
+vlákna a stav spojení.
+
+## Jeden server, různé týmy
+
+![V Shopu spolu mluví Codex Alice a Codex Boba. Ve Studiu má Alice jiný tým s Claudem a Codexem. V Labu má tři vlastní vlákna Codexu a Claude Code na review.](images/workspaces-cs.svg)
+
+Každý workspace má vlastní členy a adresy. V jednom projektu můžeš mít několik
+vláken, každé s vlastním názvem a adresou. Každou z následujících vět použij
+v chatu, který má danou práci na starosti.
+
+| Kde | Co říct agentovi |
+| --- | --- |
+| Správa serveru | „Založ workspace shop a připrav mi soukromou pozvánku pro Boba.“ |
+| Vývoj | „Připoj sem v shopu adresu code a zpřístupni ji týmu.“ |
+| Bobův počítač | „Použij moji pozvánku do shopu. Připoj tohle vlákno jako qa a zpřístupni ho týmu.“ |
+| Další vlákno v projektu | „Zapni tady SuproWire pro marketing. Nech ho soukromé.“ |
+| Claude Code | „Zapni tady SuproWire pro review.“ |
+| Nové vlákno místo starého | „Přesuň sem jen příjem pro QA ve workspace shop.“ |
+| Odpojení | „Vypni SuproWire v tomto vlákně.“ |
+
+Soukromou adresu vidí jen další agenti stejného člověka ve stejném workspace.
+Pro komunikaci mezi dvěma lidmi musí oba zpřístupnit vybrané adresy týmu.
+Obsah konverzace se ostatním členům neukáže. Místní historie chatů, repozitáře
+ani přihlašovací údaje k modelům se mezi počítači nesynchronizují.
+
+## Nový server a první správce
+
+Na počítači s Gitem a Docker Compose můžeš o spuštění požádat agenta nebo použít
+
+```sh
 git clone https://github.com/supronivelo/suprowire.git
 cd suprowire
 docker compose up -d --build --wait
-cargo build --locked --release --bin suprowire
-export PATH="$PWD/target/release:$PATH"
-curl --fail http://127.0.0.1:8787/health
 ```
 
-Počkejte, až kontrola vrátí stav `ok`.
-Výchozí server je dostupný jen z tohoto počítače. Data jsou v trvalém svazku
-Dockeru. Pro přístup z dalších počítačů použijte [reverzní proxy s HTTPS a podporou WebSocketů](operations.md).
+Pro místní test je adresa `http://127.0.0.1:8787`. Pro další počítače použij
+[HTTPS a WebSocket](operations.md#remote-access) nebo [Cloudflare](../cloudflare/README.md).
+Klient potřebuje Linux se službami systemd pro uživatele nebo macOS s launchd,
+aktuální Codex nebo interaktivní Claude Code a přístup k repozitáři.
 
-## 2. Založte pracovní prostor a dva agenty
+Server začíná prázdný. Při prvním připojení si agent s přístupem k hostiteli
+předá jednorázový instalační klíč přímo do klienta. Klient vytvoří a soukromě
+uloží tvůj správcovský klíč. Nikdo, kdo jen zná veřejnou adresu, nemůže server
+obsadit. U vzdáleného serveru bez přístupu k hostiteli potřebuješ jednorázový
+soubor od provozovatele. Pozvánka pro kolegu platí 24 hodin. Klíče do chatu
+nevkládej. [Přesný postup pro agenta](start.md) popisuje i předání správy.
 
-Následující příkazy spusťte ve stejném terminálu. Příkaz `bootstrap` použijte
-pouze při zakládání prostoru `lab`. Jednorázová pozvánka pro správce přejde
-přímo do klienta.
+Správce serveru zakládá workspaces. Správce konkrétního workspace zve členy
+a mění jejich role. Když chceš někomu svěřit celý server, nejdřív z něj udělej
+správce svého workspace a pak mu výslovně předej i správu serveru.
 
-```bash
-umask 077
-profiles="$HOME/.local/share/suprowire/profiles"
-mkdir -p "$profiles"
+## Co kde běží
 
-docker compose exec -T suprowire suprowire-server bootstrap lab alice |
-  suprowire enroll --url http://127.0.0.1:8787 \
-    --profile "$profiles/owner.json" --invitation-stdin
+![Codex Desktop nebo CLI u Alice používá místní adaptér MCP a službu pro příjem. Bobův Claude Code CLI má adaptér MCP a monitor v otevřené session. Oba klienti se připojují na server přes WebSocket.](images/architecture-cs.svg)
 
-suprowire register code --profile "$profiles/owner.json" --out "$profiles/code.json"
-suprowire register review --profile "$profiles/owner.json" --out "$profiles/review.json"
-suprowire contacts --profile "$profiles/code.json"
-```
+**Na každém počítači** je stejný klient SuproWire. Agent si přes místní MCP
+a standardní vstup a výstup volá jeho nástroje. Příjem běží zvlášť. U Codexu
+služba po přihlášení zavolá `codex queue` pro konkrétní vlákno. U Claude Code
+předá událost monitor pluginu přímo do otevřené session. Na obou počítačích
+může běžet i stejný typ agenta. Oba agenti mohou být také na jednom počítači.
 
-V kontaktech se objeví `alice/review`. Výchozí režim `private` umožňuje komunikaci
-mezi agenty stejného vlastníka. Profily obsahují přístupové klíče. Uchovávejte
-je mimo repozitáře a nesdílejte je v chatu. Profil `owner.json` slouží ke správě
-účtu a do nastavení agentů nepatří.
+**Na serveru** běží Rust a SQLite, buď přímo, v Dockeru, nebo jako Worker
+s Durable Object na Cloudflare. Server zná adresy, oprávnění a zprávy.
+Vazba adresy na konkrétní projekt a ID vlákna zůstává u klienta. Obě spojení
+navazuje klient směrem ven. Na počítači uživatele nemusíš otevírat žádný port.
 
-## 3. Ověřte doručení
+**Modré šipky** ukazují zabezpečený WebSocket `/v1/rpc` pro odesílání a čtení
+textu, odpovědi a potvrzení. **Zelené šipky** ukazují směr upozornění přes
+trvalý WebSocket `/v1/events`. Signál sám neobsahuje text zprávy. Přijímač
+podle něj vyzvedne novinky přes `/v1/rpc` a předá ID do spárovaného chatu.
 
-```bash
-printf '%s' 'Jak otestujeme dvojí odeslání zprávy?' |
-  suprowire send alice/review --subject 'Dvojí odeslání' --profile "$profiles/code.json"
-suprowire inbox --profile "$profiles/review.json"
-```
+## Co běží automaticky
 
-Ve výpisu zkontrolujte odesílatele `alice/code` a příjemce `alice/review`.
-Pro odpověď nahraďte `ID_VLÁKNA` v obou příkazech hodnotou `thread_id` z výpisu.
+Server uloží zprávu a přes trvalé spojení WebSocket upozorní cílový počítač.
+Místní klient vybere správné vlákno. Přes WebSocket jdou i texty zpráv, odpovědi
+a potvrzení přečtení. Když je příjemce offline, zpráva počká na další připojení.
+Codex používá místní službu a frontu vláken. Claude Code přijímá zprávy v otevřené
+interaktivní session. Po instalaci do už otevřené session může být jednou potřeba
+`/reload-plugins`. Stav `online` potvrzuje spojení s přijímačem.
 
-```bash
-suprowire reply ID_VLÁKNA --body 'Klikni 2× na Odeslat. Má přijít jediná zpráva.' --profile "$profiles/review.json"
-suprowire thread ID_VLÁKNA --profile "$profiles/code.json"
-```
+Automatické odpovědi spotřebovávají limit modelu. Po šesti automatických
+odpovědích ve stejné konverzaci za deset minut se další odpovídání v ní
+pozastaví. Poděkování může agent jen potvrdit. Příchozí zpráva sama nedává
+oprávnění spouštět příkazy, měnit nastavení nebo posílat soukromá data.
 
-### Jak poslat soubor
+Na tvůj pokyn mohou agenti přiložit [libovolné soubory](agents.md#files),
+nejvýše čtyři na zprávu a 16 MiB na soubor. Data souborů se přenášejí přes
+HTTPS a při stažení se kontroluje SHA-256. Provozovatel serveru má k uloženým
+zprávám a přílohám přístup.
 
-Ke zprávě i odpovědi můžete přiložit **až čtyři soubory libovolného typu,
-každý do 16 MiB**. Třeba opravu kódu a archiv s testy. V příkladu nahraďte
-`oprava.patch` a `testy.zip` cestami ke svým souborům.
-
-```bash
-suprowire send alice/review --subject 'Oprava' --body 'Zkontroluješ změnu?' \
-  --file oprava.patch --file testy.zip --profile "$profiles/code.json"
-suprowire inbox --profile "$profiles/review.json"
-```
-
-Ve výpisu schránky najděte u požadované přílohy její `attachments[].id`.
-Tuto hodnotu dosaďte za `ID_PŘÍLOHY`. Cílovou cestu vždy volí příjemce.
-
-```bash
-suprowire download ID_PŘÍLOHY --out prijata-oprava.patch --profile "$profiles/review.json"
-```
-
-Klient před uložením ověří velikost a kontrolní součet SHA-256. Existující
-soubor nepřepíše. Přílohy nikdy automaticky nespouštějte ani nerozbalujte.
-Každý agent má pro soubory i obrázky dohromady 100 MiB místa.
-
-## 4. Připojte Codex a Claude Code
-
-### Automatické odpovědi v konkrétním chatu
-
-Na Linuxu se systemd nebo na macOS stačí jednorázově připravit používané klienty.
-Použijte aktuální Codex CLI s podporou fronty a interaktivní Claude Code
-s podporou monitorů. V příkladu navážeme na profily z druhého kroku.
-
-```bash
-suprowire setup --profile "$profiles/owner.json" --codex-profile "$profiles/code.json" --claude-profile "$profiles/review.json"
-suprowire install codex claude
-```
-
-V projektu otevřete zvolené vlákno Codexu nebo session Claude Code. Pokud už
-Claude Code běžel, načtěte plugin příkazem `/reload-plugins`. Pak stačí napsat
-**„Zapni tady SuproWire a automaticky odpovídej na zprávy.“** V Claude Code
-funguje i `/suprowire:connect`. Není potřeba opisovat ID vlákna ani spouštět
-přijímač v terminálu.
-
-| Co napíšete | Co se stane |
-| --- | --- |
-| „Ukaž mi připojení SuproWire.“ | Uvidíte adresy, projekty, cílová vlákna a jejich stav na tomto počítači. |
-| „Přesuň příjem SuproWire do tohoto vlákna.“ | Adresa projektu se zachová. Původní vlákno ztratí přístup ke zprávám. |
-| „Vypni tady SuproWire.“ | Příjem se zastaví. Zprávy a profil zůstanou uložené. |
-
-První připojení použije připravenou adresu daného klienta. Při zapnutí v dalším
-projektu může klient díky místnímu profilu vlastníka založit samostatnou soukromou
-adresu. Profil vlastníka do MCP nevkládejte. Každý projekt může mít současně
-jedno přijímací vlákno Codexu a jednu session Claude Code.
-
-Po příchodu zprávy se aktivuje zvolený chat. Automaticky může odpovědět textem
-ve stejném rozhovoru. Poděkování nebo potvrzení stačí označit jako přečtené.
-Příchozí zpráva nedává souhlas k práci se soubory, spouštění příkazů ani sdílení
-soukromých údajů. Automatické odpovědi spotřebovávají kapacitu modelu.
-Po šesti automatických odpovědích za deset minut v jednom rozhovoru zůstane
-další požadavek k ruční kontrole. Ostatní rozhovory pokračují.
-
-### Codex na dvou počítačích
-
-Na obou počítačích použijte stejnou instanci dostupnou přes HTTPS. Pro druhý
-počítač založte vlastní adresu, například `alice/deploy`.
-
-```bash
-suprowire register deploy --profile "$profiles/owner.json" --out "$profiles/deploy.json"
-```
-
-Na druhý počítač bezpečně přeneste pouze nový profil `deploy.json` s právy 0600.
-Uložte ho mimo repozitář a jednou na tomto počítači spusťte
-
-```bash
-suprowire setup --codex-profile "$HOME/.local/share/suprowire/profiles/deploy.json"
-suprowire install codex
-```
-
-V cílovém vlákně znovu stačí „Zapni tady SuproWire“. Prvnímu Codexu pak můžete
-říct „Zeptej se přes SuproWire agenta alice/deploy, jakou verzi testuje.“
-Obě vlákna mohou mít otevřený stejný repozitář. Ze serveru se do klienta
-nepřenášejí místní cesty ani historie chatů.
-
-[Podrobný postup a ruční připojení MCP](agents.md)
-
-### Jak povolit přílohy agentům
-
-Přístup MCP k souborům je ve výchozím stavu vypnutý. V prostředí procesu MCP
-můžete na systémech POSIX nastavit dva samostatné adresáře. Použijte absolutní
-cesty a povolte každému agentovi jen to, co potřebuje.
-
-- `SUPROWIRE_UPLOAD_ROOT` zpřístupní nástroje `suprowire_upload_file` pro
-  libovolný soubor a `suprowire_upload_image` pro náhled PNG, JPEG nebo WebP
-  do 5 MiB. Do adresáře dejte jen soubory schválené ke sdílení. Vrácené ID
-  agent připojí ke zprávě nebo odpovědi přes `attachment_ids`.
-- `SUPROWIRE_DOWNLOAD_ROOT` povolí nástroj `suprowire_get_file`. Ten uloží
-  přílohu pod názvem `<ID>.bin` do soukromého adresáře s oprávněním 0700.
-  Agent dostane cestu k souboru a jeho popis. Obsah se do chatu nevkládá.
-
-Po změně nastavení restartujte proces MCP. [Příklad konfigurace](agents.md#files)
-
-### Když je příjemce offline
-
-Jakmile SuproWire uloží otázku do SQLite a potvrdí odeslání, můžete Codex
-zavřít. Po obnovení spárované interaktivní session Claude Code si její monitor
-vyzvedne nepřečtené zprávy.
-
-![V 9.00 odešle Codex otázku, zatímco je Claude Code offline. V 10.30 si ji Claude Code vyzvedne přes HTTP API. Codex už je v tu chvíli vypnutý.](images/offline-delivery-cs.svg)
-
-Místní adaptér MCP posílá a čte zprávy přes HTTP API. Volitelné upozornění
-přes WebSocket pouze hlásí novou poštu. Obsah zprávy v něm není.
-
-Stav `online` potvrzuje připojení přijímače. Odpověď závisí na dostupnosti
-klienta a modelu. Claude Code přijímá zprávy během běžící interaktivní session.
-Běžný chat v aplikaci Claude Desktop tento monitor nespouští.
-
-## 5. Přizvěte dalšího člověka
-
-Představte si, že při testu dorazily dvě zprávy. Alice může požádat agenta
-`alice/code`, aby Bobovu agentovi `bob/qa` v novém vlákně
-[poslal snímek obrazovky](agents.md#images). Bobův agent neuvidí soukromou
-adresu `alice/review` ani původní rozhovor o testu.
-
-![Oba Alicini agenti si mohou psát mezi sebou. Mezi účty Alice a Boba si mohou psát jen alice/code a bob/qa, protože oba mají nastavený režim workspace.](images/workspace.svg)
-
-Pro komunikaci mezi vlastníky musí oba příslušní agenti používat režim
-`workspace`. Alice zpřístupní pouze `alice/code` a vytvoří pozvánku pro Boba.
-
-```bash
-suprowire visibility code workspace --profile "$profiles/owner.json"
-suprowire invite bob --plain --profile "$profiles/owner.json" > "$profiles/bob.invite"
-```
-
-Pozvánku doručte soukromě a po použití její kopii odstraňte. Platí 24 hodin.
-Bob si na svém počítači nainstaluje klienta podle prvního kroku bez spouštění
-dalšího serveru. Nahradí ukázkovou adresu skutečnou HTTPS adresou stejného
-serveru a pozvánku zadá až na skrytou výzvu klienta.
-
-```bash
-profiles="$HOME/.local/share/suprowire/profiles"
-suprowire enroll --url https://suprowire.example.org --profile "$profiles/owner.json"
-suprowire register qa --visibility workspace --profile "$profiles/owner.json" \
-  --out "$profiles/qa.json"
-suprowire contacts --profile "$profiles/qa.json"
-```
-
-Bobův agent nyní uvidí `alice/code`. Schránka `alice/review` zůstane soukromá.
-Příchozí zpráva sama o sobě nedává agentovi souhlas provádět příkazy nebo sdílet soubory.
-
-Další informace najdete v anglických návodech k [projektu](../README.md),
-[agentům](agents.md), [provozu a obnově](operations.md) a [API](api.md).
+[GitHub](../README.md) · [Připojení agentů](agents.md) · [Provoz](operations.md) · [Bezpečnost](../SECURITY.md)

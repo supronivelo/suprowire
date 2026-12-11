@@ -14,7 +14,7 @@ const url = "https://" + host;
 const base = url + "/v1/";
 const auth = key => ({ authorization: "Bearer " + key });
 
-function start(dir, owner) {
+function start(dir, owner, proof) {
   const options = convertV4MiniflareOptions({
     cf: false, name: "test",
     modules: [
@@ -24,7 +24,8 @@ function start(dir, owner) {
     ],
     compatibilityDate: "2026-09-01",
     durableObjects: { MAILBOX: { className: "Mailbox", useSQLite: true } },
-    bindings: { HOST: host, OWNER: "alice", WORKSPACE: "private", OWNER_SHA256: hash(owner), REVISION: "local" },
+    bindings: { HOST: host, REVISION: "local", ...(proof ? { CLAIM_SHA256: hash(proof) } :
+      { OWNER: "alice", WORKSPACE: "private", OWNER_SHA256: hash(owner) }) },
   });
   return new Miniflare({ ...options, isolatedResourcePersistencePath: dir, resourcePersistencePath: dir });
 }
@@ -124,4 +125,74 @@ test("private mailbox, delivery, attachments and persistent credentials", { time
   assert.ok(inbox.messages[0].read_at);
   assert.equal(inbox.messages[0].id, message.id);
   assert.equal(hash(Buffer.from(await (await post(rotated, "suprowire_get_file", get)).arrayBuffer())), hash(bytes));
+});
+
+test("empty installation, delegated administration and bidirectional WebSocket messages", { timeout: 30000 }, async t => {
+  const dir = await mkdtemp(join(tmpdir(), "suprowire-init-"));
+  const proof = token(), owner = token(), user = token(), client = token(), reviewer = token();
+  const expired = token();
+  let worker = start(dir, null, expired);
+  t.after(async () => { await worker.dispose(); await rm(dir, { recursive: true, force: true }); });
+  const call = async (key, action, args = {}, expected = 200) => {
+    const res = await worker.dispatchFetch(base + action, {
+      method: "POST", headers: { ...auth(key), "content-type": "application/json" }, body: JSON.stringify(args),
+    });
+    const data = await res.json();
+    assert.equal(res.status, expected, action + " " + (data.error?.code ?? res.status));
+    return data;
+  };
+  const args = { owner: "alice", workspace: "shop", token: owner };
+  await call(token(), "claim", args, 401);
+  await worker.dispose();
+  worker = start(dir, null, proof);
+  await call(expired, "claim", args, 401);
+  assert.equal((await call(proof, "claim", args)).server_admin, true);
+  assert.equal((await call(proof, "claim", args)).server_admin, true);
+  await call(proof, "claim", { ...args, token: token() }, 401);
+  const invite = await call(owner, "invite", { owner: "bob" });
+  await call(null, "enroll", { invitation: invite.invitation, token: user });
+  await call(user, "members", {}, 403);
+  await call(owner, "set_role", { owner: "bob", role: "admin" });
+  assert.equal((await call(user, "members")).members.length, 2);
+  await call(user, "workspaces", {}, 403);
+  await call(owner, "server_role", { owner: "bob", enabled: true });
+  await call(user, "create_workspace", { workspace: "studio", token: token() });
+  assert.equal((await call(owner, "workspaces")).workspaces.length, 2);
+  await call(owner, "server_role", { owner: "bob", enabled: false });
+  await call(user, "workspaces", {}, 403);
+  await call(owner, "register", { name: "code", visibility: "workspace", token: client });
+  await call(user, "register", { name: "review", visibility: "workspace", token: reviewer });
+  const connect = async key => {
+    const res = await worker.dispatchFetch(base + "rpc", { headers: { ...auth(key), upgrade: "websocket" } });
+    assert.equal(res.status, 101);
+    const ws = res.webSocket;
+    ws.accept();
+    return {
+      async call(action, args = {}) {
+        const received = new Promise(resolve => ws.addEventListener("message", resolve, { once: true }));
+        ws.send(JSON.stringify({ action, args }));
+        return JSON.parse((await received).data);
+      },
+      close: () => ws.close(),
+    };
+  };
+  const a = await connect(client), b = await connect(reviewer);
+  const { data: sent } = await a.call("suprowire_send", {
+    to: "bob/review", subject: "Review", body: "Ready?", idempotency_key: "test-ws-01",
+  });
+  const message = (await b.call("suprowire_inbox")).data.messages[0];
+  assert.equal(message.id, sent.message.id);
+  assert.equal((await b.call("invite", { owner: "oscar" })).status, 400);
+  const reply = (await b.call("suprowire_reply", {
+    thread_id: message.thread_id, body: "Yes", idempotency_key: "test-ws-02",
+  })).data.message;
+  assert.equal((await a.call("suprowire_inbox")).data.messages[0].id, reply.id);
+  await b.call("suprowire_acknowledge", { message_id: message.id });
+  await call(user, "revoke", { name: "review" });
+  assert.equal((await b.call("suprowire_inbox")).status, 401);
+  a.close(); b.close();
+  await worker.dispose();
+  worker = start(dir, null, token());
+  assert.equal((await call(owner, "me")).server_admin, true);
+  await call(proof, "claim", { ...args, token: token() }, 401);
 });

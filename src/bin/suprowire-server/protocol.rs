@@ -36,9 +36,9 @@ impl<'de> Deserialize<'de> for Arguments {
 
 pub fn operation(route: &str) -> &str {
     match route {
-        "me" | "enroll" | "agents" | "register" | "rotate" | "revoke" | "visibility" | "invite" => {
-            route
-        }
+        "claim" | "workspaces" | "create_workspace" | "members" | "set_role" | "server_role"
+        | "me" | "enroll" | "agents" | "register" | "rotate" | "revoke" | "visibility"
+        | "invite" => route,
         _ => match route
             .strip_prefix("suprowire_")
             .or_else(|| route.strip_prefix("relay_"))
@@ -62,6 +62,7 @@ pub fn call(db: &Connection, key: &str, action: &str, args: Value) -> Result<Out
     let mut recipient = None;
     let data = match action {
         "enroll" => accounts::enroll(db, args)?,
+        "claim" => crate::administration::claim(db, key, args)?,
         "identity" | "send" | "reply" | "inbox" | "thread" | "acknowledge" | "upload_image"
         | "get_image" => {
             let agent = accounts::authenticate(db, key)?;
@@ -77,4 +78,27 @@ pub fn call(db: &Connection, key: &str, action: &str, args: Value) -> Result<Out
         _ => accounts::manage(db, key, action, args)?,
     };
     Ok(Outcome { data, recipient })
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Frame {
+    action: String,
+    args: Arguments,
+}
+
+pub fn decode_rpc(bytes: &[u8]) -> Result<(String, Value)> {
+    if bytes.len() > 256 * 1024 {
+        return Err(suprowire::Error::new(
+            413,
+            "too_large",
+            "WebSocket request too large.",
+        ));
+    }
+    let frame: Frame = serde_json::from_slice(bytes)
+        .map_err(|_| suprowire::Error::invalid("WebSocket request"))?;
+    if !suprowire::realtime(&frame.action) {
+        return Err(suprowire::Error::invalid("WebSocket action"));
+    }
+    Ok((operation(&frame.action).into(), frame.args.0))
 }

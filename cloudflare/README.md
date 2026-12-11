@@ -21,40 +21,49 @@ Cloudflare plan. One large transfer at a time is accepted per instance.
    namespace across updates. Deleting the namespace destroys the mailboxes.
 2. Create the GitHub environment `suprowire-sn`. Limit deployments to the
    `main` branch. Set environment variables `CLOUDFLARE_ACCOUNT_ID`,
-   `SUPROWIRE_WORKER`, `SUPROWIRE_HOST` (hostname only), `SUPROWIRE_WORKSPACE`
-   and `SUPROWIRE_OWNER`. Use an account token scoped to this Worker with
-   **Individual Workers Editor** as the environment secret `CLOUDFLARE_API_TOKEN`.
-   Renew it before expiration. The deployment does not manage DNS or migrations.
-3. Generate an owner profile outside the checkout. The following example
-   needs Node.js and the authenticated GitHub CLI in the target repository.
-   Replace the example hostname and path. The file is created exclusively.
-   Only the SHA-256 digest goes to GitHub.
+   `SUPROWIRE_WORKER` and `SUPROWIRE_HOST` (hostname only). Use an account token
+   scoped to this Worker with **Individual Workers Editor** as the environment
+   secret `CLOUDFLARE_API_TOKEN`. Renew it before expiration. The deployment
+   does not manage DNS or migrations.
+3. For a **new empty Worker**, prepare a private first-connection file on the
+   administrator's computer. Only its SHA-256 digest goes to GitHub. From the
+   target repo with Node.js and the authenticated GitHub CLI, run
 
    ```sh
    set -eu
    umask 077
-   export PROFILE="$HOME/.local/share/suprowire/private/owner.json"
-   mkdir -p "$(dirname "$PROFILE")"
-   node --input-type=module <<'JS'
-   import { randomBytes } from 'node:crypto';
+   mkdir -p "$HOME/.local/share/suprowire"
+   node --input-type=module <<'JS' | gh secret set SUPROWIRE_CLAIM_SHA256 --env suprowire-sn
+   import { randomBytes, createHash } from 'node:crypto';
    import { writeFileSync } from 'node:fs';
-   const token = randomBytes(32).toString('base64url');
-   writeFileSync(process.env.PROFILE, JSON.stringify({
-     url: 'https://mail.example.com', token
-   }) + '\n', { mode: 0o600, flag: 'wx' });
+   import { homedir } from 'node:os';
+   const key = randomBytes(32).toString('base64url');
+   writeFileSync(homedir() + '/.local/share/suprowire/first.key', key + '\n',
+     { mode: 0o600, flag: 'wx' });
+   process.stdout.write(createHash('sha256').update(key).digest('hex'));
    JS
-   node -e 'process.stdout.write(require("node:crypto").createHash("sha256").update(require(process.env.PROFILE).token).digest("hex"))' |
-     gh secret set SUPROWIRE_OWNER_SHA256 --env suprowire-sn
    ```
 
 4. Run `gh workflow run cloudflare.yml --ref main`. The workflow builds and
    tests the module, uploads it and verifies the revision and access control.
-   Check the profile with `suprowire me --profile "$PROFILE"`. Back up this
-   profile privately. Give each agent its own registered profile.
+   In the intended chat, use the [setup prompt](../README.md#start-in-the-chat-you-want-to-connect).
+   The client can claim the empty installation with
+   `suprowire onboard https://wire.example.org --first-file "$HOME/.local/share/suprowire/first.key"`.
+   Use your actual origin. Verify with `suprowire workspace me` and back up the
+   private owner profile. Discard the one-use file after success.
 
-The initial digest is used only while the owners table is empty. Changing
-the environment variable or redeploying cannot reset an owner or revive a
-revoked key. Local server commands for recovery and file-based backups do
+The proof is valid for 24 hours from initialization. To replace an unused
+proof, generate a different one and redeploy its digest. Restarting with the
+same digest does not extend its lifetime. Keep the configured digest for
+future deployments. It has no authority to open a second account.
+
+**Existing preconfigured installations** can keep `SUPROWIRE_WORKSPACE`,
+`SUPROWIRE_OWNER` and the environment secret `SUPROWIRE_OWNER_SHA256` instead
+of a claim digest. An existing first owner is granted server administration
+only when the configured workspace, owner, administrator role and digest match
+and no server administrator exists. Deployment never replaces an existing key.
+
+Local server commands for recovery and file-based backups do
 not operate on a Durable Object. Plan recovery and backups separately before
 using this deployment for irreplaceable data. Message bodies and attachments
 are readable by the service operator. Use test data accordingly.

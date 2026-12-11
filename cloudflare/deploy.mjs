@@ -21,10 +21,14 @@ const metadata = {
   bindings: [
     { type: "durable_object_namespace", name: "MAILBOX", class_name: "Mailbox" },
     { type: "plain_text", name: "HOST", text: host },
-    { type: "plain_text", name: "WORKSPACE", text: setting("SUPROWIRE_WORKSPACE", name) },
-    { type: "plain_text", name: "OWNER", text: setting("SUPROWIRE_OWNER", name) },
     { type: "plain_text", name: "REVISION", text: version },
-    { type: "secret_text", name: "OWNER_SHA256", text: setting("SUPROWIRE_OWNER_SHA256", /^[0-9a-f]{64}$/) },
+    ...(process.env.SUPROWIRE_CLAIM_SHA256 ? [
+      { type: "secret_text", name: "CLAIM_SHA256", text: setting("SUPROWIRE_CLAIM_SHA256", /^[0-9a-f]{64}$/) },
+    ] : [
+      { type: "plain_text", name: "WORKSPACE", text: setting("SUPROWIRE_WORKSPACE", name) },
+      { type: "plain_text", name: "OWNER", text: setting("SUPROWIRE_OWNER", name) },
+      { type: "secret_text", name: "OWNER_SHA256", text: setting("SUPROWIRE_OWNER_SHA256", /^[0-9a-f]{64}$/) },
+    ]),
   ],
 };
 

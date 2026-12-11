@@ -240,9 +240,19 @@ async fn action(state: &Service, route: String, req: Request) -> Result<Response
     .await??;
     // A disconnected receiver must never turn a committed send into an error.
     // Hints may coalesce because each one triggers a full cursor catch-up.
+    notify(state, &result, action, new_key);
+    Ok(Json(result.data).into_response())
+}
+
+fn notify(
+    state: &Service,
+    result: &crate::protocol::Outcome,
+    action: &str,
+    new_key: Option<String>,
+) {
     let mut listeners = state.listeners.lock().unwrap();
-    if let Some(target) = result.recipient
-        && let Some(l) = listeners.get(&target)
+    if let Some(target) = &result.recipient
+        && let Some(l) = listeners.get(target)
     {
         let _ = l.wake.try_send(());
     }
@@ -258,7 +268,61 @@ async fn action(state: &Service, route: String, req: Request) -> Result<Response
             listeners.remove(&target);
         }
     }
-    Ok(Json(result.data).into_response())
+}
+
+// The event listener is exclusive per address. RPC sockets can be shared by
+// multiple CLI and MCP processes without stealing that listener.
+async fn rpc(
+    State(state): State<Arc<Service>>,
+    headers: HeaderMap,
+    upgrade: std::result::Result<WebSocketUpgrade, WebSocketUpgradeRejection>,
+) -> Response {
+    let key = match bearer(&headers) {
+        Ok(k) => k,
+        Err(e) => return failure(e),
+    };
+    if let Err(e) = state.subscriber(&key).await {
+        return failure(e);
+    }
+    let Ok(ws) = upgrade else {
+        return failure(Error::new(
+            426,
+            "upgrade_required",
+            "WebSocket upgrade required.",
+        ));
+    };
+    ws.max_message_size(MAX_REQUEST)
+        .max_frame_size(MAX_REQUEST)
+        .on_upgrade(move |mut ws| async move {
+            while let Ok(Some(Ok(frame))) = timeout(Duration::from_secs(90), ws.recv()).await {
+                let text = match frame {
+                    Message::Text(s) => s,
+                    Message::Ping(_) | Message::Pong(_) => continue,
+                    _ => break,
+                };
+                let result = async {
+                    let _permit = state.slots.try_acquire().map_err(|_| busy())?;
+                    let (action, args) = crate::protocol::decode_rpc(text.as_bytes())?;
+                    let store = state.store.clone();
+                    let digest = key.clone();
+                    let outcome =
+                        spawn_blocking(move || store.call(&digest, &action, args)).await??;
+                    notify(&state, &outcome, "", None);
+                    Ok::<_, Error>(outcome.data)
+                }
+                .await;
+                let response = match result {
+                    Ok(data) => json!({"data":data}),
+                    Err(e) => {
+                        json!({"status":e.status,"error":{"code":e.code,"message":e.message}})
+                    }
+                };
+                if !write(&mut ws, Message::Text(response.to_string().into())).await {
+                    return;
+                }
+            }
+            close(&mut ws, 1000).await;
+        })
 }
 
 // Reserve the address before the upgrade. Dropping this guard also cleans up a failed handshake.
@@ -411,6 +475,7 @@ fn router(state: Arc<Service>) -> Router {
             get(|| async { Json(json!({"service": "suprowire", "status": "ok", "api": 1})) }),
         )
         .route("/v1/events", get(events))
+        .route("/v1/rpc", get(rpc))
         .route("/v1/{action}", post(post_action))
         .fallback(|| async { failure(Error::new(404, "http_error", "Not Found")) })
         .method_not_allowed_fallback(|| async {

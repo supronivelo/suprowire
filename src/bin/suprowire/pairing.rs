@@ -64,26 +64,35 @@ impl Host {
 fn db() -> Result<Connection> {
     let path = receiver::state_dir(None, None)?.join("bindings.db");
     files::receiver_file(&path)?;
-    let conn = Connection::open_with_flags(
+    let mut conn = Connection::open_with_flags(
         path,
         OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NOFOLLOW,
     )?;
     conn.busy_timeout(Duration::from_secs(3))?;
-    conn.execute_batch(
-        "PRAGMA trusted_schema=OFF;
-        CREATE TABLE IF NOT EXISTS setup (
-          singleton INTEGER PRIMARY KEY CHECK(singleton=1), device TEXT NOT NULL,
-          owner TEXT, codex TEXT, claude TEXT);
-        CREATE TABLE IF NOT EXISTS bindings (
-          project TEXT NOT NULL, host TEXT NOT NULL, session TEXT, label TEXT NOT NULL,
-          profile TEXT NOT NULL, origin TEXT NOT NULL, workspace TEXT NOT NULL, agent TEXT NOT NULL,
-          generation TEXT NOT NULL UNIQUE, state TEXT NOT NULL, credential TEXT NOT NULL,
-          PRIMARY KEY(project,host), UNIQUE(host,session), UNIQUE(origin,workspace,agent));
-        CREATE TABLE IF NOT EXISTS notices (
-          generation TEXT NOT NULL, mid TEXT NOT NULL, tid TEXT NOT NULL, seq INTEGER NOT NULL,
-          answered INTEGER, PRIMARY KEY(generation,mid));
-        CREATE INDEX IF NOT EXISTS bursts ON notices(tid,answered);",
-    )?;
+    conn.execute_batch("PRAGMA trusted_schema=OFF;")?;
+    if conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? == 0 {
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        if tx.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? == 0 {
+            let legacy = tx
+                .prepare("SELECT 1 FROM sqlite_schema WHERE name='bindings'")?
+                .exists([])?;
+            if legacy {
+                tx.execute_batch("ALTER TABLE bindings RENAME TO single_destination;")?;
+            }
+            tx.execute_batch(include_str!("pairing.sql"))?;
+            if legacy {
+                tx.execute_batch(
+                    "INSERT INTO bindings SELECT *, 'main' FROM single_destination;
+                    INSERT OR IGNORE INTO accounts
+                    SELECT workspace,origin,substr(agent,1,instr(agent,'/')-1),owner,codex,claude,1
+                    FROM single_destination JOIN setup ON (profile=codex OR profile=claude) LIMIT 1;
+                    DROP TABLE single_destination;",
+                )?;
+            }
+            tx.execute_batch("PRAGMA user_version=1;")?;
+        }
+        tx.commit()?;
+    }
     Ok(conn)
 }
 
@@ -104,6 +113,32 @@ fn private_path(path: &Path) -> Result<String> {
     Ok(path_str(&profile::expand(path).canonicalize()?)?.into())
 }
 
+// An earlier setup may have saved profiles without pairing the first chat.
+// In that case no binding can tell the offline migration which workspace
+// they belong to. Resolve through the authenticated setup path on first use.
+pub async fn restore_defaults() -> Result<()> {
+    let conn = db()?;
+    if conn.prepare("SELECT 1 FROM accounts LIMIT 1")?.exists([])?
+        || !conn
+            .prepare("SELECT 1 FROM pragma_table_info('setup') WHERE name='owner'")?
+            .exists([])?
+    {
+        return Ok(());
+    }
+    let defaults = conn
+        .query_row(
+            "SELECT owner,codex,claude FROM setup WHERE singleton=1",
+            [],
+            |r| Ok([r.get::<_, Option<String>>(0)?, r.get(1)?, r.get(2)?]),
+        )
+        .optional()?;
+    if let Some(paths) = defaults {
+        let [owner, codex, claude] = paths.each_ref().map(|p| p.as_deref().map(Path::new));
+        setup(owner, codex, claude).await?;
+    }
+    Ok(())
+}
+
 pub async fn setup(
     owner: Option<&Path>,
     codex: Option<&Path>,
@@ -112,6 +147,7 @@ pub async fn setup(
     if owner.is_none() && codex.is_none() && claude.is_none() {
         return Err(Error::invalid("setup (provide an owner or agent profile)"));
     }
+    let mut identity_key = None;
     let mut defaults = Vec::new();
     for (kind, path) in [("owner", owner), ("codex", codex), ("claude", claude)] {
         let Some(path) = path else {
@@ -119,9 +155,27 @@ pub async fn setup(
             continue;
         };
         let path = private_path(path)?;
-        let identity = profile::load(Path::new(&path))?
-            .call("me", json!({}))
-            .await?;
+        let client = profile::load(Path::new(&path))?;
+        let identity = client.call("me", json!({})).await?;
+        let key = (
+            client.url,
+            identity["workspace"]
+                .as_str()
+                .filter(|v| name(v))
+                .ok_or_else(bad_response)?
+                .to_owned(),
+            identity["owner"]
+                .as_str()
+                .filter(|v| name(v))
+                .ok_or_else(bad_response)?
+                .to_owned(),
+        );
+        if identity_key.as_ref().is_some_and(|prior| prior != &key) {
+            return Err(Error::invalid(
+                "profiles for the same server, workspace and user",
+            ));
+        }
+        identity_key = Some(key);
         if !matches!(
             (kind, identity["role"].as_str()),
             ("owner", Some("admin" | "member")) | ("codex" | "claude", Some("agent"))
@@ -130,20 +184,95 @@ pub async fn setup(
         }
         defaults.push(Some(path));
     }
-    let conn = db()?;
-    conn.execute(
-        "INSERT INTO setup VALUES(1,?,?,?,?) ON CONFLICT(singleton) DO UPDATE SET
-        owner=excluded.owner,codex=excluded.codex,claude=excluded.claude",
-        params![
-            Uuid::new_v4().to_string(),
-            defaults[0],
-            defaults[1],
-            defaults[2]
-        ],
-    )?;
+    let (origin, ws, user) = identity_key.ok_or_else(bad_response)?;
+    remember(&origin, &ws, &user, &defaults, true)?;
     Ok(
-        json!({"automatic_registration":owner.is_some(),"codex_profile":codex.is_some(),"claude_profile":claude.is_some()}),
+        json!({"server":origin,"workspace":ws,"owner":user,"automatic_registration":owner.is_some(),
+        "codex_profile":codex.is_some(),"claude_profile":claude.is_some()}),
     )
+}
+
+fn remember(
+    origin: &str,
+    ws: &str,
+    user: &str,
+    defaults: &[Option<String>],
+    preferred: bool,
+) -> Result<()> {
+    let mut conn = db()?;
+    let tx = conn.transaction()?;
+    if tx
+        .prepare("SELECT 1 FROM accounts WHERE workspace=? AND (origin<>? OR username<>?)")?
+        .exists([ws, origin, user])?
+    {
+        return Err(Error::local(
+            "workspace_in_use",
+            "This workspace name is already associated with another account on this device.",
+        ));
+    }
+    tx.execute(
+        "INSERT OR IGNORE INTO setup(singleton,device) VALUES(1,?)",
+        [Uuid::new_v4().to_string()],
+    )?;
+    if preferred {
+        tx.execute("UPDATE accounts SET preferred=0", [])?;
+    }
+    tx.execute("INSERT INTO accounts VALUES(?,?,?,?,?,?,?) ON CONFLICT(workspace) DO UPDATE SET
+          owner=excluded.owner,codex=excluded.codex,claude=excluded.claude,preferred=max(preferred,excluded.preferred)",
+          params![ws,origin,user,defaults[0],defaults[1],defaults[2],preferred])?;
+    tx.commit()?;
+    Ok(())
+}
+
+pub fn remember_owner(path: &Path, info: &Value) -> Result<()> {
+    let url = profile::load(path)?.url;
+    let ws = info["workspace"]
+        .as_str()
+        .filter(|v| name(v))
+        .ok_or_else(bad_response)?;
+    let owner = info["owner"]
+        .as_str()
+        .filter(|v| name(v))
+        .ok_or_else(bad_response)?;
+    let first = !db()?
+        .prepare("SELECT 1 FROM accounts WHERE preferred=1")?
+        .exists([])?;
+    remember(
+        &url,
+        ws,
+        owner,
+        &[Some(private_path(path)?), None, None],
+        first,
+    )
+}
+
+pub fn owner_path(ws: Option<&str>) -> Result<PathBuf> {
+    db()?
+        .query_row(
+            "SELECT owner FROM accounts WHERE owner IS NOT NULL AND
+       (workspace=?1 OR (?1 IS NULL AND preferred=1))",
+            [ws],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()?
+        .map(PathBuf::from)
+        .ok_or_else(|| {
+            Error::local(
+                "no_owner",
+                "Select a configured workspace or supply its owner profile.",
+            )
+        })
+}
+
+pub fn workspace_for(url: &str, requested: Option<&str>) -> Result<Option<String>> {
+    Ok(db()?
+        .query_row(
+            "SELECT workspace FROM accounts WHERE origin=?1 AND (workspace=?2 OR ?2 IS NULL)
+        ORDER BY preferred DESC,workspace LIMIT 1",
+            params![url, requested],
+            |r| r.get(0),
+        )
+        .optional()?)
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -240,8 +369,8 @@ pub fn current(host: Host, meta: Option<&str>) -> Result<Binding> {
 pub fn status() -> Result<Value> {
     let conn = db()?;
     let mut stmt = conn.prepare(
-        "SELECT project,host,session,label,workspace,agent,origin,state
-        FROM bindings ORDER BY project,host",
+        "SELECT project,host,session,label,workspace,agent,origin,state,slot
+        FROM bindings ORDER BY workspace,project,host,slot",
     )?;
     let dir = receiver::state_dir(None, None)?;
     let mut rows = stmt.query([])?;
@@ -270,18 +399,39 @@ pub fn status() -> Result<Value> {
         }
         items.push(json!({"project":row.get::<_,String>(0)?,"client":host,"session":session,
            "label":row.get::<_,String>(3)?,"workspace":row.get::<_,String>(4)?,"agent":row.get::<_,String>(5)?,
-           "server":row.get::<_,String>(6)?,"state":state,"current":here}));
+           "server":row.get::<_,String>(6)?,"state":state,"current":here,"slot":row.get::<_,String>(8)?}));
     }
-    Ok(json!({"bindings":items}))
+    let accounts=conn.prepare("SELECT workspace,origin,username,preferred FROM accounts ORDER BY preferred DESC,workspace")?
+        .query_map([],|r|Ok(json!({"workspace":r.get::<_,String>(0)?,"server":r.get::<_,String>(1)?,
+            "owner":r.get::<_,String>(2)?,"default":r.get::<_,bool>(3)?})))?.collect::<rusqlite::Result<Vec<Value>>>()?;
+    Ok(json!({"bindings":items,"accounts":accounts}))
 }
 
-async fn allocate(host: Host, root: &str, custom: Option<&str>) -> Result<String> {
+async fn allocate(
+    host: Host,
+    root: &str,
+    workspace: Option<&str>,
+    slot: &str,
+    custom: Option<&str>,
+    team: bool,
+) -> Result<String> {
     let conn = db()?;
-    let (device,owner,first):(String,Option<String>,Option<String>)=conn.query_row(
-        "SELECT device,owner,CASE ? WHEN 'codex' THEN codex ELSE claude END FROM setup WHERE singleton=1",
-        [host.key()], |r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?
-        .ok_or_else(||Error::local("setup","Run SuproWire setup once on this machine or supply an agent --profile."))?;
-    if custom.is_none()
+    let (device, owner, first): (String, Option<String>, Option<String>) = conn
+        .query_row(
+            "SELECT device,a.owner,CASE ?1 WHEN 'codex' THEN a.codex ELSE a.claude END
+         FROM accounts a CROSS JOIN setup WHERE a.workspace=?2 OR (?2 IS NULL AND a.preferred=1)",
+            params![host.key(), workspace],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()?
+        .ok_or_else(|| {
+            Error::local(
+                "setup",
+                "Set up this workspace once on this machine or supply an agent --profile.",
+            )
+        })?;
+    if !team
+        && custom.is_none()
         && let Some(path) = first
         && !conn
             .prepare("SELECT 1 FROM bindings WHERE profile=?")?
@@ -297,8 +447,17 @@ async fn allocate(host: Host, root: &str, custom: Option<&str>) -> Result<String
     let account = profile::load(owner)?;
     // A device-specific suffix keeps two checkouts of the same repository independent.
     // The full path, machine identifier and local session IDs never leave the device.
-    let suffix = fingerprint(&json!([device, root, host.key()]));
-    let default = format!("{}-{}", host.key(), &suffix[..10]);
+    let suffix = fingerprint(&json!([device, root, workspace, host.key(), slot]));
+    let default = if slot == "main" {
+        format!("{}-{}", host.key(), &suffix[..10])
+    } else {
+        format!(
+            "{}-{}-{}",
+            host.key(),
+            &slot[..slot.len().min(14)],
+            &suffix[..9]
+        )
+    };
     let agent = custom.unwrap_or(&default);
     if !name(agent) {
         return Err(Error::invalid("agent name"));
@@ -311,20 +470,42 @@ async fn allocate(host: Host, root: &str, custom: Option<&str>) -> Result<String
             &account,
             &path,
             "register",
-            json!({"name":agent,"visibility":"private"}),
+            json!({"name":agent,"visibility":if team {"workspace"}else{"private"}}),
         )
         .await?;
     }
     private_path(&path)
 }
 
-pub async fn connect(
-    host: Host,
-    provided: Option<&Path>,
-    custom: Option<&str>,
-    label: Option<&str>,
-    replace: bool,
-) -> Result<Value> {
+#[derive(clap::Args, Default)]
+pub struct Destination {
+    #[arg(long)]
+    pub client: Option<Host>,
+    /// Choose a configured workspace.
+    #[arg(long)]
+    pub workspace: Option<String>,
+    /// A named inbox in this project, e.g. coding, qa, marketing.
+    #[arg(long)]
+    pub slot: Option<String>,
+    /// Make a newly registered address visible to other team members.
+    #[arg(long)]
+    pub team: bool,
+    /// Choose a new agent name instead of the generated one.
+    #[arg(long, conflicts_with = "profile")]
+    pub name: Option<String>,
+    /// Local display name for the receiving chat.
+    #[arg(long)]
+    pub label: Option<String>,
+    /// Move only the selected destination from another chat.
+    #[arg(long)]
+    pub replace: bool,
+}
+
+pub async fn connect(opts: Destination, provided: Option<&Path>) -> Result<Value> {
+    let host = Host::detect(opts.client)?;
+    let custom = opts.name.as_deref();
+    let label = opts.label.as_deref();
+    let replace = opts.replace;
     let session = host.session(None)?;
     let project = project()?;
     let root = path_str(&project)?;
@@ -332,7 +513,51 @@ pub async fn connect(
         return Err(Error::invalid("label"));
     }
     let _guard = receiver::lock(&receiver::state_dir(None, None)?.join("pairing.lock"))?;
+    if provided.is_none() {
+        restore_defaults().await?;
+    }
     let mut conn = db()?;
+    let here: Option<(String, String)> = conn
+        .query_row(
+            "SELECT workspace,slot FROM bindings WHERE host=? AND session=?",
+            params![host.key(), session],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    let slot = opts
+        .slot
+        .as_deref()
+        .or_else(|| here.as_ref().map(|p| p.1.as_str()))
+        .unwrap_or("main");
+    if !name(slot) || opts.workspace.as_deref().is_some_and(|s| !name(s)) {
+        return Err(Error::invalid("workspace or slot"));
+    }
+    let mut selected = opts
+        .workspace
+        .or_else(|| here.as_ref().map(|p| p.0.clone()));
+    if selected.is_none() && provided.is_none() {
+        selected = conn
+            .query_row(
+                "SELECT workspace FROM accounts WHERE preferred=1",
+                [],
+                |r| r.get(0),
+            )
+            .optional()?;
+    }
+    if selected.is_none()
+        && let Some(path) = provided
+    {
+        let id = profile::load(path)?
+            .call("suprowire_identity", json!({}))
+            .await?;
+        selected = Some(
+            id["workspace"]
+                .as_str()
+                .filter(|s| name(s))
+                .ok_or_else(bad_response)?
+                .into(),
+        );
+    }
     struct Prior {
         path: String,
         session: Option<String>,
@@ -344,8 +569,8 @@ pub async fn connect(
     let prior = conn
         .query_row(
             "SELECT profile,session,label,agent,origin,workspace FROM bindings
-         WHERE project=? AND host=?",
-            params![root, host.key()],
+         WHERE project=? AND host=? AND workspace=? AND slot=?",
+            params![root, host.key(), selected, slot],
             |r| {
                 Ok(Prior {
                     path: r.get(0)?,
@@ -359,12 +584,12 @@ pub async fn connect(
         )
         .optional()?;
     if conn
-        .prepare("SELECT 1 FROM bindings WHERE host=? AND session=? AND project<>?")?
-        .exists(params![host.key(), session, root])?
+        .prepare("SELECT 1 FROM bindings WHERE host=? AND session=? AND (project<>? OR slot<>? OR workspace<>?)")?
+        .exists(params![host.key(),session,root,slot,selected])?
     {
         return Err(Error::local(
             "wrong_project",
-            "This session is already connected to a different project.",
+            "This chat already receives another destination. Use a separate chat for each named inbox.",
         ));
     }
     if prior
@@ -375,7 +600,7 @@ pub async fn connect(
     {
         return Err(Error::local(
             "already_paired",
-            "Another chat receives this project's messages. Check status and use --replace to move it here.",
+            "This inbox already has a chat. Choose another --slot or request --replace to move this inbox here.",
         ));
     }
     let path = if let Some(path) = provided {
@@ -383,7 +608,7 @@ pub async fn connect(
     } else if let Some(p) = &prior {
         p.path.clone()
     } else {
-        allocate(host, root, custom).await?
+        allocate(host, root, selected.as_deref(), slot, custom, opts.team).await?
     };
     let client = profile::load(Path::new(&path))?;
     let identity = client.call("suprowire_identity", json!({})).await?;
@@ -398,6 +623,7 @@ pub async fn connect(
     if prior
         .as_ref()
         .is_some_and(|p| p.agent != agent || p.origin != client.url || p.workspace != workspace)
+        || selected.as_deref().is_some_and(|s| s != workspace)
         || custom.is_some_and(|s| agent.split_once('/').map(|(_, n)| n) != Some(s))
     {
         return Err(wrong_identity());
@@ -405,29 +631,42 @@ pub async fn connect(
     if conn
         .prepare(
             "SELECT 1 FROM bindings WHERE origin=? AND workspace=? AND agent=?
-        AND (project<>? OR host<>?)",
+        AND (project<>? OR host<>? OR slot<>?)",
         )?
-        .exists(params![client.url, workspace, agent, root, host.key()])?
+        .exists(params![
+            client.url,
+            workspace,
+            agent,
+            root,
+            host.key(),
+            slot
+        ])?
     {
         return Err(Error::local(
             "address_taken",
             "This address belongs to another destination. Use a distinct agent for each endpoint.",
         ));
     }
+    if opts.team && identity["visibility"] == "private" {
+        return Err(Error::local(
+            "private_agent",
+            "This address already exists and is private. Change its visibility explicitly with the workspace command.",
+        ));
+    }
     let label = label
         .or_else(|| prior.as_ref().map(|p| p.label.as_str()))
         .unwrap_or("");
     let tx = conn.transaction()?;
-    tx.execute("INSERT INTO bindings(project,host,session,label,profile,origin,workspace,agent,generation,credential,state)
-        VALUES(?,?,?,?,?,?,?,?,?,?,'waiting') ON CONFLICT(project,host) DO UPDATE SET
+    tx.execute("INSERT INTO bindings(project,host,session,label,profile,origin,workspace,agent,generation,credential,state,slot)
+        VALUES(?,?,?,?,?,?,?,?,?,?,'waiting',?) ON CONFLICT(project,host,workspace,slot) DO UPDATE SET
         session=excluded.session,label=excluded.label,profile=excluded.profile,credential=excluded.credential,
         generation=CASE WHEN session=excluded.session AND profile=excluded.profile AND credential=excluded.credential THEN generation ELSE excluded.generation END,
         state=CASE WHEN session=excluded.session AND profile=excluded.profile AND credential=excluded.credential THEN state ELSE 'waiting' END",
-        params![root,host.key(),session,label,path,client.url,workspace,agent,Uuid::new_v4().to_string(),fingerprint(&json!(client.token))])?;
+        params![root,host.key(),session,label,path,client.url,workspace,agent,Uuid::new_v4().to_string(),fingerprint(&json!(client.token)),slot])?;
     tx.execute("DELETE FROM notices WHERE generation NOT IN (SELECT generation FROM bindings) AND (answered IS NULL OR answered<unixepoch()-600)",[])?;
     tx.commit()?;
     Ok(
-        json!({"project":root,"client":host.key(),"session":session,"agent":agent,"workspace":workspace,"label":label,"enabled":true}),
+        json!({"project":root,"client":host.key(),"session":session,"agent":agent,"workspace":workspace,"label":label,"slot":slot,"enabled":true}),
     )
 }
 

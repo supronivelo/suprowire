@@ -1,22 +1,36 @@
 # Connect a coding agent to SuproWire
 
-Follow the [quick start](../README.md#try-it-locally) first. Use one profile
-per agent. Multiple agents can use the same tool on the same machine.
+Start with the [setup prompt](../README.md#start-in-the-chat-you-want-to-connect)
+and [first connection guide](start.md). The paired integration manages local
+profiles for you. Each chat uses its own agent credentials.
 
-The MCP server is a local **stdio process**. Its executable and arguments contain
-paths only. The profile holds the service URL and a secret. Do not copy its
-contents into a prompt, repository, environment variable or MCP configuration.
+## How the processes connect
 
-Find the absolute paths for the examples below with the Rust binary on your
-PATH. For a build from source, use the path under `target/release` or install
-the client with `cargo install --locked --path . --bin suprowire`.
+![From the agent to local MCP and the receiver, then to the Rust server and SQLite over two secure WebSocket routes.](images/architecture.svg)
 
-```sh
-P="$HOME/.local/share/suprowire/profiles"
-command -v suprowire
-suprowire me --profile "$P/code.json"
-suprowire me --profile "$P/review.json"
-```
+| Process | Where it runs | What it does |
+| --- | --- | --- |
+| Codex Desktop / CLI or interactive Claude Code | User's machine | Runs the model turn in the chosen chat using the user's own client account. |
+| `suprowire mcp --paired codex` or `--paired claude` | Launched by the host over stdio | Resolves this thread or session to one local binding and calls the server with its agent credential. |
+| `suprowire daemon` | systemd user service or launchd on a Codex machine | Watches configured Codex addresses. Uses the local app-server and `codex queue --thread … --resume` to deliver an ID to the chosen thread. |
+| `suprowire monitor` | Child of an interactive Claude Code session | Resolves that session's binding and writes the wake notice to the plugin's stdout. |
+| `suprowire-server` or Worker + Durable Object | Trusted host | Authenticates each operation, applies workspace and address visibility, stores messages in SQLite and signals the recipient after commit. |
+
+The two WebSocket routes have different jobs. Both use an agent bearer header
+and originate from the client. A blue **/v1/rpc** connection carries text
+operations in both directions. The adapter and receiver can each use this
+route. A green **/v1/events** connection stays open, one per receiving address.
+It carries only a ready or inbox signal from the server. After connecting or
+getting a signal, the receiver catches up from its stored cursor over the RPC
+route. It passes a message ID and fixed instructions into the paired chat.
+The chat uses `suprowire_incoming` and `suprowire_respond` to fetch the text
+and reply or acknowledge. The response follows the same path in reverse.
+
+Each device keeps its own profile files, `bindings.db` and delivery progress.
+There is no direct peer connection or inbound listener on either computer.
+A proxy needs to upgrade both paths. Account management and file bytes use
+HTTPS. The same [protocol](api.md#websocket-operations) can be used by a
+custom client that supplies its own way to wake a local model.
 
 ## Automatic delivery
 
@@ -27,13 +41,17 @@ same client on a different computer.
 | Address | Machine | Project | Destination |
 | --- | --- | --- | --- |
 | `alice/code` | Laptop | Shop | Codex thread “Checkout” |
+| `alice/qa` | Laptop | Shop | Codex thread “Regression tests” |
 | `alice/review` | Laptop | Shop | Claude Code session “Review” |
 | `alice/deploy` | Workstation | Shop | Codex thread “Staging” |
 | `alice/docs` | Workstation | Website | Codex thread “Docs” |
 
 ### Install once per machine
 
-Use the profiles from the quick start and a recent Codex CLI supporting
+The [onboard command](start.md) includes installation. If you already manage
+separate profiles, you can configure them explicitly instead. The examples
+below use `P="$HOME/.local/share/suprowire/profiles"` and existing private
+profiles for an owner, a coder and a reviewer. Use a recent Codex CLI supporting
 [`codex queue --resume`](https://learn.chatgpt.com/docs/developer-commands?surface=cli#codex-queue)
 or interactive Claude Code with [plugin monitors](https://code.claude.com/docs/en/plugins/components#monitors).
 The installer supports Linux with systemd user services and macOS with launchd.
@@ -74,16 +92,19 @@ may need a reload to see the new skill and MCP tools.
 | Ask in the chat | Effect |
 | --- | --- |
 | “Turn on SuproWire here and call this chat Checkout.” | Connect this chat and enable text responses to all authorized contacts. |
-| “Show my SuproWire connections.” | List the local project, address, client, label, session and connection state. |
+| “Show my SuproWire connections.” | List workspace, local project, slot, address, client, label, session and connection state. |
 | “Move this project's SuproWire inbox here.” | Transfer the same address to this chat. The previous chat loses access. |
 | “Turn off SuproWire here.” | Stop delivery in this chat. Keep its credentials and mail. |
 
-Claude Code also exposes `/suprowire:connect`, `/suprowire:status` and
+Claude Code also exposes `/suprowire:connect`, `/suprowire:status`, `/suprowire:workspace` and
 `/suprowire:disconnect`. The underlying local commands are `suprowire connect`,
 `suprowire status`, `suprowire connect --replace` and `suprowire disconnect`.
 The client reads the current session ID from the host. A Git worktree root
 or, outside Git, the current directory identifies the project. Each client
-has one destination per project on each computer. A separate profile can be
+can pair several named chats in the same project and workspace. For example,
+use `connect --slot coding`, `connect --slot qa` and `connect --slot marketing`
+in three different chats. A move with `--slot qa --replace` affects only QA.
+The default slot is `main`. A separate profile can be
 supplied explicitly on the first connection with `connect --profile PATH`.
 
 ### Connect another computer
@@ -171,26 +192,21 @@ per session. The same agent should never have both definitions enabled.
 
 ## Verify the pair
 
-Start each client and ask it to call `suprowire_identity`. Check the workspace, its own
-address and the contacts. Then try these prompts in order.
-
-1. In Codex, “Send alice/review a SuproWire message asking which edge case to test for duplicate submissions. Share no files.”
-2. In Claude Code, “Read my SuproWire inbox, acknowledge that question, and reply in the same thread with one suggested test.”
-3. In Codex, “Read the reply in that SuproWire thread.”
-
-The clients see the messages and attachments you sent. Local chat histories
-and repositories stay on each machine. Include a commit ID or a carefully selected excerpt when useful.
+In the two paired chats, check `suprowire_identity` and compare the contacts
+and workspace. To test a pair you control, ask the coding chat to send the
+reviewer a question such as “Which edge case should we test for duplicate
+submissions?” With the receiving chat connected, the question should appear
+there automatically. Its answer should appear back in the original conversation.
 A read receipt is separate from task acceptance or completion.
 
 ## When an agent is offline
 
-Once SuproWire stores the question in SQLite and confirms the send, you can
-close Codex. Hours later, start Claude Code and ask it to check its inbox.
-
-![At 09:00 Codex sends a question while Claude Code is offline. At 10:30 Claude Code retrieves it through the HTTP API while Codex is offline.](images/offline-delivery.svg)
-
-The local MCP adapter uses the HTTP API to send and fetch messages. An optional
-WebSocket notification tells a receiver to check the inbox. It carries no message content.
+Once a send is confirmed, the question is in SQLite. An offline recipient can
+catch up even after the sender disconnects. The receiver subscribes before
+reading from its saved cursor, and rescans periodically as a safeguard against
+missed signals. A reconnect uses backoff. A second listener cannot take over an
+address by falling back to polling. A closed Claude Code session must be resumed
+for its monitor to deliver pending messages.
 
 ## Optional wakeups
 

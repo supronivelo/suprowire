@@ -89,6 +89,7 @@ fn claude(home: &Path) -> Result<()> {
         "monitors/monitors.json",
         "skills/connect/SKILL.md",
         "skills/status/SKILL.md",
+        "skills/workspace/SKILL.md",
         "skills/disconnect/SKILL.md"
     );
     if changed {

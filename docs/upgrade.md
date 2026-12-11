@@ -6,6 +6,21 @@ public origin, database contents, private profiles and receiver state.
 Workspaces, addresses, tokens, attachments and message IDs stay valid.
 There is no need to bootstrap or enroll again.
 
+## Moving to named chats and WebSocket messaging
+
+1. Keep the existing database and back up your private client state. Upgrade
+   the server in place. It adds the administration tables to schema 1. On a
+   native installation with an existing workspace, the host operator can grant
+   server authority with `suprowire-server grant-admin WORKSPACE OWNER`.
+   [Cloudflare](../cloudflare/README.md) checks the original configured owner.
+2. Allow WebSocket upgrades for both `/v1/events` and `/v1/rpc` at the proxy.
+   Older clients can still use the HTTP operations.
+3. Run the new binary's `suprowire install codex claude`, choosing the clients
+   on this machine. Reload the integrations. Existing destinations become
+   the `main` slot with the same profile, session and delivery progress.
+   Check `suprowire status` before [connecting more chats](start.md).
+   Once upgraded, avoid running an older receiver against the new registry.
+
 ## File transfers in 0.4.0
 
 The server and both clients need 0.4.0 for the new file tools. Older clients

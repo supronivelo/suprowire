@@ -1,6 +1,8 @@
 //! WebAssembly entry points. Throwing on any error rolls back transactionSync.
 #[path = "../../src/bin/suprowire-server/accounts.rs"]
 mod accounts;
+#[path = "../../src/bin/suprowire-server/administration.rs"]
+mod administration;
 mod db;
 #[path = "../../src/bin/suprowire-server/mailbox.rs"]
 mod mailbox;
@@ -22,7 +24,11 @@ fn failure(e: Error) -> JsValue {
 
 #[wasm_bindgen]
 pub fn schema() -> String {
-    include_str!("../../src/bin/suprowire-server/schema.sql").into()
+    concat!(
+        include_str!("../../src/bin/suprowire-server/schema.sql"),
+        include_str!("../../src/bin/suprowire-server/administration.sql")
+    )
+    .into()
 }
 
 #[wasm_bindgen]
@@ -104,4 +110,14 @@ fn read_file(sql: Function, key: &str, bytes: &[u8]) -> Result<Array> {
 #[wasm_bindgen]
 pub fn download(sql: Function, key: &str, bytes: &[u8]) -> std::result::Result<Array, JsValue> {
     read_file(sql, key, bytes).map_err(failure)
+}
+
+#[wasm_bindgen]
+pub fn rpc(sql: Function, key: &str, bytes: &[u8]) -> std::result::Result<String, JsValue> {
+    let (action, args) = protocol::decode_rpc(bytes).map_err(failure)?;
+    let result = protocol::call(&Connection(sql), key, &action, args).map_err(failure)?;
+    let notify = result
+        .recipient
+        .map(|(ws, address)| format!("{ws}/{address}"));
+    Ok(json!({"data":result.data,"notify":notify}).to_string())
 }
