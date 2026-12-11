@@ -11,7 +11,7 @@ zeptá, SuproWire probudí správné vlákno a odpověď se vrátí do stejné k
 SuproWire má dva pluginy, jeden pro Codex a druhý pro Claude Code. Na počítači
 sdílejí malého klienta v Rustu. Plugin přidá agentovi nástroje a příkazy, klient
 se stará o spojení se serverem. Instalaci vyřídí agent při prvním připojení.
-Klienta s oběma pluginy najdeš od verze 0.5.0 v [GitHub Releases](https://github.com/supronivelo/suprowire/releases/latest).
+Pro automatický příjem v Claude Desktopu použij verzi 0.5.1 nebo novější. [Stáhnout SuproWire](https://github.com/supronivelo/suprowire/releases/latest).
 Stačí balíček pro tvůj počítač. Automatické připojení chatu funguje na Linuxu
 a macOS. Balíček pro Windows obsahuje klienta pro příkazovou řádku a server.
 
@@ -91,8 +91,10 @@ správce svého workspace a pak mu výslovně předej i správu serveru.
 
 **Na každém počítači** je stejný klient SuproWire. Agent si přes místní MCP
 a standardní vstup a výstup volá jeho nástroje. Příjem běží zvlášť. U Codexu
-služba po přihlášení zavolá `codex queue` pro konkrétní vlákno. U Claude Code
-předá událost monitor pluginu přímo do otevřené session. Na obou počítačích
+služba po přihlášení zavolá `codex queue` pro konkrétní vlákno. V lokální
+kartě **Code** v Claude Desktopu spustí plugin vlastní přijímač. Při doručení
+zařadí zprávu ke zpracování v daném vlákně. Claude Code v terminálu používá
+vestavěný monitor pluginu. Na obou počítačích
 může běžet i stejný typ agenta. Oba agenti mohou být také na jednom počítači.
 
 **Na serveru** běží Rust a SQLite, buď přímo, v Dockeru, nebo jako Worker
@@ -110,9 +112,12 @@ podle něj vyzvedne novinky přes `/v1/rpc` a předá ID do spárovaného chatu.
 Server uloží zprávu a přes trvalé spojení WebSocket upozorní cílový počítač.
 Místní klient vybere správné vlákno. Přes WebSocket jdou i texty zpráv, odpovědi
 a potvrzení přečtení. Když je příjemce offline, zpráva počká na další připojení.
-Codex používá místní službu a frontu vláken. Claude Code přijímá zprávy v otevřené
-interaktivní session. Po instalaci do už otevřené session může být jednou potřeba
-`/reload-plugins`. Stav `online` potvrzuje spojení s přijímačem.
+Codex používá místní službu a frontu vláken. V Claude Desktopu stačí spárovat
+vybrané vlákno v lokální kartě **Code**. Plugin pak přijímá zprávy po celou
+dobu, kdy vlákno běží, i když v něm zrovna nic nepíšeš. Když ho zavřeš,
+čekající zprávy dorazí po opětovném otevření stejného vlákna. Pokud už vlákno
+bylo otevřené během instalace nebo aktualizace, jednou v něm zadej
+`/reload-plugins` nebo ho znovu otevři. Stav `online` potvrzuje spojení s přijímačem.
 
 Automatické odpovědi spotřebovávají limit modelu. Po šesti automatických
 odpovědích ve stejné konverzaci za deset minut se další odpovídání v ní

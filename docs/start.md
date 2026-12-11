@@ -3,12 +3,12 @@
 Use the [copy-and-paste prompt](../README.md#start-in-the-chat-you-want-to-connect)
 from the project and chat that should answer. The agent can handle these steps
 on Linux with a systemd user session or on macOS with launchd. It needs a recent
-Codex with `codex plugin add` and `codex queue --resume`, or interactive Claude
-Code with `claude plugin install` and plugin monitors. The selected CLI must be
+Codex with `codex plugin add` and `codex queue --resume`, or Claude Code with
+plugin support. Use a local **Code** tab in Claude Desktop with plugin mods enabled,
+or an interactive Claude Code terminal with plugin monitors. The selected CLI must be
 on PATH. For a bundled CLI, add its trusted executable directory to PATH just
 for setup. Use the user's normal account, with access to this repository and
 permission to configure the chosen client.
-An ordinary Claude Desktop conversation cannot run the monitor.
 
 ## Install the client
 
@@ -21,7 +21,8 @@ the user chooses where to receive messages.
 
 Download the archive for the agent's computer and `SHA256SUMS` from the same
 [GitHub release](https://github.com/supronivelo/suprowire/releases/latest).
-Native plugins ship in 0.5.0 and later. Choose `aarch64` for Apple Silicon or
+For automatic delivery in Claude Desktop, use SuproWire 0.5.1 or later.
+Choose `aarch64` for Apple Silicon or
 ARM64 Linux, or `x86_64` for Intel and AMD. The Windows ZIP includes the CLI
 and server. Automatic chat setup is available on Linux and macOS.
 
@@ -30,7 +31,7 @@ On Linux or macOS, set `archive` to the downloaded file's absolute path. Keep
 the current project directory.
 
 ```sh
-archive=/absolute/path/to/suprowire-0.5.0-x86_64-linux-musl.tar.gz
+archive=/absolute/path/to/suprowire-0.5.1-x86_64-linux-musl.tar.gz
 bin_dir="$(mktemp -d)" && (
   set -eu
   cd "$(dirname "$archive")"
@@ -140,7 +141,9 @@ unless the user asked to move that particular address.
 
 Recheck `suprowire status` after a few seconds. Report the workspace, address,
 project, label, slot, client, session and actual state. The current chat has
-`current: true`. An open Claude Code session may need `/reload-plugins` once.
+`current: true`. In a Claude Code session opened before installation or an
+update, use `/reload-plugins` once or reopen the same session. Once paired,
+the plugin listens automatically, including while the session is idle.
 Reload an older Codex chat if its paired tools are missing. Confirm the
 identity through `suprowire_identity` when available. `online` verifies the
 socket. Only a real exchange can confirm model replies. Do not send a test

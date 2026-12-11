@@ -236,7 +236,17 @@ enum Command {
     /// Run the background service for paired Codex threads.
     Daemon,
     /// Session-bound stdout for the Claude Code plugin monitor.
-    Monitor,
+    Monitor {
+        /// Signal the Desktop plugin's durable queue instead of writing terminal notifications.
+        #[arg(long)]
+        desktop: bool,
+    },
+    /// Fetch or confirm a delivery for the calling Claude Desktop session.
+    #[command(hide = true)]
+    DesktopNext {
+        #[arg(long, num_args=2, value_names=["GENERATION","MESSAGE_ID"])]
+        accepted: Vec<String>,
+    },
     /// Run the local stdio MCP server, optionally with Claude Code notices.
     Mcp {
         #[arg(long)]
@@ -316,8 +326,9 @@ async fn run(cli: Cli) -> Result<()> {
             )
             .await?
         }
-        Daemon => return pairing::supervise(Host::Codex).await,
-        Monitor => return pairing::supervise(Host::Claude).await,
+        Daemon => return pairing::supervise(Host::Codex, false).await,
+        Monitor { desktop } => return pairing::supervise(Host::Claude, desktop).await,
+        DesktopNext { accepted } => pairing::desktop_next(&accepted)?,
         Mcp {
             paired: Some(host), ..
         } => return mcp::serve(mcp::Source::Paired(host), false).await,
@@ -384,7 +395,8 @@ async fn run_profile(path: &Path, command: Command) -> Result<()> {
             | Incoming { .. }
             | Respond { .. }
             | Daemon
-            | Monitor => unreachable!(),
+            | Monitor { .. }
+            | DesktopNext { .. } => unreachable!(),
             Mcp { channel, .. } => return mcp::serve(mcp::Source::Fixed(client), channel).await,
             Receive { thread, state_dir } => {
                 return receiver::receive(client, thread, state_dir).await;

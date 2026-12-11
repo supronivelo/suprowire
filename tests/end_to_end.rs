@@ -1406,6 +1406,80 @@ async fn claude_monitors_only_the_selected_session_and_caps_auto_reply_loops() {
 }
 
 #[tokio::test]
+async fn desktop_keeps_notices_until_the_paired_session_accepts_them() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let right = Uuid::new_v4().to_string();
+    let other = Uuid::new_v4().to_string();
+    let session = |id: &str, args: &[&str]| session_cmd(root, "claude", id, args);
+    let start = || {
+        let mut child = session(&right, &["monitor", "--desktop"]).spawn().unwrap();
+        let lines = BufReader::new(child.stdout.take().unwrap()).lines();
+        (child, lines)
+    };
+    let (mut child, mut signals) = start();
+    value(&mut session(&right, &["connect", "--profile", "review"])).await;
+    online(root, &right).await;
+    let first = lab.send("Private message body").await;
+    let second = lab.send("Another private message").await;
+    // One startup signal and one per delivery. Stdout carries no mail or IDs.
+    for _ in 0..3 {
+        assert_eq!(
+            timeout(WAIT, signals.next_line())
+                .await
+                .unwrap()
+                .unwrap()
+                .as_deref(),
+            Some("inbox")
+        );
+    }
+
+    let peek = ["desktop-next"];
+    let notice = value(&mut session(&right, &peek)).await;
+    assert_eq!(notice["message_id"], first["id"]);
+    assert!(
+        !notice["prompt"]
+            .as_str()
+            .unwrap()
+            .contains("Private message body")
+    );
+    let generation = notice["generation"].as_str().unwrap();
+    let first_receipt = [
+        "desktop-next",
+        "--accepted",
+        generation,
+        first["id"].as_str().unwrap(),
+    ];
+    assert!(value(&mut session(&other, &first_receipt)).await.is_null());
+
+    child.kill().await.unwrap();
+    let (_reopened, mut signals) = start();
+    assert_eq!(
+        timeout(WAIT, signals.next_line())
+            .await
+            .unwrap()
+            .unwrap()
+            .as_deref(),
+        Some("inbox")
+    );
+    assert_eq!(value(&mut session(&right, &peek)).await, notice);
+    let next = value(&mut session(&right, &first_receipt)).await;
+    assert_eq!(next["message_id"], second["id"]);
+    assert_eq!(value(&mut session(&right, &first_receipt)).await, next);
+    let second_receipt = [
+        "desktop-next",
+        "--accepted",
+        generation,
+        second["id"].as_str().unwrap(),
+    ];
+    assert!(value(&mut session(&right, &second_receipt)).await.is_null());
+    let inbox = lab.cli("review", &["inbox"], b"").await;
+    let messages = inbox["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 2);
+    assert!(messages.iter().all(|m| m["read_at"].is_null()));
+}
+
+#[tokio::test]
 async fn pairing_requires_real_session_metadata_and_distinct_mailboxes() {
     let lab = Lab::new().await;
     let root = lab.root.path();
@@ -1498,7 +1572,7 @@ case "$host:$*" in
     "systemctl:--user daemon-reload"|"systemctl:--user enable suprowire.service"|"systemctl:--user restart suprowire.service") ;;
     "claude:plugin marketplace add "* ) test -f "$4/.claude-plugin/marketplace.json" ;;
     "codex:plugin marketplace add "* ) test -f "$4/.agents/plugins/marketplace.json" ;;
-    "codex:plugin add suprowire@supro-nivelo"|"claude:plugin install suprowire@supro-nivelo") ;;
+    "codex:plugin add suprowire@supro-nivelo"|"claude:plugin install suprowire@supro-nivelo"|"claude:plugin update suprowire@supro-nivelo --scope user") ;;
     *) exit 1 ;;
 esac
 "#;
@@ -1599,6 +1673,12 @@ async fn claude_install_merges_only_delivery_permissions_and_is_repeatable() {
     let plugin = catalog.join(settings["plugins"][0]["source"].as_str().unwrap());
     let log = fs::read_to_string(root.path().join("commands")).unwrap();
     assert_eq!(
+        log.matches("claude plugin update suprowire@supro-nivelo --scope user")
+            .count(),
+        2
+    );
+    assert!(plugin.join("hooks/desktop.js").is_file());
+    assert_eq!(
         log.matches("claude plugin install suprowire@supro-nivelo")
             .count(),
         2
@@ -1607,6 +1687,7 @@ async fn claude_install_merges_only_delivery_permissions_and_is_repeatable() {
         ".claude-plugin/plugin.json",
         ".mcp.json",
         "monitors/monitors.json",
+        "hooks/hooks.json",
     ] {
         let _: Value = serde_json::from_slice(&fs::read(plugin.join(path)).unwrap()).unwrap();
     }

@@ -70,7 +70,7 @@ fn db() -> Result<Connection> {
     )?;
     conn.busy_timeout(Duration::from_secs(3))?;
     conn.execute_batch("PRAGMA trusted_schema=OFF;")?;
-    if conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? == 0 {
+    if conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? < 2 {
         let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         if tx.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? == 0 {
             let legacy = tx
@@ -90,6 +90,13 @@ fn db() -> Result<Connection> {
                 )?;
             }
             tx.execute_batch("PRAGMA user_version=1;")?;
+        }
+        if tx.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? == 1 {
+            tx.execute_batch(
+                "ALTER TABLE notices ADD COLUMN desktop_pending INTEGER NOT NULL DEFAULT 0;
+                 CREATE INDEX desktop_pending_notices ON notices(generation,seq) WHERE desktop_pending=1;
+                 PRAGMA user_version=2;",
+            )?;
         }
         tx.commit()?;
     }
@@ -326,17 +333,51 @@ impl Binding {
         }
         Ok(())
     }
-    pub fn record(&self, mid: &str, tid: &str, seq: i64) -> Result<()> {
+    pub fn record(&self, mid: &str, tid: &str, seq: i64, desktop: bool) -> Result<()> {
         let changed = db()?.execute(
-            "INSERT INTO notices(generation,mid,tid,seq)
-             SELECT generation,?,?,? FROM bindings WHERE generation=? AND session IS NOT NULL
+            "INSERT INTO notices(generation,mid,tid,seq,desktop_pending)
+             SELECT generation,?,?,?,? FROM bindings WHERE generation=? AND session IS NOT NULL
              ON CONFLICT(generation,mid) DO UPDATE SET seq=excluded.seq",
-            params![mid, tid, seq, self.generation],
+            params![mid, tid, seq, desktop, self.generation],
         )?;
         if changed == 0 {
             return Err(not_paired());
         }
         Ok(())
+    }
+}
+
+/// The desktop host confirms queue acceptance separately from reading or answering mail.
+pub fn desktop_next(accepted: &[String]) -> Result<Value> {
+    let session = Host::Claude.session(None)?;
+    let mut conn = db()?;
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    match accepted {
+        [] => {}
+        [generation, mid] if canonical_id(generation) && canonical_id(mid) => {
+            tx.execute(
+                "UPDATE notices SET desktop_pending=0 WHERE mid=? AND generation=? AND generation IN
+                 (SELECT generation FROM bindings WHERE host='claude' AND session=?)",
+                params![mid, generation, session],
+            )?;
+        }
+        _ => return Err(Error::invalid("desktop delivery receipt")),
+    }
+    let next: Option<(String, String)> = tx
+        .query_row(
+            "SELECT generation,mid FROM notices JOIN bindings USING(generation)
+         WHERE host='claude' AND session=? AND desktop_pending=1 ORDER BY seq LIMIT 1",
+            [session],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    tx.commit()?;
+    match next {
+        Some((generation, mid)) if canonical_id(&generation) && canonical_id(&mid) => Ok(
+            json!({"generation":generation, "message_id":mid, "prompt":receiver::paired_notice(&mid)}),
+        ),
+        Some(_) => Err(Error::invalid("desktop delivery ID")),
+        None => Ok(Value::Null),
     }
 }
 
@@ -758,7 +799,7 @@ pub async fn handle(binding: &Binding, mid: &str, action: Action<'_>) -> Result<
 
 // One supervisor per machine for Codex. Claude starts a monitor in each interactive
 // session. An unpaired session never opens a profile or a network connection.
-pub async fn supervise(host: Host) -> Result<()> {
+pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
     use std::collections::HashMap;
     use tokio::{
         task::JoinHandle,
@@ -801,8 +842,10 @@ pub async fn supervise(host: Host) -> Result<()> {
         for binding in rows {
             tasks.entry(binding.generation.clone()).or_insert_with(|| {
                 tokio::spawn(async move {
-                    if let Err(e) = receiver::paired(&binding).await {
-                        let _ = binding.state(&e.code);
+                    if let Err(e) = receiver::paired(&binding, desktop).await {
+                        if e.code != "in_use" {
+                            let _ = binding.state(&e.code);
+                        }
                         eprintln!("SuproWire {}: {}", binding.agent, e);
                         // A previous Claude monitor or the server may still be releasing a socket.
                         let retry = if e.code == "in_use" || e.status == 409 {

@@ -21,6 +21,7 @@ jobs:
       - run: cargo +stable fmt --all -- --check
       - run: cargo +stable clippy --locked --all-targets -- -D warnings
       - run: cargo +stable test --locked
+      - run: node --test tests/claude_desktop.mjs
       - run: cargo +stable build --release --locked --bins
 
   container:

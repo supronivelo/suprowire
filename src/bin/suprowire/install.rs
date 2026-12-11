@@ -73,6 +73,8 @@ fn claude_plugin(dir: &Path) -> Result<()> {
         "README.md",
         ".mcp.json",
         "monitors/monitors.json",
+        "hooks/hooks.json",
+        "hooks/desktop.js",
         "skills/connect/SKILL.md",
         "skills/status/SKILL.md",
         "skills/workspace/SKILL.md",
@@ -152,7 +154,22 @@ async fn register_plugin(home: &Path, host: Host) -> Result<()> {
     } else {
         "install"
     };
-    plugin_command(home, host, &[verb.as_ref(), PLUGIN.as_ref()]).await
+    plugin_command(home, host, &[verb.as_ref(), PLUGIN.as_ref()]).await?;
+    if host == Host::Claude {
+        // Claude's install command keeps the cached version on an existing machine.
+        plugin_command(
+            home,
+            host,
+            &[
+                "update".as_ref(),
+                PLUGIN.as_ref(),
+                "--scope".as_ref(),
+                "user".as_ref(),
+            ],
+        )
+        .await?;
+    }
+    Ok(())
 }
 
 fn claude_permissions(home: &Path) -> Result<()> {

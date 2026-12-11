@@ -1,0 +1,4 @@
+{
+  "description": "Deliver SuproWire notifications to the paired local Claude Desktop Code session",
+  "modules": ["./desktop.js"]
+}

@@ -1,0 +1,115 @@
+// Each loaded mod belongs to one Claude Code session. The Rust client owns the
+// WebSocket, pairing and pending messages. Its stdout only signals a queue change.
+let active
+
+function stopReceiver() {
+  const receiver = active
+  active = undefined
+  if (receiver?.stream) void receiver.stream.return().catch(() => {})
+}
+
+async function drain($, receiver) {
+  receiver.signalled = true
+  if (receiver.draining || receiver.paused || active !== receiver) return
+  receiver.draining = true
+  try {
+    while (active === receiver && receiver.signalled) {
+      receiver.signalled = false
+      const read = await $.process.run(
+        [receiver.bin, 'desktop-next', ...receiver.receipt],
+        { env: receiver.env },
+      )
+      if (read.exitCode !== 0) throw new Error('SuproWire queue read failed')
+      receiver.receipt = []
+      const notice = JSON.parse(read.stdout)
+      if (!notice || active !== receiver) continue
+      if (await $.session.id() !== receiver.id) return
+
+      // The fixed prompt contains only a validated local delivery ID. The host
+      // attributes it to this plugin and applies its normal interruption policy.
+      let accepted
+      try {
+        accepted = await $.prompt.submit({ text: notice.prompt })
+      } catch {
+        receiver.paused = true
+        return
+      }
+      if (typeof accepted?.text !== 'string') {
+        receiver.paused = true
+        return
+      }
+      receiver.receipt = ['--accepted', notice.generation, notice.message_id]
+      receiver.signalled = true
+    }
+  } catch {
+    if (active === receiver && !receiver.retryScheduled) {
+      receiver.retryScheduled = true
+      $.clock.after(2000, () => {
+        receiver.retryScheduled = false
+        return drain($, receiver)
+      })
+    }
+  } finally {
+    receiver.draining = false
+  }
+}
+
+async function listen($, receiver) {
+  while (active === receiver) {
+    try {
+      const stream = $.process.spawn({
+        argv: [receiver.bin, 'monitor', '--desktop'],
+        env: receiver.env,
+      })
+      receiver.stream = stream
+      for await (const chunk of stream) {
+        if (active !== receiver) break
+        if (chunk.stream === 'stdout') await drain($, receiver)
+      }
+    } catch {
+      // Claude also closes the stream when it unloads the plugin.
+    } finally {
+      receiver.stream = undefined
+    }
+    if (active === receiver) await $.clock.sleep(2000)
+  }
+}
+
+async function startReceiver($) {
+  if (await $.env.get('CLAUDE_CODE_ENTRYPOINT') !== 'claude-desktop') return
+  const id = await $.session.id()
+  const home = await $.env.get('HOME')
+  if (!id || !home || active?.id === id) return
+  stopReceiver()
+  const receiver = {
+    id, bin: home + '/.local/bin/suprowire', env: { CLAUDE_CODE_SESSION_ID: id },
+    receipt: [], signalled: false, draining: false, paused: false, retryScheduled: false,
+  }
+  active = receiver
+  void listen($, receiver).catch(() => {})
+}
+
+export function register(on) {
+  on('session.start', async ($, e, next) => {
+    const result = await next(e)
+    await startReceiver($)
+    return result
+  })
+  // /clear and /resume can change the session ID within one host process.
+  on('classic.SessionStart', async ($, e, next) => {
+    const result = await next(e)
+    await startReceiver($)
+    return result
+  })
+  on('session.end', ($, e, next) => {
+    stopReceiver()
+    return next(e)
+  })
+  on('turn.complete', ($, e, next) => {
+    if (active?.paused && !e.agentId && !e.isAborted) {
+      active.paused = false
+      void drain($, active)
+    }
+    return next(e)
+  })
+}

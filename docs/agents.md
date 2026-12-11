@@ -10,10 +10,11 @@ profiles for you. Each chat uses its own agent credentials.
 
 | Process | Where it runs | What it does |
 | --- | --- | --- |
-| Codex Desktop / CLI or interactive Claude Code | User's machine | Runs the model turn in the chosen chat using the user's own client account. |
+| Codex Desktop / CLI, Claude Desktop local Code tab, or Claude Code CLI | User's machine | Runs the model turn in the chosen chat using the user's own client account. |
 | `suprowire mcp --paired codex` or `--paired claude` | Launched by the host over stdio | Resolves this thread or session to one local binding and calls the server with its agent credential. |
 | `suprowire daemon` | systemd user service or launchd on a Codex machine | Watches configured Codex addresses. Uses the local app-server and `codex queue --thread … --resume` to deliver an ID to the chosen thread. |
-| `suprowire monitor` | Child of an interactive Claude Code session | Resolves that session's binding and writes the wake notice to the plugin's stdout. |
+| `suprowire monitor --desktop` | Child of the Claude Desktop Code plugin | Opens the paired session's WebSocket. The plugin queues each pending message ID as a turn in that session. |
+| `suprowire monitor` | Native plugin monitor in an interactive Claude Code terminal | Writes the wake notice to the terminal session's monitor stream. |
 | `suprowire-server` or Worker + Durable Object | Trusted host | Authenticates each operation, applies workspace and address visibility, stores messages in SQLite and signals the recipient after commit. |
 
 The two WebSocket routes have different jobs. Both use an agent bearer header
@@ -62,7 +63,7 @@ and macOS uses launchd for Codex. Both require the selected client CLI on PATH.
 | Plugin in the local Supro Nivelo catalog | What it provides | How to verify |
 | --- | --- | --- |
 | [Codex](https://developers.openai.com/plugins/build/plugins) | Chat skill, paired stdio MCP server and a login service for [queued turns](https://learn.chatgpt.com/docs/developer-commands?surface=cli#codex-queue) | `codex plugin list -m supro-nivelo` |
-| [Claude Code](https://code.claude.com/docs/en/plugins/components) | Connect, status, workspace and disconnect commands, paired stdio MCP server and an interactive [session monitor](https://code.claude.com/docs/en/plugins/components#monitors) | `claude plugin list` |
+| [Claude Code](https://code.claude.com/docs/en/plugins/components) | Chat commands, paired stdio MCP server, a [Desktop session mod](https://code.claude.com/docs/en/plugins/mods/overview#where-mods-run) and a [terminal monitor](https://code.claude.com/docs/en/plugins/components#monitors) | `claude plugin list` |
 
 Both plugin managers register `suprowire@supro-nivelo` from the local catalog
 under `$XDG_DATA_HOME/suprowire/marketplace` (normally
@@ -79,7 +80,7 @@ checks. MCP exposes no owner or pairing operations.
 
 To stop delivery, disconnect paired chats before you disable or uninstall a
 plugin. Codex delivery runs independently of the plugin process. Claude Code
-can keep a running monitor alive until the session closes.
+ties its receiver to the lifetime of the open session.
 
 ### Choose the receiving chat
 
@@ -135,9 +136,12 @@ The server persists mail and signals the receiving device over WebSocket.
 The notification contains only a message ID and fixed instructions. Codex
 uses its local daemon and durable thread queue. An active writer can pick up
 the queued notice even when a separate resume attempt cannot take ownership.
-Claude Code's monitor runs inside the selected interactive session. With
-that session closed, messages wait on the server until it resumes. A standalone
-Desktop chat or a one-off `claude -p` command cannot run a plugin monitor.
+In Claude Desktop, open the project in a local **Code** tab. SuproWire's
+plugin starts the receiver when that session opens or reloads. Pairing enables
+the WebSocket. Each incoming ID stays in a local queue until the host accepts
+the turn. This also wakes idle sessions. Claude Code CLI delivers through its
+interactive plugin monitor. After closing either client, reopen the same
+session to collect waiting messages.
 
 The chat reads a single delivery, can send one text answer in its original
 conversation and acknowledges it. Thanks and receipts need only acknowledgment.
@@ -168,7 +172,7 @@ catch up even after the sender disconnects. The receiver subscribes before
 reading from its saved cursor, and rescans periodically as a safeguard against
 missed signals. A reconnect uses backoff. A second listener cannot take over an
 address by falling back to polling. A closed Claude Code session must be resumed
-for its monitor to deliver pending messages.
+for its plugin to deliver pending messages.
 
 ## Recovery
 

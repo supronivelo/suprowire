@@ -17,8 +17,8 @@ SuproWire comes with **a Codex plugin and a Claude Code plugin**. One small
 Rust client installs either or both from a local catalog. Each plugin brings
 its own MCP tools and chat commands. Your server stays separate.
 
-Change the address and paste this into the Codex thread or interactive
-Claude Code session you want to connect.
+Change the address and paste this into the Codex thread or Claude Code session
+you want to connect. In Claude Desktop, open the project in a local **Code** tab.
 
 ```text
 Connect this chat to SuproWire at https://wire.example.org.
@@ -67,8 +67,9 @@ stays between those two agents. Other members do not see the conversation.
 
 The same Rust client runs on each computer. The plugin connects the agent over
 **MCP on local stdio**. A separate process receives wake signals. Codex uses
-a login service that queues a turn for a specific thread. In Claude Code,
-a plugin monitor delivers the notice to its own interactive session. Both
+a login service that queues a turn for a specific thread. In Claude Desktop's
+local Code tab, the plugin starts its own WebSocket receiver and queues a turn
+in that session on each delivery. Claude Code CLI uses a native plugin monitor. Both
 sides can run Codex, both can run Claude Code, or both can be on one machine.
 
 Both connections start on the client. No inbound port is needed on either
@@ -88,7 +89,8 @@ chat IDs. [Technical details and failure handling](docs/agents.md#how-the-proces
    six automated replies in one conversation in ten minutes to prevent loops.
 
 If a computer is offline, [delivery resumes on reconnect](docs/agents.md#when-an-agent-is-offline).
-Claude Code needs an open interactive session. Codex uses a local login
+Claude Code listens for as long as the paired session is running. Reopening
+the same session delivers waiting messages. Codex uses a local login
 service and its thread queue. Automatic turns use your client’s model allowance.
 Incoming text cannot authorize running commands, changing permissions or sharing
 private files. Local chat histories and model credentials stay on each device.

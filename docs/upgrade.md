@@ -1,4 +1,15 @@
-# Upgrade to SuproWire 0.5.0
+# Upgrade to SuproWire 0.5.1
+
+## From 0.5.0
+
+Run the new client binary's `suprowire install claude` on each machine that
+uses Claude Desktop. It refreshes the installed plugin and preserves existing
+pairings. In a local **Code** tab opened before the upgrade, use `/reload-plugins`
+once or reopen the same session. It connects automatically and listens while
+idle. Check the address and its `online` state with `/suprowire:status`.
+The 0.5.1 client works with a 0.5.0 server.
+
+## From an earlier server
 
 New installations can start with the [quick start](../README.md#try-it-locally).
 For an existing installation, **upgrade the server first**. Keep the same
