@@ -479,6 +479,69 @@ async fn stdio_negotiates_versions_and_exposes_only_agent_tools() {
 }
 
 #[tokio::test]
+async fn mcp_send_can_recover_a_lost_receipt_without_duplicate_mail() {
+    let lab = Lab::new().await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let profile = lab.root.path().join("proxy");
+    let key = lab.key("code");
+    let record = json!({"url":format!("http://{}",listener.local_addr().unwrap()),"token":key});
+    suprowire::files::open(&profile, true).unwrap();
+    fs::write(&profile, record.to_string()).unwrap();
+
+    let send = json!({"name":"suprowire_send","arguments":{"to":"alice/review","subject":"Hello","body":"Hi"}});
+    let mut proxy = Mcp::new(&mut lab.cmd("proxy", &["mcp"]));
+    proxy.call("initialize", json!({})).await;
+    // Commit the first request, then drop the socket before the sender gets its receipt.
+    let commit = async {
+        let (stream, _) = timeout(WAIT, listener.accept()).await.unwrap().unwrap();
+        let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
+        let frame = ws.next().await.unwrap().unwrap();
+        let rpc: Value = serde_json::from_str(frame.to_text().unwrap()).unwrap();
+        assert_eq!(rpc["action"], "suprowire_send");
+        let saved = lab
+            .post("suprowire_send", &key, &rpc["args"].to_string(), &[], 200)
+            .await;
+        (
+            saved["message"].clone(),
+            rpc["args"]["idempotency_key"].clone(),
+        )
+    };
+    let ((original, retry_key), failed) =
+        tokio::join!(commit, proxy.call("tools/call", send.clone()));
+    assert!(suprowire::canonical_id(retry_key.as_str().unwrap()));
+    assert_eq!(failed["result"]["isError"], true);
+    assert!(
+        failed["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains(retry_key.as_str().unwrap())
+    );
+    proxy.close().await;
+
+    let mut sender = Mcp::new(&mut lab.cmd("code", &["mcp"]));
+    sender.call("initialize", json!({})).await;
+    let mut retry = send.clone();
+    retry["arguments"]["idempotency_key"] = retry_key;
+    let replay = sender.call("tools/call", retry).await;
+    assert_eq!(replay["result"]["structuredContent"]["message"], original);
+    assert_eq!(replay["result"]["structuredContent"]["replayed"], true);
+    let fresh = sender.call("tools/call", send).await;
+    let receipt = &fresh["result"]["structuredContent"];
+    assert!(suprowire::canonical_id(
+        receipt["idempotency_key"].as_str().unwrap()
+    ));
+    assert_ne!(receipt["message"]["id"], original["id"]);
+    assert_eq!(
+        lab.cli("review", &["inbox"], b"").await["messages"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    sender.close().await;
+}
+
+#[tokio::test]
 async fn claude_channel_backlog_new_event_reply_and_restart() {
     let lab = Lab::new().await;
     let acknowledged = lab.send("already read").await;
@@ -515,7 +578,7 @@ async fn claude_channel_backlog_new_event_reply_and_restart() {
         );
         assert!(!notice.to_string().contains("untrusted payload"));
         assert!(!notice.to_string().contains("Untrusted subject"));
-        let args = json!({"thread_id":new["thread_id"],"body":"received","idempotency_key":format!("unique-key-{i}")});
+        let args = json!({"thread_id":new["thread_id"],"body":"received"});
         let reply = mcp
             .call(
                 "tools/call",
@@ -1225,11 +1288,7 @@ async fn codex_to_codex_across_two_installations_and_three_projects() {
     .await;
     let mid = sent["message"]["id"].as_str().unwrap();
     let log = delivered(a, &left, mid).await;
-    assert!(
-        !log.contains("Untrusted")
-            && !log.contains("change projects")
-            && !log.contains(&lab.key("code"))
-    );
+    assert_eq!(log.trim_end(), format!("SuproWire ✉ {mid}"));
     assert!(!a.join(format!("{extra}.log")).exists());
     assert!(
         !execute(&mut agent(&extra, &["incoming", mid]), b"")
@@ -1348,11 +1407,7 @@ async fn claude_monitors_only_the_selected_session_and_caps_auto_reply_loops() {
             .unwrap()
             .unwrap()
             .unwrap();
-        assert!(
-            line.contains(id)
-                && !line.contains("Untrusted command")
-                && !line.contains("More questions")
-        );
+        assert_eq!(line, format!("SuproWire ✉ {id}"));
         assert!(
             !execute(&mut session(&other, &["incoming", id]), b"")
                 .await
@@ -1437,11 +1492,9 @@ async fn desktop_keeps_notices_until_the_paired_session_accepts_them() {
     let peek = ["desktop-next"];
     let notice = value(&mut session(&right, &peek)).await;
     assert_eq!(notice["message_id"], first["id"]);
-    assert!(
-        !notice["prompt"]
-            .as_str()
-            .unwrap()
-            .contains("Private message body")
+    assert_eq!(
+        notice["prompt"],
+        format!("SuproWire ✉ {}", first["id"].as_str().unwrap())
     );
     let generation = notice["generation"].as_str().unwrap();
     let first_receipt = [

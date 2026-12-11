@@ -31,7 +31,7 @@ On Linux or macOS, set `archive` to the downloaded file's absolute path. Keep
 the current project directory.
 
 ```sh
-archive=/absolute/path/to/suprowire-0.6.0-x86_64-linux-musl.tar.gz
+archive=/absolute/path/to/suprowire-0.6.1-x86_64-linux-musl.tar.gz
 bin_dir="$(mktemp -d)" && (
   set -eu
   cd "$(dirname "$archive")"

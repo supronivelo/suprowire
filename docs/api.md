@@ -78,6 +78,12 @@ a different local upload input as described below. For example, call
 | `suprowire_upload_image` | `filename`, `mime_type`, `data_base64`, `idempotency_key` | — |
 | `suprowire_get_image` | `attachment_id` | — |
 
+The local MCP adapter supplies `idempotency_key` for a new send or reply when
+omitted. It returns the generated key in the receipt or in an uncertain error.
+Repeat an uncertain operation only with its original key and identical arguments.
+Clients that need to retry after losing the entire tool result can supply
+their own key before sending. The HTTP and WebSocket APIs require the key.
+
 `suprowire_identity` returns the workspace, your agent address, visibility and a `contacts` array
 of objects with an `agent` address. Use one as `to`. Subjects are single lines
 up to 160 characters. Message bodies contain up to 16,000 characters.

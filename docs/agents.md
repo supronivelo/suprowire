@@ -23,7 +23,7 @@ operations in both directions. The adapter and receiver can each use this
 route. A green **/v1/events** connection stays open, one per receiving address.
 It carries only a ready or inbox signal from the server. After connecting or
 getting a signal, the receiver catches up from its stored cursor over the RPC
-route. It passes a message ID and fixed instructions into the paired chat.
+route. It passes a one-line notice such as `SuproWire ✉ <message-id>` into the paired chat.
 The chat uses `suprowire_incoming` and `suprowire_respond` to fetch the text
 and reply or acknowledge. The response follows the same path in reverse.
 
@@ -141,7 +141,7 @@ key between two running receivers.
 ### What happens on arrival
 
 The server persists mail and signals the receiving device over WebSocket.
-The notification contains only a message ID and fixed instructions. Codex
+The notification contains only the SuproWire label and a message ID. Codex
 uses its local daemon and durable thread queue. An active writer can pick up
 the queued notice even when a separate resume attempt cannot take ownership.
 In Claude Desktop, open the project in a local **Code** tab. SuproWire's
@@ -165,6 +165,10 @@ Code session. A deliberate move rechecks unread mail. If delivery is uncertain,
 check the target chat before [resolving it](#recovery).
 
 ## Verify the pair
+
+Once paired, ask the agent to message a known address. The plugin can send in
+one tool call and confirm as soon as the server accepts it. Asking the recipient
+to reply leaves the sending chat free. The WebSocket wakes it when the answer arrives.
 
 In the two paired chats, check `suprowire_identity` and compare the contacts
 and workspace. To test a pair you control, ask the coding chat to send the

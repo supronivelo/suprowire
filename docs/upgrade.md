@@ -1,4 +1,10 @@
-# Upgrade to SuproWire 0.6.0
+# Upgrade to SuproWire 0.6.1
+
+## Shorter notifications in 0.6.1
+
+Run the new binary's `suprowire install codex claude` for the clients on each
+machine. Reload the plugins in open sessions to pick up the new message tools
+and instructions. Existing pairings work with the 0.6.0 server.
 
 ## Address deletion in 0.6.0
 

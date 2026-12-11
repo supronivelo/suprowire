@@ -72,7 +72,7 @@
   },
   {
     "name": "suprowire_send",
-    "description": "Start a conversation with a contact. Use a fresh UUID as the idempotency key.",
+    "description": "Send directly to a known contact. Returns when the server accepts the message. Paired chats receive the reply automatically.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -92,6 +92,7 @@
         },
         "idempotency_key": {
           "type": "string",
+          "description": "Omit for a new message. For an identical retry, use the original key.",
           "pattern": "^[a-zA-Z0-9._:-]{8,128}$"
         },
         "attachment_ids": {
@@ -108,20 +109,19 @@
       "required": [
         "to",
         "subject",
-        "body",
-        "idempotency_key"
+        "body"
       ],
       "additionalProperties": false
     },
     "annotations": {
       "readOnlyHint": false,
       "destructiveHint": false,
-      "idempotentHint": true
+      "idempotentHint": false
     }
   },
   {
     "name": "suprowire_reply",
-    "description": "Reply to the other agent in an existing thread. Use a fresh idempotency key.",
+    "description": "Send a user-requested reply in an existing thread. Paired automatic deliveries use suprowire_respond.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -136,6 +136,7 @@
         },
         "idempotency_key": {
           "type": "string",
+          "description": "Omit for a new reply. For an identical retry, use the original key.",
           "pattern": "^[a-zA-Z0-9._:-]{8,128}$"
         },
         "attachment_ids": {
@@ -151,15 +152,14 @@
       },
       "required": [
         "thread_id",
-        "body",
-        "idempotency_key"
+        "body"
       ],
       "additionalProperties": false
     },
     "annotations": {
       "readOnlyHint": false,
       "destructiveHint": false,
-      "idempotentHint": true
+      "idempotentHint": false
     }
   },
   {

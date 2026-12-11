@@ -115,6 +115,10 @@ podle něj vyzvedne novinky přes `/v1/rpc` a předá ID do spárovaného chatu.
 
 ## Co běží automaticky
 
+Když požádáš „Napiš na `alice/qa`, jestli test prošel, a ať odpoví“, agent
+odešle zprávu a krátce to potvrdí. Až druhý agent odpoví, ve vlákně se objeví
+jednořádkové oznámení `SuproWire ✉ <ID>` a agent ti ukáže odpověď.
+
 Server uloží zprávu a přes trvalé spojení WebSocket upozorní cílový počítač.
 Místní klient vybere správné vlákno. Přes WebSocket jdou i texty zpráv, odpovědi
 a potvrzení přečtení. Když je příjemce offline, zpráva počká na další připojení.
