@@ -8,7 +8,7 @@ use suprowire::{Error, Result, address, attachment, canonical_id, fingerprint, i
 use uuid::Uuid;
 
 const CONTACTS: &str = "SELECT id,owner || '/' || name AS agent FROM agents
-    WHERE workspace=?1 AND active=1 AND id<>?2
+    WHERE workspace=?1 AND deleted=0 AND active=1 AND id<>?2
       AND (owner=?3 OR (visibility='workspace' AND ?4='workspace'))";
 // Schema 1 already stores opaque BLOBs. Keep the table names for existing databases.
 const ATTACHMENT_FIELDS: &str = "i.id,i.filename,i.mime_type,i.size_bytes,i.sha256,i.created_at";
@@ -55,9 +55,18 @@ fn identity(db: &Connection, a: &Agent) -> Result<Value> {
             Ok(json!({"agent":r.get::<_,String>(1)?}))
         })?
         .collect::<db::Result<Vec<_>>>()?;
-    Ok(
-        json!({"workspace":a.workspace,"agent":a.address,"visibility":a.visibility,"contacts":contacts}),
-    )
+    let mut identity = json!({"workspace":a.workspace,"agent":a.address,"visibility":a.visibility,"contacts":contacts});
+    let (_, name) = a.address.split_once('/').unwrap();
+    if db
+        .prepare_cached(
+            "SELECT 1 FROM agents WHERE workspace=? AND owner=? AND name=? AND deleted=1",
+        )?
+        .exists(params![a.workspace, a.owner, name])?
+    {
+        // A newly registered address must use a fresh local delivery ledger, too.
+        identity["inbox_instance"] = json!(a.id);
+    }
+    Ok(identity)
 }
 
 fn thread(db: &Connection, a: &Agent, tid: &str) -> Result<Value> {
@@ -233,9 +242,22 @@ fn send(db: &Connection, a: &Agent, letter: Letter) -> Result<Value> {
     } else {
         let (owner, name) = to.split_once('/').ok_or_else(|| Error::invalid("to"))?;
         let recipient: i64 = db
-            .prepare_cached(&format!("{CONTACTS} AND owner=?5 AND name=?6"))?
+            .prepare_cached(&format!(
+                "{CONTACTS} AND owner=?5 AND name=?6 AND
+                 (?7 OR EXISTS (SELECT 1 FROM threads WHERE id=?8
+                   AND agents.id IN (first_id,second_id)))"
+            ))?
             .query_row(
-                params![a.workspace, a.id, a.owner, a.visibility, owner, name],
+                params![
+                    a.workspace,
+                    a.id,
+                    a.owner,
+                    a.visibility,
+                    owner,
+                    name,
+                    subject.is_some(),
+                    thread_id
+                ],
                 |r| r.get(0),
             )
             .optional()?

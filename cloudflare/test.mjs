@@ -125,6 +125,18 @@ test("private mailbox, delivery, attachments and persistent credentials", { time
   assert.ok(inbox.messages[0].read_at);
   assert.equal(inbox.messages[0].id, message.id);
   assert.equal(hash(Buffer.from(await (await post(rotated, "suprowire_get_file", get)).arrayBuffer())), hash(bytes));
+  const { agent_id } = (await call(owner, "agents")).agents.find(row => row.agent === "alice/one");
+  const deletion = { name: "one", agent_id };
+  await call(bob, "delete_agent", deletion, 404);
+  assert.equal((await call(owner, "delete_agent", deletion)).changed, true);
+  const fresh = token();
+  await call(owner, "register", { name: "one", token: fresh });
+  assert.equal((await call(owner, "delete_agent", deletion)).changed, false);
+  assert.deepEqual((await call(fresh, "suprowire_inbox")).messages, []);
+  await call(fresh, "suprowire_get_file", get, 404);
+  await call(fresh, "suprowire_get_image", readImage, 404);
+  await call(rotated, "suprowire_reply", { thread_id: message.thread_id, body: "Old thread", idempotency_key: "old-target" }, 404);
+  assert.equal((await post(rotated, "suprowire_get_file", get)).status, 200);
 });
 
 test("empty installation, delegated administration and bidirectional WebSocket messages", { timeout: 30000 }, async t => {
@@ -188,8 +200,11 @@ test("empty installation, delegated administration and bidirectional WebSocket m
   })).data.message;
   assert.equal((await a.call("suprowire_inbox")).data.messages[0].id, reply.id);
   await b.call("suprowire_acknowledge", { message_id: message.id });
-  await call(user, "revoke", { name: "review" });
-  assert.equal((await b.call("suprowire_inbox")).status, 401);
+  const { agent_id } = (await call(user, "agents")).agents[0];
+  await call(owner, "delete_agent", { name: "review", agent_id }, 404);
+  await call(reviewer, "delete_agent", { name: "review", agent_id }, 401);
+  await call(user, "delete_agent", { name: "review", agent_id });
+  assert.equal((await b.call("suprowire_inbox")).status, 410);
   a.close(); b.close();
   await worker.dispose();
   worker = start(dir, null, token());

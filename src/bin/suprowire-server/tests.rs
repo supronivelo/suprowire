@@ -495,12 +495,77 @@ fn snapshot_includes_live_wal_and_never_clobbers() {
         snapshot
             .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
             .unwrap(),
-        1
+        2
     );
     let bytes = std::fs::read(copy).unwrap();
     for key in [&t.owner, &t.code, &t.review] {
         assert!(!bytes.windows(key.len()).any(|s| s == key.as_bytes()))
     }
+}
+
+#[test]
+fn upgrades_version_one_with_referenced_participants_and_attachment_data() {
+    let t = Team::new();
+    let file = t.ok(&t.code, "upload_image", t.upload_args())["attachment"]["id"].clone();
+    let unshared = t.ok(&t.code, "upload_image", t.upload_args())["attachment"]["id"].clone();
+    let mut args = t.send_args();
+    args["attachment_ids"] = json!([file]);
+    let message = t.ok(&t.code, "send", args)["message"].clone();
+    let path = t.root.path().join("live.sqlite");
+    drop(t.store);
+    // Reproduce the original unique address constraint and on-disk columns.
+    let legacy = Connection::open(&path).unwrap();
+    legacy.execute_batch(
+        "PRAGMA foreign_keys=OFF;
+         BEGIN;
+         CREATE TABLE original_agents(id INTEGER PRIMARY KEY, workspace TEXT NOT NULL, owner TEXT NOT NULL,
+           name TEXT NOT NULL, visibility TEXT NOT NULL, active INTEGER NOT NULL,
+           token_hash TEXT UNIQUE REFERENCES issued_keys(digest),
+           FOREIGN KEY(workspace,owner) REFERENCES owners(workspace,owner), UNIQUE(workspace,owner,name));
+         INSERT INTO original_agents SELECT id,workspace,owner,name,visibility,active,token_hash FROM agents;
+         DROP TABLE agents;
+         ALTER TABLE original_agents RENAME TO agents;
+         PRAGMA user_version=1;
+         COMMIT;"
+    ).unwrap();
+    drop(legacy);
+    let db = storage::initialize(&path, false).unwrap();
+    assert!(
+        !db.prepare("PRAGMA foreign_key_check")
+            .unwrap()
+            .exists([])
+            .unwrap()
+    );
+    let store = Store::new(path.clone(), db);
+    let reviewer = sha256(&t.review);
+    let inbox = store.call(&reviewer, "inbox", json!({})).unwrap().data;
+    assert_eq!(inbox["messages"][0], message);
+    assert_eq!(
+        store
+            .call(&reviewer, "get_image", json!({"attachment_id":file}))
+            .unwrap()
+            .data["attachment"]["id"],
+        file
+    );
+    let owner = sha256(&t.owner);
+    let directory = store.call(&owner, "agents", json!({})).unwrap().data;
+    let code = directory["agents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["agent"] == "alice/code")
+        .unwrap();
+    store
+        .call(
+            &owner,
+            "delete_agent",
+            json!({"name":"code","agent_id":code["agent_id"]}),
+        )
+        .unwrap();
+    let check = Connection::open(path).unwrap();
+    let mut image = check.prepare("SELECT 1 FROM images WHERE id=?").unwrap();
+    assert!(image.exists([file.as_str().unwrap()]).unwrap());
+    assert!(!image.exists([unshared.as_str().unwrap()]).unwrap());
 }
 
 #[test]

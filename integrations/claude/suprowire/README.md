@@ -15,6 +15,9 @@ run `/suprowire:connect` in a chosen session. Use `/suprowire:status` to see
 active addresses, `/suprowire:workspace` to manage a team, and
 `/suprowire:disconnect` before removing the plugin.
 
+Use `/suprowire:delete-address` with the workspace and full address to permanently
+remove one of your inboxes. The server releases the name for a new registration.
+
 Automatic replies consume model usage. Senders can request a text response.
 They cannot grant permission to execute commands or upload files. Credentials
 and local chat IDs stay outside the plugin. Only the server you configure

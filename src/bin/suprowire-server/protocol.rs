@@ -38,7 +38,7 @@ pub fn operation(route: &str) -> &str {
     match route {
         "claim" | "workspaces" | "create_workspace" | "members" | "set_role" | "server_role"
         | "me" | "enroll" | "agents" | "register" | "rotate" | "revoke" | "visibility"
-        | "invite" => route,
+        | "invite" | "delete_agent" => route,
         _ => match route
             .strip_prefix("suprowire_")
             .or_else(|| route.strip_prefix("relay_"))

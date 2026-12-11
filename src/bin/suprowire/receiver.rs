@@ -97,7 +97,13 @@ impl Ledger {
             .as_str()
             .filter(|s| suprowire::address(s))
             .ok_or_else(bad_response)?;
-        let mailbox = fingerprint(&json!([url, ws, agent]));
+        let mailbox = match identity.get("inbox_instance") {
+            None => fingerprint(&json!([url, ws, agent])),
+            Some(id) if id.as_i64().is_some_and(|id| id > 0) => {
+                fingerprint(&json!([url, ws, agent, id]))
+            }
+            Some(_) => return Err(bad_response()),
+        };
         let base = state_dir(dir, Some(&mailbox))?.join(mailbox);
         let guard = lock(&base.with_extension("lock"))?;
         let path = base.with_extension("db");

@@ -163,6 +163,8 @@ enum Management {
     Me,
     /// List your addresses, including their visibility.
     Agents,
+    /// Permanently delete one of your receiving addresses (OWNER/NAME).
+    DeleteAddress { address: String },
     /// Set which of your agents teammates can contact.
     Visibility {
         name: String,
@@ -207,6 +209,7 @@ pub async fn manage(options: Workspace, explicit: Option<&Path>) -> Result<Value
     match options.command {
         Management::Me => client.call("me", json!({})).await,
         Management::Agents => client.call("agents", json!({})).await,
+        Management::DeleteAddress { address } => pairing::delete_address(&client, &address).await,
         Management::Visibility { name, visibility } => {
             client
                 .call("visibility", json!({"name":name,"visibility":visibility}))

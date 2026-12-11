@@ -256,15 +256,19 @@ fn notify(
     {
         let _ = l.wake.try_send(());
     }
-    if matches!(action, "rotate" | "revoke") {
+    let deleted = action == "delete_agent" && result.data["changed"] == true;
+    if deleted || matches!(action, "rotate" | "revoke") {
         let target = (
             result.data["workspace"].as_str().unwrap().into(),
             result.data["agent"].as_str().unwrap().into(),
         );
-        if listeners
-            .get(&target)
-            .is_some_and(|l| Some(&l.key) != new_key.as_ref())
-        {
+        let Some(listener) = listeners.get(&target) else {
+            return;
+        };
+        if deleted {
+            // The reservation rechecks its credential before it can emit an event.
+            let _ = listener.wake.try_send(());
+        } else if Some(&listener.key) != new_key.as_ref() {
             listeners.remove(&target);
         }
     }

@@ -3,6 +3,8 @@
 mod accounts;
 #[path = "../../src/bin/suprowire-server/administration.rs"]
 mod administration;
+#[path = "../../src/bin/suprowire-server/schema.rs"]
+mod database_schema;
 mod db;
 #[path = "../../src/bin/suprowire-server/mailbox.rs"]
 mod mailbox;
@@ -23,11 +25,12 @@ fn failure(e: Error) -> JsValue {
 }
 
 #[wasm_bindgen]
-pub fn schema() -> String {
-    concat!(
-        include_str!("../../src/bin/suprowire-server/schema.sql"),
-        include_str!("../../src/bin/suprowire-server/administration.sql")
-    )
+pub fn schema(upgrade: bool) -> String {
+    if upgrade {
+        database_schema::UPGRADE
+    } else {
+        database_schema::CURRENT
+    }
     .into()
 }
 
@@ -62,13 +65,15 @@ pub fn request(
     let notify = result
         .recipient
         .map(|(ws, address)| format!("{ws}/{address}"));
-    let disconnect = matches!(action, "rotate" | "revoke").then(|| {
-        format!(
-            "{}/{}",
-            result.data["workspace"].as_str().unwrap(),
-            result.data["agent"].as_str().unwrap()
-        )
-    });
+    let disconnect = (matches!(action, "rotate" | "revoke")
+        || (action == "delete_agent" && result.data["changed"] == true))
+        .then(|| {
+            format!(
+                "{}/{}",
+                result.data["workspace"].as_str().unwrap(),
+                result.data["agent"].as_str().unwrap()
+            )
+        });
     // The transport only returns data. Hints and key digests stay in the object.
     Ok(
         json!({"data":result.data, "notify":notify,"disconnect":disconnect,"keep":new_key})

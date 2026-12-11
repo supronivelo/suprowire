@@ -1,4 +1,4 @@
-//! SQLite schema 1. One writer, reusable read connections and a single snapshot
+//! One writer, reusable read connections and a single snapshot
 //! per request. No locks or database handles cross an async suspension point.
 use crate::{
     accounts, mailbox,
@@ -35,8 +35,15 @@ pub fn initialize(path: &Path, create: bool) -> Result<Connection> {
     let mut db = connect(path)?;
     let id: i64 = db.query_row("PRAGMA application_id", [], |r| r.get(0))?;
     let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-    if (id, version) == (0x41524c59, 1) {
-        db.execute_batch(include_str!("administration.sql"))?;
+    if id == 0x41524c59 && (1..=2).contains(&version) {
+        if version == 1 {
+            let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            if tx.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? == 1 {
+                tx.execute_batch(crate::schema::UPGRADE)?;
+                tx.execute_batch("PRAGMA user_version=2;")?;
+            }
+            tx.commit()?;
+        }
         return Ok(db);
     }
     if id != 0
@@ -52,9 +59,8 @@ pub fn initialize(path: &Path, create: bool) -> Result<Connection> {
     }
     db.execute_batch("PRAGMA journal_mode=WAL;")?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    tx.execute_batch(include_str!("schema.sql"))?;
-    tx.execute_batch(include_str!("administration.sql"))?;
-    tx.execute_batch("PRAGMA application_id=0x41524C59; PRAGMA user_version=1;")?;
+    tx.execute_batch(crate::schema::CURRENT)?;
+    tx.execute_batch("PRAGMA application_id=0x41524C59; PRAGMA user_version=2;")?;
     tx.commit()?;
     Ok(db)
 }

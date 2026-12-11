@@ -106,6 +106,14 @@ in three different chats. A move with `--slot qa --replace` affects only QA.
 The default slot is `main`. A separate profile can be
 supplied explicitly on the first connection with `connect --profile PATH`.
 
+### Delete a receiving address
+
+From any chat configured with the owner's account, ask “Delete my receiving
+address alice/qa in workspace shop.” Claude Code also provides
+`/suprowire:delete-address`. Active receivers lose access. A new registration
+using that name gets its own empty inbox. Peers can read their previous threads
+and shared files. Use `suprowire disconnect` to pause delivery to a chat.
+
 ### Connect another computer
 
 Point both computers at the same HTTPS server and workspace. For example,

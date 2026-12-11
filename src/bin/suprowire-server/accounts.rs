@@ -77,7 +77,7 @@ pub fn disable(db: &Connection, workspace: &str, owner: &str) -> Result<()> {
         return Err(Error::new(404, "not_found", "Owner not found."));
     }
     db.execute(
-        "UPDATE agents SET token_hash=NULL,active=0 WHERE workspace=? AND owner=?",
+        "UPDATE agents SET token_hash=NULL,active=0 WHERE workspace=? AND owner=? AND deleted=0",
         [workspace, owner],
     )?;
     Ok(())
@@ -204,21 +204,32 @@ pub fn unauthorized() -> Error {
 }
 
 fn find_agent(db: &Connection, key: &str) -> Result<Option<Agent>> {
-    Ok(db
+    let result = db
         .prepare_cached(
-            "SELECT id,workspace,owner,owner || '/' || name,visibility
-               FROM agents WHERE token_hash=? AND active=1",
+            "SELECT id,workspace,owner,owner || '/' || name,visibility,deleted
+               FROM agents WHERE token_hash=? AND (active=1 OR deleted=1)",
         )?
         .query_row([key], |r| {
-            Ok(Agent {
-                id: r.get(0)?,
-                workspace: r.get(1)?,
-                owner: r.get(2)?,
-                address: r.get(3)?,
-                visibility: r.get(4)?,
-            })
+            Ok((
+                Agent {
+                    id: r.get(0)?,
+                    workspace: r.get(1)?,
+                    owner: r.get(2)?,
+                    address: r.get(3)?,
+                    visibility: r.get(4)?,
+                },
+                r.get::<_, bool>(5)?,
+            ))
         })
-        .optional()?)
+        .optional()?;
+    match result {
+        Some((_, true)) => Err(Error::new(
+            410,
+            "agent_deleted",
+            "This receiving address was deleted.",
+        )),
+        _ => Ok(result.map(|(agent, _)| agent)),
+    }
 }
 
 pub fn authenticate(db: &Connection, key: &str) -> Result<Agent> {
@@ -245,6 +256,10 @@ enum Manage {
     },
     Revoke {
         name: String,
+    },
+    DeleteAgent {
+        name: String,
+        agent_id: i64,
     },
     Visibility {
         name: String,
@@ -302,7 +317,13 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
     }
     if !matches!(
         action,
-        "me" | "agents" | "invite" | "register" | "rotate" | "revoke" | "visibility"
+        "me" | "agents"
+            | "invite"
+            | "register"
+            | "rotate"
+            | "revoke"
+            | "delete_agent"
+            | "visibility"
     ) {
         return Err(Error::new(404, "not_found", "Operation not found."));
     }
@@ -318,15 +339,15 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
         }
         Manage::Agents {} => {
             let mut query = db.prepare(
-                "SELECT owner || '/' || name, visibility, active FROM agents
-                                 WHERE workspace=? AND owner=? ORDER BY name",
+                "SELECT owner || '/' || name, visibility, active, id FROM agents
+                                 WHERE workspace=? AND owner=? AND deleted=0 ORDER BY name",
             )?;
             let agents = query
                 .query_map([ws, user], |r| {
                     let address: String = r.get(0)?;
                     let visibility: String = r.get(1)?;
                     let active: bool = r.get(2)?;
-                    Ok(json!({"agent":address,"visibility":visibility,"active":active}))
+                    Ok(json!({"agent":address,"visibility":visibility,"active":active,"agent_id":r.get::<_,i64>(3)?}))
                 })?
                 .collect::<db::Result<Vec<_>>>()?;
             return Ok(json!({"agents":agents}));
@@ -341,6 +362,38 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
             }
             return invite(db, ws, owner, Mode::Invite);
         }
+        Manage::DeleteAgent { name, agent_id } => {
+            valid_name(name)?;
+            let deleted: bool = db
+                .query_row(
+                    "SELECT deleted FROM agents WHERE id=? AND workspace=? AND owner=? AND name=?",
+                    params![agent_id, ws, user, name],
+                    |r| r.get(0),
+                )
+                .optional()?
+                .ok_or_else(|| Error::new(404, "not_found", "No such agent under this account."))?;
+            if !deleted {
+                let unshared = "SELECT i.id FROM images i WHERE i.agent_id=?
+                    AND NOT EXISTS (SELECT 1 FROM message_images mi WHERE mi.image_id=i.id)";
+                #[cfg(target_arch = "wasm32")]
+                db.execute(
+                    &format!("DELETE FROM file_parts WHERE image_id IN ({unshared})"),
+                    [*agent_id],
+                )?;
+                db.execute(
+                    &format!("DELETE FROM images WHERE id IN ({unshared})"),
+                    [*agent_id],
+                )?;
+                // Keep the retired digest so its receiver can distinguish deletion from revocation.
+                db.execute(
+                    "UPDATE agents SET active=0,deleted=1 WHERE id=?",
+                    [*agent_id],
+                )?;
+            }
+            return Ok(
+                json!({"workspace":ws,"agent":format!("{user}/{name}"),"agent_id":agent_id,"deleted":true,"changed":!deleted}),
+            );
+        }
         Manage::Register { name, .. }
         | Manage::Rotate { name, .. }
         | Manage::Revoke { name }
@@ -350,13 +403,14 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
     let address = format!("{user}/{agent}");
     let row = db
         .query_row(
-            "SELECT id,visibility,token_hash FROM agents WHERE workspace=? AND owner=? AND name=?",
+            "SELECT id,visibility,token_hash,active FROM agents WHERE workspace=? AND owner=? AND name=? AND deleted=0",
             [ws, user, agent],
             |r| {
                 Ok((
                     r.get::<_, i64>(0)?,
                     r.get::<_, String>(1)?,
                     r.get::<_, Option<String>>(2)?,
+                    r.get::<_, bool>(3)?,
                 ))
             },
         )
@@ -367,8 +421,8 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
     {
         check_visibility(visibility)?;
         let key = digest(token)?;
-        if let Some((_, old, prior)) = row {
-            if prior.as_ref() != Some(&key) || &old != visibility {
+        if let Some((_, old, prior, active)) = row {
+            if !active || prior.as_ref() != Some(&key) || &old != visibility {
                 return Err(Error::new(
                     409,
                     "already_exists",
@@ -382,12 +436,12 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
         }
         visibility.clone()
     } else {
-        let (id, old, prior) =
+        let (id, old, prior, active) =
             row.ok_or_else(|| Error::new(404, "not_found", "No such agent under this account."))?;
         match command {
             Manage::Rotate { token, .. } => {
                 let key = digest(&token)?;
-                if prior.as_ref() != Some(&key) {
+                if !active || prior.as_ref() != Some(&key) {
                     issue(db, &key)?;
                     db.execute(
                         "UPDATE agents SET token_hash=?,active=1 WHERE id=?",
@@ -397,10 +451,7 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
                 old
             }
             Manage::Revoke { .. } => {
-                db.execute(
-                    "UPDATE agents SET token_hash=NULL,active=0 WHERE id=?",
-                    [id],
-                )?;
+                db.execute("UPDATE agents SET active=0 WHERE id=?", [id])?;
                 return Ok(json!({"workspace":ws,"agent":address,"active":false}));
             }
             Manage::Visibility { visibility, .. } => {

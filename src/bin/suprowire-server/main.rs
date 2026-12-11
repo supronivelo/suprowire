@@ -3,6 +3,7 @@ mod administration;
 mod http;
 mod mailbox;
 mod protocol;
+mod schema;
 mod storage;
 use rusqlite as db;
 

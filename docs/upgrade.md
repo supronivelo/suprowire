@@ -1,6 +1,18 @@
-# Upgrade to SuproWire 0.5.1
+# Upgrade to SuproWire 0.6.0
 
-## From 0.5.0
+## Address deletion in 0.6.0
+
+Upgrade the server before deleting an address. The native server and the
+Cloudflare Worker migrate the address directory on startup and preserve
+existing IDs, messages, credentials and attachments. Take a database backup
+before upgrading a native server. Restoring a pre-upgrade backup is required
+to run a 0.5.x native server again.
+
+Install the 0.6.0 client with `suprowire install codex claude`, choosing the
+clients on this machine. Existing chats keep their pairings. An owner can
+delete an address with `suprowire workspace --workspace shop delete-address alice/qa`.
+
+## Desktop plugin changes since 0.5.0
 
 Run the new client binary's `suprowire install claude` on each machine that
 uses Claude Desktop. It refreshes the installed plugin and preserves existing

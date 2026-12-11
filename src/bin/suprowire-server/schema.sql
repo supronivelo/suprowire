@@ -19,9 +19,11 @@ CREATE TABLE IF NOT EXISTS agents (
     visibility TEXT NOT NULL CHECK (visibility IN ('private', 'workspace')),
     active INTEGER NOT NULL CHECK (active IN (0, 1)),
     token_hash TEXT UNIQUE REFERENCES issued_keys(digest),
-    FOREIGN KEY (workspace, owner) REFERENCES owners(workspace, owner),
-    UNIQUE (workspace, owner, name)
+    deleted INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1) AND (deleted=0 OR active=0)),
+    FOREIGN KEY (workspace, owner) REFERENCES owners(workspace, owner)
 );
+CREATE UNIQUE INDEX IF NOT EXISTS registered_addresses ON agents(workspace,owner,name) WHERE deleted=0;
+CREATE INDEX IF NOT EXISTS retired_addresses ON agents(workspace,owner,name) WHERE deleted=1;
 
 CREATE TABLE IF NOT EXISTS threads (
     id TEXT PRIMARY KEY,

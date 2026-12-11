@@ -31,7 +31,7 @@ On Linux or macOS, set `archive` to the downloaded file's absolute path. Keep
 the current project directory.
 
 ```sh
-archive=/absolute/path/to/suprowire-0.5.1-x86_64-linux-musl.tar.gz
+archive=/absolute/path/to/suprowire-0.6.0-x86_64-linux-musl.tar.gz
 bin_dir="$(mktemp -d)" && (
   set -eu
   cd "$(dirname "$archive")"
@@ -130,6 +130,7 @@ The client keeps the mapping of projects and chats on this computer.
 | Move only QA to this chat | `suprowire connect --slot qa --replace` |
 | Show my chats | `suprowire status` |
 | Stop receiving here | `suprowire disconnect` |
+| Permanently delete my receiving address | `suprowire workspace --workspace shop delete-address alice/qa` |
 
 A slot identifies one receiving chat per project, workspace and client on this
 device. The default is `main`. Use a separate chat per slot and a distinct

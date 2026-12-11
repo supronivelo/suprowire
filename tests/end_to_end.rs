@@ -1480,6 +1480,184 @@ async fn desktop_keeps_notices_until_the_paired_session_accepts_them() {
 }
 
 #[tokio::test]
+async fn deleting_an_address_is_scoped_and_safe_to_retry_after_name_reuse() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let session = Uuid::new_v4().to_string();
+    value(&mut session_cmd(
+        root,
+        "claude",
+        &session,
+        &["connect", "--profile", "review"],
+    ))
+    .await;
+    let old = lab.send("Original conversation").await;
+    let tid = old["thread_id"].as_str().unwrap();
+    let agents = lab.cli("owner", &["agents"], b"").await;
+    let review = agents["agents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["agent"] == "alice/review")
+        .unwrap();
+    let request = json!({"name":"review","agent_id":review["agent_id"]}).to_string();
+    lab.post("delete_agent", &lab.key("code"), &request, &[], 401)
+        .await;
+    let remove = ["workspace", "delete-address", "alice/review"];
+    let (mut socket, _) = connect_async(lab.ws("review")).await.unwrap();
+    assert!(
+        socket
+            .next()
+            .await
+            .unwrap()
+            .unwrap()
+            .to_text()
+            .unwrap()
+            .contains("ready")
+    );
+    let result = lab.cli("owner", &remove, b"").await;
+    assert_eq!(result["agent_id"], review["agent_id"]);
+    assert_eq!(result["changed"], true);
+    assert!(matches!(
+        timeout(WAIT, socket.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap(),
+        Message::Close(_)
+    ));
+    assert_eq!(lab.cli("owner", &remove, b"").await["changed"], false);
+    assert_eq!(
+        lab.cli("owner", &["agents"], b"").await["agents"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert!(
+        lab.cli("code", &["contacts"], b"").await["contacts"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        value(command(CLI, root).arg("status")).await["bindings"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    assert!(root.join("review").exists()); // The imported profile belongs to its caller.
+    lab.post("me", &lab.key("review"), "{}", &[], 410).await;
+    lab.post(
+        "rotate",
+        &lab.key("owner"),
+        &json!({"name":"review","token":suprowire::new_token().unwrap()}).to_string(),
+        &[],
+        404,
+    )
+    .await;
+
+    lab.cli(
+        "owner",
+        &["register", "review", "--out", "replacement"],
+        b"",
+    )
+    .await;
+    assert_eq!(
+        lab.post("delete_agent", &lab.key("owner"), &request, &[], 200)
+            .await["changed"],
+        false
+    );
+    // Simulate a successful server deletion whose HTTP response never
+    // reached the CLI. A fresh registration has appeared in the meantime.
+    rusqlite::Connection::open(root.join("state/bindings.db"))
+        .unwrap()
+        .execute(
+            "INSERT INTO address_deletions VALUES(?,'team','alice/review',?,NULL)",
+            rusqlite::params![lab.url, review["agent_id"].as_i64().unwrap()],
+        )
+        .unwrap();
+    assert_eq!(lab.cli("owner", &remove, b"").await["changed"], false);
+    assert!(
+        lab.cli("replacement", &["inbox"], b"").await["messages"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        lab.cli("code", &["thread", tid], b"").await["messages"][0]["id"],
+        old["id"]
+    );
+    lab.post(
+        "suprowire_thread",
+        &lab.key("replacement"),
+        &json!({"thread_id":tid}).to_string(),
+        &[],
+        404,
+    )
+    .await;
+    lab.post(
+        "suprowire_reply",
+        &lab.key("code"),
+        &json!({"thread_id":tid,"body":"Stale reply","idempotency_key":"old-thread-reply"})
+            .to_string(),
+        &[],
+        404,
+    )
+    .await;
+    let fresh = lab.send("New conversation").await;
+    assert_eq!(
+        lab.cli("replacement", &["inbox"], b"").await["messages"][0]["id"],
+        fresh["id"]
+    );
+    lab.cli("owner", &["revoke", "review"], b"").await;
+    assert_eq!(lab.cli("owner", &remove, b"").await["changed"], true);
+}
+
+#[tokio::test]
+async fn remote_deletion_removes_the_receiver_and_allows_explicit_pairing_again() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let session = Uuid::new_v4().to_string();
+    let chat = |args: &[&str]| session_cmd(root, "claude", &session, args);
+    lab.cli("owner", &["setup"], b"").await;
+    let connect = ["connect", "--name", "temp-review"];
+    value(&mut chat(&connect)).await;
+    let _receiver = chat(&["monitor", "--desktop"]).spawn().unwrap();
+    online(root, &session).await;
+    let mut elsewhere = lab.cmd(
+        "owner",
+        &["workspace", "delete-address", "alice/temp-review"],
+    );
+    elsewhere.env("SUPROWIRE_STATE_DIR", root.join("other-device"));
+    assert_eq!(value(&mut elsewhere).await["changed"], true);
+    timeout(WAIT, async {
+        while !value(&mut chat(&["status"])).await["bindings"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+        {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .expect("deleted receiver still paired");
+    value(&mut chat(&connect)).await;
+    online(root, &session).await;
+    let identity = value(&mut chat(&["contacts"])).await;
+    assert_eq!(identity["agent"], "alice/temp-review");
+    assert!(identity["inbox_instance"].as_i64().is_some_and(|id| id > 0));
+    value(&mut chat(&["disconnect"])).await;
+    assert_eq!(value(&mut elsewhere).await["changed"], true);
+    value(&mut chat(&["connect"])).await;
+    online(root, &session).await;
+    assert_eq!(
+        value(&mut chat(&["contacts"])).await["agent"],
+        "alice/temp-review"
+    );
+}
+
+#[tokio::test]
 async fn pairing_requires_real_session_metadata_and_distinct_mailboxes() {
     let lab = Lab::new().await;
     let root = lab.root.path();

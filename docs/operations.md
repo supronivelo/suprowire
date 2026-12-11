@@ -97,6 +97,11 @@ and restart its MCP process. Use a fresh name for an unrelated agent.
 Reverting visibility blocks future cross-owner messages including replies.
 Participants retain their prior history.
 
+An owner can permanently retire an address with `suprowire workspace
+--workspace shop delete-address alice/qa`. They can register the name again
+with a new key and an empty inbox. Existing conversations still belong to
+their original participants.
+
 If enrollment, registration or rotation is interrupted, keep the private
 `.pending` file and repeat the **same command and inputs**. The client reuses
 the original key. A completed profile is never overwritten. Inspect it with

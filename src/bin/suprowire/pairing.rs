@@ -70,7 +70,7 @@ fn db() -> Result<Connection> {
     )?;
     conn.busy_timeout(Duration::from_secs(3))?;
     conn.execute_batch("PRAGMA trusted_schema=OFF;")?;
-    if conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? < 2 {
+    if conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? < 3 {
         let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         if tx.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? == 0 {
             let legacy = tx
@@ -96,6 +96,13 @@ fn db() -> Result<Connection> {
                 "ALTER TABLE notices ADD COLUMN desktop_pending INTEGER NOT NULL DEFAULT 0;
                  CREATE INDEX desktop_pending_notices ON notices(generation,seq) WHERE desktop_pending=1;
                  PRAGMA user_version=2;",
+            )?;
+        }
+        if tx.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? == 2 {
+            tx.execute_batch(
+                "CREATE TABLE address_deletions(origin TEXT NOT NULL,workspace TEXT NOT NULL,
+                 agent TEXT NOT NULL,agent_id INTEGER NOT NULL,generation TEXT,PRIMARY KEY(origin,workspace,agent));
+                 PRAGMA user_version=3;"
             )?;
         }
         tx.commit()?;
@@ -478,7 +485,18 @@ async fn allocate(
             .prepare("SELECT 1 FROM bindings WHERE profile=?")?
             .exists([&path])?
     {
-        return Ok(path);
+        let default = profile::load(Path::new(&path))?;
+        match default.call("me", json!({})).await {
+            Ok(_) => return Ok(path),
+            Err(e) if e.code == "agent_deleted" => {}
+            Err(e) => return Err(e),
+        }
+        conn.execute(
+            "UPDATE accounts SET codex=CASE WHEN codex=?1 THEN NULL ELSE codex END,
+             claude=CASE WHEN claude=?1 THEN NULL ELSE claude END
+             WHERE origin=?2 AND (workspace=?3 OR (?3 IS NULL AND preferred=1))",
+            params![path, default.url, workspace],
+        )?;
     }
     let owner = owner.ok_or_else(|| Error::local(
         "profile_required",
@@ -506,6 +524,39 @@ async fn allocate(
     let path = files::parent(owner)
         .join("agents")
         .join(format!("{agent}.json"));
+    if path.try_exists()? {
+        let saved = profile::load(&path)?;
+        if saved.url != account.url {
+            return Err(wrong_identity());
+        }
+        if let Err(e) = saved.call("me", json!({})).await {
+            // A profile revoked by an older server can only report 401. The
+            // owner directory must also confirm that the name is free.
+            let retired = if e.code == "agent_deleted" {
+                true
+            } else if e.status == 401 {
+                let directory = account.call("agents", json!({})).await?;
+                !directory["agents"]
+                    .as_array()
+                    .ok_or_else(bad_response)?
+                    .iter()
+                    .any(|entry| {
+                        entry["agent"]
+                            .as_str()
+                            .and_then(|s| s.split_once('/'))
+                            .is_some_and(|(_, n)| n == agent)
+                    })
+            } else {
+                false
+            };
+            if !retired {
+                return Err(e);
+            }
+            // Only the installer-managed path can be replaced. Imported
+            // profiles supplied with --profile are owned by their callers.
+            std::fs::remove_file(&path)?;
+        }
+    }
     if !path.try_exists()? {
         profile::provision(
             &account,
@@ -606,10 +657,12 @@ pub async fn connect(opts: Destination, provided: Option<&Path>) -> Result<Value
         agent: String,
         origin: String,
         workspace: String,
+        generation: String,
+        credential: String,
     }
-    let prior = conn
+    let mut prior = conn
         .query_row(
-            "SELECT profile,session,label,agent,origin,workspace FROM bindings
+            "SELECT profile,session,label,agent,origin,workspace,generation,credential FROM bindings
          WHERE project=? AND host=? AND workspace=? AND slot=?",
             params![root, host.key(), selected, slot],
             |r| {
@@ -620,10 +673,27 @@ pub async fn connect(opts: Destination, provided: Option<&Path>) -> Result<Value
                     agent: r.get(3)?,
                     origin: r.get(4)?,
                     workspace: r.get(5)?,
+                    generation: r.get(6)?,
+                    credential: r.get(7)?,
                 })
             },
         )
         .optional()?;
+    // A disconnected slot may have been deleted on another computer while
+    // its receiver was closed. Only an explicit connect can register it again.
+    let mut retired_name = None;
+    if let Some(p) = &prior
+        && let Ok(saved) = profile::load(Path::new(&p.path))
+        && saved.url == p.origin
+        && fingerprint(&json!(saved.token)) == p.credential
+        && matches!(saved.call("me",json!({})).await, Err(e) if e.code=="agent_deleted")
+    {
+        let tx = conn.transaction()?;
+        forget_generation(&tx, &p.generation)?;
+        tx.commit()?;
+        retired_name = p.agent.split_once('/').map(|(_, n)| n.to_owned());
+        prior = None;
+    }
     if conn
         .prepare("SELECT 1 FROM bindings WHERE host=? AND session=? AND (project<>? OR slot<>? OR workspace<>?)")?
         .exists(params![host.key(),session,root,slot,selected])?
@@ -649,7 +719,15 @@ pub async fn connect(opts: Destination, provided: Option<&Path>) -> Result<Value
     } else if let Some(p) = &prior {
         p.path.clone()
     } else {
-        allocate(host, root, selected.as_deref(), slot, custom, opts.team).await?
+        allocate(
+            host,
+            root,
+            selected.as_deref(),
+            slot,
+            custom.or(retired_name.as_deref()),
+            opts.team,
+        )
+        .await?
     };
     let client = profile::load(Path::new(&path))?;
     let identity = client.call("suprowire_identity", json!({})).await?;
@@ -719,6 +797,103 @@ pub fn disconnect(host: Host) -> Result<Value> {
         params![Uuid::new_v4().to_string(), host.key(), session],
     )?;
     Ok(json!({"enabled":false,"changed":n>0,"client":host.key(),"session":session}))
+}
+
+fn forget_generation(conn: &Connection, generation: &str) -> Result<()> {
+    conn.execute(
+        "UPDATE accounts SET
+           codex=CASE WHEN codex=b.profile THEN NULL ELSE codex END,
+           claude=CASE WHEN claude=b.profile THEN NULL ELSE claude END
+         FROM bindings b WHERE b.generation=? AND accounts.origin=b.origin AND accounts.workspace=b.workspace",
+        [generation],
+    )?;
+    conn.execute("DELETE FROM notices WHERE generation=?", [generation])?;
+    conn.execute("DELETE FROM bindings WHERE generation=?", [generation])?;
+    Ok(())
+}
+
+pub async fn delete_address(client: &Client, agent: &str) -> Result<Value> {
+    if !address(agent) {
+        return Err(Error::invalid("full address (owner/name)"));
+    }
+    let (owner, name) = agent.split_once('/').unwrap();
+    let identity = client.call("me", json!({})).await?;
+    if identity["owner"] != owner || !matches!(identity["role"].as_str(), Some("admin" | "member"))
+    {
+        return Err(Error::new(
+            403,
+            "forbidden",
+            "Select an address belonging to this owner.",
+        ));
+    }
+    let ws = identity["workspace"]
+        .as_str()
+        .filter(|w| suprowire::name(w))
+        .ok_or_else(bad_response)?;
+    let _guard = receiver::lock(&receiver::state_dir(None, None)?.join("pairing.lock"))?;
+    let mut conn = db()?;
+    let target = [&client.url[..], ws, agent];
+    let pending = conn.query_row(
+        "SELECT agent_id,generation FROM address_deletions WHERE origin=? AND workspace=? AND agent=?",
+        target, |r| Ok((r.get::<_,i64>(0)?,r.get::<_,Option<String>>(1)?)),
+    ).optional()?;
+    let (id, generation) = if let Some(pending) = pending {
+        pending
+    } else {
+        let entries = client.call("agents", json!({})).await?;
+        let entries = entries["agents"].as_array().ok_or_else(bad_response)?;
+        let generation: Option<String> = conn
+            .query_row(
+                "SELECT generation FROM bindings WHERE origin=? AND workspace=? AND agent=?",
+                target,
+                |r| r.get(0),
+            )
+            .optional()?;
+        let Some(entry) = entries.iter().find(|row| row["agent"] == agent) else {
+            if let Some(gen_id) = &generation {
+                let tx = conn.transaction()?;
+                forget_generation(&tx, gen_id)?;
+                tx.commit()?;
+            }
+            return Ok(json!({"workspace":ws,"agent":agent,"deleted":true,"changed":false}));
+        };
+        let id = entry["agent_id"]
+            .as_i64()
+            .filter(|id| *id > 0)
+            .ok_or_else(|| {
+                Error::local(
+                    "server_upgrade_required",
+                    "Upgrade the SuproWire server to 0.6.0 or later to delete addresses.",
+                )
+            })?;
+        // Persist the target before the request. A retry cannot delete a new
+        // registration with the same name or remove a newly paired local chat.
+        conn.execute(
+            "INSERT INTO address_deletions VALUES(?,?,?,?,?)",
+            params![client.url, ws, agent, id, generation],
+        )?;
+        (id, generation)
+    };
+    let result = client
+        .call("delete_agent", json!({"name":name,"agent_id":id}))
+        .await?;
+    if result["workspace"] != ws
+        || result["agent"] != agent
+        || result["agent_id"] != id
+        || result["deleted"] != true
+    {
+        return Err(bad_response());
+    }
+    let tx = conn.transaction()?;
+    if let Some(gen_id) = generation {
+        forget_generation(&tx, &gen_id)?;
+    }
+    tx.execute(
+        "DELETE FROM address_deletions WHERE origin=? AND workspace=? AND agent=?",
+        target,
+    )?;
+    tx.commit()?;
+    Ok(result)
 }
 
 // The agent never chooses a recipient, credential, conversation or retry key for an automatic reply.
@@ -843,6 +1018,9 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
             tasks.entry(binding.generation.clone()).or_insert_with(|| {
                 tokio::spawn(async move {
                     if let Err(e) = receiver::paired(&binding, desktop).await {
+                        if e.status == 410 && retire_deleted_binding(&binding, &e).await.is_ok() {
+                            return;
+                        }
                         if e.code != "in_use" {
                             let _ = binding.state(&e.code);
                         }
@@ -859,4 +1037,19 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
             });
         }
     }
+}
+
+async fn retire_deleted_binding(binding: &Binding, error: &Error) -> Result<()> {
+    // A proxy can return an HTTP 410 on a WebSocket handshake. Confirm the
+    // SuproWire error with the same credential before removing any local state.
+    if error.code != "agent_deleted"
+        && !matches!(binding.client()?.call("me",json!({})).await, Err(e) if e.code=="agent_deleted")
+    {
+        return Err(bad_response());
+    }
+    let mut conn = db()?;
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    forget_generation(&tx, &binding.generation)?;
+    tx.commit()?;
+    Ok(())
 }

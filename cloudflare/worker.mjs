@@ -76,7 +76,8 @@ export class Mailbox extends DurableObject {
       return [[...cursor.raw()], cursor.rowsWritten];
     };
     ctx.storage.transactionSync(() => {
-      sql.exec(schema());
+      const columns = sql.exec("PRAGMA table_info(agents)").toArray();
+      sql.exec(schema(columns.length > 0 && !columns.some(column => column.name === "deleted")));
       sql.exec(`CREATE TABLE IF NOT EXISTS file_parts (
                 image_id TEXT NOT NULL REFERENCES images(id),
                 part INTEGER NOT NULL, data BLOB NOT NULL,
