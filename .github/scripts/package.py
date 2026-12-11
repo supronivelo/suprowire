@@ -45,9 +45,11 @@ def package(version, target):
     name = f"suprowire-{version}-{platform}"
     bundle = Path("target/bundle") / name
     (bundle / "bin").mkdir(parents=True)
-    for filename in ["LICENSE", "README.md", "SECURITY.md"]:
+    for filename in ["LICENSE", "README.md", "SECURITY.md", "CONTRIBUTING.md"]:
         shutil.copyfile(filename, bundle / filename)
     shutil.copytree("docs", bundle / "docs")
+    (bundle / "cloudflare").mkdir()
+    shutil.copyfile("cloudflare/README.md", bundle / "cloudflare/README.md")
     notices(target, bundle / "THIRD-PARTY-NOTICES.txt")
     with (bundle / "SHA256SUMS").open("w", encoding="ascii", newline="\n") as sums:
         for binary in ["suprowire", "suprowire-server"]:

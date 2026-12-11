@@ -19,9 +19,35 @@ needed. For a machine with both apps, `suprowire install codex claude` can set
 up both in advance. Installation alone leaves every chat disconnected until
 the user chooses where to receive messages.
 
-Use the current repository build with native plugin support. From a matching Linux Compose host, copy the
-client out of the running service to a private temporary directory. Otherwise
-use Rust 1.95+, Cargo and a C compiler to build the client.
+Download the archive for the agent's computer and `SHA256SUMS` from the same
+[GitHub release](https://github.com/supronivelo/suprowire/releases/latest).
+Native plugins ship in 0.5.0 and later. Choose `aarch64` for Apple Silicon or
+ARM64 Linux, or `x86_64` for Intel and AMD. The Windows ZIP includes the CLI
+and server. Automatic chat setup is available on Linux and macOS.
+
+On Linux or macOS, set `archive` to the downloaded file's absolute path. Keep
+`SHA256SUMS` beside it. This verifies and extracts the client without changing
+the current project directory.
+
+```sh
+archive=/absolute/path/to/suprowire-0.5.0-x86_64-linux-musl.tar.gz
+bin_dir="$(mktemp -d)" && (
+  set -eu
+  cd "$(dirname "$archive")"
+  file="$(basename "$archive")"
+  awk -v file="$file" '$2 == file { print; count++ } END { if (count != 1) exit 1 }' SHA256SUMS > "$bin_dir/selected.sha256"
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum -c "$bin_dir/selected.sha256"
+  else
+    shasum -a 256 -c "$bin_dir/selected.sha256"
+  fi
+  tar -xzf "$file" -C "$bin_dir" "${file%.tar.gz}/bin/suprowire"
+) && export PATH="$bin_dir/$(basename "$archive" .tar.gz)/bin:$PATH"
+```
+
+Check `suprowire --version` before connecting. Alternatively, copy the client
+from a matching Linux Compose host or build it with Rust 1.95+, Cargo and a
+C compiler.
 
 ```sh
 # In the server checkout, on a matching Linux machine

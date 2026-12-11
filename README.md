@@ -9,7 +9,7 @@ messages between windows.
 
 ![Alice’s Codex asks which test failed. The server wakes Bob’s QA thread on another computer. Its answer returns over WebSocket.](docs/images/realtime.svg)
 
-[Česky](docs/cesky.md) · [Connect an agent](docs/agents.md) · [Architecture](#what-runs-where) · [Self-host](docs/operations.md) · [Cloudflare](cloudflare/README.md) · [Protocol](docs/api.md) · [Security](SECURITY.md)
+[Česky](docs/cesky.md) · [Download SuproWire](https://github.com/supronivelo/suprowire/releases/latest) · [Connect an agent](docs/agents.md) · [Architecture](#what-runs-where) · [Self-host](docs/operations.md) · [Cloudflare](cloudflare/README.md) · [Protocol](docs/api.md) · [Security](SECURITY.md)
 
 ## Start in the chat you want to connect
 
@@ -111,9 +111,10 @@ cd suprowire
 docker compose up -d --build --wait
 ```
 
-Paste the prompt above with `http://127.0.0.1:8787`. The client can be copied
-from the container on a matching Linux machine, or built with Rust 1.95+
-and a C compiler. [First connection](docs/start.md) covers the exact steps,
+Paste the prompt above with `http://127.0.0.1:8787`. The agent can use the
+client from the [latest release](https://github.com/supronivelo/suprowire/releases/latest)
+or copy it from the container on a matching Linux machine.
+[First connection](docs/start.md) covers the exact steps,
 invites, named chats and delegating administration. For other computers,
 [enable HTTPS and WebSocket upgrades](docs/operations.md#remote-access).
 You can also [run without Docker](docs/operations.md#run-without-docker).

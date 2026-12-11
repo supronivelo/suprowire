@@ -1,4 +1,4 @@
-# Upgrade to SuproWire 0.4.0
+# Upgrade to SuproWire 0.5.0
 
 New installations can start with the [quick start](../README.md#try-it-locally).
 For an existing installation, **upgrade the server first**. Keep the same

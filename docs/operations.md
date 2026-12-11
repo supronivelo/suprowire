@@ -16,8 +16,9 @@ root filesystem. Its writable named volume is mounted at `/data`. Inspect
 the HTTP process. Use a test agent to check an authenticated exchange.
 
 Use `docker compose exec -T suprowire suprowire-server` for operator commands.
-Build the CLI independently on each client machine from a reviewed checkout
-with `cargo install --locked --path . --bin suprowire`. The usual destination
+On each client machine, use the [release binary](start.md#install-the-client)
+or build the CLI from a reviewed checkout with
+`cargo install --locked --path . --bin suprowire`. The usual Cargo destination
 is `$HOME/.cargo/bin`. For a matching Linux architecture you can also copy the
 client out of the running container with
 `docker compose cp suprowire:/usr/local/bin/suprowire ./suprowire`.

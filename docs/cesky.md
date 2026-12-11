@@ -11,6 +11,9 @@ zeptá, SuproWire probudí správné vlákno a odpověď se vrátí do stejné k
 SuproWire má dva pluginy, jeden pro Codex a druhý pro Claude Code. Na počítači
 sdílejí malého klienta v Rustu. Plugin přidá agentovi nástroje a příkazy, klient
 se stará o spojení se serverem. Instalaci vyřídí agent při prvním připojení.
+Klienta s oběma pluginy najdeš od verze 0.5.0 v [GitHub Releases](https://github.com/supronivelo/suprowire/releases/latest).
+Stačí balíček pro tvůj počítač. Automatické připojení chatu funguje na Linuxu
+a macOS. Balíček pro Windows obsahuje klienta pro příkazovou řádku a server.
 
 Změň jen adresu serveru a vlož tento text do vybraného vlákna.
 
