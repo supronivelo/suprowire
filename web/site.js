@@ -40,8 +40,65 @@ document.addEventListener('keydown', event => {
   }
 });
 
-// This walkthrough is a simulation. No messages leave the page.
+// The illustration and walkthrough are simulations. No messages leave the page.
 const local = (en, cs) => lang === 'cs' ? cs : en;
+
+function animateConversation() {
+  const art = document.querySelector('.art');
+  const image = art.querySelector('.computers');
+  const motion = art.querySelector('.motion');
+  const question = art.querySelector('.ask > span');
+  const answer = art.querySelector('.answer > span');
+  const messages = [
+    [question.textContent, answer.textContent],
+    [local('How do I list orders?', 'Jak načtu objednávky?'), 'GET /v2/orders'],
+    [local('Where’s the typo?', 'Kde je překlep?'), 'README.md:12']
+  ];
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let index = 0;
+  let paused = false;
+  let visible = true;
+
+  function showMessage(i) {
+    index = i;
+    [question.textContent, answer.textContent] = messages[i];
+  }
+
+  function playback() {
+    art.classList.toggle('frozen', paused || !visible || document.hidden);
+    motion.title = paused ? local('Resume animation', 'Pokračovat v animaci')
+      : local('Pause animation', 'Pozastavit animaci');
+    motion.setAttribute('aria-label', motion.title);
+    motion.querySelector('use').setAttribute('href', paused ? '#play' : '#pause');
+  }
+
+  function enableMotion() {
+    const enabled = !reduced.matches && image.naturalWidth > 0;
+    motion.hidden = !enabled;
+    art.classList.toggle('live', enabled);
+    if (!enabled) showMessage(0);
+    playback();
+  }
+
+  // Change both lines while they are transparent, using the cable as the clock.
+  art.querySelector('.question').addEventListener('animationiteration', () => {
+    showMessage((index + 1) % messages.length);
+  });
+  motion.addEventListener('click', () => {
+    paused = !paused;
+    playback();
+  });
+  new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    playback();
+  }).observe(art);
+  document.addEventListener('visibilitychange', playback);
+  reduced.addEventListener('change', enableMotion);
+  if (image.complete) enableMotion();
+  else image.addEventListener('load', enableMotion, { once: true });
+}
+animateConversation();
+
 const scenarios = [
   {
     peer: 'alice/qa',

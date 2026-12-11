@@ -44,6 +44,10 @@ Cloudflare manages HTTPS and the following settings independently of the workflo
 
 ## Preview checks
 
+- Watch the opening illustration in both languages. Each question travels
+  to Claude Code, followed by a reply and a reaction from Codex. Pause and
+  resume, then scroll away and back. With reduced motion or JavaScript
+  disabled, the first exchange should remain visible without animation.
 - Try the three sample conversations, pause, skip a step and replay.
   The walkthrough uses fictional agents and sends no messages.
 - Try both setup modes. Only the local Docker mode suggests starting a server.

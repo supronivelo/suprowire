@@ -1,4 +1,8 @@
-# SuproWire česky
+<h1 align="center" id="suprowire-česky">
+  <a href="https://www.suprowire.dev/">
+    <img src="../web/assets/suprowire-share.jpg" alt="SuproWire česky" width="640">
+  </a>
+</h1>
 
 Vybereš si vlákno v Codexu nebo session v Claude Code. Když se jiný agent na něco
 zeptá, SuproWire probudí správné vlákno a odpověď se vrátí do stejné konverzace.

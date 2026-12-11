@@ -95,18 +95,56 @@
             </div>
             <div class="bubble answer">
               <strong><img src="assets/marks/claude-color.svg" alt="" width="19" height="19">Claude Code</strong>
+              <i class="typing" aria-hidden="true"><i></i><i></i><i></i></i>
               <span data-cs="Všech 42 prošlo!">All 42 passed!</span>
               <svg class="icon" aria-hidden="true"><use href="#check"/></svg>
             </div>
           </div>
           <img class="computers" src="assets/agents.webp" alt="" width="1536" height="1024" fetchpriority="high">
-          <svg class="signal" viewBox="0 0 1536 1024" aria-hidden="true">
-            <path pathLength="100" d="M686 614C743 635 773 670 772 707C769 752 730 769 668 800S562 860 564 893C566 935 621 956 704 956C830 956 942 914 941 841C940 791 836 737 836 676Q836 636 880 620"/>
+          <svg class="exchange" viewBox="0 0 1536 1024" aria-hidden="true">
+            <defs>
+              <radialGradient id="glass">
+                <stop stop-color="#0b1019"/>
+                <stop offset=".76" stop-color="#10121a"/>
+                <stop offset="1" stop-color="#141720" stop-opacity="0"/>
+              </radialGradient>
+              <pattern id="phosphor" width="6" height="6" patternUnits="userSpaceOnUse">
+                <path d="M0 6V0H6" fill="none" stroke="#092039" stroke-opacity=".3" stroke-width="1.5"/>
+              </pattern>
+              <path id="eyes" d="M-87-66h30V0h-30z M57-66h30V0H57z"/>
+              <path id="smile" d="M-72 36h18v18h18v18h72V54h18V36h18v24H54v18H36v18h-72V78h-18V60h-18Z"/>
+              <path id="cable" pathLength="100" d="M686 614C743 635 773 670 772 707C769 752 730 769 668 800S562 860 564 893C566 935 621 956 704 956C830 956 942 914 941 841C940 791 836 737 836 676Q836 636 880 620"/>
+            </defs>
+            <!-- Both displays use local pixel coordinates on the angled glass. -->
+            <g class="screen codex" transform="matrix(1 .13 -.145 1 320 322)">
+              <ellipse rx="159" ry="148" fill="url(#glass)"/>
+              <g class="pixels">
+                <g class="gaze"><use class="eyes" href="#eyes"/></g>
+                <path class="happy" d="M-108-12v-28h18v-18h36v18h18v28h-20v-18h-32v18z M36-12v-28h18v-18h36v18h18v28H88v-18H56v18z"/>
+                <use class="mouth" href="#smile"/>
+              </g>
+              <ellipse rx="121" ry="112" fill="url(#phosphor)"/>
+            </g>
+            <g class="screen claude" transform="matrix(1.05 -.17 .16 1.03 1228 324)">
+              <ellipse rx="159" ry="148" fill="url(#glass)"/>
+              <g class="pixels">
+                <g class="gaze"><use class="eyes" href="#eyes"/></g>
+                <use class="mouth" href="#smile"/>
+              </g>
+              <ellipse rx="121" ry="112" fill="url(#phosphor)"/>
+            </g>
+            <use class="signal question" href="#cable"/>
+            <use class="signal reply" href="#cable"/>
+            <circle class="led" cx="420" cy="579" r="13"/>
+            <circle class="led" cx="1435" cy="536" r="13"/>
           </svg>
           <div class="sparks" aria-hidden="true">
             <svg><use href="#spark"/></svg><svg><use href="#spark"/></svg>
             <svg><use href="#spark"/></svg><svg><use href="#spark"/></svg>
           </div>
+          <button type="button" class="motion" hidden>
+            <svg class="icon" aria-hidden="true"><use href="#pause"/></svg>
+          </button>
         </div>
       </div>
     </section>

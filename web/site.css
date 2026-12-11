@@ -97,12 +97,15 @@ em { color: var(--blue); font-style: normal }
   mask-image: radial-gradient(ellipse at 52% 47%, #000 13%, #000a 47%, transparent 72%);
 }
 .computers { display: block; width: 100%; height: auto; filter: drop-shadow(0 13px 10px rgb(61 83 126 / 12%)) }
-.signal { position: absolute; inset: auto 0 0; width: 100%; fill: none; stroke: #cefffb; stroke-linecap: round; stroke-width: 10px; stroke-dasharray: 4 120; stroke-dashoffset: 6; filter: drop-shadow(0 0 7px #42fbe5); pointer-events: none }
-.signal path { animation: exchange 4s ease-in-out .5s }
-@keyframes exchange {
-  0%, 100% { stroke-dashoffset: 6 }
-  38%, 62% { stroke-dashoffset: -102 }
+.exchange, .typing { display: none }
+.motion {
+  position: absolute; right: 0; bottom: -1%; z-index: 1;
+  width: 34px; height: 34px; border-radius: 50%; color: #506786;
+  background: #ffffffde; border: 1px solid #d7e0f0; box-shadow: 0 2px 6px #1232650d;
 }
+.motion:not([hidden]) { display: grid; place-items: center }
+.motion:hover { color: var(--blue); background: white; border-color: #abc2fd }
+.motion .icon { width: 16px; height: 16px }
 .speakers { position: absolute; inset: 0; z-index: 1 }
 .bubble {
   --edge: #d7e0f0;
@@ -127,6 +130,116 @@ em { color: var(--blue); font-style: normal }
 .sparks svg:nth-child(2) { left: 51%; top: 11%; color: #28c6aa; width: 3.1cqw }
 .sparks svg:nth-child(3) { right: -4.5%; top: 26%; width: 5.2cqw }
 .sparks svg:nth-child(4) { right: -2%; top: 22%; width: 2.15cqw; color: #76a3ff }
+
+/* One conversation per cycle. The question crosses at 10–26%, the reply at 46–62%. */
+.art.live { --cycle: 8s; --reply: calc(var(--cycle) * .36) }
+.live * { animation-duration: var(--cycle); animation-iteration-count: infinite }
+.live.frozen * { animation-play-state: paused }
+.live .exchange { display: block; position: absolute; inset: auto 0 0; width: 100%; pointer-events: none }
+.signal {
+  --start: 7; --end: -102;
+  fill: none; stroke: #dbffff; stroke-linecap: round; stroke-width: 11;
+  stroke-dasharray: 5 120; stroke-dashoffset: var(--start);
+  filter: drop-shadow(0 0 8px #00d9ff);
+}
+.live .signal { animation-name: transmit-light; animation-timing-function: cubic-bezier(.36,.09,.64,.91) }
+.live .reply { --start: -102; --end: 7; stroke: #99ffde; filter: drop-shadow(0 0 8px #00ffae); animation-delay: var(--reply) }
+@keyframes transmit-light {
+  0%, 10% { stroke-dashoffset: var(--start) }
+  26%, 100% { stroke-dashoffset: var(--end) }
+}
+.live .led { fill: #f2ffbd; filter: drop-shadow(0 0 14px #c3ff40); opacity: 0; animation-name: activity }
+.live .led:last-child { animation-name: reply-activity }
+@keyframes activity {
+  8%, 13%, 60%, 65% { opacity: 0 }
+  10%, 62% { opacity: 1 }
+}
+@keyframes reply-activity {
+  24%, 29%, 44%, 49% { opacity: 0 }
+  26%, 46% { opacity: 1 }
+}
+
+.codex .pixels { fill: #37e0ff; filter: drop-shadow(0 0 6px #0070ff) drop-shadow(0 0 18px #003dff) }
+.claude .pixels { fill: #70ffcf; filter: drop-shadow(0 0 6px #00ff91) drop-shadow(0 0 18px #00ad60) }
+.live .eyes, .live .mouth { transform-box: fill-box; transform-origin: center }
+.live .eyes { animation-name: blink }
+.live .claude .eyes { animation-delay: calc(var(--cycle) * .1) }
+@keyframes blink {
+  15%, 17.5%, 77%, 79.5% { transform: none }
+  16%, 78% { transform: scaleY(.1) }
+}
+.live .mouth { animation-name: speak }
+.live .claude .mouth { animation-delay: var(--reply) }
+@keyframes speak {
+  0%, 5%, 10% { transform: none }
+  2%, 7% { transform: translateY(6px) scale(.8, 1.3) }
+}
+.live .codex .gaze { animation-name: follow-reply }
+.live .happy { animation-name: smile; opacity: 0 }
+.live .claude .gaze { animation-name: think }
+@keyframes follow-reply {
+  6%, 75% { transform: none }
+  12%, 41% { transform: translate(15px, -4px) }
+  48%, 59% { transform: translate(10px, 9px) }
+  61%, 72% { opacity: 1 }
+  62%, 71% { opacity: 0 }
+}
+@keyframes smile {
+  61%, 72% { opacity: 0 }
+  62%, 71% { opacity: 1 }
+}
+@keyframes think {
+  16%, 62% { transform: none }
+  21%, 26% { transform: translate(-13px, 8px) }
+  30%, 34% { transform: translate(6px, -15px) }
+  38%, 57% { transform: translate(-16px, -3px) }
+}
+
+.live .bubble { white-space: nowrap; min-width: max(12.35em, 37.7cqw); animation-name: lift; --halo: #3775ff24 }
+.live .answer { min-width: 11em; animation-delay: var(--reply); --halo: #18c5a835 }
+@keyframes lift {
+  0%, 11% { transform: none; outline: 0 solid transparent }
+  5% { transform: translateY(-.33em); outline: .22em solid var(--halo) }
+}
+.live .bubble > span { display: inline-block; animation-name: ask }
+.live .answer > span { animation-name: answer }
+@keyframes ask {
+  0% { opacity: 0; transform: translateY(.22em) }
+  4%, 96% { opacity: 1; transform: none }
+  100% { opacity: 0; transform: translateY(-.22em) }
+}
+@keyframes answer {
+  0%, 35% { opacity: 0; transform: translateY(.22em) }
+  39%, 96% { opacity: 1; transform: none }
+  100% { opacity: 0; transform: translateY(-.22em) }
+}
+.live .typing { display: inline-flex; position: absolute; gap: .22em; align-items: center; height: 1.35em; animation-name: writing }
+.typing i { width: .32em; height: .32em; border-radius: 50%; background: #5273af; animation-name: type-dot }
+.typing i:nth-child(2) { animation-delay: .1s }
+.typing i:nth-child(3) { animation-delay: .2s }
+@keyframes writing {
+  0%, 25% { opacity: .5 }
+  27%, 34% { opacity: 1 }
+  36%, 100% { opacity: 0 }
+}
+@keyframes type-dot {
+  26%, 31%, 36% { transform: none }
+  28%, 33% { transform: translateY(-.32em) }
+}
+.live .answer .icon { animation-name: received }
+@keyframes received {
+  0%, 61%, 100% { opacity: 0; transform: scale(.4) }
+  64% { opacity: 1; transform: scale(1.25) }
+  67%, 96% { opacity: 1; transform: none }
+}
+.live .sparks svg { animation-name: twinkle }
+.live .sparks svg:first-child { animation-delay: var(--reply) }
+.live .sparks svg:nth-child(2) { animation-delay: .24s }
+.live .sparks svg:last-child { animation-delay: .14s }
+@keyframes twinkle {
+  21%, 33% { transform: none }
+  26% { transform: scale(1.3) rotate(15deg) }
+}
 
 .tech { border-block: 1px solid var(--line) }
 .tech ul { padding: 30px 0; display: flex; align-items: center; justify-content: space-between; gap: 20px; list-style: none }
@@ -164,15 +277,24 @@ h2 { font-size: clamp(42px, 3.75vw, 56px); letter-spacing: -.05em; font-weight: 
 .node code, .transport, .prompt { font: 13px var(--mono); color: #536682 }
 .node.offline span { filter: grayscale(1); opacity: .6 }
 .wire { position: relative; width: calc(100% + 28px); margin-top: calc(var(--tile)/2); height: 2px; background: repeating-linear-gradient(to right,#afbfdd 0 5px, transparent 5px 10px); z-index: -1 }
-.wire.active { background: var(--blue) }
-.wire.active::after { content: ''; position: absolute; top: -4px; left: 50%; width: 10px; height: 10px; background: var(--blue); border-radius: 50%; box-shadow: 0 0 0 5px #265cfa21 }
+#demo { --signal: var(--blue); --halo: #265cfa21 }
+#demo.returning { --signal: #0c9d81; --halo: #0c9d8126 }
+.wire.active { background: var(--signal) }
+.wire.active::after { content: ''; position: absolute; top: -4px; left: 50%; width: 10px; height: 10px; background: var(--signal); border-radius: 50%; box-shadow: 0 0 0 5px var(--halo) }
 .running .wire.active::after { animation: transmit 2.1s ease-in-out infinite }
 .returning .wire.active::after { animation-direction: reverse }
-.arrived .wire.active::after { animation: transmit 1s ease-in-out reverse }
+.arrived .wire.active::after { animation: transmit 1s ease-in-out reverse forwards }
 @keyframes transmit {
   from { left: 0; opacity: 0 }
   20%, 80% { opacity: 1 }
   to { left: calc(100% - 8px); opacity: 0 }
+}
+.running:not(.returning) .wire.active + .node span,
+.running.returning .node:has(+ .wire.active) span { animation: receive 2.1s ease-in-out infinite }
+.arrived .node:first-child span { animation: receive 1s ease-in-out }
+@keyframes receive {
+  0%, 75%, 100% { transform: none; outline: 0 solid transparent }
+  88% { transform: translateY(-3px); outline: 6px solid var(--halo) }
 }
 figcaption { padding: 32px 6% 28px }
 .story { min-height: 107px }
@@ -268,6 +390,7 @@ footer a:not(.brand) { font-weight: 500; font-size: 15px; color: var(--text) }
   :lang(cs) h1 { font-size: 6vw }
   .intro p { font-size: 16px }
   .art { margin: 0 -3% 0 1%; padding-top: 22% }
+  .motion { bottom: -10px }
   .bubble { font-size: 3.65cqw }
   .bubble strong { font-size: 3.15cqw }
   .answer { right: 4% }
@@ -299,7 +422,7 @@ footer a:not(.brand) { font-weight: 500; font-size: 15px; color: var(--text) }
   .answer { right: 2% }
   .art::after { background-size: 17px 17px }
   .sparks svg:nth-child(1) { top: 20% }
-  .sparks svg:nth-child(2) { top: 4%; left: 53% }
+  .sparks svg:nth-child(2) { top: 7%; left: 51% }
   .sparks svg:nth-child(3) { right: -5%; top: 30% }
   .sparks svg:nth-child(4) { top: 25% }
   .tech ul { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-evenly; gap: 13px 15px; padding-block: 24px }
