@@ -21,5 +21,6 @@ Update the package version and lockfile, then add any upgrade instructions in
 `vX.Y.Z` tag or run **Actions → Release → Run workflow** on `main` with that tag.
 The manual path creates the tag at the tested commit. Both paths run CI, check
 the client and server on each target, and publish the archives, SHA-256 sums
-and a multi-platform container image. Check the release and the image before
-announcing the version.
+and a private multi-platform image in GHCR. Only the release archives go into
+public workflow artifacts. Check the release and the image before announcing
+the version.

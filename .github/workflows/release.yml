@@ -51,6 +51,9 @@ jobs:
     name: Bundle ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
     strategy:
       fail-fast: false
       matrix:
@@ -88,17 +91,37 @@ jobs:
           test "$(docker image inspect "suprowire:$ARCH" --format '{{.Architecture}}')" = "$ARCH"
           container=$(docker create "suprowire:$ARCH")
           trap 'docker rm "$container"' EXIT
-          mkdir -p target/release dist/images
+          mkdir -p target/release
           docker cp "$container:/usr/local/bin/." target/release/
-          docker save "suprowire:$ARCH" -o "dist/images/$ARCH.tar"
       - name: Check both executables and package the release
         run: |
           if [[ "$RUNNER_OS" == Windows ]]; then python=python; else python=python3; fi
           "$python" .github/scripts/package.py "$VERSION" "$TARGET"
+      - name: Stage the image in GHCR without exposing it in public build artifacts
+        if: runner.os == 'Linux'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:build-$GITHUB_SHA-$ARCH"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          check_private() {
+            local status
+            status=$(curl -sS -o /dev/null -w '%{http_code}' \
+              "https://ghcr.io/token?service=ghcr.io&scope=repository:${GITHUB_REPOSITORY,,}:pull")
+            if [[ "$status" != 403 && "$status" != 401 ]]; then
+              echo "::error::Cannot confirm private GHCR access (anonymous token status $status)"
+              exit 1
+            fi
+          }
+          check_private
+          docker tag "suprowire:$ARCH" "$image"
+          docker push "$image"
+          check_private
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-${{ matrix.target }}
-          path: dist/
+          path: dist/archives/*
           if-no-files-found: error
           retention-days: 7
 
@@ -119,7 +142,7 @@ jobs:
         with:
           pattern: release-*
           merge-multiple: true
-          path: dist
+          path: dist/archives
       - name: Verify the release assets
         working-directory: dist/archives
         run: |
@@ -143,21 +166,17 @@ jobs:
           fi
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          for arch in amd64 arm64; do
-            docker load -i "dist/images/$arch.tar"
-            docker tag "suprowire:$arch" "$image:$VERSION-$arch"
-            docker push "$image:$VERSION-$arch"
-          done
           latest=$(gh release list --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName // empty')
           tags=(-t "$image:$VERSION")
           if [[ "$(printf '%s\n' "$latest" "$tag" | sort -V | tail -1)" == "$tag" ]]; then
             tags+=(-t "$image:latest")
           fi
-          docker buildx imagetools create "${tags[@]}" "$image:$VERSION-amd64" "$image:$VERSION-arm64"
+          docker buildx imagetools create "${tags[@]}" \
+            "$image:build-$GITHUB_SHA-amd64" "$image:build-$GITHUB_SHA-arm64"
           docker buildx imagetools inspect --raw "$image:$VERSION" |
             jq -e '[.manifests[].platform.architecture] | sort == ["amd64","arm64"]'
           notes=".github/release-notes/$tag.md"
           if [[ -f "$notes" ]]; then cat "$notes" > release.md; fi
-          printf '\nDocker image for Linux AMD64 and ARM64\n\n`docker pull %s:%s`\n' "$image" "$VERSION" >> release.md
+          printf '\nPrivate Docker image for Linux AMD64 and ARM64. Sign in to GHCR with read access to this package before pulling.\n\n`docker pull %s:%s`\n' "$image" "$VERSION" >> release.md
           gh release create "$tag" --verify-tag --title "SuproWire $VERSION" \
             --generate-notes --notes-file release.md dist/archives/*
