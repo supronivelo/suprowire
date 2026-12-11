@@ -1876,3 +1876,89 @@ async fn upgrade_preserves_unused_profiles_and_default_destination() {
         "private"
     );
 }
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn onboarding_installs_claude_and_routes_two_sessions_in_one_checkout() {
+    let lab = Lab::new().await;
+    let guest = tempdir().unwrap();
+    let root = guest.path();
+    let invite = lab.cli("owner", &["invite", "bob"], b"").await;
+    let join = invite["invitation"].as_str().unwrap();
+    let first = Uuid::new_v4().to_string();
+    let second = Uuid::new_v4().to_string();
+    let session = |id: &str, args: &[&str]| {
+        let mut cmd = session_cmd(root, "claude", id, args);
+        cmd.env("HOME", root)
+            .env("XDG_DATA_HOME", root.join("data"))
+            .env("CLAUDE_CONFIG_DIR", root.join(".claude"));
+        cmd
+    };
+    let args = [
+        "onboard",
+        &lab.url,
+        "--invite-stdin",
+        "--slot",
+        "qa",
+        "--name",
+        "qa",
+        "--team",
+    ];
+    let result = success(execute(&mut session(&first, &args), join.as_bytes()).await);
+    assert!(!String::from_utf8_lossy(&result).contains(join));
+    let plugin = root.join(".claude/skills/suprowire");
+    for asset in [
+        "skills/workspace/SKILL.md",
+        "skills/connect/SKILL.md",
+        "monitors/monitors.json",
+        ".mcp.json",
+    ] {
+        assert!(plugin.join(asset).is_file());
+    }
+    assert!(root.join(".local/bin/suprowire").is_file());
+    value(&mut session(
+        &second,
+        &["connect", "--slot", "review", "--name", "review", "--team"],
+    ))
+    .await;
+    let start = |id: &str| {
+        let mut child = session(id, &["monitor"]).spawn().unwrap();
+        let lines = BufReader::new(child.stdout.take().unwrap()).lines();
+        (child, lines)
+    };
+    let (_qa, mut qa) = start(&first);
+    let (_review, mut review) = start(&second);
+    online(root, &first).await;
+    online(root, &second).await;
+    for (to, lines) in [("bob/review", &mut review), ("bob/qa", &mut qa)] {
+        let msg = lab
+            .cli(
+                "code",
+                &[
+                    "send",
+                    to,
+                    "--subject",
+                    "Which session?",
+                    "--body",
+                    "QA or review?",
+                ],
+                b"",
+            )
+            .await;
+        let mid = msg["message"]["id"].as_str().unwrap();
+        let event = timeout(WAIT, lines.next_line())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        assert!(event.contains(mid));
+        assert!(!event.contains("QA or review?"));
+    }
+    for lines in [&mut qa, &mut review] {
+        assert!(
+            timeout(Duration::from_millis(100), lines.next_line())
+                .await
+                .is_err()
+        );
+    }
+}
