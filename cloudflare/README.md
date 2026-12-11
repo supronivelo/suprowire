@@ -3,8 +3,10 @@
 This target runs the Rust account and mailbox code in WebAssembly. A single
 SQLite-backed Durable Object named `primary` owns the installation and its
 WebSocket receivers. The Worker accepts HTTPS on its configured host only.
-The health probe is public. Enrollment requires an invitation. All mailbox
-access requires a bearer key. The public invitation page prepares a local chat prompt without reading any mailbox.
+The health probe and the invitation page are public. The page prepares a local
+chat prompt from the URL fragment. Opening the page leaves the link unused.
+The first claim requires installation proof. Further members need an invitation.
+All mailbox access requires a bearer key.
 
 The native client and MCP tools use the same v1 API. File transfers support
 16 MiB per file. The first 512 KiB and metadata are stored in the original
@@ -65,10 +67,35 @@ of a claim digest. An existing first owner is granted server administration
 only when the configured namespace, owner, administrator role and digest match
 and no server administrator exists. Deployment never replaces an existing key.
 
-Local server commands for recovery and file-based backups do
-not operate on a Durable Object. Plan recovery and backups separately before
-using this deployment for irreplaceable data. Message bodies and attachments
-are readable by the service operator. Use test data accordingly.
+## Account recovery
+
+Use the [same client commands](../docs/operations.md#disable-and-recover-a-member)
+as a native deployment. The server administrator can act from the namespace
+that holds their authority. No Cloudflare console or database edit is needed.
+
+For example, ask “Disable Bob in shop” and, when ready to restore access,
+“Create a recovery link for Bob in shop.” Verify the recipient independently
+and send the one-use link privately. The Worker invalidates previous keys,
+closes affected event and RPC connections and keeps the original mailboxes.
+Only the selected membership changes. Restoring it requires new local keys.
+
+Keep the original administrator profile backed up and appoint another trusted
+administrator. The remote interface protects accounts with server authority.
+The local `suprowire-server` operator commands work on native SQLite files only.
+
+## Updating an existing Worker
+
+1. Export a private SQLite backup of the existing `primary` Durable Object.
+   The database includes readable messages, file contents and credential digests.
+   Keep the Worker, namespace, class binding and configured secrets unchanged.
+2. Publish the matching signed release, then run
+   `gh workflow run cloudflare.yml --ref main` from the repository. The workflow
+   runs the Workers tests before uploading the module. Check the revision and
+   version on `/health`.
+3. Check `suprowire namespace list` and `suprowire status` with the original
+   administrator account. Allow running [managed clients](../docs/upgrade.md)
+   time to pick up the deployed version. Never repeat first setup on an
+   existing installation.
 
 ## Local checks
 

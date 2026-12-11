@@ -151,6 +151,7 @@ fn run(cli: Cli) -> Result<()> {
                         data["namespace"].as_str().unwrap(),
                         data["owner"].as_str().unwrap(),
                         data["invitation"].as_str().unwrap(),
+                        data["recovery"] == true,
                     )
                 })
                 .transpose()?;

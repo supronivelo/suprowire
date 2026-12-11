@@ -140,8 +140,23 @@ enum Management {
     Create { name: String },
     /// Permanently delete the named namespace, its members, mailboxes, messages and files (server admin).
     Delete { name: String },
-    /// List members and administrator roles for this namespace.
-    Members,
+    /// List members, access state and roles. A server admin can select another namespace.
+    Members {
+        #[arg(value_name = "NAMESPACE")]
+        target: Option<String>,
+    },
+    /// Disable a claimed account and all its addresses in one namespace (server admin).
+    Disable {
+        #[arg(value_name = "NAMESPACE")]
+        target: String,
+        owner: String,
+    },
+    /// Issue a ten-minute recovery link for a disabled account (server admin).
+    Recover {
+        #[arg(value_name = "NAMESPACE")]
+        target: String,
+        owner: String,
+    },
     /// Create a ten-minute membership link and a copyable prompt (namespace admin).
     Invite { owner: String },
     /// Set a member's role in this namespace.
@@ -232,7 +247,16 @@ pub async fn manage(options: Namespace, explicit: Option<&Path>) -> Result<Value
             Ok(result)
         }
         Management::List => client.call("namespaces", json!({})).await,
-        Management::Members => client.call("members", json!({})).await,
+        Management::Members { target } => {
+            let args = target.map_or_else(|| json!({}), |ns| json!({"namespace":ns}));
+            client.call("members", args).await
+        }
+        Management::Disable { target, owner } => {
+            change_access(&client, &target, &owner, false).await
+        }
+        Management::Recover { target, owner } => {
+            change_access(&client, &target, &owner, true).await
+        }
         Management::Role { owner, role } => {
             client
                 .call("set_role", json!({"owner":owner,"role":role}))
@@ -271,4 +295,31 @@ pub async fn manage(options: Namespace, explicit: Option<&Path>) -> Result<Value
         }
         Management::Invite { owner } => crate::invitation::invite(&client, &owner).await,
     }
+}
+
+async fn change_access(
+    client: &Client,
+    namespace: &str,
+    owner: &str,
+    recover: bool,
+) -> Result<Value> {
+    let listing = client
+        .call("members", json!({"namespace":namespace}))
+        .await?;
+    let id = listing["namespace_id"]
+        .as_i64()
+        .filter(|n| *n > 0)
+        .ok_or_else(bad_response)?;
+    if listing["namespace"] != namespace {
+        return Err(bad_response());
+    }
+    let args = json!({"namespace":namespace,"namespace_id":id,"owner":owner});
+    if !recover {
+        return client.call("disable_member", args).await;
+    }
+    let info = client.call("recover_member", args).await?;
+    if info["namespace"] != namespace || info["recovery"] != true {
+        return Err(bad_response());
+    }
+    crate::invitation::account_link(client, owner, info, true)
 }

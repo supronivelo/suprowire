@@ -147,6 +147,18 @@ export class Mailbox extends DurableObject {
             "content-type": binary, "content-disposition": "attachment" } });
         }
         const result = JSON.parse(tx(() => request(this.query, key, route, body)));
+        if (route === "disable_member") {
+          // Hibernating event sockets and RPC sockets have different attachments.
+          // Revalidate after the transaction, including sockets predating a rename.
+          for (const ws of this.ctx.getWebSockets()) {
+            try {
+              const attachment = ws.deserializeAttachment();
+              subscriber(this.query, attachment?.rpc ?? attachment);
+            } catch {
+              try { ws.close(1008, "Credentials changed"); } catch { /* already closed */ }
+            }
+          }
+        }
         if (route === "agents") {
           for (const agent of result.data.agents) {
             const tag = result.data.namespace + "/" + agent.agent;

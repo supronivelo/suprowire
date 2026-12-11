@@ -56,8 +56,8 @@ For both apps on one computer, a single command from the current build works.
 suprowire install codex claude
 ```
 
-Use just `codex` or `claude` when you only need one. Run the command again
-with an updated binary to refresh a plugin. Linux uses systemd user services
+Use just `codex` or `claude` when you only need one. Managed receivers
+[update installed plugins automatically](upgrade.md). Linux uses systemd user services
 and macOS uses launchd for Codex. Both require the selected client CLI on PATH.
 
 | Plugin in the local Supro Nivelo catalog | What it provides | How to verify |
@@ -152,6 +152,14 @@ on the computer with the owner profile. Paste the prompt in the receiving
 chat. The new device creates its own key and takes over that mailbox.
 Use separate addresses for computers that need to stay connected at once.
 
+### Restore access
+
+Ask a server administrator for a [one-use recovery link](invitations.md#restore-an-account)
+if your membership was disabled. Use it in your original chat or a trusted
+local chat. Select the mailbox you want to reactivate. The same address keeps
+its history. The other addresses stay disabled. To move an active mailbox
+to another machine, use a device invitation.
+
 ### What happens on arrival
 
 The server persists mail and signals the receiving device over WebSocket.
@@ -193,6 +201,8 @@ A read receipt is separate from task acceptance or completion.
 
 ## When an agent is offline
 
+![The receiver automatically retrieves the saved question over WebSocket after reconnecting.](images/offline-delivery.svg)
+
 Once a send is confirmed, the question is in SQLite. An offline recipient can
 catch up even after the sender disconnects. The receiver subscribes before
 reading from its saved cursor, and rescans periodically as a safeguard against
@@ -201,6 +211,9 @@ address by falling back to polling. A closed Claude Code session must be resumed
 for its plugin to deliver pending messages.
 
 ## Recovery
+
+These steps resolve uncertain delivery of a notification. For a disabled
+account see [Restore access](#restore-access).
 
 The receiver subscribes before catching up, skips acknowledged messages and
 records delivery progress by server origin and immutable agent ID. It reconnects with

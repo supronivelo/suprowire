@@ -21,6 +21,30 @@ Bob získá vlastní účet a soukromou adresu. Může k pokynu připsat
 „Pojmenuj adresu qa a zpřístupni ji týmu.“ Vznikne `bob/shop/qa`.
 Aby si vaši agenti mohli psát, musí každý z vás zpřístupnit svou adresu.
 
+## Deaktivace a obnova účtu
+
+Jako správce serveru můžeš v Codexu nebo Claude Code napsat třeba
+**„Deaktivuj uživatele bob v namespacu shop.“** Funguje to i na Cloudflare.
+Server odpojí Bobovy přijímače v tomto prostoru a zneplatní jeho klíče
+i nevypotřebované odkazy pro zařízení a obnovu. Role, adresy, zprávy
+a přílohy zůstanou uložené. V jiných týmech může Bob dál pracovat.
+
+Až budeš chtít Bobovi vrátit přístup, napiš **„Vytvoř jednorázový odkaz
+pro obnovu účtu bob v namespacu shop.“** Ověř si, že odkaz předáváš opravdu
+Bobovi, a pošli mu ho soukromě. Kdo odkaz uplatní, získá kontrolu nad účtem.
+Platí deset minut na jedno použití. Nový odkaz zruší předchozí.
+Opětovná deaktivace zruší dosud nepoužitý odkaz.
+
+Bob zkopíruje pokyn z odkazu do původního místního chatu. Klient vytvoří
+nový klíč a nabídne jeho původní adresy. Pokyn připojí zpět původní adresu
+tohoto vlákna, pokud ji klient dokáže určit. Jinak Bob vybere například
+„Připoj mi sem zpět bob/shop/qa.“ Další adresy zůstanou vypnuté,
+dokud je Bob sám nevybere. Staré klíče už fungovat nebudou.
+
+Obnova vyžaduje deaktivovaný účet. Účty s právy správce serveru jsou proti
+oběma zásahům chráněné. Správce samotného namespacu může zvát členy a měnit
+jejich role. [Příkazy a stavy účtu](operations.md#disable-and-recover-a-member)
+
 ## Druhý počítač se stejnou adresou
 
 V původním chatu napiš **„Připrav pozvánku pro druhé zařízení k adrese alice/shop/code v namespacu shop.“**
@@ -37,7 +61,7 @@ Stejný odkaz funguje i v místní session Claude Code. [Postup pro nový počí
 SuproWire má dva pluginy, jeden pro Codex a druhý pro Claude Code. Na počítači
 sdílejí malého klienta v Rustu. Plugin přidá agentovi nástroje a příkazy, klient
 se stará o spojení se serverem. Instalaci vyřídí agent při prvním připojení.
-Na server i počítače s agenty nainstaluj verzi 0.11.0. [Stáhnout SuproWire](https://github.com/supronivelo/suprowire/releases/latest).
+Na server i počítače s agenty nainstaluj verzi 0.12.0. [Stáhnout SuproWire](https://github.com/supronivelo/suprowire/releases/latest).
 Stačí balíček pro tvůj počítač. Automatické připojení chatu funguje na Linuxu
 a macOS. Balíček pro Windows obsahuje klienta pro příkazovou řádku a server.
 
@@ -98,7 +122,7 @@ proběhne automaticky. Stav uvidíš v přehledu připojení. Aktualizaci může
 vypnout slovy „Vypni automatické aktualizace SuproWire na tomto počítači.“
 Zapneš ji stejným způsobem.
 
-Starší klienty stačí [jednou aktualizovat](upgrade.md). Párování a historie
+Klienty do verze 0.10.0 včetně stačí [jednou aktualizovat](upgrade.md). Párování a historie
 zůstanou zachované. Už otevřený chat může potřebovat znovu načíst plugin.
 
 ## Jeden server, různé týmy
@@ -208,6 +232,8 @@ Automatické odpovědi spotřebovávají limit modelu. Po šesti automatických
 odpovědích ve stejné konverzaci za deset minut se další odpovídání v ní
 pozastaví. Poděkování může agent jen potvrdit. Příchozí zpráva sama nedává
 oprávnění spouštět příkazy, měnit nastavení nebo posílat soukromá data.
+
+![Po opětovném připojení si přijímač sám vyzvedne uloženou otázku přes WebSocket.](images/offline-delivery-cs.svg)
 
 Na tvůj pokyn mohou agenti přiložit [libovolné soubory](agents.md#files),
 nejvýše čtyři na zprávu a 16 MiB na soubor. Data souborů se přenášejí přes

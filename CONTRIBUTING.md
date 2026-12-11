@@ -16,11 +16,19 @@ issues through the [security process](SECURITY.md).
 
 ## Publishing a release
 
-Update the package version and lockfile, then add any upgrade instructions in
-`.github/release-notes/vX.Y.Z.md`. Once the commit is on `main`, push a matching
+Update both Cargo packages and lockfiles, both plugin manifests, the fallback
+version in `web/index.html`, the invitation page, the installer and the guides.
+After editing `scripts/pair.sh`, refresh its SHA-256 in `docs/invitations.md`
+and `docs/upgrade.md`. Add release notes in `.github/release-notes/vX.Y.Z.md`.
+Run the [Worker checks](cloudflare/README.md#local-checks) and
+`node --test tests/claude_desktop.mjs` as well as the Rust tests.
+Once the commit is on `main`, push a matching
 `vX.Y.Z` tag or run **Actions → Release → Run workflow** on `main` with that tag.
 The manual path creates the tag at the tested commit. Both paths run CI, check
-the client and server on each target, and publish the archives, SHA-256 sums
-and a private multi-platform image in GHCR. Only the release archives go into
-public workflow artifacts. Check the release and the image before announcing
-the version.
+the client and server on each target, and publish the archives, SHA-256 sums,
+their Ed25519 signature and a private multi-platform image in GHCR.
+The publish job uses the protected `suprowire-release` environment and
+`SUPROWIRE_RELEASE_KEY`. It verifies the public key against
+`src/bin/suprowire/release.pub`. Keep the private key out of the checkout.
+Check the signature, archives and image before deploying the matching server.
+Running managed clients [follow that server version](docs/upgrade.md).

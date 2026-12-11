@@ -2916,6 +2916,27 @@ fn invitation_prompt_pins_the_published_installer_and_client() {
             .any(|line| line == format!("version={version}"))
     );
     assert!(suprowire::PAIR_PAGE.contains(&format!("v{version}/docs/invitations.md")));
+    for guide in [
+        guide,
+        include_str!("../docs/start.md"),
+        include_str!("../docs/cesky.md"),
+        include_str!("../docs/upgrade.md"),
+        include_str!("../web/index.html"),
+    ] {
+        assert!(
+            guide.contains(version),
+            "Setup documentation must reference {version}"
+        );
+    }
+    for plugin in [
+        include_str!("../integrations/codex/suprowire/.codex-plugin/plugin.json"),
+        include_str!("../integrations/claude/suprowire/.claude-plugin/plugin.json"),
+    ] {
+        assert_eq!(
+            serde_json::from_str::<Value>(plugin).unwrap()["version"],
+            version
+        );
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -3311,5 +3332,123 @@ async fn renames_preserve_paired_chats_receipts_and_history() {
         .await
         .status
         .success()
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn recovery_link_restores_the_original_chat_without_reviving_other_keys() {
+    let lab = Lab::new().await;
+    let home = tempdir().unwrap();
+    let root = home.path();
+    let bin = plugin_managers(root);
+    let id = Uuid::new_v4().to_string();
+    let guest = |args: &[&str]| {
+        let mut cmd = session_cmd(root, "codex", &id, args);
+        cmd.env("HOME", root)
+            .env("XDG_DATA_HOME", root.join("data"))
+            .env("PATH", &bin);
+        cmd
+    };
+    let _daemon = fake_codex(root);
+    let invite = lab.cli("owner", &["namespace", "invite", "bob"], b"").await;
+    let joined = success(
+        execute(
+            &mut guest(&["join", "bob/team/qa", "--team"]),
+            invite["link"].as_str().unwrap().as_bytes(),
+        )
+        .await,
+    );
+    assert_eq!(
+        serde_json::from_slice::<Value>(&joined).unwrap()["state"],
+        "online"
+    );
+    let before = value(&mut guest(&["contacts"])).await;
+    let message = lab
+        .cli("code", &["send", "bob/team/qa", "--body", "Question"], b"")
+        .await;
+    let thread = message["message"]["thread_id"].as_str().unwrap();
+    let other = Uuid::new_v4().to_string();
+    let mut second = guest(&["connect", "bob/team/tools"]);
+    second.env("CODEX_THREAD_ID", &other);
+    assert_eq!(value(&mut second).await["state"], "online");
+    let admin = |op| lab.cmd("owner", &["namespace", op, "team", "bob"]);
+    assert!(!execute(&mut admin("recover"), b"").await.status.success());
+    assert_eq!(value(&mut admin("disable")).await["changed"], true);
+    assert!(
+        !execute(&mut guest(&["contacts"]), b"")
+            .await
+            .status
+            .success()
+    );
+    let first = value(&mut admin("recover")).await;
+    let recovery = value(&mut admin("recover")).await;
+    let link = recovery["link"].as_str().unwrap();
+    assert!(link.starts_with(&format!("{}/pair#recover/team/bob/", lab.url)));
+    let proof = link.rsplit('/').next().unwrap();
+    assert!(!recovery.to_string().contains(&lab.key("owner")));
+    for bad in [
+        first["link"].as_str().unwrap().to_string(),
+        link.replace("/team/", "/other/"),
+        link.replace("/bob/", "/mallory/"),
+    ] {
+        let out = execute(&mut guest(&["restore"]), bad.as_bytes()).await;
+        assert!(!out.status.success() && !String::from_utf8_lossy(&out.stderr).contains(proof));
+    }
+    assert!(
+        !execute(&mut guest(&["join"]), link.as_bytes())
+            .await
+            .status
+            .success()
+    );
+    let bytes = success(execute(&mut guest(&["restore"]), link.as_bytes()).await);
+    assert!(!String::from_utf8_lossy(&bytes).contains(proof));
+    let state: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(state["previous_address"], "bob/team/qa");
+    assert_eq!(state["addresses"].as_array().unwrap().len(), 2);
+    assert!(
+        state["addresses"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|a| a["state"] == "disabled")
+    );
+    assert!(
+        !execute(&mut guest(&["restore"]), link.as_bytes())
+            .await
+            .status
+            .success()
+    );
+    assert!(
+        !execute(
+            &mut guest(&["connect", "bob/team/tools", "--reactivate"]),
+            b""
+        )
+        .await
+        .status
+        .success()
+    );
+    let paired = value(&mut guest(&["connect", "bob/team/qa", "--reactivate"])).await;
+    assert_eq!(paired["state"], "online");
+    assert_eq!(paired["thread"], format!("codex://threads/{id}"));
+    let after = value(&mut guest(&["contacts"])).await;
+    assert_eq!(after["agent_id"], before["agent_id"]);
+    assert_eq!(after["visibility"], "namespace");
+    assert_eq!(
+        value(&mut guest(&["thread", thread])).await["messages"][0]["body"],
+        "Question"
+    );
+    value(&mut guest(&["reply", thread, "--body", "OK"])).await;
+    assert_eq!(
+        lab.cli("code", &["thread", thread], b"").await["messages"][1]["body"],
+        "OK"
+    );
+    let status = value(&mut guest(&["status"])).await;
+    assert!(
+        status["bindings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|a| a["agent"] == "bob/team/tools" && a["state"] == "disabled")
     );
 }

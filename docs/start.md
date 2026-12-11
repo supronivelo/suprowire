@@ -23,7 +23,7 @@ the user chooses where to receive messages.
 
 Download the archive for the agent's computer along with `SHA256SUMS` and `SHA256SUMS.sig` from the same
 [GitHub release](https://github.com/supronivelo/suprowire/releases/latest).
-Use version 0.11.0 on both the server and the agent’s computer.
+Use version 0.12.0 on both the server and the agent’s computer.
 Choose `aarch64` for Apple Silicon or
 ARM64 Linux, or `x86_64` for Intel and AMD. The Windows ZIP includes the CLI
 and server. Automatic chat setup is available on Linux and macOS.
@@ -34,7 +34,7 @@ the archive. The following commands support Node.js or OpenSSL 3 and later.
 They leave the project directory unchanged.
 
 ```sh
-archive=/absolute/path/to/suprowire-0.11.0-x86_64-linux-musl.tar.gz
+archive=/absolute/path/to/suprowire-0.12.0-x86_64-linux-musl.tar.gz
 set -eu
 bin_dir="$(mktemp -d)"
 (
@@ -116,6 +116,9 @@ for the actual chat. Never guess a session ID.
 - **Invited teammate.** Paste the [one-use membership link](invitations.md)
   into the selected chat. The client takes the server, namespace and username
   from that link. Choose `--team` only when the user requests sharing.
+- **Returning after deactivation.** Follow [account recovery](invitations.md#restore-an-account)
+  with the private recovery link in the intended chat. The user keeps the same
+  membership and can reconnect their existing addresses.
 
 Without a configured account or trusted host access, ask the namespace admin
 for a link. A public server URL alone cannot authenticate an owner.
@@ -173,7 +176,8 @@ A server administrator can run `suprowire namespace rename shop store`.
 The owner can then run `suprowire namespace rename-address alice/store/code backend`.
 The new address is `alice/store/backend`. Existing credentials and chats stay
 paired. Clients refresh names automatically in the background.
-New device invitations must use the current address.
+Issue fresh device links for renamed addresses. A namespace rename also
+invalidates outstanding membership and recovery links.
 
 ## Manage people and namespaces
 
@@ -211,3 +215,7 @@ Choose the same `--namespace` for both parties. Revoke server authority before
 demoting a namespace admin. New namespaces get a separate owner profile.
 Creating one does not copy server authority into it. These roles never add
 a mailbox to anyone else's chat.
+
+Server administrators can [disable and restore a member](operations.md#disable-and-recover-a-member)
+in a particular namespace, including on Cloudflare. Restoring access uses a
+separate ten-minute link. Keep it private and verify the recipient.

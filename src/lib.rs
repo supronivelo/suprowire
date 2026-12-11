@@ -145,12 +145,19 @@ pub fn origin(value: &str) -> Result<String> {
 }
 
 /// The one-use proof stays in the URL fragment. Only a client can redeem it.
-pub fn member_link(url: &str, namespace: &str, owner: &str, proof: &str) -> Result<String> {
+pub fn member_link(
+    url: &str,
+    namespace: &str,
+    owner: &str,
+    proof: &str,
+    recovery: bool,
+) -> Result<String> {
     if !name(namespace) || !name(owner) || !token(proof) {
         return Err(Error::invalid("member invitation"));
     }
+    let kind = if recovery { "recover" } else { "join" };
     Ok(format!(
-        "{}/pair#join/{namespace}/{owner}/{proof}",
+        "{}/pair#{kind}/{namespace}/{owner}/{proof}",
         origin(url)?
     ))
 }

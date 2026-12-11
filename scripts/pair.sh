@@ -2,10 +2,10 @@
 # Run in the selected local project chat. Only the single-use link comes from stdin.
 set -eu
 umask 077
-version=0.11.0
+version=0.12.0
 case "${1:-}" in
-    join|pair-device|install) ;;
-    *) echo "Choose join, pair-device or install." >&2; exit 1 ;;
+    join|pair-device|restore|install) ;;
+    *) echo "Choose join, pair-device, restore or install." >&2; exit 1 ;;
 esac
 if [ -z "${CODEX_THREAD_ID:-}${CLAUDE_CODE_SESSION_ID:-}" ]; then
     echo "Open the project in local Codex or Claude Code and paste the invitation into the receiving chat." >&2

@@ -48,6 +48,8 @@ def package(version, target):
     for filename in ["LICENSE", "README.md", "SECURITY.md", "CONTRIBUTING.md"]:
         shutil.copyfile(filename, bundle / filename)
     shutil.copytree("docs", bundle / "docs")
+    (bundle / "web/assets").mkdir(parents=True)
+    shutil.copyfile("web/assets/suprowire-share.jpg", bundle / "web/assets/suprowire-share.jpg")
     (bundle / "cloudflare").mkdir()
     shutil.copyfile("cloudflare/README.md", bundle / "cloudflare/README.md")
     notices(target, bundle / "THIRD-PARTY-NOTICES.txt")

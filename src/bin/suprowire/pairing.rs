@@ -169,7 +169,7 @@ pub async fn setup(
         defaults.push(Some(path));
     }
     let (origin, ws, user, id) = identity_key.ok_or_else(bad_response)?;
-    remember(&origin, &ws, &user, id, &defaults, true)?;
+    remember(&origin, &ws, &user, id, &defaults, true, None)?;
     Ok(
         json!({"server":origin,"namespace":ws,"owner":user,"automatic_registration":owner.is_some(),
         "codex_profile":codex.is_some(),"claude_profile":claude.is_some()}),
@@ -183,6 +183,7 @@ fn remember(
     id: Option<i64>,
     defaults: &[Option<String>],
     preferred: bool,
+    restored: Option<&[Value]>,
 ) -> Result<()> {
     let mut conn = db()?;
     let tx = conn.transaction()?;
@@ -221,11 +222,83 @@ fn remember(
           owner=excluded.owner,codex=excluded.codex,claude=excluded.claude,preferred=max(preferred,excluded.preferred),
           namespace_id=coalesce(excluded.namespace_id,accounts.namespace_id)",
           params![ws,origin,user,defaults[0],defaults[1],defaults[2],preferred,id])?;
+    if let Some(agents) = restored {
+        // Retain chat assignments but retire queued work for invalidated keys.
+        // Supervisors pause until the owner selects each mailbox to reactivate.
+        for agent in agents.iter().filter(|a| a["state"] == "disabled") {
+            let address = agent["agent"].as_str().ok_or_else(bad_response)?;
+            let agent_id = positive_id(agent, "agent_id")?;
+            if !Address::parse(address).is_some_and(|a| a.namespace == ws && a.owner == user) {
+                return Err(bad_response());
+            }
+            tx.execute(
+                "DELETE FROM notices WHERE generation IN
+                (SELECT generation FROM bindings WHERE origin=? AND agent=? AND agent_id=?)",
+                params![origin, address, agent_id],
+            )?;
+            tx.execute("UPDATE bindings SET state='disabled',generation=? WHERE origin=? AND agent=? AND agent_id=?",
+                params![Uuid::new_v4().to_string(),origin,address,agent_id])?;
+        }
+    }
     tx.commit()?;
     Ok(())
 }
 
+pub fn check_recovery(origin: &str, namespace: &str, owner: &str, path: &Path) -> Result<()> {
+    let conn = db()?;
+    if conn
+        .prepare("SELECT 1 FROM accounts WHERE namespace=? AND (origin<>? OR username<>?)")?
+        .exists([namespace, origin, owner])?
+    {
+        return Err(Error::local(
+            "namespace_in_use",
+            "A different local account already uses this namespace.",
+        ));
+    }
+    if path.try_exists()?
+        && conn
+            .prepare("SELECT 1 FROM accounts WHERE owner=?")?
+            .exists([private_path(path)?])?
+    {
+        return Err(Error::local(
+            "invalid_invitation",
+            "This recovery link was already used.",
+        ));
+    }
+    Ok(())
+}
+
+pub fn restore_owner(
+    path: &Path,
+    info: &Value,
+    agents: &[Value],
+    host: Host,
+    session: &str,
+) -> Result<Option<String>> {
+    save_owner(path, info, Some(agents))?;
+    let url = profile::load(path)?.url;
+    Ok(db()?
+        .query_row(
+            "SELECT agent FROM bindings WHERE host=? AND session=? AND origin=? AND namespace_id=?
+         AND agent GLOB ?||'/*' AND state='disabled' AND project=?",
+            params![
+                host.key(),
+                session,
+                url,
+                positive_id(info, "namespace_id")?,
+                info["owner"].as_str().ok_or_else(bad_response)?,
+                path_str(&project()?)?
+            ],
+            |r| r.get(0),
+        )
+        .optional()?)
+}
+
 pub fn remember_owner(path: &Path, info: &Value) -> Result<()> {
+    save_owner(path, info, None)
+}
+
+fn save_owner(path: &Path, info: &Value, restored: Option<&[Value]>) -> Result<()> {
     let url = profile::load(path)?.url;
     let ws = info["namespace"]
         .as_str()
@@ -245,6 +318,7 @@ pub fn remember_owner(path: &Path, info: &Value) -> Result<()> {
         info["namespace_id"].as_i64(),
         &[Some(private_path(path)?), None, None],
         first,
+        restored,
     )
 }
 
@@ -498,7 +572,9 @@ pub async fn sync(origin: Option<&str>) -> Result<()> {
         Ok::<(), Error>(())
     }).buffer_unordered(4).collect::<Vec<_>>();
     let bindings = conn
-        .prepare(&format!("{SELECT_ALL} WHERE (?1 IS NULL OR origin=?1)"))?
+        .prepare(&format!(
+            "{SELECT_ALL} WHERE state<>'disabled' AND (?1 IS NULL OR origin=?1)"
+        ))?
         .query_map([origin], Binding::row)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     let refresh_bindings = stream::iter(bindings)
@@ -711,6 +787,58 @@ async fn allocate(
     private_path(&path)
 }
 
+async fn reactivate(
+    client: &Client,
+    owner: &Path,
+    address: Address<'_>,
+    host: Host,
+    session: &str,
+) -> Result<String> {
+    let listing = client.call("agents", json!({})).await?;
+    let full = address.to_string();
+    let entry = listing["agents"]
+        .as_array()
+        .ok_or_else(bad_response)?
+        .iter()
+        .find(|row| row["agent"] == full)
+        .ok_or_else(|| {
+            Error::new(
+                404,
+                "not_found",
+                "Address not found under the restored account.",
+            )
+        })?;
+    let id = positive_id(entry, "agent_id")?;
+    if db()?
+        .prepare("SELECT 1 FROM bindings WHERE origin=? AND agent=? AND agent_id<>?")?
+        .exists(params![client.url, full, id])?
+    {
+        return Err(wrong_identity());
+    }
+    // Keep an interrupted rotation resumable in this chat only. The server
+    // checks the participant ID and inactive state again in its transaction.
+    let request = fingerprint(&json!([client.token, id, host.key(), session]));
+    let path = files::parent(owner)
+        .join("agents")
+        .join(format!("restored-{request}.json"));
+    if !path.try_exists()? {
+        if entry["active"] != false && !path.with_extension("json.pending").try_exists()? {
+            return Err(Error::local(
+                "address_active",
+                "Only a disabled address can be reactivated.",
+            ));
+        }
+        profile::provision(
+            client,
+            &path,
+            "rotate",
+            json!({"name":address.agent,"disabled_id":id}),
+        )
+        .await?;
+    }
+    private_path(&path)
+}
+
 #[derive(clap::Args, Default)]
 pub struct Destination {
     #[arg(long)]
@@ -761,6 +889,7 @@ pub async fn connect(opts: Destination, provided: Option<&Path>) -> Result<Value
 #[derive(Clone, Copy)]
 pub(crate) enum Source<'a> {
     Account,
+    Reactivate,
     Profile(&'a Path),
     Device(&'a crate::device::Link),
     Member(&'a crate::invitation::Member, bool),
@@ -928,6 +1057,13 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
     };
     let path = match (source, prior.as_ref()) {
         (Source::Profile(path), _) => private_path(path)?,
+        (Source::Reactivate, _) => {
+            let address = requested.ok_or_else(|| Error::invalid("full address"))?;
+            let owner = owner_path(Some(address.namespace))?;
+            let client = profile::load(&owner)?;
+            check_destination(&client.url, address.namespace, &address.to_string())?;
+            reactivate(&client, &owner, address, host, &session).await?
+        }
         (Source::Device(link), prior) => {
             // While holding the pairing lock, reject any collision before rotating the remote key.
             check_destination(&link.client.url, &link.namespace, &link.agent)?;
@@ -1364,7 +1500,7 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
     loop {
         tick.tick().await;
         let mut stmt = conn.prepare_cached(&format!(
-            "{SELECT_ALL} WHERE session IS NOT NULL AND host=?1 AND (?2 IS NULL OR session=?2)"
+            "{SELECT_ALL} WHERE session IS NOT NULL AND state<>'disabled' AND host=?1 AND (?2 IS NULL OR session=?2)"
         ))?;
         let rows = stmt
             .query_map(params![host.key(), session], Binding::row)?

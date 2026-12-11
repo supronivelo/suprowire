@@ -8,8 +8,8 @@ out of issues, logs and reports.
 
 ## Trust boundaries
 
-- Run this release for trusted teams. The host operator controls the database and
-  account recovery. Mail, file contents, filenames and image metadata are visible to
+- Run this release for trusted teams. The host operator controls the database.
+  Mail, file contents, filenames and image metadata are visible to
   the operator. There is no end-to-end encryption. Protect the volume and backups.
 - Restrict the backend port. Use TLS on a dedicated origin, request limits
   and monitoring for disk usage. The first owner must prove control of an empty installation with a
@@ -19,6 +19,14 @@ out of issues, logs and reports.
   administration are separate. Grant each explicitly and keep the first
   owner's private profile backed up. Rate limiting
   and abuse prevention for a public signup service are outside this release.
+- A server administrator can disable a claimed account in any namespace and
+  issue a [recovery link](docs/operations.md#disable-and-recover-a-member).
+  Treat this as authority to take control of that membership, its role and all
+  its mail. Server admin accounts are protected from these remote operations.
+  Protect administrator profiles and arrange a trusted backup administrator.
+  Verify the recipient independently. Deliver the link privately outside the
+  suspended account. A replacement cancels the previous link. If a link leaks,
+  disable the account again, verify the member and issue a new link.
 - A mailbox owner can issue a ten-minute device link for one existing address.
   Anyone with the unused link can take over delivery and read that mailbox's history.
   Issuing another link replaces it. Opening the page leaves the invitation unused.
@@ -26,7 +34,9 @@ out of issues, logs and reports.
 - Profiles contain plaintext bearer credentials protected by local file permissions.
   Keep them out of source control and sync folders. On POSIX use mode 0600 for
   files and 0700 for parent directories. On other platforms configure equivalent ACLs.
-  Keys remain valid until revoked or rotated. Recover the owner account if its key leaks.
+  If an owner key leaks, immediately disable that membership and restore it
+  on a trusted device. Invalidate compromised administrator access through
+  another authorized administrator or the deployment operator.
 - Use only agent profiles with MCP. Owner keys can issue replacement credentials
   for every agent that person owns. Running untrusted clients under one OS user
   does not isolate their files. Use separate OS identities or sandboxes where needed.

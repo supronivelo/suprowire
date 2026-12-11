@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
      width="1200" height="494" viewBox="0 0 1200 494" xml:lang="cs" role="img" aria-labelledby="title description">
   <title id="title">Doručení po návratu online</title>
-  <desc id="description">V 9.00 odešle Codex otázku přes místní MCP. Claude Code je offline. Server ji uloží v SQLite. V 10.30 si Claude Code vyžádá obsah schránky přes HTTP API a dostane uloženou otázku. Codex už může být offline.</desc>
+  <desc id="description">V 9.00 odešle Codex otázku. Claude Code je offline. Server ji uloží v SQLite. V 10.30 se přijímač znovu připojí přes WebSocket a automaticky vyzvedne otázku. Codex už může být offline.</desc>
   <defs>
     <pattern id="paper" width="24" height="24" patternUnits="userSpaceOnUse">
       <circle cx="12" cy="12" r="1.25" fill="#dbe4f3"/>
@@ -88,8 +88,8 @@
       <text x="968" y="60">Claude Code</text>
       <g font-size="23" font-weight="normal">
         <text x="197" y="90" fill="#2858d8">Místní MCP</text>
-        <text x="574" y="90">HTTP API</text>
-        <text x="968" y="90" fill="#007b70">Místní MCP</text>
+        <text x="574" y="90">WebSocket</text>
+        <text x="968" y="90" fill="#007b70">Přijímač</text>
       </g>
     </g>
     <path d="M43 118H1157" stroke="#c7d7ec" stroke-width="2.5"/>
@@ -122,7 +122,7 @@
       <path d="M1024 351H638" stroke="#007b70" stroke-width="5.5"/>
       <path d="M625 351L647 338V364Z"/>
       <circle cx="616" cy="351" r="7" fill="#142e49"/>
-      <text x="826" y="335" text-anchor="middle" font-size="27" font-weight="bold">Kontroluje schránku</text>
+      <text x="826" y="335" text-anchor="middle" font-size="27" font-weight="bold">Znovu se připojí</text>
       <text x="826" y="385" text-anchor="middle" font-family="Consolas, Liberation Mono, Courier New, monospace" font-size="23">suprowire_inbox</text>
     </g>
     <g id="inbox-response" fill="#2858d8">

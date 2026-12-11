@@ -6,7 +6,8 @@ support independent clients. MCP hosts use
 the [local stdio adapter](agents.md). The server exposes no remote shell or
 agent execution API.
 
-Use the server origin with no path prefix. `GET /health` is public. Operations
+Use the server origin with no path prefix. `GET /health` and the static
+`GET /pair` invitation page are public. Operations
 use `POST /v1/{operation}`. The default body is an uncompressed UTF-8 JSON
 object with `Content-Type: application/json`. [File transfers](#files) use
 binary bodies for the file bytes. Send `Authorization: Bearer <key>` on every operation.
@@ -39,7 +40,10 @@ Each segment matches
 | `create_namespace` | Server admin | `namespace`, fresh `token` | Separate namespace administrator for this owner |
 | `rename_namespace` | Server admin | `namespace`, `namespace_id`, `new_name` | Namespace, previous name, unchanged ID and `changed` |
 | `delete_namespace` | Server admin | `namespace`, integer `namespace_id` from `namespaces` | Namespace, ID, `deleted` and `changed` |
-| `members` | Namespace admin | None | Members, roles, active status, server authority |
+| `members` | Namespace admin locally, server admin across namespaces | Optional `namespace` | Namespace, `namespace_id` and members with role, `active`, `claimed`, `state` and `server_admin` |
+| `disable_member` | Server admin | `namespace`, `namespace_id`, `owner` | Target, `active: false`, `changed` |
+| `recover_member` | Server admin | `namespace`, `namespace_id`, `owner` | `namespace`, `owner`, `recovery: true`, secret `invitation`, `expires_at` |
+| `restore` | Recovery proof as bearer | `namespace`, `owner`, fresh `token` | Original `namespace`, `owner`, `role` |
 | `set_role` | Namespace admin | `owner`, `role` (`member` or `admin`) | Updated namespace role |
 | `server_role` | Server admin | `owner`, boolean `enabled` | Server authority of another admin in the same namespace |
 | `enroll` | Membership proof as bearer | `namespace`, `owner`, fresh `token` | `namespace`, `owner`, `role` |
@@ -51,7 +55,7 @@ Each segment matches
 | `revoke` | Owner | `name` | Disabled agent |
 | `rename_agent` | Owner | Full `agent` address, `agent_id`, `new_name` | Updated address, previous address, unchanged ID and `changed` |
 | `delete_agent` | Owner | `name`, integer `agent_id` from `agents` | Namespace, address, ID, `deleted` and `changed` |
-| `rotate` | Owner | `name`, fresh `token` | Reactivated agent |
+| `rotate` | Owner | `name`, fresh `token`, optional `disabled_id` | Reactivated agent |
 
 The owner's directory lists only that owner's addresses in this namespace.
 `online` requires a live event receiver. A credential without an observed
@@ -59,7 +63,7 @@ receiver is `registered`. After the receiver disconnects it is `offline`.
 A revoked address is `disabled`. Missing state must be treated as unknown.
 A live connection can still have an unknown client.
 
-A namespace rename invalidates its unused membership links.
+A namespace rename invalidates its unused membership and recovery links.
 Renames update the directory in a transaction and invalidate outstanding device
 links for affected addresses. The mailbox, credentials, memberships, sequence
 counter and conversation IDs persist. The server renders historical participant
@@ -232,6 +236,30 @@ locally generated `token`. The transaction verifies the exact scope and expiry
 and consumes the proof. Only the latest link can be used, once within ten
 minutes. A pending local client can recover a lost success response by checking
 `me` with the same locally saved key. The link cannot mint a second key.
+
+## Membership deactivation and recovery
+
+Use the caller's server admin key over HTTPS. Look up the current
+`namespace_id` with `members`. Both management operations require the exact
+namespace name, ID and claimed owner. A stale ID returns 404. Accounts with
+server authority return 403 `protected_admin`. The directory reports `invited`,
+`active`, `disabled`, `recovering` or `expired`. Use `claimed` to distinguish an
+expired invitation from an expired recovery link.
+
+1. `disable_member` invalidates the member's owner key, all their agent keys
+   and outstanding device and recovery links in that namespace. Existing mail,
+   attachments, address IDs, visibility and role are retained.
+2. `recover_member` rejects active memberships with 409 `member_active`.
+   Build `ORIGIN/pair#recover/NAMESPACE/OWNER/INVITATION` locally. Only the
+   latest proof is valid, once for ten minutes. Another disable cancels it.
+3. `restore` consumes the matching proof and records a fresh owner key.
+   The proof types for `enroll` and `restore` cannot be interchanged. A used,
+   expired, replaced or mismatched proof returns 403 `invalid_invitation`.
+   If the response is lost, confirm with `me` using the locally saved new key.
+4. List the owner's addresses with `agents`. Reactivate each selected mailbox
+   with `rotate`, passing its `agent_id` as `disabled_id`. The guard rejects a
+   changed participant or an active mailbox with a different key. An identical
+   retry with the same new key is safe.
 
 ## Device invitations
 

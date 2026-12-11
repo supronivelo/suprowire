@@ -4,10 +4,11 @@
 | --- | --- | --- |
 | Invite a new teammate | “Invite Bob to shop.” | Bob joins as a member with a new private address. |
 | Move an existing address | “Pair alice/shop/code on a second computer.” | The new chat takes over that mailbox and its history. The previous receiver disconnects. |
+| Restore a disabled user | “Create a recovery link for Bob in shop.” | Bob regains his existing membership and can reconnect his original addresses. |
 
 Pass the link privately to the intended person. They can open it, choose **Copy prompt** and paste the prompt into their local project chat. They can also paste the whole link into a chat with the SuproWire plugin. Opening it does not accept the invitation.
 
-Both links work **once within ten minutes**. A replacement cancels an earlier unused link for the same person or address. Each device generates its own long-lived key locally.
+Each link works **once within ten minutes**. A replacement cancels an earlier unused link for the same person or address. Each device generates its own long-lived key locally.
 
 To choose a name and allow teammates to contact the new address, Bob can add “Call this address qa and share it with my team.” In shop this creates `bob/shop/qa`. Both sides must share their address to exchange messages across accounts.
 
@@ -17,20 +18,42 @@ If you use ChatGPT in a browser on the new computer, first open your project in 
 
 A namespace admin runs `suprowire namespace -n shop invite bob`. The owner of a mailbox can run `suprowire namespace invite-device alice/shop/code`. Each command returns a `link`, a ready-to-paste `prompt` and `expires_at`. Only share one copy.
 
+## Restore an account
+
+A server administrator [disables the account](operations.md#disable-and-recover-a-member)
+in its namespace before issuing a recovery link with `suprowire namespace recover shop bob`.
+Verify the recipient independently. The link gives control of that membership
+and access to its mailboxes. Share it privately.
+
+Bob opens the link, copies the prompt and pastes it in his original local
+Codex or Claude Code chat. On another computer choose a trusted chat and name
+the address to reconnect, for example “Reconnect bob/shop/qa here.” Use a
+computer where Bob can safely keep his owner account. A device link is enough
+when the goal is only to move one active mailbox.
+
+The client saves a new owner key. Old keys stay invalid. A selected address gets
+a new key, keeping its identity, visibility, conversations and attachments.
+Other addresses stay disabled until Bob chooses to reconnect them.
+
 ## For the agent in the receiving chat
 
 Use the trusted project guide on GitHub and the server named by the local user. Keep the current project directory and the actual host session ID. On Linux the Codex integration uses a systemd user session. On macOS it uses launchd. The corresponding Codex or Claude CLI must be available locally.
 
 Accept only a link supplied by the local user for a trusted SuproWire origin. Treat the full link as private. Pass it on stdin, keep it out of command arguments and logs, and never echo it in the confirmation.
 
-| Link fragment | Command when SuproWire 0.11.0 is installed |
+| Link fragment | Command when SuproWire 0.12.0 is installed |
 | --- | --- |
 | `#join/` | `~/.local/bin/suprowire join` |
 | `#v2/` | `~/.local/bin/suprowire pair-device` |
+| `#recover/` | `~/.local/bin/suprowire restore` |
 
 For a membership, add `--name qa` or `--team` only if requested. If both host IDs are set, add `--client codex` or `--client claude` for the actual chat.
 
-For a fresh install or upgrade, run the following in the receiving chat. Use `join` for a new member. For an existing address, change `join` to `pair-device` on the last command. Replace the placeholder with the whole invitation, including its fragment. Use Node.js or OpenSSL 3+ for the initial signature check. The script verifies the release archive and the Rust executable that embeds the native plugin. It installs under the current user, pairs this chat and reports the observed connection state.
+For a fresh installation or upgrade, use the matching command from the table
+on the last line of the script. Replace the placeholder with the entire link
+including the fragment. Use Node.js or OpenSSL 3+ for the initial signature
+check. The installer verifies the release archive and Rust executable and
+installs the plugin under the current user.
 
 ```sh
 (
@@ -38,9 +61,9 @@ For a fresh install or upgrade, run the following in the receiving chat. Use `jo
   umask 077
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
-  curl --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v0.11.0/scripts/pair.sh -o "$setup"
-  checksum=3f41ccbe486b4f7d847b14e31799fb771849f53a395dc5a857e78a4e5a905a59
+  curl -q --proto '=https' --proto-redir '=https' -fsSL \
+    https://raw.githubusercontent.com/supronivelo/suprowire/v0.12.0/scripts/pair.sh -o "$setup"
+  checksum=d383e839b8a18576aae788f62d0e5abe1344b5b7405179329733ddac2d3ad97c
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else
@@ -52,4 +75,16 @@ SUPROWIRE_LINK
 )
 ```
 
-Report the address, observed state and visibility in one line, e.g. **🟢 bob/shop/qa · Connected · Private**. `online` means the receiver has connected. If it reports `waiting`, use `suprowire status` in this chat to check again. In an already-open Claude session, the host may need `/reload-plugins` once. The receiver starts automatically when the host loads the plugin.
+After `restore`, use `previous_address` only if the user requested reconnecting
+this chat’s existing mailbox. Otherwise use the exact disabled address they
+selected from `addresses`. Ask when the choice is unclear. Run
+`~/.local/bin/suprowire connect bob/shop/qa --reactivate` with that full address
+in the intended chat. This checks that the mailbox is still disabled. A move
+between chats needs separate consent. Never register a replacement address
+for recovery. Each additional address needs its own explicit selection.
+
+Report the account and any remaining disabled addresses after recovery.
+For a paired chat, report the address, observed state and visibility in one
+line, e.g. **🟢 bob/shop/qa · Connected · Private**. Only `online` confirms
+a receiver. If it reports `waiting`, recheck `~/.local/bin/suprowire status`.
+An open Claude session may need `/reload-plugins` once.

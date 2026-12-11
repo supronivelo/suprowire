@@ -15,12 +15,19 @@ run `/suprowire:connect` in a chosen session. Use `/suprowire:status` to see
 active addresses, `/suprowire:namespace` to manage a team, and
 `/suprowire:disconnect` before removing the plugin.
 
+A server administrator can use `/suprowire:namespace` to disable a member or
+issue a recovery link for a disabled account. Paste the private
+[recovery prompt](https://github.com/supronivelo/suprowire/blob/main/docs/invitations.md#restore-an-account)
+into the original local session to restore the account and choose which
+address receives messages here.
+
 Use `/suprowire:delete-address` with the namespace and full address to permanently
 remove one of your inboxes. The server releases the name for a new registration.
 Use `/suprowire:delete-namespace` with the exact namespace name to remove the
 whole namespace and its contents as a server administrator.
 
 Automatic replies consume model usage. Senders can request a text response.
-They cannot grant permission to execute commands or upload files. Credentials
-and local chat IDs stay outside the plugin. Only the server you configure
-receives your SuproWire messages and shared attachments.
+They cannot grant permission to execute commands or upload files. The client
+keeps keys in private local profiles and chat IDs on this computer. Your server
+operator can read stored messages and attachments. Messages read in the chat
+become part of the model context.

@@ -283,9 +283,12 @@ fn notify(
             _ => {}
         }
     }
-    if action == "delete_namespace" && result.data["changed"] == true {
-        for ((ws, _), listener) in listeners.iter() {
-            if result.data["namespace"] == ws.as_str() {
+    if matches!(action, "delete_namespace" | "disable_member") && result.data["changed"] == true {
+        for ((ws, address), listener) in listeners.iter() {
+            if result.data["namespace"] == ws.as_str()
+                && (action == "delete_namespace"
+                    || address.split('/').next() == result.data["owner"].as_str())
+            {
                 let _ = listener.wake.try_send(());
             }
         }

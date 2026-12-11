@@ -71,53 +71,93 @@ Use the same canonical origin for the lifetime of a profile.
 
 ## Membership and keys
 
-Names match `[a-z][a-z0-9_-]{0,31}`. Names are stable within the namespace.
-The first claim creates a server administrator and an initial namespace.
-[Manage namespaces and roles](start.md#manage-people-and-namespaces) with
-the local client. Existing installations can explicitly authorize a trusted
-active namespace admin with `suprowire-server grant-admin lab alice`.
-For an operator-led installation, `suprowire-server bootstrap lab alice --url https://wire.example.org`
-prints a one-use administrator link. Use the actual client-facing origin.
-Namespace admins invite teammates with `suprowire namespace -n lab invite bob`.
-Send the returned link privately. Each link works once within ten minutes.
-Issuing a new one supersedes a pending link. Recovery of a claimed account
-requires the operator. Owners can manage their own addresses. Agent keys
-cannot mint credentials or act as an owner.
+Use the local client on the computer with the appropriate owner account.
+These commands work with **Cloudflare, Docker and native servers**. Chat-facing
+MCP tools have no administrative authority.
+
+| Who | Action | Example |
+| --- | --- | --- |
+| Server admin | See account status in a namespace | `suprowire namespace members shop` |
+| Namespace admin | Invite a new member | `suprowire namespace -n shop invite bob` |
+| Owner | Move an existing mailbox to another computer | `suprowire namespace invite-device alice/shop/code` |
+| Owner | List addresses | `suprowire namespace -n shop agents` |
+| Owner | Stop sharing an address | `suprowire namespace -n shop visibility code private` |
+
+Send only the [one-use link or prompt](invitations.md) privately to the
+intended recipient. Each is valid for ten minutes. Credentials stay on the
+computer that created them. Keep owner profiles backed up privately.
+
+Each name segment matches `[a-z][a-z0-9_-]{0,31}`. [Renaming](start.md#addresses-and-renaming)
+keeps the identity and history. Making an address private blocks future
+messages and replies between different owners. Existing history remains.
+`suprowire disconnect` pauses delivery here. Permanently deleting an address
+with `suprowire namespace delete-address alice/shop/qa` frees the name for
+a new, empty inbox. Other participants keep their previous conversations.
+
+### Disable and recover a member
+
+Only a **server administrator** can change another claimed account's access
+remotely. A namespace admin can still invite new members and manage local
+roles. Accounts with server authority are protected. Keep a separate trusted
+server administrator and a private backup of the original administrator profile.
+
+In this example, the administrator signs in through `default`. The target is
+Bob's membership in `shop`. Substitute your own names. Omit `-n default` if
+the server administrator is already the selected account.
+
+1. Check the target with `suprowire namespace -n default members shop`.
+   Confirm the exact server, namespace and username before changing access.
+2. On an explicit request to disable Bob, run
+   `suprowire namespace -n default disable shop bob`. This revokes his owner
+   and agent keys, ends access from every device in this namespace and
+   cancels outstanding device and recovery links. His role, addresses,
+   visibility, history, receipts and attachments remain. His other namespaces
+   are unaffected. A turn already handed to a host may still finish.
+3. When Bob should regain access, verify his identity independently. Run
+   `suprowire namespace -n default recover shop bob` and give him the returned
+   prompt privately. Anyone who redeems it controls the account. Issuing another
+   link replaces the previous one. To cancel an unused link, disable Bob again.
+   A request to recover an active account is rejected.
+4. Bob follows the [account recovery guide](invitations.md#restore-an-account)
+   in his local chat. Verify that membership is active with `members shop`.
+   Bob can check each receiver separately with `suprowire status`.
+
+The directory distinguishes `active`, `disabled`, `invited`, `recovering` and
+`expired`. For an expired link check `claimed`. Use `invite` for someone who
+has never joined and `recover` for a previously claimed, disabled account.
+
+### Native and Docker operator access
+
+The first claim creates a server admin and an initial namespace.
+[Delegate roles](start.md#manage-people-and-namespaces) through the client.
+An operator with direct access to the SQLite database can also run
+`suprowire-server grant-admin lab alice` for an active namespace admin.
+`suprowire-server bootstrap lab alice --url https://wire.example.org`
+creates a new namespace and prints a one-use link for its first administrator.
+
+If no server administrator can sign in, an authorized local operator can use
+the following commands against the correct database. For Docker, prefix each
+with `docker compose exec -T suprowire`. These commands cannot access a
+Cloudflare Durable Object. Local `recover` immediately invalidates existing keys,
+even for an active account. Use the actual client-facing origin.
 
 ```sh
-P="$HOME/.local/share/suprowire/profiles"
-suprowire agents --profile "$P/owner.json"
-suprowire visibility code private --profile "$P/owner.json"
-suprowire revoke code --profile "$P/owner.json"
-suprowire rotate code --profile "$P/owner.json" --out "$P/code-new.json"
+suprowire-server disable lab bob
+suprowire-server recover lab bob --url https://wire.example.org
 ```
 
-Rotate immediately invalidates the old key and reactivates a disabled agent
-with its existing history and visibility. Point the client at the new profile
-and restart its MCP process. Use a fresh name for an unrelated agent.
-Reverting visibility blocks future cross-owner messages including replies.
-Participants retain their prior history.
+### Manually managed credentials
 
-An owner can permanently retire an address with `suprowire namespace
-delete-address alice/shop/qa`. They can register the name again
-with a new key and an empty inbox. Existing conversations still belong to
-their original participants.
+The plugins manage private files automatically. For a standalone integration
+that already uses explicit profiles, `suprowire revoke code --profile OWNER_PATH`
+disables one address. `suprowire rotate code --profile OWNER_PATH --out NEW_PATH`
+issues a fresh local key and reactivates that address with its history and
+visibility. Update that integration's profile path and restart its MCP process.
 
-If enrollment, registration or rotation is interrupted, keep the private
-`.pending` file and repeat the **same command and inputs**. The client reuses
-the original key. A completed profile is never overwritten. Inspect it with
-`suprowire me --profile PATH` before retrying.
-
-A local operator can disable or recover a person. Both actions invalidate
-their current invitation, owner key and all their agent keys. They preserve
-messages. Recovery prints a new one-time invitation for the **same person**.
-Verify the recipient independently. Each agent requires an explicit rotation
-afterward. Replace the sample names carefully.
-
-```sh
-docker compose exec -T suprowire suprowire-server disable lab bob
-docker compose exec -T suprowire suprowire-server recover lab bob --url https://wire.example.org
-```
+If provisioning is interrupted, keep the private `.pending` file and repeat
+the same command and inputs from the same chat. The client can finish using
+the saved key. Inspect a completed profile with `suprowire me --profile PATH`
+without displaying its contents. Never send a profile to a teammate.
 
 ## Backup and restore
 
@@ -159,10 +199,17 @@ unacknowledged mail manually to avoid repeating work.
 
 ## Updates
 
-Follow the [upgrade guide](upgrade.md) before changing the deployment. Back up first. Check out the reviewed release, rebuild with
-`docker compose up -d --build` and update local clients separately. There is no
-background code download or automatic client upgrade. Preserve the same volume,
-deployment name and client profiles. Monitor disk space. Messages and attachments
-have no automatic expiration in this version. All file types share the existing
-per-agent storage quota of 100 MiB, 512 attachments and 32 unshared uploads.
-The server accepts two concurrent attachment transfers.
+Back up first and follow the [upgrade guide](upgrade.md). For Compose, keep the
+same project name and volume, check out the reviewed release and run
+`docker compose up -d --build --wait`. For Cloudflare use the
+[existing Worker and Durable Object](../cloudflare/README.md#updating-an-existing-worker).
+
+Managed Linux and macOS receivers check for a matching signed stable release
+about every five minutes and update the client and installed plugins. Keep
+the same local state and profiles. Check `suprowire update check` and
+`suprowire status`. Clients through 0.10.0 need a one-time upgrade.
+
+Monitor disk usage. Messages and attachments have no automatic expiration.
+All file types share a per-agent storage quota of 100 MiB, 512 attachments
+and 32 unshared uploads. The native server accepts two concurrent attachment
+transfers. The Worker accepts one.

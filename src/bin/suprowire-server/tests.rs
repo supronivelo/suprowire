@@ -232,7 +232,7 @@ fn disable_recover_and_preserve_history() {
     let owner = new_token().unwrap();
     let user = t.ok(
         invite["invitation"].as_str().unwrap(),
-        "enroll",
+        "restore",
         json!({"namespace":"team","owner":"alice","token":owner}),
     );
     assert_eq!(user["role"], "admin");
@@ -896,4 +896,63 @@ fn device_invitations_are_single_use_owned_scoped_and_expiring() {
         json!({"name":"review","token":new_token().unwrap()}),
     );
     t.denied(&invalidated, "redeem_device", args, 403);
+}
+
+#[test]
+fn remote_recovery_requires_a_disabled_claim_and_expires_without_changing_roles() {
+    let t = Team::new();
+    let bob = t.member();
+    let db = t.db();
+    db.execute("INSERT INTO server_admins VALUES('team','alice')", [])
+        .unwrap();
+    let id = t.ok(&t.owner, "me", json!({}))["namespace_id"].clone();
+    let target = json!({"namespace":"team","namespace_id":id,"owner":"bob"});
+    let role = json!({"owner":"bob","role":"admin"});
+    t.ok(&t.owner, "set_role", role);
+    let server = |enabled| {
+        t.ok(
+            &t.owner,
+            "server_role",
+            json!({"owner":"bob","enabled":enabled}),
+        );
+    };
+    server(true);
+    for action in ["disable_member", "recover_member"] {
+        t.denied(&t.owner, action, target.clone(), 403);
+    }
+    server(false);
+    t.denied(&bob, "disable_member", target.clone(), 403);
+    t.denied(&t.owner, "recover_member", target.clone(), 409);
+    t.ok(&t.owner, "disable_member", target.clone());
+    let recover = || {
+        t.ok(&t.owner, "recover_member", target.clone())["invitation"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    let restore = json!({"namespace":"team","owner":"bob","token":new_token().unwrap()});
+    let expired = recover();
+    let remaining: i64 = db
+        .query_row(
+            "SELECT expires-unixepoch() FROM owners WHERE namespace='team' AND owner='bob'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!((590..=600).contains(&remaining));
+    db.execute("UPDATE owners SET expires=0 WHERE owner='bob'", [])
+        .unwrap();
+    t.denied(&expired, "restore", restore.clone(), 403);
+    let revoked = recover();
+    t.ok(&t.owner, "disable_member", target.clone());
+    t.denied(&revoked, "restore", restore.clone(), 403);
+    let valid = recover();
+    t.denied(&valid, "enroll", restore.clone(), 403);
+    assert_eq!(t.ok(&valid, "restore", restore.clone())["role"], "admin");
+    t.denied(&valid, "restore", restore.clone(), 403);
+    assert_eq!(
+        t.ok(restore["token"].as_str().unwrap(), "me", json!({}))["server_admin"],
+        false
+    );
+    t.denied(&bob, "me", json!({}), 401);
 }

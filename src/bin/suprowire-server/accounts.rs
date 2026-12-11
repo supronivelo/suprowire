@@ -77,6 +77,11 @@ pub fn disable(db: &Connection, namespace: &str, owner: &str) -> Result<()> {
         return Err(Error::new(404, "not_found", "Owner not found."));
     }
     db.execute(
+        "DELETE FROM device_invitations WHERE agent_id IN
+         (SELECT id FROM agents WHERE namespace=? AND owner=?)",
+        [namespace, owner],
+    )?;
+    db.execute(
         "UPDATE agents SET token_hash=NULL,active=0 WHERE namespace=? AND owner=? AND deleted=0",
         [namespace, owner],
     )?;
@@ -140,9 +145,16 @@ pub fn invite(db: &Connection, namespace: &str, owner: &str, mode: Mode) -> Resu
                 invitation_hash=excluded.invitation_hash,expires=excluded.expires",
         params![namespace, owner, role, proof, expires.unix_timestamp()],
     )?;
-    Ok(
-        json!({"namespace":namespace,"owner":owner,"invitation":raw,"expires_at":timestamp(expires)}),
-    )
+    let mut result = json!({"namespace":namespace,"owner":owner,"invitation":raw,"expires_at":timestamp(expires)});
+    // An operator may also need to replace an expired, never-claimed bootstrap link.
+    if matches!(mode, Mode::Recover)
+        && db
+            .prepare("SELECT 1 FROM owners WHERE namespace=? AND owner=? AND claimed=1")?
+            .exists([namespace, owner])?
+    {
+        result["recovery"] = json!(true);
+    }
+    Ok(result)
 }
 
 #[derive(Deserialize)]
@@ -153,7 +165,7 @@ struct Enrollment {
     token: String,
 }
 
-pub fn enroll(db: &Connection, proof: &str, args: Value) -> Result<Value> {
+pub fn enroll(db: &Connection, proof: &str, args: Value, recovery: bool) -> Result<Value> {
     let Enrollment {
         namespace,
         owner,
@@ -165,9 +177,15 @@ pub fn enroll(db: &Connection, proof: &str, args: Value) -> Result<Value> {
     let identity = db
         .query_row(
             "SELECT namespace,owner,role FROM owners WHERE namespace=? AND owner=?
-         AND invitation_hash=? AND token_hash IS NULL AND expires>?
+         AND invitation_hash=? AND token_hash IS NULL AND expires>? AND claimed=?
          AND EXISTS (SELECT 1 FROM issued_keys WHERE digest=invitation_hash)",
-            params![namespace, owner, proof, now_utc().unix_timestamp()],
+            params![
+                namespace,
+                owner,
+                proof,
+                now_utc().unix_timestamp(),
+                recovery
+            ],
             owner_info,
         )
         .optional()?
@@ -288,6 +306,7 @@ enum Manage {
     Rotate {
         name: String,
         token: String,
+        disabled_id: Option<i64>,
     },
     Revoke {
         name: String,
@@ -360,6 +379,8 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
             | "rename_namespace"
             | "create_namespace"
             | "members"
+            | "disable_member"
+            | "recover_member"
             | "set_role"
             | "server_role"
     ) {
@@ -551,8 +572,21 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
         let (id, old, prior, active) =
             row.ok_or_else(|| Error::new(404, "not_found", "No such agent under this account."))?;
         match command {
-            Manage::Rotate { token, .. } => {
+            Manage::Rotate {
+                token, disabled_id, ..
+            } => {
                 let key = digest(&token)?;
+                // A guided reconnect must never rotate a different or already live mailbox.
+                // Allow the same local key to complete an interrupted request.
+                if let Some(expected) = disabled_id
+                    && (expected != id || (active && prior.as_ref() != Some(&key)))
+                {
+                    return Err(Error::new(
+                        409,
+                        "address_changed",
+                        "Expected the same disabled address.",
+                    ));
+                }
                 if !active || prior.as_ref() != Some(&key) {
                     issue(db, &key)?;
                     db.execute(

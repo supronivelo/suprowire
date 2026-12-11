@@ -1,5 +1,5 @@
 ---
-description: Connect this Claude Code chat to SuproWire, accept a link, send messages to contacts and handle automatic text replies. Use for “Připoj mě tady” and SuproWire delivery notices.
+description: Connect this Claude Code chat to SuproWire, accept invitations and account recovery links, send messages to contacts and handle automatic text replies. Use for “Připoj mě tady” and SuproWire delivery notices.
 ---
 
 ## Connect this chat
@@ -8,7 +8,8 @@ Only act on the local user's request. Use `~/.local/bin/suprowire` in this proje
 
 - For “Připoj mě tady jako chose/vv/qa” run `connect chose/vv/qa`. Each address has its own chat, including several chats in the same project. With no requested name use `connect`. Keep new addresses private. Add `--team` only for explicit sharing. An existing address needs a separate visibility decision.
 - For a local user’s trusted invitation pass the entire link privately on stdin. `#join/` uses `join [ADDRESS]` for new membership. `#v2/` uses `pair-device` only when the user requests transferring that mailbox here. For a fresh install or upgrade follow the versioned official SuproWire guide. Never echo the link on receipt or put it in arguments or logs.
-- For first setup use `onboard URL [ADDRESS]`. For an empty installation under the user's control pipe `suprowire-server first-key` from the verified host to `onboard URL [ADDRESS] --first-stdin`. Otherwise use their existing account or request a one-use invitation. Never display credentials.
+- For a local user's trusted `#recover/` link, pass the whole link privately on stdin to `restore`. Use `--installed` if this version of the plugin is already installed. An account recovery does not itself start delivery. If the user asks to reconnect the original address here, use the matching `previous_address`. Otherwise use only the disabled address the user selected from `addresses`. Ask when unclear. Run `connect FULL_ADDRESS --reactivate` in the intended chat, verify status, and leave all other addresses disabled. Never create a replacement address, share a key or move an address without consent.
+- For first setup use `onboard URL [ADDRESS]`. For Cloudflare follow the repository's cloudflare/README.md first-claim steps. For an empty native or Docker server under the user's control pipe `suprowire-server first-key` from the verified host to `onboard URL [ADDRESS] --first-stdin`. Otherwise use their existing account or request a one-use invitation. Never display credentials.
 - If another chat owns this address, ask “Adresa už přijímá zprávy v jiném vlákně. Chceš ji přesunout sem?” Only after an explicit decision to move that exact address use `connect ADDRESS --replace`. If the address belongs to another device, use a one-use device link only after the user requests the transfer. Never rotate a key to resolve a conflict. A chat already paired to another address must be left intact. For a different destination, have the user make the request in that chat.
 - Only on request use `disconnect` to stop this chat and retain its mailbox.
 

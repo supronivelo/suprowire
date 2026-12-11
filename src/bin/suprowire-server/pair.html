@@ -29,7 +29,7 @@
 <textarea id="prompt" readonly hidden aria-label="Invitation prompt"></textarea>
 <p id="details"></p>
 </section>
-<p><a id="guide" href="https://github.com/supronivelo/suprowire/blob/v0.11.0/docs/invitations.md">Setup guide</a></p>
+<p><a id="guide" href="https://github.com/supronivelo/suprowire/blob/v0.12.0/docs/invitations.md">Setup guide</a></p>
 </main>
 <script>
   const cs = navigator.language.startsWith("cs");
@@ -42,14 +42,24 @@
     el("copy").textContent = "Zkopírovat pokyn";
     el("prompt").setAttribute("aria-label", "Pokyn k připojení");
   }
-  const member = /^#join\/([a-z][a-z0-9_-]{0,31})\/([a-z][a-z0-9_-]{0,31})\/[A-Za-z0-9_-]{43}$/.exec(location.hash);
+  const member = /^#(join|recover)\/([a-z][a-z0-9_-]{0,31})\/([a-z][a-z0-9_-]{0,31})\/[A-Za-z0-9_-]{43}$/.exec(location.hash);
   const device = /^#v2\/([a-z][a-z0-9_-]{0,31})\/(?:(?!default\/)([a-z][a-z0-9_-]{0,31})\/)?([a-z][a-z0-9_-]{0,31})\/[A-Za-z0-9_-]{43}$/.exec(location.hash);
   if (member || device) {
     const guide = el("guide").href;
     const link = location.origin + "/pair" + location.hash;
     let action, effect;
-    if (member) {
-      const [, namespace, owner] = member;
+    const recovering = member?.[1] === "recover";
+    if (recovering) {
+      const [, , namespace, owner] = member;
+      const target = namespace === "default" ? "SuproWire" : namespace;
+      el("title").textContent = cs ? "Obnovit účet " + owner + " v " + target : "Restore " + owner + " in " + target;
+      action = cs
+        ? "Obnov můj účet " + owner + " v " + target + ". Připoj zpět jen původní adresu tohoto chatu, pokud odpovídá účtu. Jinak mi ukaž vypnuté adresy a nech mě vybrat."
+        : "Restore my account " + owner + " in " + target + ". Reconnect only this chat’s previous address if it matches. Otherwise show my disabled addresses and ask me to choose.";
+      effect = cs ? "Obnovíš přístup ke svému účtu a historii. Staré klíče zůstanou neplatné. Odkaz nikomu nepřeposílej."
+                  : "You regain access to your account and its history. Old keys stay invalid. Keep this link private.";
+    } else if (member) {
+      const [, , namespace, owner] = member;
       const target = namespace === "default" ? "SuproWire" : namespace;
       el("title").textContent = cs ? "Připojit se do " + target + " jako " + owner : "Join " + target + " as " + owner;
       action = cs

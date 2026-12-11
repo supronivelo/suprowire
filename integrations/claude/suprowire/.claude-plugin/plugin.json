@@ -2,7 +2,7 @@
   "name": "suprowire",
   "description": "Pair named Claude Code sessions with SuproWire addresses for real-time replies across projects, teams and computers.",
   "author": { "name": "Supro Nivelo" },
-  "version": "0.11.0",
+  "version": "0.12.0",
   "homepage": "https://github.com/supronivelo/suprowire",
   "repository": "https://github.com/supronivelo/suprowire",
   "license": "Apache-2.0"

@@ -1,7 +1,7 @@
 //! Server authority is separate from namespace membership. A fresh installation
 //! requires proof from the host, never an unauthenticated first HTTP request.
 use crate::{
-    accounts::{digest, issue, now_utc, unauthorized, valid_name},
+    accounts::{self, Mode, digest, issue, now_utc, unauthorized, valid_name},
     db::{Connection, OptionalExtension, params},
 };
 use serde::Deserialize;
@@ -218,6 +218,101 @@ pub fn claim(db: &Connection, proof: &str, args: Value) -> Result<Value> {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MemberTarget {
+    namespace: String,
+    namespace_id: i64,
+    owner: String,
+}
+
+// Server authority is checked by manage(). A namespace admin must never be able
+// to obtain another user's keys by resetting their account.
+fn change_access(db: &Connection, target: MemberTarget, recover: bool) -> Result<Value> {
+    let MemberTarget {
+        namespace,
+        namespace_id: id,
+        owner,
+    } = target;
+    valid_name(&namespace)?;
+    valid_name(&owner)?;
+    let (active, pending, protected) = db
+        .query_row(
+            "SELECT o.token_hash IS NOT NULL, o.invitation_hash IS NOT NULL, s.owner IS NOT NULL
+         FROM owners o JOIN namespace_registry n USING(namespace)
+         LEFT JOIN server_admins s USING(namespace,owner)
+         WHERE n.id=? AND n.namespace=? AND n.deleted_by IS NULL AND o.owner=? AND o.claimed=1",
+            params![id, namespace, owner],
+            |r| {
+                Ok((
+                    r.get::<_, bool>(0)?,
+                    r.get::<_, bool>(1)?,
+                    r.get::<_, bool>(2)?,
+                ))
+            },
+        )
+        .optional()?
+        .ok_or_else(|| {
+            Error::new(
+                404,
+                "not_found",
+                "Claimed member not found in this namespace.",
+            )
+        })?;
+    if protected {
+        return Err(Error::new(
+            403,
+            "protected_admin",
+            "Server administrators cannot be disabled or recovered remotely.",
+        ));
+    }
+    if recover {
+        if active {
+            return Err(Error::new(
+                409,
+                "member_active",
+                "Only disabled accounts can receive a recovery link.",
+            ));
+        }
+        return accounts::invite(db, &namespace, &owner, Mode::Recover);
+    }
+    accounts::disable(db, &namespace, &owner)?;
+    Ok(
+        json!({"namespace":namespace,"namespace_id":id,"owner":owner,"active":false,"changed":active || pending}),
+    )
+}
+
+fn members(db: &Connection, namespace: &str) -> Result<Value> {
+    valid_name(namespace)?;
+    let id = db
+        .query_row(
+            "SELECT id FROM namespace_registry WHERE namespace=? AND deleted_by IS NULL",
+            [namespace],
+            |r| r.get::<_, i64>(0),
+        )
+        .optional()?
+        .ok_or_else(|| Error::new(404, "not_found", "Namespace not found."))?;
+    let mut query = db.prepare(
+        "SELECT o.owner,o.role,o.token_hash IS NOT NULL,a.owner IS NOT NULL,
+                CASE WHEN o.token_hash IS NOT NULL THEN 'active'
+                     WHEN o.invitation_hash IS NULL THEN 'disabled'
+                     WHEN o.expires<=? THEN 'expired'
+                     WHEN o.claimed=1 THEN 'recovering' ELSE 'invited' END, o.claimed
+         FROM owners o LEFT JOIN server_admins a USING(namespace,owner)
+         WHERE o.namespace=? ORDER BY o.owner",
+    )?;
+    let members = query
+        .query_map(params![now_utc().unix_timestamp(), namespace], |r| {
+            Ok(
+                json!({"owner":r.get::<_,String>(0)?,"role":r.get::<_,String>(1)?,
+            "active":r.get::<_,bool>(2)?,"server_admin":r.get::<_,bool>(3)?,
+            "state":r.get::<_,String>(4)?,"claimed":r.get::<_,bool>(5)?}),
+            )
+        })?
+        .collect::<crate::db::Result<Vec<_>>>()?;
+    Ok(json!({"namespace":namespace,"namespace_id":id,"members":members}))
+}
+
+#[derive(Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 enum Request {
     Namespaces {},
@@ -230,7 +325,11 @@ enum Request {
         namespace: String,
         token: String,
     },
-    Members {},
+    Members {
+        namespace: Option<String>,
+    },
+    DisableMember(MemberTarget),
+    RecoverMember(MemberTarget),
     SetRole {
         owner: String,
         role: String,
@@ -255,8 +354,12 @@ pub fn manage(
     let req: Request =
         serde_json::from_value(Value::Object([(action.into(), args)].into_iter().collect()))
             .map_err(|_| Error::invalid("request"))?;
-    if !matches!(req, Request::Members {} | Request::SetRole { .. }) && !server_admin(db, ws, user)?
-    {
+    let local = match &req {
+        Request::Members { namespace } => namespace.as_deref().is_none_or(|target| target == ws),
+        Request::SetRole { .. } => true,
+        _ => false,
+    };
+    if !local && !server_admin(db, ws, user)? {
         return Err(forbidden());
     }
     match req {
@@ -333,18 +436,9 @@ pub fn manage(
                 json!({"namespace":namespace,"namespace_id":namespace_id(db,&namespace)?,"owner":user,"role":"admin","server_admin":false}),
             )
         }
-        Request::Members {} => {
-            let mut query=db.prepare("SELECT o.owner,o.role,o.token_hash IS NOT NULL,a.owner IS NOT NULL FROM owners o LEFT JOIN server_admins a USING(namespace,owner) WHERE o.namespace=? ORDER BY o.owner")?;
-            let members = query
-                .query_map([ws], |r| {
-                    Ok(
-                        json!({"owner":r.get::<_,String>(0)?,"role":r.get::<_,String>(1)?,
-                "active":r.get::<_,bool>(2)?,"server_admin":r.get::<_,bool>(3)?}),
-                    )
-                })?
-                .collect::<crate::db::Result<Vec<_>>>()?;
-            Ok(json!({"namespace":ws,"members":members}))
-        }
+        Request::Members { namespace } => members(db, namespace.as_deref().unwrap_or(ws)),
+        Request::DisableMember(target) => change_access(db, target, false),
+        Request::RecoverMember(target) => change_access(db, target, true),
         Request::SetRole { owner, role } => {
             valid_name(&owner)?;
             if owner == user

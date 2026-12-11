@@ -130,6 +130,8 @@ enum Command {
     Namespace(onboarding::Namespace),
     /// Read a one-use membership link from stdin, install the plugin and pair this chat.
     Join(invitation::Join),
+    /// Restore a disabled account from a one-use recovery link on stdin.
+    Restore(invitation::Restore),
     /// Read a membership link from stdin and save only the local account (--profile).
     Enroll,
     /// Show the owner or agent bound to a profile.
@@ -218,7 +220,13 @@ enum Command {
         claude_profile: Option<PathBuf>,
     },
     /// Enable automatic text responses in the calling chat for this project.
-    Connect(pairing::Destination),
+    Connect {
+        #[command(flatten)]
+        destination: pairing::Destination,
+        /// Re-enable this exact disabled address with a fresh key after account recovery.
+        #[arg(long, requires="address", conflicts_with_all=["team","profile"])]
+        reactivate: bool,
+    },
     /// Show local chats and receiver connections visible to your owner accounts.
     Status {
         /// Show this computer's account and session details only.
@@ -288,11 +296,12 @@ async fn run(cli: Cli) -> Result<()> {
     let profile = cli.profile.as_deref();
     let connecting = matches!(
         &cli.command,
-        Onboard(_) | Connect(_) | Join(_) | PairDevice(_)
+        Onboard(_) | Connect { .. } | Join(_) | PairDevice(_)
     );
     let result = match cli.command {
         Onboard(opts) => onboarding::onboard(opts).await?,
         Join(opts) => invitation::join(opts).await?,
+        Restore(opts) => invitation::restore(opts, profile).await?,
         PairDevice(opts) => device::pair(opts).await?,
         Namespace(opts) => onboarding::manage(opts, profile).await?,
         Install { clients } => {
@@ -307,7 +316,11 @@ async fn run(cli: Cli) -> Result<()> {
             codex_profile,
             claude_profile,
         } => pairing::setup(profile, codex_profile.as_deref(), claude_profile.as_deref()).await?,
-        Connect(opts) => pairing::connect(opts, profile).await?,
+        Connect {
+            destination,
+            reactivate: true,
+        } => pairing::connect_from(destination, pairing::Source::Reactivate).await?,
+        Connect { destination, .. } => pairing::connect(destination, profile).await?,
         Status { diagnostic: true } => pairing::status()?,
         Status { diagnostic: false } => status::overview().await?,
         Disconnect { client } => pairing::disconnect(Host::detect(client)?)?,
@@ -376,7 +389,7 @@ async fn run(cli: Cli) -> Result<()> {
 async fn run_profile(path: &Path, command: Command) -> Result<()> {
     use Command::*;
     let result = if let Enroll = command {
-        invitation::Member::read()?.enroll(path).await?
+        invitation::Member::read(false)?.enroll(path).await?
     } else {
         let client = profile::load(path)?;
         match command {
@@ -384,12 +397,13 @@ async fn run_profile(path: &Path, command: Command) -> Result<()> {
             Update { .. } | RefreshPlugins => unreachable!(),
             Enroll
             | Join(_)
+            | Restore(_)
             | Onboard(_)
             | PairDevice(_)
             | Namespace(_)
             | Install { .. }
             | Setup { .. }
-            | Connect(_)
+            | Connect { .. }
             | Status { .. }
             | Disconnect { .. }
             | Incoming { .. }

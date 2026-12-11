@@ -38,8 +38,9 @@ pub fn operation(route: &str) -> &str {
     match route {
         "rename_namespace" | "rename_agent" | "claim" | "namespaces" | "create_namespace"
         | "delete_namespace" | "members" | "set_role" | "server_role" | "me" | "enroll"
-        | "agents" | "register" | "rotate" | "revoke" | "visibility" | "invite"
-        | "delete_agent" | "invite_device" | "check_device" | "redeem_device" => route,
+        | "disable_member" | "recover_member" | "restore" | "agents" | "register" | "rotate"
+        | "revoke" | "visibility" | "invite" | "delete_agent" | "invite_device"
+        | "check_device" | "redeem_device" => route,
         _ => match route.strip_prefix("suprowire_") {
             Some(
                 op @ ("identity" | "send" | "reply" | "inbox" | "thread" | "acknowledge"
@@ -59,7 +60,7 @@ pub struct Outcome {
 pub fn call(db: &Connection, key: &str, action: &str, args: Value) -> Result<Outcome> {
     let mut recipient = None;
     let data = match action {
-        "enroll" => accounts::enroll(db, key, args)?,
+        "enroll" | "restore" => accounts::enroll(db, key, args, action == "restore")?,
         "claim" => crate::administration::claim(db, key, args)?,
         "check_device" => crate::devices::check(db, key, args)?,
         "redeem_device" => crate::devices::redeem(db, key, args)?,

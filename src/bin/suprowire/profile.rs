@@ -66,10 +66,10 @@ fn confirmed(action: &str, args: &Value, result: &Value) -> Result<Value> {
             return Err(bad_response());
         }
         Ok(json!({"namespace":ws,"agent":result["agent"],"role":"agent"}))
-    } else if matches!(action, "enroll" | "claim" | "create_namespace") {
+    } else if matches!(action, "enroll" | "restore" | "claim" | "create_namespace") {
         if args["namespace"] != ws
             || (action != "create_namespace" && args["owner"] != result["owner"])
-            || (action != "enroll" && result["role"] != "admin")
+            || (matches!(action, "claim" | "create_namespace") && result["role"] != "admin")
             || (action == "claim" && result["server_admin"] != true)
         {
             return Err(bad_response());
@@ -152,7 +152,7 @@ pub async fn provision(
     // A previous attempt may have committed before its response reached this device.
     // Only the private key written before that attempt can prove it succeeded.
     let response = if !created
-        && matches!(action, "redeem_device" | "enroll")
+        && matches!(action, "redeem_device" | "enroll" | "restore")
         && matches!(&response, Err(e) if e.code == "invalid_invitation")
     {
         let local = Client::new(&client.url, record["token"].as_str().unwrap().into())?;

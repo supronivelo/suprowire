@@ -351,3 +351,87 @@ test("namespace and address rename keep IDs, sockets, history and default isolat
   const reply = await call(b, "suprowire_reply", {thread_id: message.thread_id, body: "OK", idempotency_key: "after-rename"});
   assert.equal(reply.message.sequence, message.sequence + 1);
 });
+
+test("server admin restores one disabled membership without reusing keys or moving mail", { timeout: 30000 }, async t => {
+  const dir = await mkdtemp(join(tmpdir(), "suprowire-recovery-"));
+  const root = token(), shop = token(), bob = token(), guest = token(), code = token(), qa = token();
+  let worker = start(dir, root);
+  t.after(async () => { await worker.dispose(); await rm(dir, { recursive: true, force: true }); });
+  const call = async (key, action, args = {}, expected = 200) => {
+    const res = await worker.dispatchFetch(base + action, {
+      method: "POST", headers: { ...auth(key), "content-type": "application/json" }, body: JSON.stringify(args),
+    });
+    const data = await res.json();
+    assert.equal(res.status, expected, action + " " + (data.error?.code ?? res.status));
+    return data;
+  };
+  const { namespace_id } = await call(root, "create_namespace", { namespace: "shop", token: shop });
+  const scope = { namespace: "shop", owner: "bob" };
+  const target = { ...scope, namespace_id };
+  const list = async () => (await call(root, "members", { namespace: "shop" })).members.find(m => m.owner === "bob");
+  const invitation = (await call(shop, "invite", { owner: "bob" })).invitation;
+  assert.equal((await list()).state, "invited");
+  await call(root, "recover_member", target, 404);
+  await call(invitation, "restore", { ...scope, token: bob }, 403);
+  await call(invitation, "enroll", { ...scope, token: bob });
+  const other = await call(root, "invite", { owner: "bob" });
+  await call(other.invitation, "enroll", { ...scope, namespace: "private", token: guest });
+  await call(bob, "register", { name: "qa", token: qa, visibility: "namespace" });
+  await call(shop, "register", { name: "code", token: code, visibility: "namespace" });
+  const agent = "bob/shop/qa";
+  const { message } = await call(code, "suprowire_send", { to: agent, body: "before", idempotency_key: "before-recovery" });
+  const { agent_id } = await call(qa, "suprowire_identity");
+  const pending = await call(bob, "invite_device", { agent });
+  const own = await call(root, "me");
+  await call(root, "disable_member", { namespace: "private", owner: "alice", namespace_id: own.namespace_id }, 403);
+  await call(root, "recover_member", target, 409);
+  await call(root, "disable_member", { ...target, namespace_id: own.namespace_id }, 404);
+  await call(shop, "members", { namespace: "private" }, 403);
+  for (const action of ["disable_member", "recover_member"]) {
+    await call(shop, action, target, 403);
+    await call(bob, action, target, 403);
+    await call(qa, action, target, 401);
+  }
+  const sockets = [];
+  for (const route of ["events", "rpc"]) {
+    const { webSocket: ws } = await worker.dispatchFetch(base + route, { headers: { ...auth(qa), upgrade: "websocket" } });
+    sockets.push(new Promise(resolve => ws.addEventListener("close", resolve, { once: true })));
+    ws.accept();
+  }
+  assert.equal((await call(root, "disable_member", target)).changed, true);
+  for (const closed of sockets) assert.equal((await closed).code, 1008);
+  assert.equal((await list()).state, "disabled");
+  assert.equal((await call(root, "disable_member", target)).changed, false);
+  await call(bob, "me", {}, 401);
+  await call(qa, "suprowire_inbox", {}, 401);
+  await call(pending.invitation, "check_device", { namespace: "shop", agent }, 403);
+  assert.equal((await call(guest, "me")).namespace, "private");
+  const old = await call(root, "recover_member", target);
+  assert.equal((await list()).state, "recovering");
+  const replacement = await call(root, "recover_member", target);
+  const proof = replacement.invitation;
+  assert.equal(replacement.recovery, true);
+  await worker.dispose();
+  worker = start(dir, root);
+  const restore = { ...scope, token: token() };
+  await call(old.invitation, "restore", restore, 403);
+  await call(proof, "restore", { ...restore, owner: "alice" }, 403);
+  await call(proof, "restore", { ...restore, namespace: "private" }, 403);
+  await call(proof, "enroll", restore, 403);
+  await call(proof, "restore", { ...restore, token: bob }, 409);
+  assert.equal((await call(proof, "restore", restore)).role, "member");
+  await call(proof, "restore", { ...restore, token: token() }, 403);
+  assert.equal((await list()).state, "active");
+  const [address] = (await call(restore.token, "agents")).agents;
+  assert.equal(address.state, "disabled");
+  assert.equal(address.agent_id, agent_id);
+  const rotate = { name: "qa", token: token(), disabled_id: agent_id };
+  await call(restore.token, "rotate", { ...rotate, disabled_id: agent_id + 1 }, 409);
+  await call(restore.token, "rotate", rotate);
+  await call(restore.token, "rotate", { ...rotate, token: token() }, 409);
+  assert.equal((await call(rotate.token, "suprowire_inbox")).messages[0].id, message.id);
+  await call(rotate.token, "suprowire_reply", { thread_id: message.thread_id, body: "OK", idempotency_key: "after-recovery" });
+  assert.equal((await call(code, "suprowire_thread", { thread_id: message.thread_id })).messages[1].body, "OK");
+  await call(qa, "me", {}, 401);
+  await call(bob, "me", {}, 401);
+});

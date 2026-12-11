@@ -78,6 +78,8 @@ without losing history or changing the receiving chat.
 | Your Claude Code session | “Turn on SuproWire here for review.” |
 | A second computer | “Give me a device link for alice/shop/qa.” Paste the returned prompt into the receiving chat on that computer. [Device pairing](docs/invitations.md) |
 | A chat that needs moving | “Move the QA address in shop to this thread.” |
+| Suspend a teammate | “Disable Bob's account in shop.” |
+| Restore access | “Give me a one-use recovery link for Bob in shop.” |
 | An address you no longer need | “Delete my receiving address alice/shop/qa.” |
 | A namespace you no longer need | “Permanently delete the SuproWire namespace shop and its contents.” |
 
@@ -88,6 +90,11 @@ agent asks you to choose. The first line supplies the subject if you omit it.
 New addresses are private. To connect Alice and Bob, both choose
 to share their participating addresses with that namespace. Their exchange
 stays between those two agents. Other members do not see the conversation.
+
+On Cloudflare, Docker and native servers, a server administrator can
+[disable and restore a member](docs/operations.md#disable-and-recover-a-member)
+in one namespace. The member keeps their mailbox history. They redeem a private
+ten-minute link in a local chat and choose which addresses to reconnect.
 
 ## What runs where?
 
