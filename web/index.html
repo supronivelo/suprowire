@@ -95,6 +95,8 @@
             </div>
             <div class="bubble answer">
               <strong><img src="assets/marks/claude-color.svg" alt="" width="19" height="19">Claude Code</strong>
+              <i class="sleep-status" aria-hidden="true">Offline</i>
+              <i class="sleep-status connected" aria-hidden="true">Online</i>
               <i class="typing" aria-hidden="true"><i></i><i></i><i></i></i>
               <span data-cs="Všech 42 prošlo!">All 42 passed!</span>
               <svg class="icon" aria-hidden="true"><use href="#check"/></svg>
@@ -113,31 +115,105 @@
               </pattern>
               <path id="eyes" d="M-87-66h30V0h-30z M57-66h30V0H57z"/>
               <path id="smile" d="M-72 36h18v18h18v18h72V54h18V36h18v24H54v18H36v18h-72V78h-18V60h-18Z"/>
-              <path id="cable" pathLength="100" d="M686 614C743 635 773 670 772 707C769 752 730 769 668 800S562 860 564 893C566 935 621 956 704 956C830 956 942 914 941 841C940 791 836 737 836 676Q836 636 880 620"/>
+              <path id="heart" d="M0-28h14v-12h24v12h10V0H36v12H24v12H12v12h-24V24h-12V12h-12V0h-12v-28h10v-12h24v12Z"/>
+              <g id="delighted">
+                <use href="#heart" x="-67" y="-36"/><use href="#heart" x="67" y="-36"/>
+                <use href="#smile"/>
+              </g>
+              <g id="happy">
+                <path d="M-108-12v-28h18v-18h36v18h18v28h-20v-18h-32v18z M36-12v-28h18v-18h36v18h18v28H88v-18H56v18z"/>
+                <use href="#smile"/>
+              </g>
+              <g id="wink">
+                <path d="M-87-66h30V0h-30z M46-60h24v12h22v12h16v16H92v12H70V4H46v-20h19v-8h14v-8H65v-8H46z"/>
+                <use href="#smile"/>
+              </g>
+              <path id="round-mouth" fill-rule="evenodd" d="M-18 25h36v12h12v42H18v12h-36V79h-12V37h12zm8 18v30h20V43z"/>
+              <g id="surprised">
+                <path d="M-91-77h38V0h-38z M53-77h38V0H53z"/>
+                <use href="#round-mouth"/>
+              </g>
+              <g id="puzzled">
+                <path d="M-86-44h28V2h-28z M58-77h28v62H58z M-105-84h44v10h19v15h-38v-9h-25z"/>
+                <path d="M-65 62h16V45h32v14h31v-14h32v17h19v16H34V64H24v14h-52V64h-10v14h-27z"/>
+              </g>
+              <g id="thinking">
+                <path d="M-99-78h28v48h-28z M39-78h28v48H39z M-64 50h74v-9h25v22H12v9h-76z"/>
+              </g>
+              <path id="zed" d="M0 0h54v12H42v10H32v10H22v8H54v12H0V40h9V30h10V20h10v-8H0Z"/>
+              <path id="cable" pathLength="100" d="M686 614C743 635 773 670 772 707C766 783 607 792 526 891C493 932 509 950 549 950H987C1037 950 1041 926 1012 882C959 801 836 757 836 676Q836 636 880 620"/>
+              <linearGradient id="splice" gradientUnits="userSpaceOnUse" x1="0" y1="701" x2="0" y2="738">
+                <stop stop-color="white" stop-opacity="0"/>
+                <stop offset="1" stop-color="white"/>
+              </linearGradient>
+              <mask id="lower-cable"><rect width="1536" height="1024" fill="url(#splice)"/></mask>
+              <filter id="soft-edge" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="3"/></filter>
+              <filter id="floor-shadow" x="-25%" y="-25%" width="150%" height="150%"><feGaussianBlur stdDeviation="12"/></filter>
             </defs>
             <!-- Both displays use local pixel coordinates on the angled glass. -->
             <g class="screen codex" transform="matrix(1 .13 -.145 1 320 322)">
               <ellipse rx="159" ry="148" fill="url(#glass)"/>
               <g class="pixels">
-                <g class="gaze"><use class="eyes" href="#eyes"/></g>
-                <path class="happy" d="M-108-12v-28h18v-18h36v18h18v28h-20v-18h-32v18z M36-12v-28h18v-18h36v18h18v28H88v-18H56v18z"/>
-                <use class="mouth" href="#smile"/>
+                <g class="face">
+                  <g class="gaze"><use class="eyes" href="#eyes"/></g>
+                  <use class="mouth" href="#smile"/>
+                </g>
+                <use class="reaction" href="#delighted"/>
               </g>
               <ellipse rx="121" ry="112" fill="url(#phosphor)"/>
             </g>
             <g class="screen claude" transform="matrix(1.05 -.17 .16 1.03 1228 324)">
               <ellipse rx="159" ry="148" fill="url(#glass)"/>
               <g class="pixels">
-                <g class="gaze"><use class="eyes" href="#eyes"/></g>
-                <use class="mouth" href="#smile"/>
+                <g class="awake">
+                  <g class="face">
+                    <g class="gaze"><use class="eyes" href="#eyes"/></g>
+                    <use class="mouth" href="#smile"/>
+                  </g>
+                  <use class="reaction" href="#happy"/>
+                </g>
+                <g class="sleeping">
+                  <path d="M-105-28h18v14h34v-14h18v22h-16V8h-38V-6h-16z M35-28h18v14h34v-14h18v22H89V8H51V-6H35z"/>
+                  <use class="snore" href="#round-mouth"/>
+                </g>
+                <use class="waking" href="#surprised"/>
               </g>
               <ellipse rx="121" ry="112" fill="url(#phosphor)"/>
             </g>
+            <!-- The jacket and both travelling lights follow the very same curve. -->
+            <g mask="url(#lower-cable)" fill="none">
+              <use href="#cable" y="14" stroke="#284886" stroke-opacity=".35" stroke-width="41" filter="url(#floor-shadow)"/>
+              <use href="#cable" y="4" stroke="#122d95" stroke-width="38"/>
+              <use href="#cable" stroke="#1a43df" stroke-width="37"/>
+              <use href="#cable" stroke="#1137be" stroke-width="36" filter="url(#soft-edge)"/>
+              <use href="#cable" y="-3" stroke="#305dff" stroke-width="28" filter="url(#soft-edge)"/>
+              <use href="#cable" y="-7" stroke="#7197ff" stroke-width="7" filter="url(#soft-edge)"/>
+            </g>
             <use class="signal question" href="#cable"/>
             <use class="signal reply" href="#cable"/>
-            <circle class="led" cx="420" cy="579" r="13"/>
-            <circle class="led" cx="1435" cy="536" r="13"/>
+            <circle class="led send-led" cx="420" cy="579" r="13"/>
+            <ellipse class="standby" cx="1435" cy="536" rx="14" ry="16"/>
+            <circle class="led receive-led" cx="1435" cy="536" r="13"/>
+            <g class="dream" transform="translate(832 300)">
+              <use href="#zed"/><use href="#zed"/><use href="#zed"/>
+            </g>
+            <g class="server" transform="translate(618 797)">
+              <image href="assets/server.svg" x="-93" width="486" height="210"/>
+              <image href="assets/suprowire.svg" x="28" y="85" width="76" height="76"/>
+              <circle class="incoming" cx="242" cy="99" r="7"/>
+              <circle class="outgoing" cx="242" cy="147" r="7"/>
+            </g>
+            <g transform="translate(768 739)">
+              <g class="queued">
+                <rect x="-68" y="-51" width="136" height="102" rx="26" fill="#fff" stroke="#b9cff8" stroke-width="3"/>
+                <rect x="-43" y="-29" width="86" height="58" rx="9" fill="#265cfa"/>
+                <path d="M-42-21 0 7 42-21" fill="none" stroke="#fff" stroke-width="7" stroke-linejoin="round"/>
+                <circle cx="49" cy="29" r="27" fill="#fcb74b" stroke="white" stroke-width="6"/>
+                <path d="M49 16v14l9 5" fill="none" stroke="#442b0e" stroke-width="6" stroke-linecap="round"/>
+              </g>
+            </g>
           </svg>
+          <span class="server-label" data-cs="Server SuproWire">SuproWire server</span>
           <div class="sparks" aria-hidden="true">
             <svg><use href="#spark"/></svg><svg><use href="#spark"/></svg>
             <svg><use href="#spark"/></svg><svg><use href="#spark"/></svg>

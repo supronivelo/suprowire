@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-93 0 486 210">
+  <defs>
+    <linearGradient id="top" x1="0" x2=".95" y1="0" y2=".6">
+      <stop stop-color="#f8faff"/>
+      <stop offset=".35" stop-color="#c1d6fa"/>
+      <stop offset=".85" stop-color="#99b7f4"/>
+      <stop offset="1" stop-color="#7899e4"/>
+    </linearGradient>
+    <linearGradient id="shell">
+      <stop stop-color="#6584c7"/>
+      <stop offset=".04" stop-color="#c1d3f5"/>
+      <stop offset=".14" stop-color="#a1b9e8"/>
+      <stop offset=".86" stop-color="#809fde"/>
+      <stop offset=".96" stop-color="#7292d9"/>
+      <stop offset="1" stop-color="#334f99"/>
+    </linearGradient>
+    <linearGradient id="edge" x2="0" y2="1">
+      <stop stop-color="white" stop-opacity=".85"/>
+      <stop offset=".15" stop-color="white" stop-opacity="0"/>
+      <stop offset=".78" stop-color="#183773" stop-opacity="0"/>
+      <stop offset="1" stop-color="#0f2867" stop-opacity=".8"/>
+    </linearGradient>
+    <linearGradient id="panel" x1=".2" y1="0" x2=".8" y2="1">
+      <stop stop-color="#344b71"/>
+      <stop offset="1" stop-color="#122343"/>
+    </linearGradient>
+    <linearGradient id="disk" x2="0" y2="1">
+      <stop stop-color="#536c99"/>
+      <stop offset=".23" stop-color="#344e7e"/>
+      <stop offset="1" stop-color="#203662"/>
+    </linearGradient>
+    <linearGradient id="boot" x2="0" y2="1">
+      <stop stop-color="#294bc8"/>
+      <stop offset=".18" stop-color="#7797ff"/>
+      <stop offset=".39" stop-color="#2756f6"/>
+      <stop offset=".73" stop-color="#0b32bd"/>
+      <stop offset=".93" stop-color="#092687"/>
+      <stop offset="1" stop-color="#2145ce"/>
+    </linearGradient>
+    <linearGradient id="plug" x2="0" y2="1">
+      <stop stop-color="#677aae"/>
+      <stop offset=".18" stop-color="#d7eaff"/>
+      <stop offset=".3" stop-color="#93acda"/>
+      <stop offset=".8" stop-color="#516594"/>
+      <stop offset="1" stop-color="#273767"/>
+    </linearGradient>
+    <g id="jack">
+      <!-- Recessed socket, clear plug and ribbed strain relief. -->
+      <path d="M5-36H-7Q-16-36-16-26V26Q-16 36-7 36H5Z" fill="url(#edge)" stroke="#22396b" stroke-width="3"/>
+      <rect x="-15" y="-32" width="14" height="65" rx="4" fill="#081936"/>
+      <rect x="-47" y="-24" width="40" height="48" rx="4" fill="url(#plug)" stroke="#3b548a" stroke-width="2"/>
+      <path d="M-39-22v42M-12-22v42" stroke="#cfdefc" stroke-opacity=".6" stroke-width="3"/>
+      <path d="M-31-7V9m6-16V9m6-16V9" stroke="#ddbf8c" stroke-width="3"/>
+      <path d="M-43-15h29" stroke="#f4faff" stroke-width="4" opacity=".8"/>
+      <path d="M-86-17Q-85-21-76-21L-50-26H-35V26H-50L-76 21Q-85 21-86 17Z" fill="#0c2885"/>
+      <rect x="-52" y="-27" width="17" height="54" rx="4" fill="url(#boot)"/>
+      <rect x="-65" y="-26" width="10" height="52" rx="4" fill="url(#boot)"/>
+      <rect x="-77" y="-24" width="9" height="48" rx="4" fill="url(#boot)"/>
+      <rect x="-88" y="-22" width="8" height="44" rx="4" fill="url(#boot)"/>
+    </g>
+    <g id="bay">
+      <rect width="146" height="41" rx="10" y="2" fill="#849fd8" opacity=".35"/>
+      <rect width="146" height="41" rx="10" fill="#081834"/>
+      <rect x="4" y="5" width="138" height="31" rx="7" fill="url(#disk)"/>
+      <path d="M17 21h73" stroke="#6480b0" stroke-width="9" stroke-linecap="round"/>
+      <path d="M17 19h73" stroke="#0a1e42" stroke-width="9" stroke-linecap="round"/>
+      <circle cx="119" cy="21" r="10" fill="#0c1a34"/>
+    </g>
+  </defs>
+  <use href="#jack" x="0" y="153"/>
+  <use href="#jack" transform="translate(300 153) scale(-1 1)"/>
+  <rect x="27" y="182" width="47" height="24" rx="7" fill="#162857"/>
+  <rect x="226" y="182" width="47" height="24" rx="7" fill="#162857"/>
+  <path d="M1 92V74Q1 65 9 53L40 12Q47 3 65 3H235Q252 3 260 12L291 53Q299 65 299 74V92Z" fill="url(#top)" stroke="#819edd" stroke-width="2"/>
+  <path d="M9 55 42 13Q49 5 65 5H238" fill="none" stroke="#fff" stroke-opacity=".85" stroke-width="3"/>
+  <path d="M92 20h116M87 30h126M82 40h136" stroke="#e8f4ff" stroke-width="5" stroke-linecap="round"/>
+  <path d="M92 18h116M87 28h126M82 38h136" stroke="#647fb6" stroke-width="5" stroke-linecap="round"/>
+  <rect x="1" y="54" width="298" height="144" rx="27" fill="url(#shell)"/>
+  <rect x="1" y="54" width="298" height="144" rx="27" fill="url(#edge)"/>
+  <rect x="15" y="72" width="270" height="108" rx="18" fill="#cadcff" opacity=".75"/>
+  <rect x="15" y="69" width="270" height="108" rx="18" fill="url(#panel)" stroke="#122444" stroke-width="3"/>
+  <rect x="25" y="82" width="82" height="82" rx="15" fill="#0a192e"/>
+  <use href="#bay" x="123" y="78"/>
+  <use href="#bay" x="123" y="126"/>
+</svg>

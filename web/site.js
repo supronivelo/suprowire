@@ -49,10 +49,16 @@ function animateConversation() {
   const motion = art.querySelector('.motion');
   const question = art.querySelector('.ask > span');
   const answer = art.querySelector('.answer > span');
+  const codex = art.querySelector('.codex .reaction');
+  const claude = art.querySelector('.claude .reaction');
   const messages = [
-    [question.textContent, answer.textContent],
-    [local('How do I list orders?', 'Jak načtu objednávky?'), 'GET /v2/orders'],
-    [local('Where’s the typo?', 'Kde je překlep?'), 'README.md:12']
+    { ask: question.textContent, reply: answer.textContent, claude: 'happy', codex: 'delighted' },
+    { ask: local('Where’s the typo?', 'Kde je překlep?'), reply: 'README.md:12',
+      claude: 'wink', codex: 'happy', offline: true },
+    { ask: local('Why did it crash?', 'Proč to spadlo?'), reply: local('Missing module.', 'Chybí modul.'),
+      claude: 'puzzled', codex: 'surprised' },
+    { ask: local('How do I list orders?', 'Jak načtu objednávky?'), reply: 'GET /v2/orders',
+      claude: 'thinking', codex: 'wink' }
   ];
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   let index = 0;
@@ -61,7 +67,12 @@ function animateConversation() {
 
   function showMessage(i) {
     index = i;
-    [question.textContent, answer.textContent] = messages[i];
+    const message = messages[i];
+    question.textContent = message.ask;
+    answer.textContent = message.reply;
+    codex.setAttribute('href', '#' + message.codex);
+    claude.setAttribute('href', '#' + message.claude);
+    art.classList.toggle('offline', Boolean(message.offline));
   }
 
   function playback() {
@@ -80,8 +91,8 @@ function animateConversation() {
     playback();
   }
 
-  // Change both lines while they are transparent, using the cable as the clock.
-  art.querySelector('.question').addEventListener('animationiteration', () => {
+  // The question text keeps the same beat even when the server holds a message.
+  question.addEventListener('animationiteration', () => {
     showMessage((index + 1) % messages.length);
   });
   motion.addEventListener('click', () => {

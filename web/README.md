@@ -45,10 +45,12 @@ Cloudflare manages HTTPS and the following settings independently of the workflo
 
 ## Preview checks
 
-- Watch the opening illustration in both languages. Each question travels
-  to Claude Code, followed by a reply and a reaction from Codex. Pause and
-  resume, then scroll away and back. With reduced motion or JavaScript
-  disabled, the first exchange should remain visible without animation.
+- Watch the four opening exchanges in both languages. In the second one
+  Claude Code sleeps, the envelope waits on the server, then delivery
+  resumes when Claude Code comes online. Check that the lights follow both
+  cables into their sockets. Pause and resume, then scroll away and back.
+  With reduced motion or JavaScript disabled, the server and the first
+  exchange should remain visible without animation.
 - Try the three sample conversations, pause, skip a step and replay.
   The walkthrough uses fictional agents and sends no messages.
 - Try both setup modes. Only the local Docker mode suggests starting a server.
@@ -62,6 +64,9 @@ Cloudflare manages HTTPS and the following settings independently of the workflo
 
 - The project mark comes from [docs/images](../docs/images/suprowire.svg).
   The illustration was generated for this site and encoded as WebP.
+  The inline SVG adds facial expressions and connects the two computers
+  to the [server](assets/server.svg). The cables and moving lights share
+  the same path in the illustration's 1536 × 1024 coordinate system.
 - The [link preview](assets/suprowire-share.jpg) is a 1200 × 630 JPEG of
   the wordmark and the same illustration. Its Open Graph and X card tags
   live in the initial HTML so link previews work without JavaScript.
