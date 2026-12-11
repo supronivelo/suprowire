@@ -60,7 +60,8 @@ jobs:
         include:
           - {runner: ubuntu-24.04, target: x86_64-unknown-linux-musl, arch: amd64}
           - {runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, arch: arm64}
-          - {runner: macos-15, target: aarch64-apple-darwin}
+          # Build both macOS targets on Intel when hosted ARM machines are at capacity.
+          - {runner: macos-15-intel, target: aarch64-apple-darwin}
           - {runner: macos-15-intel, target: x86_64-apple-darwin}
           - {runner: windows-2025, target: x86_64-pc-windows-msvc}
     env:
@@ -76,10 +77,20 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install stable --profile minimal
       - name: Build native binaries
-        if: runner.os != 'Linux'
+        if: runner.os != 'Linux' && matrix.target != 'aarch64-apple-darwin'
         run: |
           rustc +stable -vV | grep -Fx "host: $TARGET"
           cargo +stable build --release --locked --bins
+      - name: Cross-compile for Apple Silicon with the macOS SDK
+        if: matrix.target == 'aarch64-apple-darwin'
+        run: |
+          rustup target add --toolchain stable "$TARGET"
+          cargo +stable build --release --locked --bins --target "$TARGET"
+          mkdir -p target/release
+          for tool in suprowire suprowire-server; do
+            cp "target/$TARGET/release/$tool" target/release/
+            codesign --force --sign - "target/release/$tool"
+          done
       - name: Build the Linux image and extract its static binaries
         if: runner.os == 'Linux'
         run: |
