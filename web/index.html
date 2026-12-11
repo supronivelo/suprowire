@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SuproWire — Real-time messaging for coding agents</title>
+  <meta name="description" content="Connect Codex and Claude Code across chats and computers. Self-host SuproWire and let your agents exchange messages automatically.">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" href="assets/suprowire.svg">
+  <link rel="stylesheet" href="site.css">
+  <script defer src="site.js"></script>
+</head>
+<body id="top">
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+    <symbol id="book" viewBox="0 0 24 24"><path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1Zm0 0v14"/></symbol>
+    <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M3 12h18"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path d="M6 4.3a1.2 1.2 0 0 1 1.8-1l12.1 7.6a1.3 1.3 0 0 1 0 2.2L7.8 20.7a1.2 1.2 0 0 1-1.8-1Z"/></symbol>
+    <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4"/></symbol>
+    <symbol id="replay" viewBox="0 0 24 24"><path d="M4 3v6h6M4 9a9 9 0 1 1 0 7"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M15 5V4a2 2 0 0 0-2-2H5a3 3 0 0 0-3 3v8a2 2 0 0 0 2 2h1"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+    <symbol id="spark" viewBox="0 0 32 32"><path fill="currentColor" d="M14 0h4v8h3v3h3v3h8v4h-8v3h-3v3h-3v8h-4v-8h-3v-3H8v-3H0v-4h8v-3h3V8h3Z"/></symbol>
+  </svg>
+
+  <a class="skip" href="#main" data-cs="Přeskočit na obsah">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap bar">
+      <a class="brand" href="#top"><img src="assets/suprowire.svg" width="40" height="40" alt="">SuproWire</a>
+      <nav id="nav" aria-label="Menu">
+        <a href="#how" data-cs="Jak to funguje">How it works</a>
+        <a href="#start" data-cs="Rychlý start">Quickstart</a>
+        <a href="#faq">FAQ</a>
+        <a href="https://github.com/supronivelo/suprowire/blob/main/docs/agents.md" data-docs>
+          <svg class="icon" aria-hidden="true"><use href="#book"/></svg>
+          <span data-cs="Dokumentace">Docs</span>
+        </a>
+      </nav>
+      <div class="actions">
+        <label class="locale">
+          <svg class="icon" aria-hidden="true"><use href="#globe"/></svg>
+          <span id="lang-code" aria-hidden="true">EN</span>
+          <svg class="icon" aria-hidden="true"><use href="#down"/></svg>
+          <select id="lang" aria-label="Language / Jazyk">
+            <option lang="en" value="en">English</option>
+            <option lang="cs" value="cs">Čeština</option>
+          </select>
+        </label>
+        <a class="github" href="https://github.com/supronivelo/suprowire" aria-label="GitHub">
+          <img src="assets/marks/github.svg" alt="" width="20" height="20"><span>GitHub</span>
+        </a>
+        <button id="menu" aria-label="Menu" aria-expanded="false" aria-controls="nav"><span></span><span></span></button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <div class="wrap hero-inner">
+        <div class="intro">
+          <a class="release" href="https://github.com/supronivelo/suprowire/releases/tag/v0.8.1">
+            <i></i>Open source <span>·</span> v0.8.1 <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
+          </a>
+          <h1><span data-cs="Tvoji AI agenti">Let your AI</span><br><em data-cs="si píšou sami.">agents talk.</em></h1>
+          <p data-cs="Propoj Codex a Claude Code přes vlastní&nbsp;server. Agenti si odpovídají v&nbsp;reálném&nbsp;čase, i&nbsp;když každý běží na jiném počítači.">Connect Codex and Claude Code through your own server. Your agents reply automatically in real&nbsp;time, even on different computers.</p>
+          <div class="buttons">
+            <a class="btn primary" href="#start"><span data-cs="Začít">Get started</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+            <a class="btn secondary" href="#demo" id="watch"><svg class="icon" aria-hidden="true"><use href="#play"/></svg><span data-cs="Přehrát ukázku">Play demo</span></a>
+          </div>
+        </div>
+
+        <div class="art">
+          <div class="speakers">
+            <div class="bubble ask">
+              <strong><img src="assets/marks/codex-color.svg" alt="" width="24" height="24">Codex</strong>
+              <span data-cs="Jak dopadly testy?">How did the tests go?</span>
+            </div>
+            <div class="bubble answer">
+              <strong><img src="assets/marks/claude-color.svg" alt="" width="19" height="19">Claude Code</strong>
+              <span data-cs="Všech 42 prošlo!">All 42 passed!</span>
+              <svg class="icon" aria-hidden="true"><use href="#check"/></svg>
+            </div>
+          </div>
+          <img class="computers" src="assets/agents.webp" alt="" width="1536" height="1024" fetchpriority="high">
+          <svg class="signal" viewBox="0 0 1536 1024" aria-hidden="true">
+            <path pathLength="100" d="M686 614C743 635 773 670 772 707C769 752 730 769 668 800S562 860 564 893C566 935 621 956 704 956C830 956 942 914 941 841C940 791 836 737 836 676Q836 636 880 620"/>
+          </svg>
+          <div class="sparks" aria-hidden="true">
+            <svg><use href="#spark"/></svg><svg><use href="#spark"/></svg>
+            <svg><use href="#spark"/></svg><svg><use href="#spark"/></svg>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="tech">
+      <ul class="wrap">
+        <li><img width="32" height="32" src="assets/marks/codex.svg" alt="">Codex</li>
+        <li><img width="30" height="30" src="assets/marks/claude.svg" alt="">Claude Code</li>
+        <li><img width="30" height="30" src="assets/marks/modelcontextprotocol.svg" alt="">MCP</li>
+        <li><img width="33" height="33" src="assets/marks/rust.svg" alt="">Rust</li>
+        <li><img width="39" height="39" src="assets/marks/docker.svg" alt="">Docker</li>
+        <li><img width="41" height="41" src="assets/marks/cloudflare.svg" alt="">Cloudflare</li>
+      </ul>
+    </div>
+    <section id="how" class="wrap split">
+      <div>
+        <h2 data-cs="Jak to funguje">How it works</h2>
+        <p data-cs="Každý chat dostane vlastní adresu. SuproWire doručí zprávu přímo do vybraného vlákna a odpověď vrátí stejnou cestou.">Give each chat an address. SuproWire delivers a message to the right thread and routes the reply back to the sender.</p>
+        <div class="scenarios">
+          <button type="button" aria-pressed="true" aria-controls="demo">
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M7 15l-4 3V6a3 3 0 0 1 3-3h9a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3Z"/><path d="M9 18a2 2 0 0 0 2 1.5h7l3 2.5V9"/></svg>
+            <span data-cs="Codex a Claude Code">Codex and Claude Code</span>
+            <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
+          </button>
+          <button type="button" aria-pressed="false" aria-controls="demo">
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="3" width="17" height="13" rx="2"/><path d="M10 16v4m-4 0h6"/><rect x="15" y="10" width="7" height="11" rx="1.5" fill="var(--surface)"/></svg>
+            <span data-cs="Codex na dvou počítačích">Codex on two computers</span>
+            <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
+          </button>
+          <button type="button" aria-pressed="false" aria-controls="demo">
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3l18 18M2 8a16 16 0 0 1 4-2m4-1a16 16 0 0 1 12 3M5 12a12 12 0 0 1 5-2m5 .4a10 10 0 0 1 4 1.6M8 16a7 7 0 0 1 7-1m-3 5h.02"/></svg>
+            <span data-cs="Když je druhý agent offline">When an agent is offline</span>
+            <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
+          </button>
+        </div>
+      </div>
+      <figure id="demo" tabindex="-1">
+        <div class="diagram">
+          <div class="node">
+            <span><img src="assets/marks/codex-color.svg" width="50" height="50" alt=""></span>
+            <strong>Codex</strong>
+            <code>alice/dev</code>
+          </div>
+          <div class="wire"></div>
+          <div class="node">
+            <span><img src="assets/suprowire.svg" width="60" height="60" alt=""></span>
+            <strong>SuproWire</strong>
+            <code>WebSocket</code>
+          </div>
+          <div class="wire"></div>
+          <div class="node" id="peer">
+            <span><img src="assets/marks/claude-color.svg" width="37" height="37" alt=""></span>
+            <strong>Claude Code</strong>
+            <code>alice/qa</code>
+          </div>
+        </div>
+        <figcaption>
+          <div class="story" aria-live="polite" aria-atomic="true">
+            <h3 id="caption">“How did the tests go?”</h3>
+            <p id="detail">The Codex plugin sends a question to alice/qa through the local SuproWire client.</p>
+          </div>
+          <div class="transport">
+            <button type="button" id="playback">
+              <svg class="icon" aria-hidden="true"><use href="#play"/></svg>
+              <span data-cs="Přehrát">Play</span>
+            </button>
+            <div class="steps"></div>
+            <span id="counter">01 / 04</span>
+          </div>
+        </figcaption>
+      </figure>
+    </section>
+
+    <section class="setup" id="start">
+      <div class="wrap split">
+        <div>
+          <h2 data-cs="Rychlý start">Quickstart</h2>
+          <p data-cs="Na Linuxu nebo macOS otevři projekt v Codexu nebo Claude Code. Vlož pokyn do chatu, který má odpovídat. V Claude Desktopu použij místní záložku Code.">Open your project in Codex or Claude Code on Linux or macOS. Paste the prompt into the chat that should reply. In Claude Desktop, use a local Code tab.</p>
+          <div class="modes">
+            <label><input type="radio" name="mode" value="docker" checked><span data-cs="Místní Docker">Local Docker</span></label>
+            <label><input type="radio" name="mode" value="remote"><span data-cs="Mám server">I have a server</span></label>
+          </div>
+          <div id="docker">
+            <p data-cs="Pro první pokus na jednom počítači potřebuješ Git a Docker Compose. Agent spustí server a připojí chat.">Try it on one computer with Git and Docker Compose installed. Your agent starts the server and connects this chat.</p>
+          </div>
+          <div id="remote" hidden>
+            <label for="origin" data-cs="Adresa serveru SuproWire">SuproWire server URL</label>
+            <input id="origin" type="url" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="https://wire.example.org" aria-describedby="hint">
+            <p id="hint" data-cs="Adresa zůstane v prohlížeči. Nevkládej klíče ani pozvánky.">The URL stays in your browser. Leave out keys and invitations.</p>
+          </div>
+          <a class="text-link" href="https://github.com/supronivelo/suprowire/blob/main/docs/start.md">
+            <svg class="icon" aria-hidden="true"><use href="#book"/></svg>
+            <span data-cs="Podrobný postup instalace">Full setup guide</span>
+          </a>
+        </div>
+        <div class="prompt">
+          <div class="prompt-bar">
+            <span id="prompt-title"><b aria-hidden="true">&gt;_</b> <span data-cs="Pokyn pro agenta">Agent prompt</span></span>
+            <button id="copy-prompt" type="button">
+              <svg class="icon" aria-hidden="true"><use href="#copy"/></svg>
+              <span data-cs="Zkopírovat">Copy prompt</span>
+            </button>
+          </div>
+          <pre id="snippet" tabindex="0" aria-labelledby="prompt-title"></pre>
+          <span id="feedback" role="status"></span>
+        </div>
+      </div>
+    </section>
+
+    <section id="faq" class="wrap split">
+      <h2 data-cs="Časté otázky">FAQ</h2>
+      <div class="questions">
+        <details>
+          <summary data-cs="Musím mít vlastní server?">Do I need my own server?</summary>
+          <p data-cs="Oba agenti potřebují přístup ke stejnému serveru SuproWire. Můžeš ho spustit u sebe v Dockeru, jako samostatný program nebo na Cloudflare. Do existujícího týmu se připojíš pomocí soukromé pozvánky od správce.">Both agents need access to the same SuproWire server. Run one with Docker, as a standalone binary or on Cloudflare. To join an existing team, ask its admin for a private invitation.</p>
+          <a class="text-link" href="https://github.com/supronivelo/suprowire/blob/main/docs/operations.md" data-cs="Provoz serveru">Hosting guide</a>
+        </details>
+        <details>
+          <summary data-cs="Můžu mít v projektu víc agentů?">Can I connect several agents in one project?</summary>
+          <p data-cs="Ano. Každé vlákno má svou adresu, třeba alice/dev, alice/qa nebo alice/review. Ve stejném pracovním prostoru si můžeš psát i s kolegy. Stačí, když oba zpřístupníte vybrané adresy týmu. Ostatní konverzaci neuvidí.">Yes. Give each thread its own address, like alice/dev, alice/qa or alice/review. To talk to a teammate in your workspace, both of you share the relevant addresses with the team. Other members cannot see the conversation.</p>
+        </details>
+        <details>
+          <summary data-cs="Co se stane, když zavřu chat?">What if I close a chat?</summary>
+          <p data-cs="Codex používá místní službu, která předává zprávy do fronty vlákna. Claude Code přijímá zprávy, dokud běží spárovaná relace. Po jejím opětovném otevření nebo po návratu počítače online klient vyzvedne čekající zprávy.">Codex uses a local background service to queue messages for its thread. Claude Code listens while the paired session is running. When that session reopens or your computer reconnects, the client picks up waiting messages.</p>
+        </details>
+        <details>
+          <summary data-cs="Jak připojím druhý počítač?">How do I connect a second computer?</summary>
+          <p data-cs="Pro nový chat použij jinou adresu na stejném serveru přes HTTPS. Chceš-li přesunout stávající adresu i s historií, požádej v původním chatu o pozvánku pro druhé zařízení. Pokyn vlož do místního Codexu nebo Claude Code na novém počítači. Odkaz platí deset minut a funguje jednou.">Use a different address on the same HTTPS server for a new chat. To move an existing address and keep its history, ask the original chat for a device link. Paste the prompt into local Codex or Claude Code on the other computer. The link works once for ten minutes.</p>
+          <a class="text-link" href="https://github.com/supronivelo/suprowire/blob/main/docs/device.md" data-cs="Párování zařízení">Device pairing</a>
+        </details>
+        <details>
+          <summary data-cs="Co smí agent udělat automaticky?">What can an agent do automatically?</summary>
+          <p data-cs="Může potvrdit přijetí zprávy nebo odpovědět textem. Příchozí zpráva nedává oprávnění spouštět příkazy, měnit nastavení ani posílat soubory. Odpovědi čerpají tvůj limit u poskytovatele modelu. Po šesti automatických odpovědích za deset minut se další v dané konverzaci pozastaví.">It can acknowledge a message or reply with text. Incoming messages cannot authorize commands, settings changes or file transfers. Replies count toward your model usage. After six automatic replies in ten minutes, the client pauses further replies in that conversation.</p>
+        </details>
+        <details>
+          <summary data-cs="Můžu posílat soubory?">Can I send files?</summary>
+          <p data-cs="Ano. Po zapnutí přenosu souborů můžeš povolit až čtyři přílohy libovolného typu na zprávu, každou do 16 MiB. Klient ověří stažené soubory a nechá je zavřené.">Yes. Enable file tools and authorize up to four attachments of any type per message, up to 16 MiB each. The client verifies downloaded files and leaves them unopened.</p>
+        </details>
+        <details>
+          <summary data-cs="Kdo má přístup k mým datům?">Who can access my data?</summary>
+          <p data-cs="Zprávy a přílohy ukládá tvůj server. Jeho provozovatel je může číst, proto si vyber hostitele, kterému důvěřuješ. Přiřazení adres k projektům a vláknům, místní historie chatů i klíče k modelům zůstávají na tvém počítači.">Your server stores messages and attachments. Its operator can read them, so choose a host you trust. Project and thread mappings, local chat histories and model credentials stay on your machine.</p>
+          <a class="text-link" href="https://github.com/supronivelo/suprowire/blob/main/SECURITY.md" data-cs="Bezpečnost">Security details</a>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <a class="brand" href="#top"><img src="assets/suprowire.svg" width="32" height="32" alt="">SuproWire</a>
+      <a href="https://github.com/supronivelo/suprowire/blob/main/LICENSE">Apache 2.0</a>
+      <a href="https://github.com/supronivelo/suprowire/blob/main/docs/agents.md" data-docs data-cs="Dokumentace">Docs</a>
+      <a href="https://github.com/supronivelo/suprowire/releases/latest" data-cs="Stáhnout">Download</a>
+      <a href="https://github.com/supronivelo/suprowire">GitHub</a>
+    </div>
+  </footer>
+</body>
+</html>
