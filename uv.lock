@@ -698,8 +698,8 @@ wheels = [
 ]
 
 [[package]]
-name = "supro-agent-relay"
-version = "0.1.0"
+name = "suprowire"
+version = "0.2.0"
 source = { editable = "." }
 dependencies = [
     { name = "aiohttp" },

@@ -7,7 +7,7 @@ import sqlite3
 import time
 from datetime import UTC, datetime
 
-from .errors import RelayError
+from .errors import SuproWireError
 
 SEGMENT = re.compile(r"[a-z][a-z0-9_-]{0,31}")
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
@@ -43,18 +43,18 @@ CREATE TABLE IF NOT EXISTS agents (
 
 def fields(args: dict, *required: str, optional: tuple[str, ...] = ()) -> None:
     if not set(required) <= args.keys() <= set(required + optional):
-        raise RelayError("invalid_arguments", "Unexpected or missing fields.")
+        raise SuproWireError("invalid_arguments", "Unexpected or missing fields.")
 
 
 def segment(value: object) -> str:
     if not isinstance(value, str) or not SEGMENT.fullmatch(value):
-        raise RelayError("invalid_name", "Expected a name matching [a-z][a-z0-9_-]{0,31}.")
+        raise SuproWireError("invalid_name", "Expected a name matching [a-z][a-z0-9_-]{0,31}.")
     return value
 
 
 def digest(value: object) -> str:
     if not isinstance(value, str) or not TOKEN.fullmatch(value):
-        raise RelayError("invalid_key", "Expected a 32-byte URL-safe key.")
+        raise SuproWireError("invalid_key", "Expected a 32-byte URL-safe key.")
     return hashlib.sha256(value.encode("ascii")).hexdigest()
 
 
@@ -62,7 +62,7 @@ def issue(db: sqlite3.Connection, key: str) -> None:
     # Keep retired hashes as tombstones. A delayed register/rotate request cannot
     # bring a compromised token back to life, even under a different address.
     if not db.execute("INSERT OR IGNORE INTO issued_keys VALUES (?)", (key,)).rowcount:
-        raise RelayError("key_reused", "Use a fresh key for this operation.", 409)
+        raise SuproWireError("key_reused", "Use a fresh key for this operation.", 409)
 
 
 def revoke_owner(db: sqlite3.Connection, workspace: str, owner: str) -> None:
@@ -72,7 +72,7 @@ def revoke_owner(db: sqlite3.Connection, workspace: str, owner: str) -> None:
            WHERE workspace=? AND owner=?""",
         who,
     ).rowcount:
-        raise RelayError("not_found", "Owner not found.", 404)
+        raise SuproWireError("not_found", "Owner not found.", 404)
     db.execute("UPDATE agents SET active=0, token_hash=NULL WHERE workspace=? AND owner=?", who)
 
 
@@ -83,7 +83,7 @@ def invite(db: sqlite3.Connection, workspace: str, owner: str, *, mode: str = "i
     role = "member"
     if mode == "bootstrap":
         if db.execute("SELECT 1 FROM owners WHERE workspace=?", (workspace,)).fetchone():
-            raise RelayError("already_exists", "This workspace already exists.", 409)
+            raise SuproWireError("already_exists", "This workspace already exists.", 409)
         role = "admin"
     elif mode == "recover":
         revoke_owner(db, workspace, owner)
@@ -97,7 +97,7 @@ def invite(db: sqlite3.Connection, workspace: str, owner: str, *, mode: str = "i
             or row["expires"] > now
             or row["role"] != "member"
         ):
-            raise RelayError("already_exists", "This name is already assigned.", 409)
+            raise SuproWireError("already_exists", "This name is already assigned.", 409)
     else:
         raise ValueError("Invalid invitation mode")
     raw = secrets.token_urlsafe(32)
@@ -125,9 +125,9 @@ def enroll(db: sqlite3.Connection, args: dict) -> dict:
         or row["token_hash"] not in (None, key)
         or (row["token_hash"] is None and row["expires"] <= time.time())
     ):
-        raise RelayError("invalid_invitation", "Invitation unavailable or expired.", 403)
+        raise SuproWireError("invalid_invitation", "Invitation unavailable or expired.", 403)
     if invitation == key:
-        raise RelayError("key_reused", "Use a fresh key for this operation.", 409)
+        raise SuproWireError("key_reused", "Use a fresh key for this operation.", 409)
     if row["token_hash"] is None:
         issue(db, key)
         db.execute(
@@ -143,7 +143,9 @@ def authenticate(db: sqlite3.Connection, key: str, *, agent: bool) -> sqlite3.Ro
         sql = "SELECT * FROM owners WHERE token_hash=?"
     row = db.execute(sql, (key,)).fetchone()
     if not row:
-        raise RelayError("unauthorized", "Valid credentials for this operation are required.", 401)
+        raise SuproWireError(
+            "unauthorized", "Valid credentials for this operation are required.", 401
+        )
     return row
 
 
@@ -173,7 +175,7 @@ def manage(db: sqlite3.Connection, key: str, action: str, args: dict) -> dict:
     if action == "invite":
         fields(args, "owner")
         if user["role"] != "admin":
-            raise RelayError("forbidden", "Workspace administrator required.", 403)
+            raise SuproWireError("forbidden", "Workspace administrator required.", 403)
         return invite(db, user["workspace"], args["owner"])
     if action == "agents":
         fields(args)
@@ -190,23 +192,23 @@ def manage(db: sqlite3.Connection, key: str, action: str, args: dict) -> dict:
         case "revoke":
             fields(args, "name")
         case _:
-            raise RelayError("not_found", "Operation not found.", 404)
+            raise SuproWireError("not_found", "Operation not found.", 404)
     name = segment(args["name"])
     visibility = args.get("visibility", "private")
     if visibility not in ("private", "workspace"):
-        raise RelayError("invalid_visibility", "Choose private or workspace.")
+        raise SuproWireError("invalid_visibility", "Choose private or workspace.")
     address = (*who, name)
     row = db.execute(
         "SELECT * FROM agents WHERE workspace=? AND owner=? AND name=?", address
     ).fetchone()
     if action != "register" and not row:
-        raise RelayError("not_found", "No such agent under this account.", 404)
+        raise SuproWireError("not_found", "No such agent under this account.", 404)
 
     if action == "register":
         new_key = digest(args["token"])
         if row:
             if row["token_hash"] != new_key or row["visibility"] != visibility:
-                raise RelayError(
+                raise SuproWireError(
                     "already_exists", "Agent already exists. Rotate its key instead.", 409
                 )
         else:

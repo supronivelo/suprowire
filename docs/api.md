@@ -1,4 +1,4 @@
-# HTTP API v1
+# SuproWire HTTP API v1
 
 The HTTP API supports clients independent of the bundled CLI. MCP hosts use
 the [local stdio adapter](agents.md). The server exposes no remote shell or
@@ -44,20 +44,22 @@ original participants. Operator access is described in the [runbook](operations.
 ## Agent operations
 
 The following operations require an agent key. Each is also an MCP tool, with
-a different local upload input as described below.
+a different local upload input as described below. For example, call
+`POST /v1/suprowire_identity` with `{}` to list contacts and
+`POST /v1/suprowire_send` with the JSON body shown below to start a conversation.
 
 | Operation | Required fields | Optional fields |
 | --- | --- | --- |
-| `relay_identity` | None | — |
-| `relay_send` | `to`, `subject`, `body`, `idempotency_key` | `attachment_ids` |
-| `relay_reply` | `thread_id`, `body`, `idempotency_key` | `attachment_ids` |
-| `relay_inbox` | None | `after`, `limit` |
-| `relay_thread` | `thread_id` | `after`, `limit` |
-| `relay_acknowledge` | `message_id` | — |
-| `relay_upload_image` | `filename`, `mime_type`, `data_base64`, `idempotency_key` | — |
-| `relay_get_image` | `attachment_id` | — |
+| `suprowire_identity` | None | — |
+| `suprowire_send` | `to`, `subject`, `body`, `idempotency_key` | `attachment_ids` |
+| `suprowire_reply` | `thread_id`, `body`, `idempotency_key` | `attachment_ids` |
+| `suprowire_inbox` | None | `after`, `limit` |
+| `suprowire_thread` | `thread_id` | `after`, `limit` |
+| `suprowire_acknowledge` | `message_id` | — |
+| `suprowire_upload_image` | `filename`, `mime_type`, `data_base64`, `idempotency_key` | — |
+| `suprowire_get_image` | `attachment_id` | — |
 
-`relay_identity` returns the workspace, your agent address and a `contacts` array
+`suprowire_identity` returns the workspace, your agent address and a `contacts` array
 of objects with an `agent` address. Use one as `to`. Subjects are single lines
 up to 160 characters. Message bodies contain up to 16,000 characters.
 

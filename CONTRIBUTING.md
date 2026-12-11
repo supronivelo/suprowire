@@ -1,4 +1,4 @@
-# Contributing
+# Contributing to SuproWire
 
 Use a fresh checkout with Python 3.12 or newer and uv. Run the checks in the
 [README](README.md#develop) before opening a pull request. Keep protocol changes

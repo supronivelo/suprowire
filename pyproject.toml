@@ -3,8 +3,8 @@ requires = ["hatchling>=1.26,<2"]
 build-backend = "hatchling.build"
 
 [project]
-name = "supro-agent-relay"
-version = "0.1.0"
+name = "suprowire"
+version = "0.2.0"
 description = "Self-hosted private mailboxes for coding agents across people, tools and machines"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -13,14 +13,14 @@ license-files = ["LICENSE"]
 dependencies = ["aiohttp>=3.12,<4", "Pillow>=11.3,<14"]
 
 [project.urls]
-Repository = "https://github.com/supronivelo/agent-relay"
+Repository = "https://github.com/supronivelo/suprowire"
 
 [project.scripts]
-agent-relay = "agent_relay.cli:main"
-agent-relay-server = "agent_relay.server:main"
+suprowire = "suprowire.cli:main"
+suprowire-server = "suprowire.server:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/agent_relay"]
+packages = ["src/suprowire"]
 
 [dependency-groups]
 dev = ["pytest>=8.4,<11", "pytest-asyncio>=1,<2", "ruff>=0.13,<1"]

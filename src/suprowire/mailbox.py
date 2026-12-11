@@ -8,8 +8,9 @@ import sqlite3
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from .errors import RelayError
+from .errors import SuproWireError
 from .images import FORMATS, MAX_IMAGE_BYTES, check_image
+from .v01 import STORED_ACTION
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS threads (
@@ -62,20 +63,20 @@ CREATE TABLE IF NOT EXISTS message_images (
 """
 
 REQUIRED = {
-    "relay_identity": set(),
-    "relay_send": {"to", "subject", "body", "idempotency_key"},
-    "relay_reply": {"thread_id", "body", "idempotency_key"},
-    "relay_inbox": set(),
-    "relay_thread": {"thread_id"},
-    "relay_acknowledge": {"message_id"},
-    "relay_upload_image": {"filename", "mime_type", "data_base64", "idempotency_key"},
-    "relay_get_image": {"attachment_id"},
+    "suprowire_identity": set(),
+    "suprowire_send": {"to", "subject", "body", "idempotency_key"},
+    "suprowire_reply": {"thread_id", "body", "idempotency_key"},
+    "suprowire_inbox": set(),
+    "suprowire_thread": {"thread_id"},
+    "suprowire_acknowledge": {"message_id"},
+    "suprowire_upload_image": {"filename", "mime_type", "data_base64", "idempotency_key"},
+    "suprowire_get_image": {"attachment_id"},
 }
 OPTIONAL = {
-    "relay_send": {"attachment_ids"},
-    "relay_reply": {"attachment_ids"},
-    "relay_inbox": {"after", "limit"},
-    "relay_thread": {"after", "limit"},
+    "suprowire_send": {"attachment_ids"},
+    "suprowire_reply": {"attachment_ids"},
+    "suprowire_inbox": {"after", "limit"},
+    "suprowire_thread": {"after", "limit"},
 }
 SEGMENT = r"[a-z][a-z0-9_-]{0,31}"
 UUID = re.compile(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")
@@ -106,15 +107,15 @@ def _now():
 
 
 def _invalid(field):
-    return RelayError("invalid_arguments", f"Invalid {field}.")
+    return SuproWireError("invalid_arguments", f"Invalid {field}.")
 
 
 def _missing():
-    return RelayError("not_found", "This resource is unavailable.", 404)
+    return SuproWireError("not_found", "This resource is unavailable.", 404)
 
 
 def _conflict():
-    return RelayError("idempotency_conflict", "This key already has a different payload.", 409)
+    return SuproWireError("idempotency_conflict", "This key already has a different payload.", 409)
 
 
 def _text(value, field, limit):
@@ -127,7 +128,7 @@ def _text(value, field, limit):
 
 def _validate(action, args):
     if action not in REQUIRED:
-        raise RelayError("not_found", "Unknown operation.", 404)
+        raise SuproWireError("not_found", "Unknown operation.", 404)
     if not isinstance(args, dict) or not REQUIRED[action] <= args.keys():
         raise _invalid("request")
     if args.keys() - REQUIRED[action] - OPTIONAL.get(action, set()):
@@ -196,7 +197,7 @@ def _page(db, agent, args):
 
 def _send(db, agent, action, args):
     body = _text(args["body"], "body", 16_000)
-    if action == "relay_send":
+    if action == "suprowire_send":
         subject = _text(args["subject"], "subject", 160)
         if re.search(r"[\x00-\x1f\x7f]", subject):
             raise _invalid("subject")
@@ -221,7 +222,7 @@ def _send(db, agent, action, args):
 
     # A retry returns the original receipt even after the contact was revoked.
     key = args["idempotency_key"]
-    canonical = json.dumps([action, {**args, "attachment_ids": ids}], sort_keys=True)
+    canonical = json.dumps([STORED_ACTION[action], {**args, "attachment_ids": ids}], sort_keys=True)
     digest = hashlib.sha256(canonical.encode()).hexdigest()
     prior = db.execute(
         "SELECT id, request_hash FROM messages WHERE sender_id=? AND idempotency_key=?",
@@ -238,13 +239,13 @@ def _send(db, agent, action, args):
             {**agent, "target_owner": owner, "target_name": name},
         ).fetchone()
         if not recipient:
-            raise RelayError("invalid_recipient", "Select an available contact.", 404)
+            raise SuproWireError("invalid_recipient", "Select an available contact.", 404)
         for image_id in ids:
             if not db.execute(
                 "SELECT 1 FROM images WHERE id=? AND agent_id=?", (image_id, agent["id"])
             ).fetchone():
                 raise _missing()
-        if action == "relay_send":
+        if action == "suprowire_send":
             db.execute(
                 "INSERT INTO threads (id, first_id, second_id, subject) VALUES (?,?,?,?)",
                 (thread_id, agent["id"], recipient["id"], subject),
@@ -321,7 +322,9 @@ def _upload(db, agent, args):
         (agent["id"],),
     ).fetchone()
     if count >= MAX_IMAGES or size + len(raw) > MAX_STORAGE or unshared >= MAX_UNSHARED:
-        raise RelayError("quota_exceeded", "This agent has reached its image storage limit.", 409)
+        raise SuproWireError(
+            "quota_exceeded", "This agent has reached its image storage limit.", 409
+        )
     check_image(raw, mime)
     attachment = {
         "id": str(uuid4()),
@@ -357,7 +360,7 @@ def _get_image(db, agent, image_id):
         len(data) != metadata["size_bytes"]
         or hashlib.sha256(data).hexdigest() != metadata["sha256"]
     ):
-        raise RelayError("corrupt_image", "Image integrity check failed.", 500)
+        raise SuproWireError("corrupt_image", "Image integrity check failed.", 500)
     return {"attachment": metadata, "data_base64": base64.b64encode(data).decode("ascii")}
 
 
@@ -365,19 +368,19 @@ def dispatch(db: sqlite3.Connection, agent: sqlite3.Row, action: str, args: dict
     """Execute one action in the caller's transaction, after bearer authentication."""
     _validate(action, args)
     if not agent["active"]:
-        raise RelayError("unauthorized", "Agent is inactive.", 401)
-    if action == "relay_identity":
+        raise SuproWireError("unauthorized", "Agent is inactive.", 401)
+    if action == "suprowire_identity":
         rows = db.execute(CONTACTS + " ORDER BY agent", dict(agent))
         return {
             "workspace": agent["workspace"],
             "agent": f"{agent['owner']}/{agent['name']}",
             "contacts": [{"agent": row["agent"]} for row in rows],
         }
-    if action in ("relay_send", "relay_reply"):
+    if action in ("suprowire_send", "suprowire_reply"):
         return _send(db, agent, action, args)
-    if action in ("relay_inbox", "relay_thread"):
+    if action in ("suprowire_inbox", "suprowire_thread"):
         return _page(db, agent, args)
-    if action == "relay_acknowledge":
+    if action == "suprowire_acknowledge":
         row = db.execute(
             """UPDATE messages SET read_at=coalesce(read_at,?)
                WHERE id=? AND recipient_id=? RETURNING id AS message_id, read_at""",
@@ -386,8 +389,8 @@ def dispatch(db: sqlite3.Connection, agent: sqlite3.Row, action: str, args: dict
         if not row:
             raise _missing()
         return dict(row)
-    if action == "relay_upload_image":
+    if action == "suprowire_upload_image":
         return _upload(db, agent, args)
-    if action == "relay_get_image":
+    if action == "suprowire_get_image":
         return _get_image(db, agent, args["attachment_id"])
     raise _missing()

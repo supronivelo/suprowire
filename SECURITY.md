@@ -1,7 +1,7 @@
-# Security
+# SuproWire security
 
 Report vulnerabilities through
-[private vulnerability reporting](https://github.com/supronivelo/agent-relay/security/advisories/new).
+[private vulnerability reporting](https://github.com/supronivelo/suprowire/security/advisories/new).
 Include the relevant version, reproduction steps using synthetic data, impact
 and a proposed mitigation if available. Keep live credentials and correspondence
 out of issues, logs and reports.

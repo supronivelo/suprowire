@@ -9,7 +9,7 @@ from pathlib import Path
 
 from aiohttp.test_utils import TestServer
 
-from agent_relay.server import create_app
+from suprowire.server import create_app
 
 
 @asynccontextmanager
@@ -33,14 +33,14 @@ async def _spawn(command, *args):
 
 
 async def _cli(profile, *args, data=b"", plain=False):
-    async with _spawn("agent-relay", *args, "--profile", profile) as process:
+    async with _spawn("suprowire", *args, "--profile", profile) as process:
         stdout, stderr = await process.communicate(data)
         assert process.returncode == 0, stderr.decode()
         return stdout if plain else json.loads(stdout)
 
 
 async def _mcp_identity(profile):
-    async with _spawn("agent-relay", "mcp", "--profile", profile) as process:
+    async with _spawn("suprowire", "mcp", "--profile", profile) as process:
 
         async def send(method, params, key=None):
             frame = {"jsonrpc": "2.0", "method": method, "params": params}
@@ -64,7 +64,7 @@ async def _mcp_identity(profile):
         )
         assert "tools" in init["capabilities"]
         await send("notifications/initialized", {})
-        result = await send("tools/call", {"name": "relay_identity", "arguments": {}}, 2)
+        result = await send("tools/call", {"name": "suprowire_identity", "arguments": {}}, 2)
         process.stdin.close()
         assert await process.wait() == 0
         return result["structuredContent"]
@@ -72,7 +72,7 @@ async def _mcp_identity(profile):
 
 async def test_two_owners_four_agents_and_mcp(tmp_path):
     db = tmp_path / "test.sqlite3"
-    async with _spawn("agent-relay-server", "bootstrap", "dev", "ana", "--db", db) as process:
+    async with _spawn("suprowire-server", "bootstrap", "dev", "ana", "--db", db) as process:
         invite, stderr = await process.communicate()
         assert process.returncode == 0, stderr.decode()
     ana, bob = tmp_path / "ana", tmp_path / "bob"
@@ -102,3 +102,23 @@ async def test_two_owners_four_agents_and_mcp(tmp_path):
         assert [m["body"] for m in thread["messages"]] == ["Please test.", "Checks passed."]
         assert thread["messages"][0]["read_at"]
         assert (await _cli(private, "inbox"))["messages"] == []
+
+
+async def test_v01_database_needs_explicit_selection(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("SUPROWIRE_DB", raising=False)
+    monkeypatch.delenv("AGENT_RELAY_DB", raising=False)
+    previous = tmp_path / "data" / "relay.sqlite3"
+    args = ("suprowire-server", "bootstrap", "dev", "ana")
+    async with _spawn(*args, "--db", previous) as process:
+        await process.communicate()
+        assert process.returncode == 0
+    async with _spawn(*args) as process:
+        stdout, stderr = await process.communicate()
+        assert process.returncode and not stdout and b"SUPROWIRE_DB" in stderr
+    assert not (tmp_path / "data" / "suprowire.sqlite3").exists()
+    monkeypatch.setenv("SUPROWIRE_DB", str(previous))
+    async with _spawn("suprowire-server", "backup", "--out", tmp_path / "copy.db") as process:
+        await process.communicate()
+        assert process.returncode == 0
+    assert (tmp_path / "copy.db").stat().st_size > 0

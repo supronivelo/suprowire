@@ -1,8 +1,8 @@
 **
 !Dockerfile
 !src/
-!src/agent_relay/
-!src/agent_relay/*.py
+!src/suprowire/
+!src/suprowire/*.py
 !pyproject.toml
 !uv.lock
 !README.md

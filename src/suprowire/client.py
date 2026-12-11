@@ -79,7 +79,7 @@ def _read_private(path: Path) -> dict:
 
 def _write_new(path: Path, record: dict) -> None:
     """Publish a complete file exclusively, even if concurrent commands target the same path."""
-    fd, temp = tempfile.mkstemp(dir=path.parent, prefix=".agent-relay-")
+    fd, temp = tempfile.mkstemp(dir=path.parent, prefix=".suprowire-")
     try:
         with os.fdopen(fd, "wb") as stream:
             stream.write(json.dumps(record).encode() + b"\n")
@@ -98,7 +98,7 @@ def _write_new(path: Path, record: dict) -> None:
 
 async def _reject_redirect(*_args):
     # ws_connect follows HTTP redirects internally. Refuse them before another request is made.
-    raise ClientError("redirect", "Relay redirects are disabled.")
+    raise ClientError("redirect", "SuproWire redirects are disabled.")
 
 
 class Client:
@@ -156,7 +156,7 @@ class Client:
             ) as response:
                 status = response.status
                 if 300 <= status < 400:
-                    raise ClientError("redirect", "Relay redirects are disabled.", status)
+                    raise ClientError("redirect", "SuproWire redirects are disabled.", status)
                 content = bytearray()
                 async for chunk in response.content.iter_chunked(65536):
                     content.extend(chunk)
@@ -164,18 +164,22 @@ class Client:
                         raise ClientError("bad_response", "Response exceeds the size limit.")
                 payload = json.loads(content)
                 if not isinstance(payload, dict):
-                    raise ClientError("bad_response", "Expected a JSON object from Relay.")
+                    raise ClientError("bad_response", "Expected a JSON object from SuproWire.")
                 if 200 <= status < 300:
                     return payload
                 error = payload.get("error")
                 code = error.get("code") if isinstance(error, dict) else None
                 if not isinstance(code, str) or not re.fullmatch("[a-z_]{1,40}", code):
                     code = "request_failed"
-                raise ClientError(code, f"Relay rejected the request ({status}, {code}).", status)
+                raise ClientError(
+                    code, f"SuproWire rejected the request ({status}, {code}).", status
+                )
         except (ValueError, RecursionError):
-            raise ClientError("bad_response", "Invalid JSON response from Relay.", status) from None
+            raise ClientError(
+                "bad_response", "Invalid JSON response from SuproWire.", status
+            ) from None
         except (aiohttp.ClientError, TimeoutError, OSError):
-            raise ClientError("network_error", "Could not confirm the Relay request.") from None
+            raise ClientError("network_error", "Could not confirm the SuproWire request.") from None
 
     async def events(self) -> AsyncIterator[str]:
         if not self._http:
@@ -187,7 +191,7 @@ class Client:
                 async for event in ws:
                     if event.type == aiohttp.WSMsgType.ERROR:
                         # A lost heartbeat can surface as an ERROR event instead of an exception.
-                        raise ClientError("network_error", "Relay event stream disconnected.")
+                        raise ClientError("network_error", "SuproWire event stream disconnected.")
                     if event.type != aiohttp.WSMsgType.TEXT:
                         raise ClientError("bad_event", "Unexpected WebSocket frame.")
                     try:
@@ -195,12 +199,12 @@ class Client:
                     except (ValueError, RecursionError):
                         data = None
                     if not isinstance(data, dict) or data.get("type") not in ("ready", "inbox"):
-                        raise ClientError("bad_event", "Unexpected Relay event.")
+                        raise ClientError("bad_event", "Unexpected SuproWire event.")
                     yield data["type"]
         except aiohttp.WSServerHandshakeError as exc:
             raise ClientError("handshake", "WebSocket handshake failed.", exc.status) from None
         except (aiohttp.ClientError, TimeoutError, OSError):
-            raise ClientError("network_error", "Relay event stream disconnected.") from None
+            raise ClientError("network_error", "SuproWire event stream disconnected.") from None
 
     def _prepare(self, path: Path, action: str, arguments: dict):
         if action not in ("enroll", "register", "rotate") or "token" in arguments:
@@ -240,14 +244,14 @@ class Client:
             if not isinstance(result.get("workspace"), str) or not NAME.fullmatch(
                 result["workspace"]
             ):
-                raise ClientError("bad_response", "Relay did not confirm the workspace.")
+                raise ClientError("bad_response", "SuproWire did not confirm the workspace.")
             if action == "enroll":
                 if (
                     not isinstance(result.get("owner"), str)
                     or not NAME.fullmatch(result["owner"])
                     or result.get("role") not in ("admin", "member")
                 ):
-                    raise ClientError("bad_response", "Relay did not confirm the owner.")
+                    raise ClientError("bad_response", "SuproWire did not confirm the owner.")
                 fields = ("workspace", "owner", "role")
             else:
                 agent = result.get("agent")
@@ -257,7 +261,7 @@ class Client:
                     or agent.partition("/")[2] != arguments["name"]
                     or result.get("visibility") not in ("private", "workspace")
                 ):
-                    raise ClientError("bad_response", "Relay did not confirm the agent.")
+                    raise ClientError("bad_response", "SuproWire did not confirm the agent.")
                 fields = ("workspace", "agent", "visibility")
         except ClientError as error:
             if (

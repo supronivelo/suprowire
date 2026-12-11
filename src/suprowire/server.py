@@ -11,10 +11,10 @@ from pathlib import Path
 
 from aiohttp import web
 
-from . import accounts, storage
-from .errors import RelayError
+from . import accounts, storage, v01
+from .errors import SuproWireError
 
-LOG = logging.getLogger("agent_relay")
+LOG = logging.getLogger("suprowire")
 MAX_REQUEST = 256 * 1024
 MAX_UPLOAD = 7 * 1024 * 1024
 
@@ -22,10 +22,10 @@ MAX_UPLOAD = 7 * 1024 * 1024
 def _bearer(request: web.Request) -> str:
     headers = request.headers.getall("Authorization", [])
     if len(headers) != 1 or not headers[0].startswith("Bearer "):
-        raise RelayError("unauthorized", "An access key is required.", 401)
+        raise SuproWireError("unauthorized", "An access key is required.", 401)
     token = headers[0][7:]
     if not accounts.TOKEN.fullmatch(token):
-        raise RelayError("unauthorized", "Invalid access key.", 401)
+        raise SuproWireError("unauthorized", "Invalid access key.", 401)
     return accounts.digest(token)
 
 
@@ -38,20 +38,20 @@ def _unique(items):
 
 async def _body(request: web.Request, limit: int) -> dict:
     if request.content_type != "application/json" or "Content-Encoding" in request.headers:
-        raise RelayError("unsupported_type", "Send an uncompressed JSON object.", 415)
+        raise SuproWireError("unsupported_type", "Send an uncompressed JSON object.", 415)
     data = bytearray()
     async with asyncio.timeout(30):
         async for part in request.content.iter_chunked(65536):
             if len(data) + len(part) > limit:
-                raise RelayError("too_large", "Request exceeds the size limit.", 413)
+                raise SuproWireError("too_large", "Request exceeds the size limit.", 413)
             data.extend(part)
     try:
         args = json.loads(data.decode("utf-8"), object_pairs_hook=_unique)
         if not isinstance(args, dict):
-            raise RelayError("invalid_json", "Expected a JSON object.")
+            raise SuproWireError("invalid_json", "Expected a JSON object.")
         return args
     except (ValueError, RecursionError):
-        raise RelayError("invalid_json", "Expected a JSON object with unique keys.") from None
+        raise SuproWireError("invalid_json", "Expected a JSON object with unique keys.") from None
 
 
 def _failure(code: str, message: str, status: int) -> web.Response:
@@ -63,9 +63,9 @@ async def boundary(request: web.Request, handler):
     try:
         # No browser clients or cross-origin credential handling in this release.
         if request.headers.getall("Origin", []) or request.query_string:
-            raise RelayError("forbidden", "Origins and query parameters are unsupported.", 403)
+            raise SuproWireError("forbidden", "Origins and query parameters are unsupported.", 403)
         response = await handler(request)
-    except RelayError as exc:
+    except SuproWireError as exc:
         response = _failure(exc.code, exc.message, exc.status)
     except web.HTTPException as exc:
         response = _failure("http_error", exc.reason, exc.status)
@@ -91,20 +91,21 @@ class Service:
         self.images = asyncio.Semaphore(2)
 
     async def health(self, request: web.Request) -> web.Response:
-        return web.json_response({"service": "agent-relay", "status": "ok", "api": 1})
+        return web.json_response({"service": "suprowire", "status": "ok", "api": 1})
 
     async def action(self, request: web.Request) -> web.Response:
         action = request.match_info["action"]
+        action = v01.HTTP_ALIASES.get(action, action)
         key = "" if action == "enroll" else _bearer(request)
-        image = action in ("relay_upload_image", "relay_get_image")
+        image = action in ("suprowire_upload_image", "suprowire_get_image")
         pool = self.images if image else self.slots
         if pool.locked():
-            raise RelayError("busy", "Too many concurrent operations.", 503)
+            raise SuproWireError("busy", "Too many concurrent operations.", 503)
         async with pool:
             if image:
                 await asyncio.to_thread(storage.subscriber, self.path, key)
             args = await _body(
-                request, MAX_UPLOAD if action == "relay_upload_image" else MAX_REQUEST
+                request, MAX_UPLOAD if action == "suprowire_upload_image" else MAX_REQUEST
             )
             result, target = await asyncio.to_thread(storage.call, self.path, key, action, args)
             if target and target in self.listeners and self.listeners[target][1].prepared:
@@ -118,7 +119,7 @@ class Service:
                             == target
                         ):
                             await ws.send_json({"type": "inbox"})
-                except (OSError, RuntimeError, TimeoutError, RelayError, sqlite3.Error):
+                except (OSError, RuntimeError, TimeoutError, SuproWireError, sqlite3.Error):
                     with suppress(OSError, RuntimeError):
                         await ws.close()
             if action in ("rotate", "revoke"):
@@ -136,16 +137,16 @@ class Service:
         address = await asyncio.to_thread(storage.subscriber, self.path, key)
         ws = web.WebSocketResponse(heartbeat=30, max_msg_size=1024, compress=False, timeout=2)
         if not ws.can_prepare(request).ok:
-            raise RelayError("upgrade_required", "WebSocket upgrade required.", 426)
+            raise SuproWireError("upgrade_required", "WebSocket upgrade required.", 426)
         if address in self.listeners:
-            raise RelayError("already_connected", "An active receiver owns this address.", 409)
+            raise SuproWireError("already_connected", "An active receiver owns this address.", 409)
         # Reserve before awaiting the handshake. Backlog is read after 'ready'.
         self.listeners[address] = (key, ws)
         try:
             await ws.prepare(request)
             try:
                 await asyncio.to_thread(storage.subscriber, self.path, key)
-            except (RelayError, sqlite3.Error):
+            except (SuproWireError, sqlite3.Error):
                 await ws.close(code=1008)
                 return ws
             await ws.send_json({"type": "ready"})
@@ -157,7 +158,7 @@ class Service:
                     # An operator may have revoked this owner in a separate process.
                     try:
                         await asyncio.to_thread(storage.subscriber, self.path, key)
-                    except (RelayError, sqlite3.Error):
+                    except (SuproWireError, sqlite3.Error):
                         await ws.close(code=1008)
                     continue
                 await ws.close(
@@ -193,7 +194,7 @@ def create_app(path: Path) -> web.Application:
 
 def main() -> None:
     os.umask(0o077)
-    parser = argparse.ArgumentParser(description="Run Agent Relay or manage local workspaces.")
+    parser = argparse.ArgumentParser(description="Run SuproWire or manage local workspaces.")
     commands = parser.add_subparsers(dest="command", required=True)
     for name, description in (
         ("serve", "Run one HTTP server. Use a TLS proxy for remote access."),
@@ -203,9 +204,7 @@ def main() -> None:
         ("backup", "Write a consistent snapshot of the live database to a new file."),
     ):
         sub = commands.add_parser(name, help=description)
-        sub.add_argument(
-            "--db", type=Path, default=os.getenv("AGENT_RELAY_DB", "data/relay.sqlite3")
-        )
+        sub.add_argument("--db", type=Path, default=os.getenv("SUPROWIRE_DB") or None)
         if name == "serve":
             sub.add_argument("--host", default="127.0.0.1")
             sub.add_argument("--port", type=int, default=8787)
@@ -215,6 +214,12 @@ def main() -> None:
             sub.add_argument("workspace")
             sub.add_argument("owner")
     args = parser.parse_args()
+    if args.db is None:
+        if v01.previous_database_configured():
+            parser.error(
+                "Found a 0.1.0 database setting. Select the database with SUPROWIRE_DB or --db."
+            )
+        args.db = Path("data/suprowire.sqlite3")
     try:
         if args.command == "serve":
             web.run_app(
@@ -229,7 +234,7 @@ def main() -> None:
             storage.backup(args.db, args.out)
             return
         if args.command != "bootstrap" and not args.db.is_file():
-            raise RelayError("not_found", "Database does not exist.", 404)
+            raise SuproWireError("not_found", "Database does not exist.", 404)
         storage.initialize(args.db)
         with storage.transaction(args.db) as db:
             if args.command == "disable":
@@ -237,8 +242,8 @@ def main() -> None:
                 return
             result = accounts.invite(db, args.workspace, args.owner, mode=args.command)
         print(result["invitation"])
-    except (RelayError, OSError, sqlite3.Error) as exc:
-        parser.exit(1, f"agent-relay-server: {exc}\n")
+    except (SuproWireError, OSError, sqlite3.Error) as exc:
+        parser.exit(1, f"suprowire-server: {exc}\n")
 
 
 if __name__ == "__main__":

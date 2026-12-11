@@ -17,6 +17,11 @@ profiles/
 .DS_Store
 
 *.pending
+.suprowire-*
+*.suprowire.json
+.suprowire-backup-*
+
+# Keep pre-0.2 profiles and incomplete writes private during upgrades.
 .agent-relay-*
 *.relay.json
 .relay-backup-*

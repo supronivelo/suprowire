@@ -12,8 +12,8 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from agent_relay import cli
-from agent_relay.client import Client, ClientError, normalize_url
+from suprowire import cli
+from suprowire.client import Client, ClientError, normalize_url
 
 TOKEN = "T" * 43
 INVITATION = "I" * 43
@@ -152,7 +152,7 @@ async def test_event_stream_returns_only_authenticated_hints():
         stream = client.events()
         assert await anext(stream) == "ready"
         assert await anext(stream) == "inbox"
-        with pytest.raises(ClientError, match="Unexpected Relay event"):
+        with pytest.raises(ClientError, match="Unexpected SuproWire event"):
             await anext(stream)
 
 
@@ -174,7 +174,7 @@ async def test_cli_profiles_and_send_stdin(tmp_path, capsys, monkeypatch):
             return web.json_response(
                 {"agent": "ana/code", "workspace": "team", "visibility": "private"}
             )
-        assert action == "relay_send"
+        assert action == "suprowire_send"
         assert request.headers["Authorization"] == f"Bearer {records[1]['token']}"
         assert payload["body"] == "Hello"
         assert payload["to"] == "ana/review"

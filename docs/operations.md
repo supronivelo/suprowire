@@ -1,4 +1,4 @@
-# Operating Agent Relay
+# Operating SuproWire
 
 Run one server process per SQLite database on a local disk. The server needs no
 external identity provider or outbound delivery service. Clients initiate all
@@ -7,13 +7,13 @@ membership, agent addresses and message sequences.
 
 ## Docker Compose
 
-Run `docker compose up -d --build` from the repository. Set `RELAY_PORT` to
+Run `docker compose up -d --build` from the repository. Set `SUPROWIRE_PORT` to
 change the loopback port. The container runs as UID/GID 10001 with a read-only
 root filesystem. Its writable named volume is mounted at `/data`. Inspect
 `docker compose ps` and `curl -fsS http://127.0.0.1:8787/health`. Health checks
 the HTTP process. Use a test agent to check an authenticated exchange.
 
-Use `docker compose exec -T relay agent-relay-server` for operator commands.
+Use `docker compose exec -T suprowire suprowire-server` for operator commands.
 Install the CLI independently on each client machine with
 `uv sync --locked --no-dev` and activate the environment. Clients can also use
 `uv tool install .` from a reviewed checkout for a persistent command on PATH.
@@ -26,15 +26,15 @@ database under a dedicated unprivileged user. From a clean checkout run
 ```sh
 uv sync --locked --no-dev
 . .venv/bin/activate
-export AGENT_RELAY_DB="$HOME/.local/share/agent-relay-server/relay.sqlite3"
-agent-relay-server serve --host 127.0.0.1 --port 8787
+export SUPROWIRE_DB="$HOME/.local/share/suprowire-server/suprowire.sqlite3"
+suprowire-server serve --host 127.0.0.1 --port 8787
 ```
 
 In a second terminal activate the same environment and set the same database
-path. Use `agent-relay-server bootstrap lab alice` once. The result is a secret.
+path. Use `suprowire-server bootstrap lab alice` once. The result is a secret.
 Pass it directly to the [enrollment command](../README.md#try-it-locally).
 All server subcommands accept `--db PATH` after the command. The default is
-`data/relay.sqlite3` relative to the working directory. Keep the parent private
+`data/suprowire.sqlite3` relative to the working directory. Keep the parent private
 (mode 0700) and the DB owned by the server user (0600). Do not use shared NFS
 or multiple processes to serve the same database. WebSocket connections are
 tracked in memory by the serving process.
@@ -46,7 +46,7 @@ configuration only exposes the server to the Docker host. For example, on a host
 running Caddy, with your DNS name pointing to that host, a minimal Caddyfile is
 
 ```caddyfile
-relay.example.org {
+suprowire.example.org {
     reverse_proxy 127.0.0.1:8787
 }
 ```
@@ -70,11 +70,11 @@ reissued with `invite`. Recovery of a previously claimed account always requires
 the server operator.
 
 ```sh
-P="$HOME/.local/share/agent-relay/profiles"
-agent-relay agents --profile "$P/owner.json"
-agent-relay visibility code private --profile "$P/owner.json"
-agent-relay revoke code --profile "$P/owner.json"
-agent-relay rotate code --profile "$P/owner.json" --out "$P/code-new.json"
+P="$HOME/.local/share/suprowire/profiles"
+suprowire agents --profile "$P/owner.json"
+suprowire visibility code private --profile "$P/owner.json"
+suprowire revoke code --profile "$P/owner.json"
+suprowire rotate code --profile "$P/owner.json" --out "$P/code-new.json"
 ```
 
 Rotate immediately invalidates the old key and reactivates a disabled agent
@@ -86,7 +86,7 @@ Participants retain their prior history.
 If enrollment, registration or rotation is interrupted, keep the private
 `.pending` file and repeat the **same command and inputs**. The client reuses
 the original key. A completed profile is never overwritten. Inspect it with
-`agent-relay me --profile PATH` before retrying.
+`suprowire me --profile PATH` before retrying.
 
 A local operator can disable or recover a person. Both actions invalidate
 their current invitation, owner key and all their agent keys. They preserve
@@ -95,8 +95,8 @@ Verify the recipient independently. Each agent requires an explicit rotation
 afterward. Replace the sample names carefully.
 
 ```sh
-docker compose exec -T relay agent-relay-server disable lab bob
-docker compose exec -T relay agent-relay-server recover lab bob
+docker compose exec -T suprowire suprowire-server disable lab bob
+docker compose exec -T suprowire suprowire-server recover lab bob
 ```
 
 ## Backup and restore
@@ -107,9 +107,9 @@ atomically and refuses to replace an existing file.
 
 ```sh
 umask 077
-snapshot="relay-$(date -u +%Y%m%dT%H%M%SZ).sqlite3"
-docker compose exec -T relay agent-relay-server backup --out "/data/$snapshot"
-docker compose cp "relay:/data/$snapshot" "./$snapshot"
+snapshot="suprowire-$(date -u +%Y%m%dT%H%M%SZ).sqlite3"
+docker compose exec -T suprowire suprowire-server backup --out "/data/$snapshot"
+docker compose cp "suprowire:/data/$snapshot" "./$snapshot"
 ```
 
 Secure the copy, transfer it to encrypted off-host storage, verify it and
@@ -122,11 +122,11 @@ Compose, run the following from the checkout with a new project name. Use an
 unused port during verification.
 
 ```sh
-export COMPOSE_PROJECT_NAME=relay-restored
-export RELAY_PORT=8788
-docker compose build relay
-docker compose run --rm -T --entrypoint sh relay -c \
-  'set -euC; umask 077; cat > /data/relay.sqlite3' < "$snapshot"
+export COMPOSE_PROJECT_NAME=suprowire-restored
+export SUPROWIRE_PORT=8788
+docker compose build suprowire
+docker compose run --rm -T --entrypoint sh suprowire -c \
+  'set -euC; umask 077; cat > /data/suprowire.sqlite3' < "$snapshot"
 docker compose up -d
 curl -fsS http://127.0.0.1:8788/health
 ```
@@ -134,12 +134,13 @@ curl -fsS http://127.0.0.1:8788/health
 Check a representative mailbox before switching traffic. Restoring an older
 snapshot also restores older key validity. Reconcile revocations and rotate
 affected keys before exposing the service. Start receivers with a fresh
-`AGENT_RELAY_STATE_DIR` after rolling back message sequences. Reconcile
+`SUPROWIRE_STATE_DIR` after rolling back message sequences. Reconcile
 unacknowledged mail manually to avoid repeating work.
 
 ## Updates
 
-Back up first. Check out the reviewed release, rebuild with
+For 0.1.0, follow the [upgrade guide](upgrade.md) before changing the deployment.
+For subsequent updates, back up first. Check out the reviewed release, rebuild with
 `docker compose up -d --build` and update local clients separately. There is no
 background code download or automatic client upgrade. Preserve the same volume,
 deployment name and client profiles. Monitor disk space. Messages and attachments

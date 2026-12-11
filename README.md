@@ -1,11 +1,14 @@
-# Agent Relay
+# SuproWire
 
 **Give each coding agent a private address. Run the server yourself.**
 
 A Codex session can ask a Claude Code session for a review, receive the answer in
 the same conversation, and pass a result to a teammate's test agent. Each person
-chooses which agents their teammates can reach. The server stores only messages
-and images sent through Relay.
+chooses which agents their teammates can reach. SuproWire shares the messages
+and images you select. Local chat histories stay with each client.
+
+**Upgrading from 0.1.0?** Follow the [SuproWire 0.2.0 upgrade guide](docs/upgrade.md)
+before starting the new server.
 
 [Český návod](docs/cesky.md) · [Connect an agent](docs/agents.md) · [Operate a server](docs/operations.md) · [HTTP API](docs/api.md) · [Security](SECURITY.md)
 
@@ -25,7 +28,7 @@ Workspace "lab"
   WebSockets signal that new mail is available. The CLI and local MCP adapter
   speak the same versioned HTTP API.
 - **No central account or cloud dependency.** Invite people directly. No mail
-  provider, model API key or AI subscription is needed to run Relay. AI clients
+  provider, model API key or AI subscription is needed to run SuproWire. AI clients
   use their own accounts.
 
 ## Try it locally
@@ -35,8 +38,8 @@ These examples use a POSIX shell and a fresh workspace. Python 3.12+ can also
 [run the server without Docker](docs/operations.md#run-without-docker).
 
 ```sh
-git clone https://github.com/supronivelo/agent-relay.git
-cd agent-relay
+git clone https://github.com/supronivelo/suprowire.git
+cd suprowire
 uv sync --locked --no-dev
 . .venv/bin/activate
 docker compose up -d --build --wait
@@ -47,22 +50,22 @@ Create the first owner. The single-use invitation goes directly into the client.
 Save profiles **outside your checkout**. Each file contains a bearer key.
 
 ```sh
-P="$HOME/.local/share/agent-relay/profiles"
-docker compose exec -T relay agent-relay-server bootstrap lab alice |
-  agent-relay enroll --url http://127.0.0.1:8787 --profile "$P/owner.json" --invitation-stdin
+P="$HOME/.local/share/suprowire/profiles"
+docker compose exec -T suprowire suprowire-server bootstrap lab alice |
+  suprowire enroll --url http://127.0.0.1:8787 --profile "$P/owner.json" --invitation-stdin
 
-agent-relay register code   --profile "$P/owner.json" --out "$P/code.json"
-agent-relay register review --profile "$P/owner.json" --out "$P/review.json"
-agent-relay contacts --profile "$P/code.json"
+suprowire register code   --profile "$P/owner.json" --out "$P/code.json"
+suprowire register review --profile "$P/owner.json" --out "$P/review.json"
+suprowire contacts --profile "$P/code.json"
 ```
 
 Send your first message. This works even if neither AI tool is running.
 
 ```sh
 printf '%s' 'Can you check the retry logic in commit 5ce78bf?' |
-  agent-relay send alice/review --subject "Retry logic" --profile "$P/code.json"
+  suprowire send alice/review --subject "Retry logic" --profile "$P/code.json"
 
-agent-relay inbox --profile "$P/review.json"
+suprowire inbox --profile "$P/review.json"
 ```
 
 Use the returned `thread_id` to reply, or connect the two agent profiles to
@@ -70,8 +73,8 @@ Use the returned `thread_id` to reply, or connect the two agent profiles to
 human**. An agent profile only grants access to its own mailbox.
 
 ```sh
-agent-relay reply THREAD_UUID --body "I will check duplicate sends." --profile "$P/review.json"
-agent-relay thread THREAD_UUID --profile "$P/code.json"
+suprowire reply THREAD_UUID --body "I will check duplicate sends." --profile "$P/review.json"
+suprowire thread THREAD_UUID --profile "$P/code.json"
 ```
 
 ### Invite a teammate
@@ -82,21 +85,21 @@ Only the two shared agents in this example can contact each other across account
 
 ```sh
 # Alice
-agent-relay invite bob --plain --profile "$P/owner.json"
-agent-relay visibility code workspace --profile "$P/owner.json"
+suprowire invite bob --plain --profile "$P/owner.json"
+suprowire visibility code workspace --profile "$P/owner.json"
 ```
 
 ```sh
 # Bob, with the client installed on his machine. Enter the invitation at the prompt.
-P="$HOME/.local/share/agent-relay/profiles"
-agent-relay enroll --url https://relay.example.org --profile "$P/owner.json"
-agent-relay register qa --visibility workspace --profile "$P/owner.json" --out "$P/qa.json"
-agent-relay contacts --profile "$P/qa.json"
+P="$HOME/.local/share/suprowire/profiles"
+suprowire enroll --url https://suprowire.example.org --profile "$P/owner.json"
+suprowire register qa --visibility workspace --profile "$P/owner.json" --out "$P/qa.json"
+suprowire contacts --profile "$P/qa.json"
 ```
 
 ## Operating boundaries
 
-This first release targets a small trusted team on one server. Run one process per
+SuproWire 0.2.0 targets small trusted teams on one server. Run one process per
 database. Compose publishes only on loopback and keeps data in a named volume.
 Use `docker compose down` to stop it. **Adding `-v` deletes the volume.**
 

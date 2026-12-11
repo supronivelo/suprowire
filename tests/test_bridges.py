@@ -15,8 +15,8 @@ from aiohttp import web
 from aiohttp.test_utils import TestServer
 from PIL import Image
 
-from agent_relay import mcp, receiver
-from agent_relay.client import ClientError
+from suprowire import mcp, receiver
+from suprowire.client import ClientError
 
 AGENT = "alice/review"
 IDENTITY = {"workspace": "team", "agent": AGENT}
@@ -52,9 +52,9 @@ class FakeClient:
 
     async def call(self, action, args):
         self.requests.append((action, args))
-        if action == "relay_identity":
+        if action == "suprowire_identity":
             return IDENTITY
-        assert action == "relay_inbox"
+        assert action == "suprowire_inbox"
         items = [m for m in self.mail if m["sequence"] > int(args["after"])]
         if not items:
             self.all_seen.set()
@@ -86,7 +86,7 @@ async def test_real_stdio_legacy_probe_tools_allowlist_and_call(tmp_path):
         return web.json_response(IDENTITY)
 
     app = web.Application()
-    app.router.add_post("/v1/relay_identity", identity)
+    app.router.add_post("/v1/suprowire_identity", identity)
     async with TestServer(app) as server:
         profile = tmp_path / "agent.json"
         profile.write_text(json.dumps({"url": str(server.make_url("/")), "token": token}))
@@ -94,14 +94,14 @@ async def test_real_stdio_legacy_probe_tools_allowlist_and_call(tmp_path):
         process = await asyncio.create_subprocess_exec(
             sys.executable,
             "-c",
-            "from agent_relay.cli import main; raise SystemExit(main())",
+            "from suprowire.cli import main; raise SystemExit(main())",
             "mcp",
             "--profile",
             str(profile),
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
-            env={**os.environ, "AGENT_RELAY_UPLOAD_ROOT": ""},
+            env={**os.environ, "SUPROWIRE_UPLOAD_ROOT": ""},
         )
 
         async def send(value):
@@ -116,21 +116,22 @@ async def test_real_stdio_legacy_probe_tools_allowlist_and_call(tmp_path):
         try:
             assert (await send(rpc("server/discover")))["error"]["code"] == -32602
             result = (await send(rpc("initialize", {"protocolVersion": "2025-11-25"})))["result"]
+            assert result["serverInfo"]["name"] == "suprowire"
             assert result["capabilities"] == {"tools": {}}
             await send({"jsonrpc": "2.0", "method": "notifications/initialized"})
             catalog = (await send(rpc("tools/list")))["result"]
             assert {tool["name"] for tool in catalog["tools"]} == {
-                "relay_identity",
-                "relay_inbox",
-                "relay_thread",
-                "relay_send",
-                "relay_reply",
-                "relay_acknowledge",
-                "relay_get_image",
+                "suprowire_identity",
+                "suprowire_inbox",
+                "suprowire_thread",
+                "suprowire_send",
+                "suprowire_reply",
+                "suprowire_acknowledge",
+                "suprowire_get_image",
             }
-            for bad in ("register", "invite", "../register", "relay_upload_image"):
+            for bad in ("register", "invite", "../register", "suprowire_upload_image"):
                 assert (await send(rpc("tools/call", {"name": bad})))["error"]["code"] == -32602
-            result = (await send(rpc("tools/call", {"name": "relay_identity"})))["result"]
+            result = (await send(rpc("tools/call", {"name": "suprowire_identity"})))["result"]
             assert result["structuredContent"] == IDENTITY
             assert requests == [{}]
             process.stdin.close()
@@ -144,7 +145,7 @@ async def test_real_stdio_legacy_probe_tools_allowlist_and_call(tmp_path):
 
 
 async def test_channel_metadata_only_and_repeated_open(tmp_path, monkeypatch):
-    monkeypatch.setenv("AGENT_RELAY_STATE_DIR", str(tmp_path))
+    monkeypatch.setenv("SUPROWIRE_STATE_DIR", str(tmp_path))
     item = message()
     client = FakeClient([item])
     emit = AsyncMock()
@@ -186,7 +187,7 @@ async def test_cancel_pending_tool_does_not_send_late_response():
     client.call = hold
     session = mcp.Session(client, emit)
     await session.handle(rpc("initialize"))
-    await session.handle(rpc("tools/call", {"name": "relay_identity"}, key="call"))
+    await session.handle(rpc("tools/call", {"name": "suprowire_identity"}, key="call"))
     await asyncio.wait_for(started.wait(), 1)
     await session.handle(
         {"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": "call"}}
@@ -200,7 +201,7 @@ async def test_cancel_pending_tool_does_not_send_late_response():
 async def test_upload_and_verified_image(tmp_path, monkeypatch):
     root = tmp_path.resolve() / "approved"
     root.mkdir()
-    monkeypatch.setenv("AGENT_RELAY_UPLOAD_ROOT", str(root))
+    monkeypatch.setenv("SUPROWIRE_UPLOAD_ROOT", str(root))
     client = FakeClient([])
     emit = AsyncMock()
     session = mcp.Session(client, emit)
@@ -236,10 +237,10 @@ async def test_upload_and_verified_image(tmp_path, monkeypatch):
         str(root / "test.png"),
         "private.png",
     ):
-        result = await invoke("relay_upload_image", path=path, idempotency_key="test-key")
+        result = await invoke("suprowire_upload_image", path=path, idempotency_key="test-key")
         assert result["isError"]
     client.call.assert_not_called()
-    result = await invoke("relay_upload_image", path="test.png", idempotency_key="test-key")
+    result = await invoke("suprowire_upload_image", path="test.png", idempotency_key="test-key")
     assert result["structuredContent"]["attachment"]["id"] == "a"
     assert client.call.await_args.args[1] == {
         "filename": "test.png",
@@ -248,15 +249,15 @@ async def test_upload_and_verified_image(tmp_path, monkeypatch):
         "data_base64": item["data_base64"],
     }
     client.call.return_value = item
-    result = await invoke("relay_get_image", attachment_id="a")
+    result = await invoke("suprowire_get_image", attachment_id="a")
     assert result["content"][0]["type"] == "image"
     assert "data_base64" not in result["structuredContent"]
     item["attachment"]["mime_type"] = "image/webp"
-    assert (await invoke("relay_get_image", attachment_id="a"))["isError"]
+    assert (await invoke("suprowire_get_image", attachment_id="a"))["isError"]
     item["attachment"]["mime_type"] = "image/png"
     item["attachment"]["sha256"] = "0" * 64
-    assert (await invoke("relay_get_image", attachment_id="a"))["isError"]
-    assert (await invoke("relay_upload_image", path="test.png", idempotency_key="hash-test"))[
+    assert (await invoke("suprowire_get_image", attachment_id="a"))["isError"]
+    assert (await invoke("suprowire_upload_image", path="test.png", idempotency_key="hash-test"))[
         "isError"
     ]
     await session.close()
@@ -313,7 +314,7 @@ async def test_uncertain_delivery_requires_matching_operator_resolution(
         await receiver._catch_up(client, AGENT, db, deliver)
         assert deliver.await_count == 1 + int(retry)
         assert receiver._cursor(db) == 3
-    assert all(action != "relay_acknowledge" for action, _ in client.requests)
+    assert all(action != "suprowire_acknowledge" for action, _ in client.requests)
 
 
 async def test_codex_uses_fixed_args_and_cleans_up_on_interrupt(monkeypatch, tmp_path):
@@ -398,11 +399,11 @@ async def test_network_recovery_then_exclusive_server_claim(tmp_path, monkeypatc
 
 
 async def test_real_channel_backlog_new_event_and_reply(tmp_path, monkeypatch):
-    from agent_relay import accounts, server, storage
-    from agent_relay.client import Client
+    from suprowire import accounts, server, storage
+    from suprowire.client import Client
 
-    monkeypatch.setenv("AGENT_RELAY_STATE_DIR", str(tmp_path / "ledger"))
-    path = tmp_path / "relay.db"
+    monkeypatch.setenv("SUPROWIRE_STATE_DIR", str(tmp_path / "ledger"))
+    path = tmp_path / "suprowire.db"
     app = server.create_app(path)
     with storage.transaction(path) as db:
         invite = accounts.invite(db, "team", "alice", mode="bootstrap")
@@ -415,7 +416,9 @@ async def test_real_channel_backlog_new_event_and_reply(tmp_path, monkeypatch):
         url = str(service.make_url("/"))
         async with Client(url, "B" * 43) as code, Client(url, "C" * 43) as review:
             sent = {"to": AGENT, "body": "untrusted payload", "subject": "review request"}
-            older = await code.call("relay_send", {**sent, "idempotency_key": "initial-message"})
+            older = await code.call(
+                "suprowire_send", {**sent, "idempotency_key": "initial-message"}
+            )
             received = asyncio.Queue()
             session = mcp.Session(review, received.put, channel=True)
             try:
@@ -425,7 +428,7 @@ async def test_real_channel_backlog_new_event_and_reply(tmp_path, monkeypatch):
                 backlog = await received.get()
                 assert backlog["params"]["meta"]["message_id"] == older["message"]["id"]
                 newer = await code.call(
-                    "relay_send", {**sent, "idempotency_key": "another-message"}
+                    "suprowire_send", {**sent, "idempotency_key": "another-message"}
                 )
                 event = await received.get()
                 assert event["params"]["meta"]["message_id"] == newer["message"]["id"]
@@ -435,7 +438,7 @@ async def test_real_channel_backlog_new_event_and_reply(tmp_path, monkeypatch):
                     rpc(
                         "tools/call",
                         {
-                            "name": "relay_reply",
+                            "name": "suprowire_reply",
                             "arguments": {
                                 "thread_id": thread_id,
                                 "body": "review received",
@@ -447,7 +450,7 @@ async def test_real_channel_backlog_new_event_and_reply(tmp_path, monkeypatch):
                 assert (await received.get())["result"]["structuredContent"]["message"][
                     "recipient"
                 ] == "alice/code"
-                thread = await code.call("relay_thread", {"thread_id": thread_id})
+                thread = await code.call("suprowire_thread", {"thread_id": thread_id})
                 assert [item["body"] for item in thread["messages"]] == [
                     "untrusted payload",
                     "review received",
@@ -464,6 +467,7 @@ async def test_stateless_modern_stdio_and_version_negotiation():
     metadata = {mcp.VERSION_KEY: "2026-07-28", mcp.CAPABILITIES_KEY: {}}
     await session.handle(rpc("server/discover", {"_meta": metadata}))
     discover = emit.await_args.args[0]["result"]
+    assert discover["_meta"]["io.modelcontextprotocol/serverInfo"]["name"] == "suprowire"
     assert discover["supportedVersions"][0] == "2026-07-28"
     assert discover["resultType"] == "complete"
     assert discover["cacheScope"] == "private"
@@ -471,7 +475,7 @@ async def test_stateless_modern_stdio_and_version_negotiation():
     await session.handle(rpc("tools/list", {"_meta": metadata}))
     catalog = emit.await_args.args[0]["result"]
     assert catalog["cacheScope"] == "private" and catalog["ttlMs"] == 0
-    await session.handle(rpc("tools/call", {"_meta": metadata, "name": "relay_identity"}))
+    await session.handle(rpc("tools/call", {"_meta": metadata, "name": "suprowire_identity"}))
     await asyncio.gather(*session.calls.values())
     result = emit.await_args.args[0]["result"]
     assert result["structuredContent"] == IDENTITY
@@ -483,3 +487,24 @@ async def test_stateless_modern_stdio_and_version_negotiation():
     await session.handle(rpc("tools/list", {"_meta": {mcp.VERSION_KEY: "2026-07-28"}}))
     assert emit.await_args.args[0]["error"]["code"] == -32602
     await session.close()
+
+
+def test_v01_receiver_keeps_pending_handoff_until_state_is_selected(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    monkeypatch.delenv("SUPROWIRE_STATE_DIR", raising=False)
+    monkeypatch.delenv("AGENT_RELAY_STATE_DIR", raising=False)
+    old = tmp_path / "agent-relay"
+    pending = str(uuid.uuid4())
+    with receiver._ledger(URL, IDENTITY, old) as db, db:
+        db.execute("UPDATE progress SET cursor=3, pending_id=?, pending_seq=4", (pending,))
+    with (
+        pytest.raises(ClientError, match="SUPROWIRE_STATE_DIR"),
+        receiver._ledger(URL, IDENTITY, None),
+    ):
+        pytest.fail("A new ledger would repeat notifications")
+    # Other boxes on the same host have their own new state.
+    with receiver._ledger(URL, {**IDENTITY, "agent": "alice/code"}, None) as db:
+        assert receiver._cursor(db) == 0
+    monkeypatch.setenv("SUPROWIRE_STATE_DIR", str(old))
+    with receiver._ledger(URL, IDENTITY, None) as db, pytest.raises(ClientError, match=pending):
+        receiver._cursor(db)

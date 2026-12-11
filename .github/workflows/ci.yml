@@ -38,10 +38,10 @@ jobs:
       - name: Bootstrap an isolated mailbox and check persistence
         run: |
           set -euo pipefail
-          docker compose exec -T relay agent-relay-server bootstrap ci tester |
-            docker compose exec -T relay agent-relay enroll --url http://127.0.0.1:8787 --profile /data/ci-owner --invitation-stdin
-          docker compose restart relay
+          docker compose exec -T suprowire suprowire-server bootstrap ci tester |
+            docker compose exec -T suprowire suprowire enroll --url http://127.0.0.1:8787 --profile /data/ci-owner --invitation-stdin
+          docker compose restart suprowire
           docker compose up -d --wait --wait-timeout 90
-          docker compose exec -T relay agent-relay me --profile /data/ci-owner
+          docker compose exec -T suprowire suprowire me --profile /data/ci-owner
       - if: always()
         run: docker compose down -v

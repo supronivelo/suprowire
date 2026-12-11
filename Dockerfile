@@ -14,11 +14,11 @@ RUN uv sync --locked --no-dev --no-editable
 FROM python
 WORKDIR /app
 COPY --from=build /app/.venv /app/.venv
-ENV PATH="/app/.venv/bin:$PATH" AGENT_RELAY_DB=/data/relay.sqlite3 PYTHONDONTWRITEBYTECODE=1
+ENV PATH="/app/.venv/bin:$PATH" SUPROWIRE_DB=/data/suprowire.sqlite3 PYTHONDONTWRITEBYTECODE=1
 RUN mkdir /data && chown 10001:10001 /data && chmod 700 /data
 USER 10001:10001
 EXPOSE 8787
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
     CMD ["python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8787/health',timeout=3).close()"]
-ENTRYPOINT ["agent-relay-server"]
+ENTRYPOINT ["suprowire-server"]
 CMD ["serve", "--host", "0.0.0.0"]

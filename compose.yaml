@@ -1,10 +1,10 @@
 services:
-  relay:
+  suprowire:
     build: .
     ports:
-      - "127.0.0.1:${RELAY_PORT:-8787}:8787"
+      - "127.0.0.1:${SUPROWIRE_PORT:-8787}:8787"
     volumes:
-      - relay-data:/data
+      - suprowire-data:/data
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -12,4 +12,4 @@ services:
     stop_grace_period: 15s
 
 volumes:
-  relay-data:
+  suprowire-data:

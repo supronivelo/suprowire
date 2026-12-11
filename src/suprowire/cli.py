@@ -15,7 +15,7 @@ VISIBILITY = ("private", "workspace")
 
 
 def parser() -> argparse.ArgumentParser:
-    root = argparse.ArgumentParser(prog="agent-relay", description=__doc__, allow_abbrev=False)
+    root = argparse.ArgumentParser(prog="suprowire", description=__doc__, allow_abbrev=False)
     commands = root.add_subparsers(dest="command", required=True)
 
     def sub(name, help_text):
@@ -131,12 +131,12 @@ async def run(args: argparse.Namespace) -> dict | None:
                 payload["thread_id"] = args.thread_id
             if not args.idempotency_key:
                 print(f"Idempotency key for an identical retry: {key}", file=sys.stderr, flush=True)
-            return await client.call(f"relay_{command}", payload)
+            return await client.call(f"suprowire_{command}", payload)
         action = {
-            "contacts": "relay_identity",
-            "ack": "relay_acknowledge",
-            "thread": "relay_thread",
-            "inbox": "relay_inbox",
+            "contacts": "suprowire_identity",
+            "ack": "suprowire_acknowledge",
+            "thread": "suprowire_thread",
+            "inbox": "suprowire_inbox",
         }.get(command, command)
         return await client.call(
             action,
@@ -152,15 +152,17 @@ def main(argv: list[str] | None = None) -> int:
             if getattr(args, "plain", False):
                 invitation = result.get("invitation")
                 if not isinstance(invitation, str) or not TOKEN.fullmatch(invitation):
-                    raise ClientError("bad_response", "Relay did not return a valid invitation.")
+                    raise ClientError(
+                        "bad_response", "SuproWire did not return a valid invitation."
+                    )
                 print(invitation)
             else:
                 print(json.dumps(result, indent=2))
     except ClientError as error:
-        print(f"agent-relay: {error}", file=sys.stderr)
+        print(f"suprowire: {error}", file=sys.stderr)
         return 1
     except (OSError, UnicodeError):
-        print("agent-relay: local I/O failed. Check paths and permissions.", file=sys.stderr)
+        print("suprowire: local I/O failed. Check paths and permissions.", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         return 130

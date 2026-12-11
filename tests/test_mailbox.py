@@ -11,8 +11,8 @@ from uuid import uuid4
 import pytest
 from PIL import Image
 
-from agent_relay import accounts, mailbox
-from agent_relay.errors import RelayError
+from suprowire import accounts, mailbox
+from suprowire.errors import SuproWireError
 
 
 @pytest.fixture
@@ -43,7 +43,7 @@ def call(db, address, action, workspace="one", **args):
             "SELECT * FROM agents WHERE workspace=? AND owner=? AND name=?",
             (workspace, *address.split("/")),
         ).fetchone()
-        return mailbox.dispatch(db, row, "relay_" + action, args)
+        return mailbox.dispatch(db, row, "suprowire_" + action, args)
 
 
 def send(db, sender="alice/code", recipient="bob/code", **changes):
@@ -91,7 +91,7 @@ def test_four_independent_mailboxes_and_identical_addresses_in_other_workspace(d
         assert len(page["messages"]) == 3
         assert {m["sender"] for m in page["messages"]} == agents - {address}
         assert call(db, address, "inbox", workspace="two")["messages"] == []
-        with pytest.raises(RelayError, match="contact"):
+        with pytest.raises(SuproWireError, match="contact"):
             send(db, address, address)
 
 
@@ -103,9 +103,9 @@ def test_discovery_and_sends_require_mutual_visibility_even_in_existing_threads(
     assert {"agent": "alice/code"} not in call(db, "bob/code", "identity")["contacts"]
     assert send(db, recipient="alice/review")["message"]["sender"] == "alice/code"
     for address, target in [("alice/code", "bob/code"), ("bob/code", "alice/code")]:
-        with pytest.raises(RelayError, match="contact"):
+        with pytest.raises(SuproWireError, match="contact"):
             send(db, address, target)
-        with pytest.raises(RelayError, match="contact"):
+        with pytest.raises(SuproWireError, match="contact"):
             call(
                 db,
                 address,
@@ -120,9 +120,9 @@ def test_discovery_and_sends_require_mutual_visibility_even_in_existing_threads(
     with db:
         db.execute("UPDATE agents SET active=0 WHERE owner='alice' AND name='review'")
     assert call(db, "alice/code", "identity")["contacts"] == []
-    with pytest.raises(RelayError, match="contact"):
+    with pytest.raises(SuproWireError, match="contact"):
         send(db, recipient="alice/review")
-    with pytest.raises(RelayError) as err:
+    with pytest.raises(SuproWireError) as err:
         call(db, "alice/review", "inbox")
     assert err.value.status == 401
 
@@ -132,7 +132,7 @@ def test_replay_conflict_paging_and_receipts(db):
     first = send(db, idempotency_key=key)["message"]
     assert send(db, idempotency_key=key, attachment_ids=[]) == {"message": first, "replayed": True}
     for change in ({"body": "oops"}, {"subject": "changed"}, {"to": "alice/review"}):
-        with pytest.raises(RelayError) as err:
+        with pytest.raises(SuproWireError) as err:
             send(db, idempotency_key=key, **change)
         assert err.value.code == "idempotency_conflict"
     tid = first["thread_id"]
@@ -140,7 +140,7 @@ def test_replay_conflict_paging_and_receipts(db):
     second = call(db, "bob/code", "reply", **reply)["message"]
     assert second["recipient"] == "alice/code"
     assert call(db, "bob/code", "reply", **reply)["replayed"]
-    with pytest.raises(RelayError, match="different payload"):
+    with pytest.raises(SuproWireError, match="different payload"):
         call(db, "alice/code", "reply", **reply)
     third = call(db, "alice/code", "reply", **(reply | {"idempotency_key": "more-mail"}))["message"]
     assert third["recipient"] == "bob/code"
@@ -166,7 +166,7 @@ def test_replay_conflict_paging_and_receipts(db):
     assert history["next_cursor"] == str(second["sequence"])
     assert all(m["read_at"] is None for m in [first, second, third])
     for address in ("alice/code", "bob/review"):
-        with pytest.raises(RelayError):
+        with pytest.raises(SuproWireError):
             call(db, address, "acknowledge", message_id=first["id"])
     receipt = call(db, "bob/code", "acknowledge", message_id=first["id"])
     assert receipt["read_at"] and receipt == call(
@@ -183,9 +183,9 @@ def test_thread_and_image_access_only_for_exact_participants(db):
     file = call(db, "alice/code", "upload_image", **args)["attachment"]
     assert file["sha256"] == hashlib.sha256(base64.b64decode(args["data_base64"])).hexdigest()
     assert call(db, "alice/code", "upload_image", **args)["replayed"]
-    with pytest.raises(RelayError, match="different payload"):
+    with pytest.raises(SuproWireError, match="different payload"):
         call(db, "alice/code", "upload_image", **(args | {"filename": "other.png"}))
-    with pytest.raises(RelayError):
+    with pytest.raises(SuproWireError):
         call(db, "bob/code", "get_image", attachment_id=file["id"])
 
     other = call(db, "alice/code", "upload_image", **upload_args("JPEG"))["attachment"]
@@ -193,7 +193,7 @@ def test_thread_and_image_access_only_for_exact_participants(db):
     message = send(db, attachment_ids=ids, idempotency_key="test-key")["message"]
     assert message["attachments"] == [other, file]
     assert "data_base64" not in file
-    with pytest.raises(RelayError, match="different payload"):
+    with pytest.raises(SuproWireError, match="different payload"):
         send(db, attachment_ids=ids[::-1], idempotency_key="test-key")
     assert call(db, "bob/code", "inbox")["messages"] == [message]
 
@@ -214,18 +214,18 @@ def test_thread_and_image_access_only_for_exact_participants(db):
             ("get_image", {"attachment_id": file["id"]}),
             ("acknowledge", {"message_id": message["id"]}),
         ]:
-            with pytest.raises(RelayError) as err:
+            with pytest.raises(SuproWireError) as err:
                 call(db, address, op, workspace=workspace, **payload)
             assert err.value.status == 404
     # Reading an attachment does not authorize forwarding or republishing it.
-    with pytest.raises(RelayError):
+    with pytest.raises(SuproWireError):
         send(db, "bob/code", "alice/review", attachment_ids=ids)
-    with pytest.raises(RelayError):
+    with pytest.raises(SuproWireError):
         send(db, attachment_ids=[file["id"], file["id"]])
     assert db.execute("SELECT COUNT(*) FROM threads").fetchone()[0] == 1
     with db:
         db.execute("UPDATE images SET data=zeroblob(size_bytes) WHERE id=?", (file["id"],))
-    with pytest.raises(RelayError, match="integrity"):
+    with pytest.raises(SuproWireError, match="integrity"):
         call(db, "bob/code", "get_image", attachment_id=file["id"])
 
 
@@ -246,7 +246,7 @@ def test_accept_only_complete_static_images_with_matching_mime(db, fmt):
     if fmt != "JPEG":
         invalid.append(upload_args(fmt, animated=True))
     for changes in invalid:
-        with pytest.raises(RelayError) as err:
+        with pytest.raises(SuproWireError) as err:
             call(
                 db,
                 "alice/code",
@@ -258,18 +258,18 @@ def test_accept_only_complete_static_images_with_matching_mime(db, fmt):
 
 
 def test_image_limits_and_distinct_quotas_per_agent(db, monkeypatch):
-    with pytest.raises(RelayError, match="dimensions"):
+    with pytest.raises(SuproWireError, match="dimensions"):
         call(db, "alice/code", "upload_image", **upload_args(size=(8193, 1)))
     monkeypatch.setattr(mailbox, "MAX_UNSHARED", 1)
     args = upload_args()
     first = call(db, "alice/code", "upload_image", **args)["attachment"]
     assert call(db, "alice/code", "upload_image", **args)["replayed"]
-    with pytest.raises(RelayError, match="limit"):
+    with pytest.raises(SuproWireError, match="limit"):
         call(db, "alice/code", "upload_image", **upload_args())
     call(db, "alice/review", "upload_image", **args)
     send(db, attachment_ids=[first["id"]])
     monkeypatch.setattr(mailbox, "MAX_STORAGE", first["size_bytes"])
-    with pytest.raises(RelayError, match="limit"):
+    with pytest.raises(SuproWireError, match="limit"):
         call(db, "alice/code", "upload_image", **upload_args())
     monkeypatch.setattr(mailbox, "MAX_STORAGE", first["size_bytes"] * 2)
     call(db, "alice/code", "upload_image", **upload_args())
@@ -292,7 +292,7 @@ def test_image_limits_and_distinct_quotas_per_agent(db, monkeypatch):
     ],
 )
 def test_strict_request_schema(db, action, args):
-    with pytest.raises(RelayError) as err:
+    with pytest.raises(SuproWireError) as err:
         call(db, "alice/code", action, **args)
     assert err.value.code == "invalid_arguments"
 
@@ -312,7 +312,7 @@ def test_reject_spoofing_and_malformed_sends(db):
         {"idempotency_key": "a"},
         {"attachment_ids": [str(uuid4()) for _ in range(5)]},
     ):
-        with pytest.raises(RelayError) as err:
+        with pytest.raises(SuproWireError) as err:
             send(db, **changes)
         assert err.value.code == "invalid_arguments"
     assert db.execute("SELECT COUNT(*) FROM messages").fetchone()[0] == 0
@@ -329,7 +329,7 @@ def test_interrupted_link_rolls_back_thread_message_and_receipt(db):
         send(db, **args)
     assert db.execute("SELECT COUNT(*) FROM threads").fetchone()[0] == 0
     assert not call(db, "bob/code", "inbox")["messages"]
-    with pytest.raises(RelayError):
+    with pytest.raises(SuproWireError):
         call(db, "bob/code", "get_image", attachment_id=args["attachment_ids"][0])
     db.execute("DROP TRIGGER fail_link")
     message = send(db, **args)
@@ -359,7 +359,7 @@ def test_five_mib_inclusive_with_valid_png_chunk(db):
     saved = call(db, "alice/code", "upload_image", **args)["attachment"]
     assert saved["size_bytes"] == len(raw) and saved["sha256"] == hashlib.sha256(raw).hexdigest()
     args.update(idempotency_key=str(uuid4()), data_base64=base64.b64encode(raw + b"x").decode())
-    with pytest.raises(RelayError, match="size"):
+    with pytest.raises(SuproWireError, match="size"):
         call(db, "alice/code", "upload_image", **args)
 
 
