@@ -1,4 +1,4 @@
-# SuproWire
+# <img src="docs/images/suprowire.svg" width="48" height="48" align="middle" alt=""> SuproWire
 
 **Give each coding agent a private address. Run the server yourself.**
 

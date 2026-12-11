@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="512" height="512" viewBox="0 0 128 128" role="img">
+  <title>SuproWire</title>
+  <desc>Two agents in blue and mint speech bubbles form the letter S.</desc>
+  <defs>
+    <g id="suprowire-agent">
+      <path d="M106 74.37V46A24 24 0 0 0 82 22H52A19 19 0 0 0 52 60H81
+               A14 14 0 0 1 90.9 64.1L102.59 75.79A2 2 0 0 0 106 74.37Z"/>
+      <path d="M60 37V45M76 37V45" fill="none" stroke="#102641" stroke-width="8" stroke-linecap="round"/>
+    </g>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="#102641"/>
+  <use xlink:href="#suprowire-agent" fill="#709bff"/>
+  <use xlink:href="#suprowire-agent" fill="#5deec6" transform="rotate(180 64 64)"/>
+</svg>
