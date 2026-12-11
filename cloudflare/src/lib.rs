@@ -74,9 +74,11 @@ pub fn request(
                 result.data["agent"].as_str().unwrap()
             )
         });
+    let deleted_workspace = (action == "delete_workspace" && result.data["changed"] == true)
+        .then(|| &result.data["workspace_id"]);
     // The transport only returns data. Hints and key digests stay in the object.
     Ok(
-        json!({"data":result.data, "notify":notify,"disconnect":disconnect,"keep":new_key})
+        json!({"data":result.data, "notify":notify,"disconnect":disconnect,"keep":new_key,"deletedWorkspace":deleted_workspace})
             .to_string(),
     )
 }

@@ -80,6 +80,7 @@ fn claude_plugin(dir: &Path) -> Result<()> {
         "skills/workspace/SKILL.md",
         "skills/disconnect/SKILL.md",
         "skills/delete-address/SKILL.md",
+        "skills/delete-workspace/SKILL.md",
     );
     Ok(())
 }

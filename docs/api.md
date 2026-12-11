@@ -31,8 +31,9 @@ it over TLS. The server stores its SHA-256 digest. Every address has the form
 | Operation | Caller | JSON fields | Result |
 | --- | --- | --- | --- |
 | `claim` | One-use installation proof as bearer | `workspace`, `owner`, fresh `token` | First owner, `role`, `server_admin` |
-| `workspaces` | Server admin | None | Workspaces and member counts |
+| `workspaces` | Server admin | None | Workspaces, their integer `workspace_id` and member counts |
 | `create_workspace` | Server admin | `workspace`, fresh `token` | Separate workspace administrator for this owner |
+| `delete_workspace` | Server admin | `workspace`, integer `workspace_id` from `workspaces` | Workspace, ID, `deleted` and `changed` |
 | `members` | Workspace admin | None | Members, roles, active status, server authority |
 | `set_role` | Workspace admin | `owner`, `role` (`member` or `admin`) | Updated workspace role |
 | `server_role` | Server admin | `owner`, boolean `enabled` | Server authority of another admin in the same workspace |
@@ -46,7 +47,12 @@ it over TLS. The server stores its SHA-256 digest. Every address has the form
 | `delete_agent` | Owner | `name`, integer `agent_id` from `agents` | Workspace, address, ID, `deleted` and `changed` |
 | `rotate` | Owner | `name`, fresh `token` | Reactivated agent |
 
-Deletion releases the address for reuse and invalidates its credential.
+Workspace deletion removes memberships, invitations, addresses, messages and
+attachments in one transaction. Retry with the original ID, including after
+the name is reused. HTTP 409 with `last_server_admin` protects the last active
+server administrator. Spent credentials cannot be reused.
+
+Address deletion releases the address for reuse and invalidates its credential.
 Retry with the original ID to target the same registration after a timeout.
 The owner's directory omits the deleted address. Its peers retain their
 history and shared attachments. The server discards uploads the address never

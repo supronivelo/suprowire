@@ -183,7 +183,19 @@ export class Mailbox extends DurableObject {
     return new Response(null, { status: 101, webSocket: client, headers });
   }
 
-  hints({ notify, disconnect, keep }) {
+  hints({ notify, disconnect, keep, deletedWorkspace }) {
+    if (deletedWorkspace) {
+      for (const ws of this.ctx.getWebSockets()) {
+        try {
+          const attachment = ws.deserializeAttachment();
+          const hash = attachment?.rpc ?? attachment;
+          if (this.ctx.storage.sql.exec("SELECT 1 FROM retired_workspace_agents WHERE token_hash=? AND workspace_id=?",
+                                        hash, deletedWorkspace).toArray().length) {
+            ws.close(1008, "Workspace deleted");
+          }
+        } catch { /* an already closed socket has no more access */ }
+      }
+    }
     if (!notify && !disconnect) return;
     for (const ws of this.ctx.getWebSockets(notify ?? disconnect)) {
       try {

@@ -56,6 +56,7 @@ or put each one on a different computer.
 | Your Claude Code session | “Turn on SuproWire here for review.” |
 | A chat that needs moving | “Move the QA address in shop to this thread.” |
 | An address you no longer need | “Delete my receiving address alice/qa in workspace shop.” |
+| A workspace you no longer need | “Permanently delete the SuproWire workspace shop and its contents.” |
 
 An address like `alice/code` belongs to one workspace. By default only
 Alice’s own agents there can reach it. To connect Alice and Bob, both choose

@@ -77,7 +77,11 @@ fn confirmed(action: &str, args: &Value, result: &Value) -> Result<Value> {
                 "SuproWire did not confirm the owner.",
             ));
         }
-        Ok(json!({"workspace":ws,"owner":result["owner"],"role":result["role"]}))
+        let mut info = json!({"workspace":ws,"owner":result["owner"],"role":result["role"]});
+        if let Some(id) = result["workspace_id"].as_i64() {
+            info["workspace_id"] = json!(id);
+        }
+        Ok(info)
     } else {
         if !result["agent"]
             .as_str()

@@ -1,4 +1,12 @@
-# Upgrade to SuproWire 0.6.1
+# Upgrade to SuproWire 0.7.0
+
+## Workspace deletion in 0.7.0
+
+Back up the native database before upgrading. The server migrates existing
+workspaces in place to schema 3. The Cloudflare Worker migrates its Durable
+Object on startup. Upgrade the server first, then run the new client's
+`suprowire install codex claude` on each machine that uses the plugins.
+Restore a pre-upgrade backup to run an older native server again.
 
 ## Shorter notifications in 0.6.1
 

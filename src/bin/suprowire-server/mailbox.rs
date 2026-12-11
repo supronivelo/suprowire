@@ -55,11 +55,13 @@ fn identity(db: &Connection, a: &Agent) -> Result<Value> {
             Ok(json!({"agent":r.get::<_,String>(1)?}))
         })?
         .collect::<db::Result<Vec<_>>>()?;
-    let mut identity = json!({"workspace":a.workspace,"agent":a.address,"visibility":a.visibility,"contacts":contacts});
+    let mut identity = json!({"workspace":a.workspace,"workspace_id":crate::administration::workspace_id(db,&a.workspace)?,
+        "agent":a.address,"visibility":a.visibility,"contacts":contacts});
     let (_, name) = a.address.split_once('/').unwrap();
     if db
         .prepare_cached(
-            "SELECT 1 FROM agents WHERE workspace=? AND owner=? AND name=? AND deleted=1",
+            "SELECT 1 FROM agents WHERE workspace=?1 AND owner=?2 AND name=?3 AND deleted=1
+             UNION ALL SELECT 1 FROM workspace_registry WHERE workspace=?1 AND deleted_by IS NOT NULL LIMIT 1",
         )?
         .exists(params![a.workspace, a.owner, name])?
     {

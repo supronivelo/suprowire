@@ -44,6 +44,122 @@ pub fn server_admin(db: &Connection, ws: &str, owner: &str) -> Result<bool> {
         .exists([ws, owner])?)
 }
 
+pub fn workspace_id(db: &Connection, ws: &str) -> Result<i64> {
+    Ok(db.query_row(
+        "SELECT id FROM workspace_registry WHERE workspace=? AND deleted_by IS NULL",
+        [ws],
+        |row| row.get(0),
+    )?)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DeleteWorkspace {
+    workspace: String,
+    workspace_id: i64,
+}
+
+pub fn delete_workspace(db: &Connection, key: &str, args: Value) -> Result<Value> {
+    let DeleteWorkspace {
+        workspace,
+        workspace_id: id,
+    } = serde_json::from_value(args).map_err(|_| Error::invalid("workspace and workspace_id"))?;
+    valid_name(&workspace)?;
+    if id <= 0 {
+        return Err(Error::invalid("workspace_id"));
+    }
+    let ws = workspace.as_str();
+    let receipt =
+        |changed| json!({"workspace":ws,"workspace_id":id,"deleted":true,"changed":changed});
+    // The deleting admin's own account may be gone. Its spent key can recover this exact receipt.
+    if db
+        .prepare("SELECT 1 FROM workspace_registry WHERE workspace=? AND id=? AND deleted_by=?")?
+        .exists(params![ws, id, key])?
+    {
+        return Ok(receipt(false));
+    }
+    let admin = db
+        .query_row(
+            "SELECT o.role='admin' AND s.owner IS NOT NULL FROM owners o
+        LEFT JOIN server_admins s USING(workspace,owner) WHERE o.token_hash=?",
+            [key],
+            |r| r.get::<_, bool>(0),
+        )
+        .optional()?
+        .ok_or_else(unauthorized)?;
+    if !admin {
+        return Err(forbidden());
+    }
+    let deleted = db
+        .query_row(
+            "SELECT deleted_by IS NOT NULL FROM workspace_registry WHERE workspace=? AND id=?",
+            params![ws, id],
+            |r| r.get::<_, bool>(0),
+        )
+        .optional()?
+        .ok_or_else(|| Error::new(404, "not_found", "Workspace registration not found."))?;
+    if deleted {
+        return Ok(receipt(false));
+    }
+    if !db
+        .prepare(
+            "SELECT 1 FROM server_admins JOIN owners USING(workspace,owner)
+        WHERE workspace<>? AND role='admin' AND token_hash IS NOT NULL",
+        )?
+        .exists([ws])?
+    {
+        return Err(Error::new(
+            409,
+            "last_server_admin",
+            "This workspace holds the last active server administrator. Another workspace must have one before deletion.",
+        ));
+    }
+    // All participants of a thread belong to the same workspace. Delete children before parents.
+    let agents = "SELECT id FROM agents WHERE workspace=?1";
+    let images = format!("SELECT id FROM images WHERE agent_id IN ({agents})");
+    let threads = format!("SELECT id FROM threads WHERE first_id IN ({agents})");
+    #[cfg(target_arch = "wasm32")]
+    db.execute(
+        &format!("DELETE FROM file_parts WHERE image_id IN ({images})"),
+        [ws],
+    )?;
+    db.execute(
+        &format!("DELETE FROM message_images WHERE image_id IN ({images})"),
+        [ws],
+    )?;
+    db.execute(
+        &format!("DELETE FROM images WHERE agent_id IN ({agents})"),
+        [ws],
+    )?;
+    db.execute(
+        &format!("DELETE FROM messages WHERE thread_id IN ({threads})"),
+        [ws],
+    )?;
+    db.execute(
+        &format!("DELETE FROM threads WHERE first_id IN ({agents})"),
+        [ws],
+    )?;
+    db.execute(
+        "INSERT INTO retired_workspace_agents(id,token_hash,workspace_id)
+        SELECT id,token_hash,?2 FROM agents WHERE workspace=?1",
+        params![ws, id],
+    )?;
+    db.execute(
+        "INSERT INTO retired_workspace_owners(token_hash)
+        SELECT token_hash FROM owners WHERE workspace=? AND token_hash IS NOT NULL",
+        [ws],
+    )?;
+    db.execute("DELETE FROM agents WHERE workspace=?", [ws])?;
+    db.execute("DELETE FROM server_admins WHERE workspace=?", [ws])?;
+    db.execute("DELETE FROM owners WHERE workspace=?", [ws])?;
+    db.execute("DELETE FROM workspace_sequences WHERE workspace=?", [ws])?;
+    db.execute(
+        "UPDATE workspace_registry SET deleted_by=? WHERE id=?",
+        params![key, id],
+    )?;
+    Ok(receipt(true))
+}
+
 fn create(db: &Connection, ws: &str, owner: &str, hash: &str) -> Result<()> {
     valid_name(ws)?;
     valid_name(owner)?;
@@ -132,18 +248,21 @@ pub fn manage(
     match req {
         Request::Workspaces {} => {
             let mut query = db.prepare(
-                "SELECT workspace,count(*) FROM owners GROUP BY workspace ORDER BY workspace",
+                "SELECT w.workspace,count(*),w.id FROM workspace_registry w JOIN owners o USING(workspace)
+                 WHERE w.deleted_by IS NULL GROUP BY w.id ORDER BY w.workspace",
             )?;
             let workspaces = query
                 .query_map(params![], |r| {
-                    Ok(json!({"workspace":r.get::<_,String>(0)?,"members":r.get::<_,i64>(1)?}))
+                    Ok(json!({"workspace":r.get::<_,String>(0)?,"members":r.get::<_,i64>(1)?,"workspace_id":r.get::<_,i64>(2)?}))
                 })?
                 .collect::<crate::db::Result<Vec<_>>>()?;
             Ok(json!({"workspaces":workspaces}))
         }
         Request::CreateWorkspace { workspace, token } => {
             create(db, &workspace, user, &digest(&token)?)?;
-            Ok(json!({"workspace":workspace,"owner":user,"role":"admin","server_admin":false}))
+            Ok(
+                json!({"workspace":workspace,"workspace_id":workspace_id(db,&workspace)?,"owner":user,"role":"admin","server_admin":false}),
+            )
         }
         Request::Members {} => {
             let mut query=db.prepare("SELECT o.owner,o.role,o.token_hash IS NOT NULL,a.owner IS NOT NULL FROM owners o LEFT JOIN server_admins a USING(workspace,owner) WHERE o.workspace=? ORDER BY o.owner")?;

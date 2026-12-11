@@ -495,12 +495,34 @@ fn snapshot_includes_live_wal_and_never_clobbers() {
         snapshot
             .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
             .unwrap(),
-        2
+        3
     );
     let bytes = std::fs::read(copy).unwrap();
     for key in [&t.owner, &t.code, &t.review] {
         assert!(!bytes.windows(key.len()).any(|s| s == key.as_bytes()))
     }
+}
+
+#[test]
+fn upgrades_version_two_assigning_existing_workspaces_stable_ids() {
+    let t = Team::new();
+    let path = t.root.path().join("live.sqlite");
+    drop(t.store);
+    let legacy = Connection::open(&path).unwrap();
+    legacy.execute_batch("DROP TRIGGER register_workspace;
+        DROP TABLE retired_workspace_agents; DROP TABLE retired_workspace_owners; DROP TABLE workspace_registry;
+        PRAGMA user_version=2;").unwrap();
+    drop(legacy);
+    let upgraded = storage::initialize(&path, false).unwrap();
+    let id = crate::administration::workspace_id(&upgraded, "team").unwrap();
+    assert!(id > 0);
+    drop(upgraded);
+    let reopened = storage::initialize(&path, false).unwrap();
+    assert_eq!(
+        crate::administration::workspace_id(&reopened, "team").unwrap(),
+        id
+    );
+    assert!(accounts::authenticate(&reopened, &sha256(&t.review)).is_ok());
 }
 
 #[test]
@@ -518,6 +540,8 @@ fn upgrades_version_one_with_referenced_participants_and_attachment_data() {
     legacy.execute_batch(
         "PRAGMA foreign_keys=OFF;
          BEGIN;
+         DROP TRIGGER register_workspace;
+         DROP TABLE retired_workspace_agents; DROP TABLE retired_workspace_owners; DROP TABLE workspace_registry;
          CREATE TABLE original_agents(id INTEGER PRIMARY KEY, workspace TEXT NOT NULL, owner TEXT NOT NULL,
            name TEXT NOT NULL, visibility TEXT NOT NULL, active INTEGER NOT NULL,
            token_hash TEXT UNIQUE REFERENCES issued_keys(digest),

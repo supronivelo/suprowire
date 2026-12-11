@@ -175,6 +175,8 @@ enum Management {
     List,
     /// Create a workspace and keep a separate owner key locally.
     Create { name: String },
+    /// Permanently delete the named workspace, its members, mailboxes, messages and files (server admin).
+    Delete { name: String },
     /// List members and administrator roles for this workspace.
     Members,
     /// Save a single-use invitation to a new private file, without printing its key.
@@ -210,6 +212,7 @@ pub async fn manage(options: Workspace, explicit: Option<&Path>) -> Result<Value
         Management::Me => client.call("me", json!({})).await,
         Management::Agents => client.call("agents", json!({})).await,
         Management::DeleteAddress { address } => pairing::delete_address(&client, &address).await,
+        Management::Delete { name } => pairing::delete_workspace(&client, &name).await,
         Management::Visibility { name, visibility } => {
             client
                 .call("visibility", json!({"name":name,"visibility":visibility}))
@@ -236,6 +239,18 @@ pub async fn manage(options: Workspace, explicit: Option<&Path>) -> Result<Value
             }
             let dir = private_dir(&client.url)?.join(&ws);
             let owner = dir.join("owner.json");
+            let _guard = crate::receiver::lock(
+                &crate::receiver::state_dir(None, None)?.join("pairing.lock"),
+            )?;
+            if owner.try_exists()? {
+                let old = profile::load(&owner)?;
+                if old.url == client.url
+                    && matches!(old.call("me",json!({})).await, Err(e) if e.code=="workspace_deleted")
+                {
+                    // This is the client's managed profile for this name. Imported profiles stay with their owner.
+                    std::fs::remove_file(&owner)?;
+                }
+            }
             let info =
                 profile::provision(&client, &owner, "create_workspace", json!({"workspace":ws}))
                     .await?;

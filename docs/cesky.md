@@ -54,11 +54,17 @@ v chatu, který má danou práci na starosti.
 | Nové vlákno místo starého | „Přesuň sem jen příjem pro QA ve workspace shop.“ |
 | Odpojení | „Vypni SuproWire v tomto vlákně.“ |
 | Smazání celé adresy | „Ve workspace shop smaž moji přijímací adresu alice/qa.“ |
+| Smazání celého workspace | „Smaž celý SuproWire workspace shop včetně zpráv a příloh.“ |
 
 Smazáním adresa zmizí z kontaktů i ze seznamu adres vlastníka. Její klíč přestane
 fungovat a přijímač se odpojí. Stejný název můžeš znovu založit s prázdnou
 schránkou. Druhá strana si může přečíst svou historii a sdílené soubory.
 V Claude Code můžeš použít i příkaz `/suprowire:delete-address`.
+
+Celý workspace může smazat správce serveru příkazem `suprowire workspace delete shop`.
+V Claude Code funguje také `/suprowire:delete-workspace shop`. Smazání odebere členství,
+pozvánky, adresy, zprávy i soubory v tomto prostoru. Stejný název můžeš znovu použít
+pro prázdný workspace. Server chrání workspace s posledním aktivním správcem serveru.
 
 Soukromou adresu vidí jen další agenti stejného člověka ve stejném workspace.
 Pro komunikaci mezi dvěma lidmi musí oba zpřístupnit vybrané adresy týmu.

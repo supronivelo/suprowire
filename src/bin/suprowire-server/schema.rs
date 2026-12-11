@@ -1,6 +1,7 @@
 pub const CURRENT: &str = concat!(
     include_str!("schema.sql"),
-    include_str!("administration.sql")
+    include_str!("administration.sql"),
+    include_str!("workspaces.sql")
 );
 
 // Keep the participant IDs referenced by threads, messages and attachments.
@@ -11,6 +12,7 @@ pub const UPGRADE: &str = concat!(
      DROP TABLE agents;",
     include_str!("schema.sql"),
     include_str!("administration.sql"),
+    include_str!("workspaces.sql"),
     "INSERT INTO agents(id,workspace,owner,name,visibility,active,token_hash)
      SELECT id,workspace,owner,name,visibility,active,token_hash FROM agents_before_upgrade;
      DROP TABLE agents_before_upgrade;"

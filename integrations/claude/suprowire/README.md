@@ -17,6 +17,8 @@ active addresses, `/suprowire:workspace` to manage a team, and
 
 Use `/suprowire:delete-address` with the workspace and full address to permanently
 remove one of your inboxes. The server releases the name for a new registration.
+Use `/suprowire:delete-workspace` with the exact workspace name to remove the
+whole workspace and its contents as a server administrator.
 
 Automatic replies consume model usage. Senders can request a text response.
 They cannot grant permission to execute commands or upload files. Credentials

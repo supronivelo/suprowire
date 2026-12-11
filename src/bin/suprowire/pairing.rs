@@ -70,7 +70,7 @@ fn db() -> Result<Connection> {
     )?;
     conn.busy_timeout(Duration::from_secs(3))?;
     conn.execute_batch("PRAGMA trusted_schema=OFF;")?;
-    if conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? < 3 {
+    if conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? < 4 {
         let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         if tx.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? == 0 {
             let legacy = tx
@@ -103,6 +103,16 @@ fn db() -> Result<Connection> {
                 "CREATE TABLE address_deletions(origin TEXT NOT NULL,workspace TEXT NOT NULL,
                  agent TEXT NOT NULL,agent_id INTEGER NOT NULL,generation TEXT,PRIMARY KEY(origin,workspace,agent));
                  PRAGMA user_version=3;"
+            )?;
+        }
+        if tx.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? == 3 {
+            tx.execute_batch(
+                "ALTER TABLE accounts ADD COLUMN workspace_id INTEGER;
+                 ALTER TABLE bindings ADD COLUMN workspace_id INTEGER;
+                 ALTER TABLE address_deletions ADD COLUMN workspace_id INTEGER;
+                 CREATE TABLE workspace_deletions(origin TEXT NOT NULL,workspace TEXT NOT NULL,
+                    workspace_id INTEGER NOT NULL,PRIMARY KEY(origin,workspace));
+                 PRAGMA user_version=4;",
             )?;
         }
         tx.commit()?;
@@ -146,7 +156,9 @@ pub async fn restore_defaults() -> Result<()> {
             |r| Ok([r.get::<_, Option<String>>(0)?, r.get(1)?, r.get(2)?]),
         )
         .optional()?;
-    if let Some(paths) = defaults {
+    if let Some(paths) = defaults
+        && paths.iter().any(Option::is_some)
+    {
         let [owner, codex, claude] = paths.each_ref().map(|p| p.as_deref().map(Path::new));
         setup(owner, codex, claude).await?;
     }
@@ -183,6 +195,7 @@ pub async fn setup(
                 .filter(|v| name(v))
                 .ok_or_else(bad_response)?
                 .to_owned(),
+            identity["workspace_id"].as_i64(),
         );
         if identity_key.as_ref().is_some_and(|prior| prior != &key) {
             return Err(Error::invalid(
@@ -198,8 +211,8 @@ pub async fn setup(
         }
         defaults.push(Some(path));
     }
-    let (origin, ws, user) = identity_key.ok_or_else(bad_response)?;
-    remember(&origin, &ws, &user, &defaults, true)?;
+    let (origin, ws, user, id) = identity_key.ok_or_else(bad_response)?;
+    remember(&origin, &ws, &user, id, &defaults, true)?;
     Ok(
         json!({"server":origin,"workspace":ws,"owner":user,"automatic_registration":owner.is_some(),
         "codex_profile":codex.is_some(),"claude_profile":claude.is_some()}),
@@ -210,11 +223,22 @@ fn remember(
     origin: &str,
     ws: &str,
     user: &str,
+    id: Option<i64>,
     defaults: &[Option<String>],
     preferred: bool,
 ) -> Result<()> {
     let mut conn = db()?;
     let tx = conn.transaction()?;
+    if let Some(old_id) = tx
+        .query_row(
+            "SELECT workspace_id FROM accounts WHERE origin=? AND workspace=? AND workspace_id<>?",
+            params![origin, ws, id],
+            |r| r.get::<_, i64>(0),
+        )
+        .optional()?
+    {
+        forget_workspace(&tx, origin, ws, old_id)?;
+    }
     if tx
         .prepare("SELECT 1 FROM accounts WHERE workspace=? AND (origin<>? OR username<>?)")?
         .exists([ws, origin, user])?
@@ -228,12 +252,18 @@ fn remember(
         "INSERT OR IGNORE INTO setup(singleton,device) VALUES(1,?)",
         [Uuid::new_v4().to_string()],
     )?;
+    let preferred = preferred
+        || !tx
+            .prepare("SELECT 1 FROM accounts WHERE preferred=1")?
+            .exists([])?;
     if preferred {
         tx.execute("UPDATE accounts SET preferred=0", [])?;
     }
-    tx.execute("INSERT INTO accounts VALUES(?,?,?,?,?,?,?) ON CONFLICT(workspace) DO UPDATE SET
-          owner=excluded.owner,codex=excluded.codex,claude=excluded.claude,preferred=max(preferred,excluded.preferred)",
-          params![ws,origin,user,defaults[0],defaults[1],defaults[2],preferred])?;
+    tx.execute("INSERT INTO accounts(workspace,origin,username,owner,codex,claude,preferred,workspace_id)
+          VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(workspace) DO UPDATE SET
+          owner=excluded.owner,codex=excluded.codex,claude=excluded.claude,preferred=max(preferred,excluded.preferred),
+          workspace_id=coalesce(excluded.workspace_id,accounts.workspace_id)",
+          params![ws,origin,user,defaults[0],defaults[1],defaults[2],preferred,id])?;
     tx.commit()?;
     Ok(())
 }
@@ -255,6 +285,7 @@ pub fn remember_owner(path: &Path, info: &Value) -> Result<()> {
         &url,
         ws,
         owner,
+        info["workspace_id"].as_i64(),
         &[Some(private_path(path)?), None, None],
         first,
     )
@@ -776,12 +807,13 @@ pub async fn connect(opts: Destination, provided: Option<&Path>) -> Result<Value
         .or_else(|| prior.as_ref().map(|p| p.label.as_str()))
         .unwrap_or("");
     let tx = conn.transaction()?;
-    tx.execute("INSERT INTO bindings(project,host,session,label,profile,origin,workspace,agent,generation,credential,state,slot)
-        VALUES(?,?,?,?,?,?,?,?,?,?,'waiting',?) ON CONFLICT(project,host,workspace,slot) DO UPDATE SET
+    tx.execute("INSERT INTO bindings(project,host,session,label,profile,origin,workspace,agent,generation,credential,state,slot,workspace_id)
+        VALUES(?,?,?,?,?,?,?,?,?,?,'waiting',?,?) ON CONFLICT(project,host,workspace,slot) DO UPDATE SET
         session=excluded.session,label=excluded.label,profile=excluded.profile,credential=excluded.credential,
+        workspace_id=coalesce(excluded.workspace_id,bindings.workspace_id),
         generation=CASE WHEN session=excluded.session AND profile=excluded.profile AND credential=excluded.credential THEN generation ELSE excluded.generation END,
         state=CASE WHEN session=excluded.session AND profile=excluded.profile AND credential=excluded.credential THEN state ELSE 'waiting' END",
-        params![root,host.key(),session,label,path,client.url,workspace,agent,Uuid::new_v4().to_string(),fingerprint(&json!(client.token)),slot])?;
+        params![root,host.key(),session,label,path,client.url,workspace,agent,Uuid::new_v4().to_string(),fingerprint(&json!(client.token)),slot,identity["workspace_id"].as_i64()])?;
     tx.execute("DELETE FROM notices WHERE generation NOT IN (SELECT generation FROM bindings) AND (answered IS NULL OR answered<unixepoch()-600)",[])?;
     tx.commit()?;
     Ok(
@@ -810,6 +842,132 @@ fn forget_generation(conn: &Connection, generation: &str) -> Result<()> {
     conn.execute("DELETE FROM notices WHERE generation=?", [generation])?;
     conn.execute("DELETE FROM bindings WHERE generation=?", [generation])?;
     Ok(())
+}
+
+fn forget_workspace(conn: &Connection, origin: &str, ws: &str, id: i64) -> Result<()> {
+    // NULL belongs to local state from before workspace IDs were supported.
+    let target = "origin=?1 AND workspace=?2 AND (workspace_id=?3 OR workspace_id IS NULL)";
+    let bindings = format!("SELECT generation FROM bindings WHERE {target}");
+    conn.execute(
+        &format!("DELETE FROM notices WHERE generation IN ({bindings})"),
+        params![origin, ws, id],
+    )?;
+    for table in ["bindings", "address_deletions"] {
+        conn.execute(
+            &format!("DELETE FROM {table} WHERE {target}"),
+            params![origin, ws, id],
+        )?;
+    }
+    if conn
+        .prepare("SELECT 1 FROM pragma_table_info('setup') WHERE name='owner'")?
+        .exists([])?
+    {
+        conn.execute(&format!("UPDATE setup SET owner=NULL,codex=NULL,claude=NULL WHERE EXISTS
+            (SELECT 1 FROM accounts a WHERE {target} AND (a.owner=setup.owner OR a.codex=setup.codex OR a.claude=setup.claude))"),
+            params![origin,ws,id])?;
+    }
+    if conn.execute(
+        &format!("DELETE FROM accounts WHERE {target}"),
+        params![origin, ws, id],
+    )? > 0
+    {
+        conn.execute("UPDATE accounts SET preferred=1 WHERE NOT EXISTS (SELECT 1 FROM accounts WHERE preferred=1)
+            AND workspace=(SELECT workspace FROM accounts ORDER BY owner IS NULL,workspace LIMIT 1)", [])?;
+    }
+    Ok(())
+}
+
+pub async fn delete_workspace(client: &Client, ws: &str) -> Result<Value> {
+    if !name(ws) {
+        return Err(Error::invalid("workspace"));
+    }
+    let _guard = receiver::lock(&receiver::state_dir(None, None)?.join("pairing.lock"))?;
+    let mut conn = db()?;
+    let scope = [client.url.as_str(), ws];
+    let pending = conn
+        .query_row(
+            "SELECT workspace_id FROM workspace_deletions WHERE origin=? AND workspace=?",
+            scope,
+            |r| r.get::<_, i64>(0),
+        )
+        .optional()?;
+    let id = if let Some(id) = pending {
+        id
+    } else {
+        let local_ids = conn
+            .prepare(
+                "SELECT workspace_id FROM accounts WHERE origin=?1 AND workspace=?2
+            UNION SELECT workspace_id FROM bindings WHERE origin=?1 AND workspace=?2",
+            )?
+            .query_map(scope, |r| r.get::<_, Option<i64>>(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let directory = client.call("workspaces", json!({})).await?;
+        let entries = directory["workspaces"]
+            .as_array()
+            .ok_or_else(bad_response)?;
+        let Some(entry) = entries.iter().find(|row| row["workspace"] == ws) else {
+            // The authorized directory has no live registration. Prune only the locally known incarnation.
+            let tx = conn.transaction()?;
+            for id in local_ids {
+                forget_workspace(&tx, &client.url, ws, id.unwrap_or(0))?;
+            }
+            tx.commit()?;
+            return Ok(json!({"workspace":ws,"deleted":true,"changed":false}));
+        };
+        let id = entry["workspace_id"]
+            .as_i64()
+            .filter(|id| *id > 0)
+            .ok_or_else(|| {
+                Error::local(
+                    "server_upgrade_required",
+                    "Upgrade the SuproWire server to 0.7.0 or later to delete workspaces.",
+                )
+            })?;
+        conn.execute(
+            "INSERT INTO workspace_deletions(origin,workspace,workspace_id) VALUES(?,?,?)",
+            params![client.url, ws, id],
+        )?;
+        id
+    };
+    let result = match client
+        .call(
+            "delete_workspace",
+            json!({"workspace":ws,"workspace_id":id}),
+        )
+        .await
+    {
+        Ok(v) => v,
+        Err(mut e) => {
+            if matches!(
+                e.code.as_str(),
+                "last_server_admin" | "forbidden" | "not_found"
+            ) {
+                conn.execute(
+                    "DELETE FROM workspace_deletions WHERE origin=? AND workspace=?",
+                    scope,
+                )?;
+            }
+            if e.code == "last_server_admin" {
+                e.message = "This workspace contains the last active server administrator. Keep a server administrator in another workspace before deleting it.".into();
+            }
+            return Err(e);
+        }
+    };
+    if result["workspace"] != ws
+        || result["workspace_id"] != id
+        || result["deleted"] != true
+        || !result["changed"].is_boolean()
+    {
+        return Err(bad_response());
+    }
+    let tx = conn.transaction()?;
+    forget_workspace(&tx, &client.url, ws, id)?;
+    tx.execute(
+        "DELETE FROM workspace_deletions WHERE origin=? AND workspace=?",
+        scope,
+    )?;
+    tx.commit()?;
+    Ok(result)
 }
 
 pub async fn delete_address(client: &Client, agent: &str) -> Result<Value> {
@@ -869,8 +1027,8 @@ pub async fn delete_address(client: &Client, agent: &str) -> Result<Value> {
         // Persist the target before the request. A retry cannot delete a new
         // registration with the same name or remove a newly paired local chat.
         conn.execute(
-            "INSERT INTO address_deletions VALUES(?,?,?,?,?)",
-            params![client.url, ws, agent, id, generation],
+            "INSERT INTO address_deletions(origin,workspace,agent,agent_id,generation,workspace_id) VALUES(?,?,?,?,?,?)",
+            params![client.url, ws, agent, id, generation,identity["workspace_id"].as_i64()],
         )?;
         (id, generation)
     };

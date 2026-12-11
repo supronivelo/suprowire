@@ -1626,7 +1626,7 @@ async fn deleting_an_address_is_scoped_and_safe_to_retry_after_name_reuse() {
     rusqlite::Connection::open(root.join("state/bindings.db"))
         .unwrap()
         .execute(
-            "INSERT INTO address_deletions VALUES(?,'team','alice/review',?,NULL)",
+            "INSERT INTO address_deletions(origin,workspace,agent,agent_id,generation) VALUES(?,'team','alice/review',?,NULL)",
             rusqlite::params![lab.url, review["agent_id"].as_i64().unwrap()],
         )
         .unwrap();
@@ -1665,6 +1665,206 @@ async fn deleting_an_address_is_scoped_and_safe_to_retry_after_name_reuse() {
     );
     lab.cli("owner", &["revoke", "review"], b"").await;
     assert_eq!(lab.cli("owner", &remove, b"").await["changed"], true);
+}
+
+#[tokio::test]
+async fn workspace_deletion_purges_only_one_registration_and_invalidates_its_receivers() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let data = root.join("client-data");
+    let admin = |args: &[&str]| {
+        let mut cmd = lab.cmd("owner", args);
+        cmd.env("XDG_DATA_HOME", &data);
+        cmd
+    };
+    value(&mut admin(&["setup", "--codex-profile", "code"])).await;
+    let surviving = lab.send("Keep this thread").await;
+    let create = ["workspace", "create", "scratch"];
+    let delete = ["workspace", "delete", "scratch"];
+    let created = value(&mut admin(&create)).await;
+    let id = created["workspace_id"].as_i64().unwrap();
+    let old_target = json!({"workspace":"scratch","workspace_id":id}).to_string();
+    let owner_path = data
+        .join("suprowire")
+        .join(&suprowire::sha256(&lab.url)[..16])
+        .join("scratch/owner.json");
+    let owner = owner_path.to_str().unwrap();
+    let old_owner_key = lab.key(owner);
+    lab.cli(owner, &["register", "code", "--out", "scratch-code"], b"")
+        .await;
+    lab.cli(
+        owner,
+        &["register", "review", "--out", "scratch-review"],
+        b"",
+    )
+    .await;
+    let invitation = lab
+        .post("invite", &old_owner_key, r#"{"owner":"bob"}"#, &[], 200)
+        .await;
+    fs::write(root.join("attachment.txt"), b"Only for scratch").unwrap();
+    let sent = lab
+        .cli(
+            "scratch-code",
+            &[
+                "send",
+                "alice/review",
+                "--subject",
+                "Scratch",
+                "--file",
+                "attachment.txt",
+            ],
+            b"Hi",
+        )
+        .await;
+    let old = &sent["message"];
+    let session = Uuid::new_v4().to_string();
+    let pair = |profile: &str| {
+        session_cmd(
+            root,
+            "codex",
+            &session,
+            &["connect", "--workspace", "scratch", "--profile", profile],
+        )
+    };
+    value(&mut pair("scratch-review")).await;
+    let (mut socket, _) = connect_async(lab.ws("scratch-review")).await.unwrap();
+    assert!(
+        socket
+            .next()
+            .await
+            .unwrap()
+            .unwrap()
+            .to_text()
+            .unwrap()
+            .contains("ready")
+    );
+
+    lab.post("delete_workspace", &lab.key("code"), &old_target, &[], 401)
+        .await;
+    lab.post("delete_workspace", &old_owner_key, &old_target, &[], 403)
+        .await;
+    lab.post(
+        "delete_workspace",
+        &lab.key("owner"),
+        r#"{"workspace":"scratch"}"#,
+        &[],
+        400,
+    )
+    .await;
+    let main_id = lab.cli("owner", &["me"], b"").await["workspace_id"].clone();
+    let main = json!({"workspace":"team","workspace_id":main_id}).to_string();
+    assert_eq!(
+        lab.post("delete_workspace", &lab.key("owner"), &main, &[], 409)
+            .await["error"]["code"],
+        "last_server_admin"
+    );
+    let mismatched = json!({"workspace":"team","workspace_id":id}).to_string();
+    lab.post("delete_workspace", &lab.key("owner"), &mismatched, &[], 404)
+        .await;
+
+    let db = rusqlite::Connection::open(root.join("data/suprowire.sqlite3")).unwrap();
+    db.execute_batch("CREATE TRIGGER stop_delete BEFORE DELETE ON owners BEGIN SELECT raise(ABORT,'test rollback'); END;").unwrap();
+    assert!(!execute(&mut admin(&delete), b"").await.status.success());
+    assert_eq!(
+        lab.cli("scratch-review", &["inbox"], b"").await["messages"][0]["id"],
+        old["id"]
+    );
+    db.execute_batch("DROP TRIGGER stop_delete;").unwrap();
+    assert_eq!(value(&mut admin(&delete)).await["changed"], true);
+    assert!(matches!(
+        timeout(WAIT, socket.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap(),
+        Message::Close(_)
+    ));
+    assert_eq!(
+        lab.post("me", &old_owner_key, "{}", &[], 410).await["error"]["code"],
+        "workspace_deleted"
+    );
+    lab.post("me", &lab.key("scratch-review"), "{}", &[], 410)
+        .await;
+    let enroll =
+        json!({"invitation":invitation["invitation"],"token":suprowire::new_token().unwrap()});
+    lab.post("enroll", "", &enroll.to_string(), &[], 403).await;
+    for (table, field, key) in [
+        ("threads", "id", &old["thread_id"]),
+        ("messages", "id", &old["id"]),
+        ("images", "id", &old["attachments"][0]["id"]),
+        ("message_images", "message_id", &old["id"]),
+    ] {
+        assert!(
+            !db.prepare(&format!("SELECT 1 FROM {table} WHERE {field}=?"))
+                .unwrap()
+                .exists([key.as_str().unwrap()])
+                .unwrap(),
+            "{table}"
+        );
+    }
+    assert!(
+        !db.prepare("PRAGMA foreign_key_check")
+            .unwrap()
+            .exists([])
+            .unwrap()
+    );
+    let status = value(command(CLI, root).arg("status")).await;
+    assert!(status["bindings"].as_array().unwrap().is_empty());
+    assert_eq!(status["accounts"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        lab.cli("review", &["inbox"], b"").await["messages"][0],
+        surviving
+    );
+
+    let replacement = value(&mut admin(&create)).await;
+    assert_ne!(replacement["workspace_id"], id);
+    lab.cli(owner, &["register", "review", "--out", "new-review"], b"")
+        .await;
+    value(&mut pair("new-review")).await;
+    assert!(lab.cli("new-review", &["contacts"], b"").await["inbox_instance"].is_i64());
+    assert_eq!(
+        lab.cli("new-review", &["inbox"], b"").await["messages"],
+        json!([])
+    );
+    // Replay a deletion whose receipt never reached this device, after the name and chat were reused.
+    rusqlite::Connection::open(root.join("state/bindings.db"))
+        .unwrap()
+        .execute(
+            "INSERT INTO workspace_deletions VALUES(?,'scratch',?)",
+            rusqlite::params![lab.url, id],
+        )
+        .unwrap();
+    assert_eq!(value(&mut admin(&delete)).await["changed"], false);
+    let status = value(command(CLI, root).arg("status")).await;
+    assert_eq!(status["bindings"][0]["session"], session);
+    assert_eq!(status["accounts"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        lab.cli(owner, &["me"], b"").await["workspace_id"],
+        replacement["workspace_id"]
+    );
+
+    success(
+        execute(
+            command(SERVER, root).args(["grant-admin", "scratch", "alice"]),
+            b"",
+        )
+        .await,
+    );
+    let admin_key = lab.key(owner);
+    let self_delete =
+        json!({"workspace":"scratch","workspace_id":replacement["workspace_id"]}).to_string();
+    assert_eq!(
+        lab.post("delete_workspace", &admin_key, &self_delete, &[], 200)
+            .await["changed"],
+        true
+    );
+    assert_eq!(
+        lab.post("delete_workspace", &admin_key, &self_delete, &[], 200)
+            .await["changed"],
+        false
+    );
+    lab.post("delete_workspace", &admin_key, &main, &[], 401)
+        .await;
 }
 
 #[tokio::test]

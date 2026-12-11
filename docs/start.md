@@ -31,7 +31,7 @@ On Linux or macOS, set `archive` to the downloaded file's absolute path. Keep
 the current project directory.
 
 ```sh
-archive=/absolute/path/to/suprowire-0.6.1-x86_64-linux-musl.tar.gz
+archive=/absolute/path/to/suprowire-0.7.0-x86_64-linux-musl.tar.gz
 bin_dir="$(mktemp -d)" && (
   set -eu
   cd "$(dirname "$archive")"
@@ -172,8 +172,11 @@ must be shared before they can communicate across owners. To undo sharing,
 use `visibility code private`. Workspace admins can invite people and set
 other members' roles. Change `role bob admin` to `role bob member` to demote.
 
-**Server administration is separate.** A server admin can list and create
-workspaces. In the workspace holding their server authority, they can promote
+**Server administration is separate.** A server admin can list, create and delete
+workspaces. To retire an entire workspace, run `suprowire workspace delete shop`.
+The command removes its members, invitations, addresses, messages and files.
+Use `suprowire workspace --workspace main delete shop` if `main` holds the
+administrator account. In the workspace holding their server authority, they can promote
 another active workspace admin with `suprowire workspace server-role bob grant`
 and remove that authority with `suprowire workspace server-role bob revoke`.
 Choose the same `--workspace` for both parties. Revoke server authority before

@@ -256,6 +256,13 @@ fn notify(
     {
         let _ = l.wake.try_send(());
     }
+    if action == "delete_workspace" && result.data["changed"] == true {
+        for ((ws, _), listener) in listeners.iter() {
+            if result.data["workspace"] == ws.as_str() {
+                let _ = listener.wake.try_send(());
+            }
+        }
+    }
     let deleted = action == "delete_agent" && result.data["changed"] == true;
     if deleted || matches!(action, "rotate" | "revoke") {
         let target = (

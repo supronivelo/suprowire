@@ -222,14 +222,20 @@ fn find_agent(db: &Connection, key: &str) -> Result<Option<Agent>> {
             ))
         })
         .optional()?;
-    match result {
-        Some((_, true)) => Err(Error::new(
+    let retired = match &result {
+        Some((_, deleted)) => *deleted,
+        None => db
+            .prepare("SELECT 1 FROM retired_workspace_agents WHERE token_hash=?")?
+            .exists([key])?,
+    };
+    if retired {
+        return Err(Error::new(
             410,
             "agent_deleted",
             "This receiving address was deleted.",
-        )),
-        _ => Ok(result.map(|(agent, _)| agent)),
+        ));
     }
+    Ok(result.map(|(agent, _)| agent))
 }
 
 pub fn authenticate(db: &Connection, key: &str) -> Result<Agent> {
@@ -289,7 +295,7 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
         && let Some(a) = find_agent(db, key)?
     {
         return Ok(
-            json!({"workspace":a.workspace,"owner":a.owner,"role":"agent","agent":a.address}),
+            json!({"workspace":a.workspace,"workspace_id":crate::administration::workspace_id(db,&a.workspace)?,"owner":a.owner,"role":"agent","agent":a.address}),
         );
     }
     let identity = db
@@ -298,8 +304,20 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
             [key],
             owner_info,
         )
-        .optional()?
-        .ok_or_else(unauthorized)?;
+        .optional()?;
+    let Some(identity) = identity else {
+        if db
+            .prepare("SELECT 1 FROM retired_workspace_owners WHERE token_hash=?")?
+            .exists([key])?
+        {
+            return Err(Error::new(
+                410,
+                "workspace_deleted",
+                "This workspace was deleted.",
+            ));
+        }
+        return Err(unauthorized());
+    };
     let ws = identity["workspace"].as_str().unwrap();
     let user = identity["owner"].as_str().unwrap();
     if matches!(
@@ -333,8 +351,10 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
     let agent = match &command {
         Manage::Me {} => {
             let root = crate::administration::server_admin(db, ws, user)?;
+            let id = crate::administration::workspace_id(db, ws)?;
             let mut result = identity;
             result["server_admin"] = json!(root);
+            result["workspace_id"] = json!(id);
             return Ok(result);
         }
         Manage::Agents {} => {
@@ -431,7 +451,9 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
             }
         } else {
             issue(db, &key)?;
-            db.execute("INSERT INTO agents(workspace,owner,name,visibility,active,token_hash) VALUES(?,?,?,?,1,?)",
+            // A retry of delete_agent must never be able to target a reused participant ID.
+            db.execute("INSERT INTO agents(id,workspace,owner,name,visibility,active,token_hash)
+                VALUES(max(coalesce((SELECT max(id) FROM agents),0),coalesce((SELECT max(id) FROM retired_workspace_agents),0))+1,?,?,?,?,1,?)",
                 params![ws,user,agent,visibility,key])?;
         }
         visibility.clone()

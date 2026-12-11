@@ -139,6 +139,33 @@ test("private mailbox, delivery, attachments and persistent credentials", { time
   const preservedFile = await post(rotated, "suprowire_get_file", get);
   assert.equal(preservedFile.status, 200);
   assert.equal(hash(Buffer.from(await preservedFile.arrayBuffer())), hash(bytes));
+
+  const secondOwner = token(), sender = token(), peer = token();
+  const { workspace_id } = await call(owner, "create_workspace", { workspace: "archive", token: secondOwner });
+  const target = { workspace: "archive", workspace_id };
+  await call(secondOwner, "register", { name: "one", token: sender });
+  await call(secondOwner, "register", { name: "two", token: peer });
+  const chunked = await (await upload(sender, Buffer.alloc(1024 * 1024, 7))).json();
+  await call(sender, "suprowire_send", { ...send, attachment_ids: [chunked.attachment.id] });
+  const waitForClose = async route => {
+    const { webSocket } = await worker.dispatchFetch(base + route, { headers: { ...auth(peer), upgrade: "websocket" } });
+    const closed = new Promise(resolve => webSocket.addEventListener("close", resolve, { once: true }));
+    webSocket.accept();
+    return { closed };
+  };
+  const sockets = await Promise.all(["events", "rpc"].map(waitForClose));
+  await call(secondOwner, "delete_workspace", target, 403);
+  assert.equal((await call(owner, "delete_workspace", target)).changed, true);
+  for (const socket of sockets) assert.equal((await socket.closed).code, 1008);
+  await call(peer, "me", {}, 410);
+  await call(secondOwner, "me", {}, 410);
+  assert.equal((await call(rotated, "suprowire_inbox")).messages[0].id, message.id);
+  await worker.dispose();
+  worker = start(dir, replacement);
+  const again = await call(owner, "create_workspace", { workspace: "archive", token: token() });
+  assert.notEqual(again.workspace_id, workspace_id);
+  assert.equal((await call(owner, "delete_workspace", target)).changed, false);
+  assert.equal((await call(owner, "workspaces")).workspaces.length, 2);
 });
 
 test("empty installation, delegated administration and bidirectional WebSocket messages", { timeout: 30000 }, async t => {
