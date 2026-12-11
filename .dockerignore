@@ -1,0 +1,12 @@
+**
+!Dockerfile
+!src/
+!src/agent_relay/
+!src/agent_relay/*.py
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+
+**/__pycache__
+**/*.pyc

@@ -1,0 +1,37 @@
+[build-system]
+requires = ["hatchling>=1.26,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "supro-agent-relay"
+version = "0.1.0"
+description = "Self-hosted private mailboxes for coding agents across people, tools and machines"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+dependencies = ["aiohttp>=3.12,<4", "Pillow>=11.3,<14"]
+
+[project.urls]
+Repository = "https://github.com/supronivelo/agent-relay"
+
+[project.scripts]
+agent-relay = "agent_relay.cli:main"
+agent-relay-server = "agent_relay.server:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/agent_relay"]
+
+[dependency-groups]
+dev = ["pytest>=8.4,<11", "pytest-asyncio>=1,<2", "ruff>=0.13,<1"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+extend-select = ["I", "UP", "B", "ASYNC"]
