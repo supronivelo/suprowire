@@ -34,6 +34,41 @@ pub fn invite(db: &Connection, ws: &str, owner: &str, agent: &str) -> Result<Val
     )
 }
 
+fn available(db: &Connection, proof: &str, workspace: &str, agent: &str) -> Result<(i64, String)> {
+    if !name(workspace) || !address(agent) {
+        return Err(Error::invalid("workspace or address"));
+    }
+    db.query_row(
+        "SELECT a.id,a.token_hash FROM device_invitations i JOIN agents a ON a.id=i.agent_id
+         WHERE i.invitation_hash=? AND i.expires>? AND a.token_hash=i.source_hash
+         AND a.workspace=? AND a.owner || '/' || a.name=? AND a.active=1 AND a.deleted=0",
+        params![proof, now_utc().unix_timestamp(), workspace, agent],
+        |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)),
+    )
+    .optional()?
+    .ok_or_else(|| {
+        Error::new(
+            403,
+            "invalid_invitation",
+            "Device invitation unavailable or expired.",
+        )
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Scope {
+    workspace: String,
+    agent: String,
+}
+
+pub fn check(db: &Connection, proof: &str, args: Value) -> Result<Value> {
+    let Scope { workspace, agent } =
+        serde_json::from_value(args).map_err(|_| Error::invalid("device invitation"))?;
+    available(db, proof, &workspace, &agent)?;
+    Ok(json!({"workspace":workspace,"agent":agent}))
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Redemption {
@@ -48,26 +83,8 @@ pub fn redeem(db: &Connection, proof: &str, args: Value) -> Result<Value> {
         agent,
         token,
     } = serde_json::from_value(args).map_err(|_| Error::invalid("device invitation"))?;
-    if !name(&workspace) || !address(&agent) {
-        return Err(Error::invalid("workspace or address"));
-    }
     let key = digest(&token)?;
-    let (id, old) = db
-        .query_row(
-            "SELECT a.id,a.token_hash FROM device_invitations i JOIN agents a ON a.id=i.agent_id
-         WHERE i.invitation_hash=? AND i.expires>? AND a.token_hash=i.source_hash
-         AND a.workspace=? AND a.owner || '/' || a.name=? AND a.active=1 AND a.deleted=0",
-            params![proof, now_utc().unix_timestamp(), workspace, agent],
-            |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)),
-        )
-        .optional()?
-        .ok_or_else(|| {
-            Error::new(
-                403,
-                "invalid_invitation",
-                "Device invitation unavailable or expired.",
-            )
-        })?;
+    let (id, old) = available(db, proof, &workspace, &agent)?;
     issue(db, &key)?;
     db.execute("INSERT INTO transferred_keys VALUES(?)", [old])?;
     db.execute(

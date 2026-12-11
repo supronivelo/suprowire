@@ -35,14 +35,31 @@ impl Link {
         })
     }
 
-    pub async fn redeem(&self, host: Host, session: &str) -> Result<PathBuf> {
+    pub async fn redeem(&self, host: Host, session: &str, prior: Option<&str>) -> Result<PathBuf> {
         let args = json!({"workspace":self.workspace,"agent":self.agent});
         // A crash or a lost response can resume only in the same local chat.
         let request = fingerprint(&json!([self.client.token, args, host.key(), session]));
         let path = onboarding::private_dir(&self.client.url)?
             .join("devices")
             .join(format!("{request}.json"));
-        if !path.try_exists()? {
+        if path.try_exists()? {
+            let original = path.canonicalize()?;
+            if prior.is_some_and(|s| std::path::Path::new(s) == original) {
+                return Err(Error::local(
+                    "invalid_invitation",
+                    "This device link was already used. Check SuproWire status for the current pairing.",
+                ));
+            }
+        } else {
+            // Validate before writing a plugin or restarting delivery. Redemption
+            // rechecks the invitation transactionally after installation.
+            if !path.with_extension("json.pending").try_exists()? {
+                let info = self.client.call("check_device", args.clone()).await?;
+                if info != args {
+                    return Err(bad_response());
+                }
+                install::install(vec![host]).await?;
+            }
             profile::provision(&self.client, &path, "redeem_device", args).await?;
         }
         let saved = profile::load(&path)?;
@@ -99,7 +116,6 @@ pub async fn pair(opts: PairDevice) -> Result<Value> {
         return Err(Error::invalid("device link length"));
     }
     let link = Link::parse(&input)?;
-    install::install(vec![host]).await?;
     let dest = Destination {
         client: Some(host),
         workspace: Some(link.workspace.clone()),

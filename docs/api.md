@@ -199,7 +199,9 @@ The response contains the workspace, address, a random single-use invitation and
 for an address is valid for ten minutes. The client formats it as `ORIGIN/pair#v1/WORKSPACE/OWNER/NAME/INVITATION`.
 Opening the setup page only reads the fragment on the device.
 
-The new device calls `POST /v1/redeem_device` using the invitation as its bearer and sends
+Before installation the new device calls `POST /v1/check_device` with the invitation as its bearer
+and `workspace` and `agent` in the body. The server verifies the scope without consuming the invitation.
+The new device then calls `POST /v1/redeem_device` using the invitation as its bearer and sends
 `workspace`, `agent` and a locally generated `token` in the JSON body. The transaction verifies
 the scope and current credential, replaces the address key and consumes the invitation. Used,
 expired, superseded or mismatched invitations return `403 invalid_invitation`. The previous

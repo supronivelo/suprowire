@@ -265,6 +265,8 @@ test("device invitation moves one existing address and its socket", { timeout: 3
   socket.webSocket.accept();
   const closed = new Promise(resolve => socket.webSocket.addEventListener("close", resolve, { once: true }));
   const { invitation } = await call(owner, "invite_device", { agent: "alice/review" });
+  const scope = { workspace: "private", agent: "alice/review" };
+  assert.deepEqual(await call(invitation, "check_device", scope), scope);
   const args = { workspace: "private", agent: "alice/review", token: next };
   await call(invitation, "redeem_device", { ...args, agent: "alice/code" }, 403);
   const claims = await Promise.all([next, token()].map(async key => {
@@ -275,6 +277,7 @@ test("device invitation moves one existing address and its socket", { timeout: 3
     return { key, status: res.status };
   }));
   assert.deepEqual(claims.map(c => c.status).sort(), [200, 403]);
+  await call(invitation, "check_device", scope, 403);
   const active = claims.find(c => c.status === 200).key;
   await closed;
   assert.equal((await call(previous, "me", {}, 410)).error.code, "agent_transferred");

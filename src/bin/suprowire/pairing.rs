@@ -785,10 +785,14 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
     };
     let path = match (source, prior.as_ref()) {
         (Source::Profile(path), _) => private_path(path)?,
-        (Source::Device(link), _) => {
+        (Source::Device(link), prior) => {
             // While holding the pairing lock, reject any collision before rotating the remote key.
             check_destination(&link.client.url, &link.workspace, &link.agent)?;
-            private_path(&link.redeem(host, &session).await?)?
+            private_path(
+                &link
+                    .redeem(host, &session, prior.map(|p| p.path.as_str()))
+                    .await?,
+            )?
         }
         (Source::Account, Some(p)) => p.path.clone(),
         (Source::Account, None) => {

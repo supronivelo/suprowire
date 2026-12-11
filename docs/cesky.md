@@ -8,7 +8,7 @@ zeptá, SuproWire probudí správné vlákno a odpověď se vrátí do stejné k
 
 ## Druhý počítač se stejnou adresou
 
-V původním chatu napiš **„Připrav pozvánku pro druhé zařízení k adrese chose/dreem-codex ve workspace dreem.“**
+V původním chatu napiš **„Připrav pozvánku pro druhé zařízení k adrese alice/code ve workspace shop.“**
 Připravený pokyn vlož na druhém počítači do vybraného místního chatu v projektu.
 Odkaz platí deset minut a funguje jednou. Průvodce ověří vydaný klient, nainstaluje plugin
 a ukáže stav spojení. Po spárování chodí zprávy do nového chatu. Adresa, kontakty i historie se zachovají.

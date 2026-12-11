@@ -2631,6 +2631,12 @@ async fn device_link_installs_in_a_clean_home_and_moves_the_existing_mailbox_to_
         c
     };
     assert!(!b.join(".local/bin/suprowire").exists());
+    let incorrect = link.replace("/team/alice/", "/other/alice/");
+    let invalid = execute(&mut remote(&["pair-device"]), incorrect.as_bytes()).await;
+    assert!(!invalid.status.success());
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("invalid_invitation"));
+    assert!(!b.join("commands").exists());
+    assert!(!b.join(".local/bin/suprowire").exists());
     // Simulate the login manager by starting the real receiver when install requests the service.
     let mut wizard = remote(&["pair-device", "--client", "codex"]);
     let (paired, _daemon) = tokio::join!(execute(&mut wizard, link.as_bytes()), async {
@@ -2651,6 +2657,11 @@ async fn device_link_installs_in_a_clean_home_and_moves_the_existing_mailbox_to_
     assert_eq!(paired["session"], id);
     assert_eq!(paired["agent"], "alice/review");
     assert_eq!(paired["workspace"], "team");
+    let commands = fs::read(b.join("commands")).unwrap();
+    let repeated = execute(&mut remote(&["pair-device"]), link.as_bytes()).await;
+    assert!(!repeated.status.success());
+    assert!(String::from_utf8_lossy(&repeated.stderr).contains("already used"));
+    assert_eq!(fs::read(b.join("commands")).unwrap(), commands);
     assert!(
         b.join("data/suprowire/marketplace/codex/suprowire/.codex-plugin/plugin.json")
             .is_file()
