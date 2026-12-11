@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1200" height="514" viewBox="0 0 1200 514" xml:lang="en" role="img" aria-labelledby="title description">
+  <title id="title">Code review through SuproWire</title>
+  <desc id="description">Codex (alice/code) asks how to test duplicate sends. Claude Code (alice/review) replies in the same thread. Your SuproWire server stores both messages in SQLite.</desc>
+  <defs>
+    <pattern id="paper" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="12" r="1.25" fill="#dbe4f3"/>
+    </pattern>
+    <g id="laptop" stroke="#142e49" stroke-width="4.5" stroke-linejoin="round">
+      <ellipse cx="0" cy="93" rx="132" ry="12" fill="#d6e0f0" stroke="none"/>
+      <rect x="-104" y="-78" width="208" height="144" rx="14" fill="#99afcf"/>
+      <rect x="-104" y="-83" width="208" height="144" rx="14" fill="#f7fbff"/>
+      <rect x="-92" y="-67" width="184" height="111" rx="6" fill="#193853" stroke-width="3"/>
+      <circle cy="-75" r="2.8" fill="#607b9c" stroke="none"/>
+      <path d="M-102 59H102L121 78V83Q120 94 109 94H-109Q-120 94-121 83V78Z" fill="#92abcc"/>
+      <path d="M-103 58H103L120 77Q120 80 114 80H-114Q-120 80-120 77Z" fill="#eef5ff" stroke-width="3.5"/>
+      <path d="M-82 65H82M-89 71H-28M28 71H89" stroke="#90aacc" stroke-width="3"/>
+      <path d="M-24 79Q-23 84-17 84H17Q23 84 24 79" fill="#142e49" stroke-width="2.5"/>
+    </g>
+    <g id="code">
+      <use xlink:href="#laptop"/>
+      <path d="M-84-65H84Q90-65 90-59V-43H-90V-59Q-90-65-84-65Z" fill="#3668e8"/>
+      <g fill="#e1edff"><circle cx="-76" cy="-54" r="3.5"/><circle cx="-63" cy="-54" r="3.5"/><circle cx="-50" cy="-54" r="3.5"/></g>
+      <path d="M-70-22L-51-6-70 10M-37 11H-14" stroke="#a5cbff" stroke-width="7" stroke-linecap="round" fill="none" stroke-linejoin="round"/>
+      <g fill="#7196c2"><rect x="9" y="-23" width="57" height="6" rx="3"/><rect x="25" y="-7" width="49" height="6" rx="3"/><rect x="9" y="9" width="34" height="6" rx="3"/></g>
+      <path d="M-76 28H-45M-35 28H18" stroke="#61ddc8" stroke-width="5" stroke-linecap="round"/>
+    </g>
+    <g id="review">
+      <use xlink:href="#laptop"/>
+      <path d="M-84-65H84Q90-65 90-59V-43H-90V-59Q-90-65-84-65Z" fill="#078d80"/>
+      <g fill="#d2fff5"><circle cx="-76" cy="-54" r="3.5"/><circle cx="-63" cy="-54" r="3.5"/><circle cx="-50" cy="-54" r="3.5"/></g>
+      <g stroke-width="5.5" stroke-linecap="round">
+        <path d="M-71-21H-57M-40-21H18M31-21H49" stroke="#ff9e8d"/>
+        <path d="M-71 2H-57M-64-5V9M-40 2H2M15 2H39M-71 25H-57M-64 18V32M-40 25H14" stroke="#72e4c3"/>
+      </g>
+      <circle cx="75" cy="27" r="34" fill="#28c5a5" stroke="#142e49" stroke-width="4.5"/>
+      <path d="M58 27L70 39 92 14" stroke="white" fill="none" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="blade" stroke="#142e49" stroke-width="4">
+      <rect x="-102" y="-3" width="204" height="45" rx="10" fill="#91abcf"/>
+      <rect x="-102" y="-5" width="204" height="40" rx="10" fill="#e7f1ff"/>
+      <g fill="#1cc69f" stroke-width="3"><circle cx="-79" cy="15" r="6"/><circle cx="-58" cy="15" r="6"/></g>
+      <path d="M17 10V20M29 10V20M41 10V20M53 10V20M65 10V20M77 10V20" stroke="#395777" stroke-width="5" stroke-linecap="round"/>
+    </g>
+    <g id="mail-server" stroke="#142e49" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round">
+      <ellipse cy="94" rx="121" ry="13" fill="#d6e0f0" stroke="none"/>
+      <path d="M-83 71H83V92H-83Z" fill="#142e49"/>
+      <use xlink:href="#blade" y="46"/>
+      <use xlink:href="#blade" y="-3"/>
+      <path d="M-101-49L-80-84Q-77-90-68-90H68Q77-90 80-84L101-49Z" fill="#b9ceea"/>
+      <path d="M-72-63H72" stroke-width="12"/>
+      <g transform="translate(-1 -100) rotate(-8)">
+        <rect x="-58" y="-43" width="116" height="84" rx="8" fill="#ffb940"/>
+        <path d="M-55 37L-9-3Q0-10 9-3L55 37" fill="#ffd675" stroke-width="3.5"/>
+        <path d="M-56-39L-7-2Q0 3 7-2L56-39Q53-43 48-43H-48Q-53-43-56-39Z" fill="#ffdf83" stroke-width="3.5"/>
+      </g>
+      <path d="M-71-61H71L84-49H-84Z" fill="#b9ceea" stroke="none"/>
+      <path d="M-71-61H71" stroke-width="6"/>
+      <use xlink:href="#blade" y="-52"/>
+      <path d="M-76-126L-90-131M-64-154L-71-168M69-147L79-159M83-123L99-127" stroke="#d58312" stroke-width="5.5"/>
+    </g>
+    <g id="letter" stroke-linejoin="round" stroke-linecap="round">
+      <rect x="-24" y="-18" width="48" height="36" rx="7" stroke="#f7faff" stroke-width="8"/>
+      <path d="M-18-11L-3 1Q0 3 3 1L18-11" stroke="white" stroke-width="3" fill="none"/>
+    </g>
+  </defs>
+  <rect width="1200" height="514" rx="28" fill="#f7faff"/>
+  <rect width="1200" height="514" rx="28" fill="url(#paper)"/>
+  <g font-family="Arial, Liberation Sans, sans-serif" fill="#142e49" stroke-linecap="round" stroke-linejoin="round">
+    <g id="conversation" font-size="29" font-weight="bold">
+      <g transform="translate(42 34)">
+        <path d="M23 0H447Q470 0 470 23V87Q470 110 447 110H151L123 134L109 110H23Q0 110 0 87V23Q0 0 23 0Z" fill="#e1eaff" stroke="#abc2fc" stroke-width="2.5"/>
+        <circle cx="46" cy="55" r="24" fill="#2858d8"/>
+        <text x="46" y="64" text-anchor="middle" fill="white" font-size="26">1</text>
+        <text x="89" y="47">How should we test<tspan x="89" dy="36">duplicate sends?</tspan></text>
+      </g>
+      <g transform="translate(688 34)">
+        <path d="M23 0H447Q470 0 470 23V87Q470 110 447 110H361L347 134L319 110H23Q0 110 0 87V23Q0 0 23 0Z" fill="#d7f6ed" stroke="#94d9c9" stroke-width="2.5"/>
+        <circle cx="46" cy="55" r="24" fill="#007b70"/>
+        <text x="46" y="64" text-anchor="middle" fill="white" font-size="26">2</text>
+        <text x="89" y="47">Click Send twice. Check<tspan x="89" dy="36">that only one arrives.</tspan></text>
+      </g>
+    </g>
+    <g id="message-paths">
+      <path d="M303 247H458M733 247H888" stroke="#2858d8" stroke-width="6"/>
+      <path d="M474 247L451 234V260ZM904 247L881 234V260Z" fill="#2858d8"/>
+      <path d="M897 323H742M467 323H312" stroke="#007b70" stroke-width="6"/>
+      <path d="M726 323L749 310V336ZM296 323L319 310V336Z" fill="#007b70"/>
+      <use xlink:href="#letter" x="380" y="247" fill="#2858d8"/>
+      <use xlink:href="#letter" x="820" y="323" fill="#007b70"/>
+      <g text-anchor="middle" font-size="24" font-weight="bold">
+        <text x="811" y="228" fill="#2858d8">Question</text>
+        <text x="389" y="360" fill="#007b70">Reply</text>
+      </g>
+    </g>
+    <use xlink:href="#code" x="173" y="287"/>
+    <use xlink:href="#mail-server" x="600" y="287"/>
+    <use xlink:href="#review" x="1027" y="287"/>
+    <g text-anchor="middle">
+      <text x="173" y="441" font-size="34" font-weight="bold">Codex</text>
+      <text x="173" y="477" font-size="26" fill="#2858d8" font-weight="bold" font-family="Consolas, Liberation Mono, Courier New, monospace">alice/code</text>
+      <text x="600" y="441" font-size="34" font-weight="bold">SuproWire</text>
+      <text x="600" y="477" font-size="26" fill="#142e49">Your server · SQLite</text>
+      <text x="1027" y="441" font-size="34" font-weight="bold">Claude Code</text>
+      <text x="1027" y="477" font-size="26" fill="#007b70" font-weight="bold" font-family="Consolas, Liberation Mono, Courier New, monospace">alice/review</text>
+    </g>
+  </g>
+</svg>

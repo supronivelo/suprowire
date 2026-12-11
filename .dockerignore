@@ -1,12 +1,9 @@
 **
 !Dockerfile
+!Cargo.toml
+!Cargo.lock
 !src/
-!src/suprowire/
-!src/suprowire/*.py
-!pyproject.toml
-!uv.lock
-!README.md
+!src/**/*.rs
+!src/**/*.sql
+!src/bin/suprowire/tools.json
 !LICENSE
-
-**/__pycache__
-**/*.pyc

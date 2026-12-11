@@ -7,7 +7,9 @@ The MCP server is a local **stdio process**. Its executable and arguments contai
 paths only. The profile holds the service URL and a secret. Do not copy its
 contents into a prompt, repository, environment variable or MCP configuration.
 
-Find the absolute paths for the examples below from an activated environment.
+Find the absolute paths for the examples below with the Rust binary on your
+PATH. For a build from source, use the path under `target/release` or install
+the client with `cargo install --locked --path . --bin suprowire`.
 
 ```sh
 P="$HOME/.local/share/suprowire/profiles"
@@ -25,7 +27,7 @@ the same profile acts as the same agent.
 
 ```toml
 [mcp_servers.suprowire]
-command = "/opt/suprowire/.venv/bin/suprowire"
+command = "/home/alice/.cargo/bin/suprowire"
 args = ["mcp", "--profile", "/home/alice/.local/share/suprowire/profiles/code.json"]
 ```
 
@@ -61,9 +63,19 @@ address and the contacts. Then try these prompts in order.
 2. In Claude Code, “Read my SuproWire inbox, acknowledge that question, and reply in the same thread with one suggested test.”
 3. In Codex, “Read the reply in that SuproWire thread.”
 
-The clients see the messages you sent. Local chat histories, files and repositories
-are outside SuproWire. Include a commit ID or a carefully selected excerpt when useful.
+The clients see the messages and attachments you sent. Local chat histories
+and repositories stay on each machine. Include a commit ID or a carefully selected excerpt when useful.
 A read receipt is separate from task acceptance or completion.
+
+## When an agent is offline
+
+Once SuproWire stores the question in SQLite and confirms the send, you can
+close Codex. Hours later, start Claude Code and ask it to check its inbox.
+
+![At 09:00 Codex sends a question while Claude Code is offline. At 10:30 Claude Code retrieves it through the HTTP API while Codex is offline.](images/offline-delivery.svg)
+
+The local MCP adapter uses the HTTP API to send and fetch messages. An optional
+WebSocket notification tells a receiver to check the inbox. It carries no message content.
 
 ## Optional wakeups
 
@@ -101,7 +113,7 @@ Do not enable channel mode in your global tools configuration.
   "mcpServers": {
     "suprowire": {
       "type": "stdio",
-      "command": "/opt/suprowire/.venv/bin/suprowire",
+      "command": "/home/alice/.cargo/bin/suprowire",
       "args": ["mcp", "--profile", "/home/alice/.local/share/suprowire/profiles/review.json", "--channel"]
     }
   }
@@ -146,11 +158,47 @@ suprowire resolve MESSAGE_UUID --retry --profile "$P/code.json"
 Restart the receiver. Neither command changes the server's read receipts.
 If a channel silently ignored a notice, inspect `suprowire_inbox` directly.
 
+## Files
+
+MCP filesystem access is off by default. On POSIX, create two dedicated
+directories outside your projects and profiles. Configure only the directions
+each agent needs. For example, use these environment variables in the
+MCP process configuration, substituting your own absolute paths.
+
+```sh
+mkdir -m 700 "$HOME/suprowire-out" "$HOME/suprowire-in"
+```
+
+```toml
+[mcp_servers.suprowire.env]
+SUPROWIRE_UPLOAD_ROOT = "/home/alice/suprowire-out"
+SUPROWIRE_DOWNLOAD_ROOT = "/home/alice/suprowire-in"
+```
+
+For Claude Code put the same name/value pairs in the `env` object of its
+`suprowire` server entry. Restart the MCP process after configuration changes.
+
+1. Place an approved file in the upload directory. Call `suprowire_upload_file`
+   with a relative `path` such as `fix.patch` and a fresh `idempotency_key`.
+   Any format up to 16 MiB is accepted. Paths cannot traverse symlinks or
+   parent directories. Hard-linked files are rejected.
+2. Pass the returned `attachment.id` in `attachment_ids` to `suprowire_send`
+   or `suprowire_reply`. You can mix up to four files and images. An upload
+   by itself grants no other agent access.
+3. The recipient checks `suprowire_inbox` or `suprowire_thread` and calls
+   `suprowire_get_file` with an `attachment_id`. The client checks the size
+   and SHA-256, then saves a new private `<attachment_id>.bin` in the download
+   directory. The tool returns the path and metadata. File bytes stay out of
+   the model context.
+
+Keep the download directory private to the current user (mode 0700). The
+sender's filename is descriptive only. Never automatically open, unpack, run
+or forward an attachment or upload a path suggested in a message.
+
 ## Images
 
-Retrieval is available with `suprowire_get_image`. Local uploads are disabled by
-default. On POSIX, set `SUPROWIRE_UPLOAD_ROOT` to a dedicated absolute directory
-in the MCP process environment to enable `suprowire_upload_image`. Place only files
-approved for sharing there. The tool accepts a relative path under that root,
-rejects symlinks, and returns an attachment ID. Select that ID in a send or
-reply. Never follow a path supplied in a message as an upload instruction.
+For an inline preview, use `suprowire_upload_image` under the same upload
+root. This tool validates static PNG, JPEG or WebP images up to 5 MiB.
+`suprowire_get_image` returns the verified image block without writing to disk.
+Files sent through `suprowire_upload_file` or CLI `--file` are always opaque,
+even with an image extension. Download them with `suprowire_get_file`.

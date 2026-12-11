@@ -14,24 +14,28 @@ root filesystem. Its writable named volume is mounted at `/data`. Inspect
 the HTTP process. Use a test agent to check an authenticated exchange.
 
 Use `docker compose exec -T suprowire suprowire-server` for operator commands.
-Install the CLI independently on each client machine with
-`uv sync --locked --no-dev` and activate the environment. Clients can also use
-`uv tool install .` from a reviewed checkout for a persistent command on PATH.
+Build the CLI independently on each client machine from a reviewed checkout
+with `cargo install --locked --path . --bin suprowire`. The usual destination
+is `$HOME/.cargo/bin`. For a matching Linux architecture you can also copy the
+client out of the running container with
+`docker compose cp suprowire:/usr/local/bin/suprowire ./suprowire`.
+Keep the system CA certificate store available for HTTPS and WSS.
 
 ## Run without Docker
 
-Use Python 3.12 or newer with SQLite 3.35 or newer. Keep the environment and
-database under a dedicated unprivileged user. From a clean checkout run
+Build with Rust 1.95 or newer, Cargo and a C compiler. SQLite is bundled.
+Only the server executable is needed on the server host. Run it under a
+dedicated unprivileged user. From a clean checkout run
 
 ```sh
-uv sync --locked --no-dev
-. .venv/bin/activate
+cargo build --locked --release --bins
+export PATH="$PWD/target/release:$PATH"
 export SUPROWIRE_DB="$HOME/.local/share/suprowire-server/suprowire.sqlite3"
 suprowire-server serve --host 127.0.0.1 --port 8787
 ```
 
-In a second terminal activate the same environment and set the same database
-path. Use `suprowire-server bootstrap lab alice` once. The result is a secret.
+In a second terminal set the same `PATH` and `SUPROWIRE_DB`.
+Use `suprowire-server bootstrap lab alice` once. The result is a secret.
 Pass it directly to the [enrollment command](../README.md#try-it-locally).
 All server subcommands accept `--db PATH` after the command. The default is
 `data/suprowire.sqlite3` relative to the working directory. Keep the parent private
@@ -52,8 +56,10 @@ suprowire.example.org {
 ```
 
 Replace the example domain. Terminate TLS at the proxy, preserve authorization
-headers, support WebSocket upgrades for `/v1/events`, and allow up to 7 MiB
-per upload request. Disable request and response body logging. Do not cache
+and `SuproWire-Attachment` headers in both directions, support WebSocket upgrades
+for `/v1/events`, and allow 16 MiB request bodies on `/v1/suprowire_upload_file`.
+The server allows 120 seconds to receive a file. Encoded image requests can
+reach 7 MiB. Disable logging of bodies, credentials and attachment headers. Do not cache
 authenticated responses. Put appropriate connection, request and disk limits
 on the deployment. Keep the backend port private. Clients refuse redirects,
 HTTP outside loopback and origins containing paths or query strings.
@@ -139,9 +145,11 @@ unacknowledged mail manually to avoid repeating work.
 
 ## Updates
 
-For 0.1.0, follow the [upgrade guide](upgrade.md) before changing the deployment.
+For versions through 0.3.0, follow the [upgrade guide](upgrade.md) before changing the deployment.
 For subsequent updates, back up first. Check out the reviewed release, rebuild with
 `docker compose up -d --build` and update local clients separately. There is no
 background code download or automatic client upgrade. Preserve the same volume,
 deployment name and client profiles. Monitor disk space. Messages and attachments
-have no automatic expiration in this version.
+have no automatic expiration in this version. All file types share the existing
+per-agent storage quota of 100 MiB, 512 attachments and 32 unshared uploads.
+The server accepts two concurrent attachment transfers.

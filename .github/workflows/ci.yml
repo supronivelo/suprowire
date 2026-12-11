@@ -9,27 +9,20 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    strategy:
-      matrix:
-        python: ["3.12", "3.14"]
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: "0.13.12"
-          python-version: ${{ matrix.python }}
-      - run: uv sync --locked
-      - run: uv run --locked ruff check .
-      - run: uv run --locked ruff format --check .
-      - run: uv run --locked pytest -q
-      - run: uv build
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
+      - run: cargo +stable fmt --all -- --check
+      - run: cargo +stable clippy --locked --all-targets -- -D warnings
+      - run: cargo +stable test --locked
+      - run: cargo +stable build --release --locked --bins
 
   container:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,8 +33,12 @@ jobs:
           set -euo pipefail
           docker compose exec -T suprowire suprowire-server bootstrap ci tester |
             docker compose exec -T suprowire suprowire enroll --url http://127.0.0.1:8787 --profile /data/ci-owner --invitation-stdin
+          docker compose exec -T suprowire suprowire register code --profile /data/ci-owner --out /data/code
+          docker compose exec -T suprowire suprowire register review --profile /data/ci-owner --out /data/review
+          docker compose exec -T suprowire suprowire send tester/review --subject CI --body persistence --profile /data/code
           docker compose restart suprowire
           docker compose up -d --wait --wait-timeout 90
-          docker compose exec -T suprowire suprowire me --profile /data/ci-owner
+          docker compose exec -T suprowire suprowire inbox --profile /data/review | grep -F persistence
+          docker compose exec -T suprowire suprowire-server backup --out /data/snapshot.sqlite3
       - if: always()
         run: docker compose down -v

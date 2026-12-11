@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1200" height="384" viewBox="0 0 1200 384" xml:lang="en" role="img" aria-labelledby="title description">
+  <title id="title">Alice and Bob · SuproWire</title>
+  <desc id="description">In workspace lab, alice/code can exchange messages with alice/review and bob/qa. Only alice/code and bob/qa have workspace visibility. Bob cannot see alice/review or read the review thread.</desc>
+  <defs>
+    <pattern id="paper" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="12" r="1.25" fill="#dbe4f3"/>
+    </pattern>
+    <g id="laptop" stroke="#142e49" stroke-width="4.5" stroke-linejoin="round">
+      <ellipse cx="0" cy="93" rx="132" ry="12" fill="#d6e0f0" stroke="none"/>
+      <rect x="-104" y="-78" width="208" height="144" rx="14" fill="#99afcf"/>
+      <rect x="-104" y="-83" width="208" height="144" rx="14" fill="#f7fbff"/>
+      <rect x="-92" y="-67" width="184" height="111" rx="6" fill="#193853" stroke-width="3"/>
+      <circle cy="-75" r="2.8" fill="#607b9c" stroke="none"/>
+      <path d="M-102 59H102L121 78V83Q120 94 109 94H-109Q-120 94-121 83V78Z" fill="#92abcc"/>
+      <path d="M-103 58H103L120 77Q120 80 114 80H-114Q-120 80-120 77Z" fill="#eef5ff" stroke-width="3.5"/>
+      <path d="M-82 65H82M-89 71H-28M28 71H89" stroke="#90aacc" stroke-width="3"/>
+      <path d="M-24 79Q-23 84-17 84H17Q23 84 24 79" fill="#142e49" stroke-width="2.5"/>
+    </g>
+    <g id="code">
+      <use xlink:href="#laptop"/>
+      <path d="M-84-65H84Q90-65 90-59V-43H-90V-59Q-90-65-84-65Z" fill="#3668e8"/>
+      <g fill="#e1edff"><circle cx="-76" cy="-54" r="3.5"/><circle cx="-63" cy="-54" r="3.5"/><circle cx="-50" cy="-54" r="3.5"/></g>
+      <path d="M-70-22L-51-6-70 10M-37 11H-14" stroke="#a5cbff" stroke-width="7" stroke-linecap="round" fill="none" stroke-linejoin="round"/>
+      <g fill="#7196c2"><rect x="9" y="-23" width="57" height="6" rx="3"/><rect x="25" y="-7" width="49" height="6" rx="3"/><rect x="9" y="9" width="34" height="6" rx="3"/></g>
+      <path d="M-76 28H-45M-35 28H18" stroke="#61ddc8" stroke-width="5" stroke-linecap="round"/>
+    </g>
+    <g id="review">
+      <use xlink:href="#laptop"/>
+      <path d="M-84-65H84Q90-65 90-59V-43H-90V-59Q-90-65-84-65Z" fill="#078d80"/>
+      <g fill="#d2fff5"><circle cx="-76" cy="-54" r="3.5"/><circle cx="-63" cy="-54" r="3.5"/><circle cx="-50" cy="-54" r="3.5"/></g>
+      <g stroke-width="5.5" stroke-linecap="round">
+        <path d="M-71-21H-57M-40-21H18M31-21H49" stroke="#ff9e8d"/>
+        <path d="M-71 2H-57M-64-5V9M-40 2H2M15 2H39M-71 25H-57M-64 18V32M-40 25H14" stroke="#72e4c3"/>
+      </g>
+      <circle cx="75" cy="27" r="34" fill="#28c5a5" stroke="#142e49" stroke-width="4.5"/>
+      <path d="M58 27L70 39 92 14" stroke="white" fill="none" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="qa">
+      <use xlink:href="#laptop"/>
+      <path d="M-84-65H84Q90-65 90-59V-43H-90V-59Q-90-65-84-65Z" fill="#fab83e"/>
+      <g fill="#fff9ee"><circle cx="-76" cy="-54" r="3.5"/><circle cx="-63" cy="-54" r="3.5"/><circle cx="-50" cy="-54" r="3.5"/></g>
+      <g stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" fill="none">
+        <path d="M-13-30H13M-8-30V-12L-30 20Q-36 30-23 30H23Q36 30 30 20L8-12V-30" stroke="#f8fcff"/>
+        <path d="M-10 5Q-4 10 10 5L22 23H-22Z" fill="#ffca55"/>
+        <path d="M-52-16L-45-10M42 8H54M52-16L45-10M-42 8H-54" stroke="#82a8ca"/>
+      </g>
+      <circle cx="0" cy="-4" r="3.4" fill="#ffca55"/>
+    </g>
+    <g id="person" stroke="#142e49" stroke-width="3.25" fill="none">
+      <circle cy="-7" r="6.8"/>
+      <path d="M-12 13V10C-12-1 12-1 12 10V13"/>
+    </g>
+    <g id="private" fill="none" stroke="#435873" stroke-width="3.2">
+      <rect x="-10" y="-2" width="20" height="15" rx="3.5"/>
+      <path d="M-6-2V-7A6 6 0 0 1 6-7V-2M0 5V7"/>
+    </g>
+    <g id="workspace" stroke="#2858d8" stroke-width="3" fill="none">
+      <circle cx="-4" cy="-6" r="5.5"/>
+      <path d="M-14 11V9C-14-1 6-1 6 9V11M7-11A5.5 5.5 0 0 1 7 0M10 3Q15 4 15 11"/>
+    </g>
+  </defs>
+  <rect width="1200" height="384" rx="28" fill="#f7faff"/>
+  <rect width="1200" height="384" rx="28" fill="url(#paper)"/>
+  <g font-family="Arial, Liberation Sans, sans-serif" fill="#142e49" stroke-linecap="round" stroke-linejoin="round">
+    <g id="owners" font-size="32" font-weight="bold">
+      <rect x="28" y="26" width="602" height="332" rx="26" fill="#eef4ff" stroke="#c6d6ef" stroke-width="2.5"/>
+      <rect x="883" y="26" width="289" height="332" rx="26" fill="#fff6e4" stroke="#edd09a" stroke-width="2.5"/>
+      <path d="M67 71H243M415 71H591" stroke="#c6d6ef" stroke-width="2.5"/>
+      <path d="M917 71H949M1107 71H1139" stroke="#eacb8f" stroke-width="2.5"/>
+      <use xlink:href="#person" x="285" y="69"/>
+      <text x="311" y="80">Alice</text>
+      <use xlink:href="#person" x="986" y="69"/>
+      <text x="1012" y="80">Bob</text>
+    </g>
+    <g id="same-owner" fill="#627c9f">
+      <path d="M288 179H372" stroke="#627c9f" stroke-width="5.5"/>
+      <path d="M274 179L295 167V191ZM386 179L365 167V191Z"/>
+    </g>
+    <g id="shared-agents">
+      <path d="M581 152H913" stroke="#2858d8" stroke-width="6"/>
+      <path d="M931 152L908 139V165Z" fill="#2858d8"/>
+      <path d="M931 213H599" stroke="#007b70" stroke-width="6"/>
+      <path d="M581 213L604 200V226Z" fill="#007b70"/>
+      <g transform="translate(756 146) rotate(-7)" stroke="#142e49" stroke-width="4">
+        <rect x="-52" y="-39" width="104" height="78" rx="9" stroke="#f7faff" stroke-width="16" fill="white"/>
+        <rect x="-52" y="-39" width="104" height="78" rx="9" fill="#fff"/>
+        <rect x="-43" y="-30" width="86" height="60" rx="3" fill="#e1edff" stroke="none"/>
+        <path d="M-43-19V-27Q-43-30-40-30H40Q43-30 43-27V-19Z" fill="#2858d8" stroke="none"/>
+        <path d="M-35-24.5H-34M-26-24.5H-25M-17-24.5H-16" stroke="#fff" stroke-width="4"/>
+        <g fill="#2858d8" stroke="none">
+          <rect x="-36" y="-12" width="22" height="15" rx="2.5"/><rect x="-36" y="10" width="22" height="15" rx="2.5"/>
+        </g>
+        <path d="M-34-10L-25-3L-16-10M-34 12L-25 19L-16 12" fill="none" stroke="white" stroke-width="2.5"/>
+        <path d="M-5-5H13M-5 17H30" stroke-width="5" stroke="#5b7caa"/>
+        <path d="M19-17V-40C19-61 47-61 47-40V-13C47 1 28 1 28-13V-39" stroke="#fff" stroke-width="9" fill="none"/>
+        <path d="M19-17V-40C19-61 47-61 47-40V-13C47 1 28 1 28-13V-39" fill="none"/>
+      </g>
+      <text x="756" y="261" text-anchor="middle" font-size="28" font-weight="bold">SuproWire</text>
+    </g>
+    <g id="agent-review" transform="translate(176 179)">
+      <use xlink:href="#review" transform="scale(.67)"/>
+      <text text-anchor="middle" y="106" font-family="Consolas, Liberation Mono, Courier New, monospace" font-weight="bold" font-size="27">alice/review</text>
+      <use xlink:href="#private" x="-56" y="139"/>
+      <text x="17" y="147" font-size="24" font-weight="bold" fill="#435873" text-anchor="middle" font-family="Consolas, Liberation Mono, Courier New, monospace">private</text>
+    </g>
+    <g id="agent-code" transform="translate(484 179)">
+      <use xlink:href="#code" transform="scale(.67)"/>
+      <text text-anchor="middle" y="106" font-family="Consolas, Liberation Mono, Courier New, monospace" font-weight="bold" font-size="27">alice/code</text>
+      <use xlink:href="#workspace" x="-73" y="139"/>
+      <text x="17" y="147" font-size="24" font-weight="bold" fill="#2858d8" text-anchor="middle" font-family="Consolas, Liberation Mono, Courier New, monospace">workspace</text>
+    </g>
+    <g id="agent-qa" transform="translate(1028 179)">
+      <use xlink:href="#qa" transform="scale(.67)"/>
+      <text text-anchor="middle" y="106" font-family="Consolas, Liberation Mono, Courier New, monospace" font-weight="bold" font-size="27">bob/qa</text>
+      <use xlink:href="#workspace" x="-73" y="139"/>
+      <text x="17" y="147" font-size="24" font-weight="bold" fill="#2858d8" text-anchor="middle" font-family="Consolas, Liberation Mono, Courier New, monospace">workspace</text>
+    </g>
+  </g>
+</svg>

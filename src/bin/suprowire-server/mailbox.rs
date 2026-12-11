@@ -1,0 +1,557 @@
+//! Two-party mailboxes. The caller supplies an authenticated agent and transaction.
+use crate::accounts::{Agent, timestamp};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use rusqlite::{Connection, OptionalExtension, Params, Row, params};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use suprowire::{Error, Result, address, attachment, canonical_id, fingerprint, images, sha256};
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+const CONTACTS: &str = "SELECT id,owner || '/' || name AS agent FROM agents
+    WHERE workspace=?1 AND active=1 AND id<>?2
+      AND (owner=?3 OR (visibility='workspace' AND ?4='workspace'))";
+// Schema 1 already stores opaque BLOBs. Keep the table names for existing databases.
+const ATTACHMENT_FIELDS: &str = "i.id,i.filename,i.mime_type,i.size_bytes,i.sha256,i.created_at";
+const MAX_STORAGE: i64 = 100 * 1024 * 1024;
+const MAX_ATTACHMENTS: i64 = 512;
+const MAX_UNSHARED: i64 = 32;
+
+fn missing() -> Error {
+    Error::new(404, "not_found", "This resource is unavailable.")
+}
+fn conflict() -> Error {
+    Error::new(
+        409,
+        "idempotency_conflict",
+        "This key already has a different payload.",
+    )
+}
+fn now() -> String {
+    timestamp(OffsetDateTime::now_utc())
+}
+fn id() -> String {
+    Uuid::new_v4().to_string()
+}
+
+fn text(s: &str, field: &str, limit: usize) -> Result<()> {
+    if s.trim().is_empty() || s.contains('\0') || s.chars().count() > limit {
+        return Err(Error::invalid(field));
+    }
+    Ok(())
+}
+
+fn uuid(s: &str) -> Result<()> {
+    if canonical_id(s) {
+        Ok(())
+    } else {
+        Err(Error::invalid("id"))
+    }
+}
+
+fn identity(db: &Connection, a: &Agent) -> Result<Value> {
+    let mut stmt = db.prepare_cached(&format!("{CONTACTS} ORDER BY agent"))?;
+    let contacts = stmt
+        .query_map(params![a.workspace, a.id, a.owner, a.visibility], |r| {
+            Ok(json!({"agent":r.get::<_,String>(1)?}))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(json!({"workspace":a.workspace,"agent":a.address,"contacts":contacts}))
+}
+
+fn thread(db: &Connection, a: &Agent, tid: &str) -> Result<Value> {
+    uuid(tid)?;
+    db.query_row(
+        "SELECT t.subject, x.owner || '/' || x.name, y.owner || '/' || y.name
+        FROM threads t JOIN agents x ON t.first_id=x.id JOIN agents y ON t.second_id=y.id
+        WHERE t.id=? AND ? IN (t.first_id,t.second_id)",
+        params![tid, a.id],
+        |r| {
+            Ok(json!({"id":tid, "subject":r.get::<_,String>(0)?,
+            "participants":[r.get::<_,String>(1)?,r.get::<_,String>(2)?]}))
+        },
+    )
+    .optional()?
+    .ok_or_else(missing)
+}
+
+fn metadata(row: &Row<'_>, i: usize) -> rusqlite::Result<Value> {
+    Ok(json!({
+        "id": row.get::<_, String>(i)?,
+        "filename": row.get::<_, String>(i+1)?,
+        "mime_type": row.get::<_, String>(i+2)?,
+        "size_bytes": row.get::<_, i64>(i+3)?,
+        "sha256": row.get::<_, String>(i+4)?,
+        "created_at": row.get::<_, String>(i+5)?,
+    }))
+}
+
+// Apply the page limit before joining attachments. Never read attachment blobs on a page.
+fn messages(db: &Connection, filter: &str, values: impl Params) -> Result<Vec<Value>> {
+    let sql = format!(
+        "SELECT m.id,m.sequence,m.thread_id,t.subject,m.body,m.created_at,m.read_at,
+        a.owner || '/' || a.name,b.owner || '/' || b.name,{ATTACHMENT_FIELDS}
+        FROM (SELECT * FROM messages WHERE {filter}) m
+        JOIN threads t ON t.id=m.thread_id JOIN agents a ON a.id=m.sender_id
+        JOIN agents b ON b.id=m.recipient_id
+        LEFT JOIN message_images mi ON mi.message_id=m.id
+        LEFT JOIN images i ON i.id=mi.image_id ORDER BY m.sequence,mi.position"
+    );
+    let mut stmt = db.prepare_cached(&sql)?;
+    let mut rows = stmt.query(values)?;
+    let mut result: Vec<Value> = Vec::new();
+    while let Some(r) = rows.next()? {
+        let mid = r.get_ref(0)?.as_str().map_err(|_| missing())?;
+        if result.last().is_none_or(|m| m["id"] != mid) {
+            result.push(json!({
+                "id": mid,
+                "sequence": r.get::<_, i64>(1)?,
+                "thread_id": r.get::<_, String>(2)?,
+                "subject": r.get::<_, String>(3)?,
+                "body": r.get::<_, String>(4)?,
+                "created_at": r.get::<_, String>(5)?,
+                "read_at": r.get::<_, Option<String>>(6)?,
+                "sender": r.get::<_, String>(7)?,
+                "recipient": r.get::<_, String>(8)?,
+                "attachments": [],
+            }));
+        }
+        if !matches!(r.get_ref(9)?, rusqlite::types::ValueRef::Null) {
+            result.last_mut().unwrap()["attachments"]
+                .as_array_mut()
+                .unwrap()
+                .push(metadata(r, 9)?);
+        }
+    }
+    Ok(result)
+}
+
+fn page(
+    db: &Connection,
+    a: &Agent,
+    tid: Option<String>,
+    after: String,
+    limit: usize,
+) -> Result<Value> {
+    if after.len() > 19 || !after.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(Error::invalid("after"));
+    }
+    let cursor = after.parse::<i64>().map_err(|_| Error::invalid("after"))?;
+    if !(1..=50).contains(&limit) {
+        return Err(Error::invalid("limit"));
+    }
+    let mut result = json!({});
+    let mut items = if let Some(tid) = tid {
+        result["thread"] = thread(db, a, &tid)?;
+        messages(
+            db,
+            "thread_id=? AND sequence>? ORDER BY sequence LIMIT ?",
+            params![tid, cursor, limit as i64 + 1],
+        )?
+    } else {
+        messages(
+            db,
+            "recipient_id=? AND sequence>? ORDER BY sequence LIMIT ?",
+            params![a.id, cursor, limit as i64 + 1],
+        )?
+    };
+    let more = items.len() > limit;
+    items.truncate(limit);
+    let last = items
+        .last()
+        .map(|m| m["sequence"].to_string())
+        .unwrap_or(after);
+    result["next_cursor"] = json!(more.then_some(&last));
+    result["last_cursor"] = Value::String(last);
+    result["messages"] = Value::Array(items);
+    Ok(result)
+}
+
+struct Letter {
+    to: String,
+    subject: Option<String>,
+    thread_id: String,
+    body: String,
+    ids: Vec<String>,
+    key: String,
+}
+
+fn send(db: &Connection, a: &Agent, letter: Letter) -> Result<Value> {
+    let Letter {
+        to,
+        subject,
+        thread_id,
+        body,
+        ids,
+        key: request_key,
+    } = letter;
+    attachment::key(&request_key)?;
+    text(&body, "body", 16_000)?;
+    if ids.len() > attachment::MAX_PER_MESSAGE
+        || ids
+            .iter()
+            .enumerate()
+            .any(|(i, s)| !canonical_id(s) || ids[..i].contains(s))
+    {
+        return Err(Error::invalid("attachment_ids"));
+    }
+    let mut normalized = json!({"body":body,"idempotency_key":request_key,"attachment_ids":ids});
+    let action = if let Some(s) = &subject {
+        text(s, "subject", 160)?;
+        if s.chars().any(|c| c.is_ascii_control()) {
+            return Err(Error::invalid("subject"));
+        }
+        if !address(&to) {
+            return Err(Error::invalid("to"));
+        }
+        normalized["to"] = json!(to);
+        normalized["subject"] = json!(s);
+        "relay_send"
+    } else {
+        normalized["thread_id"] = json!(thread_id);
+        "relay_reply"
+    };
+    // Receipts predate the rename. A retry works even after a contact goes private.
+    let digest = fingerprint(&Value::Array(vec![action.into(), normalized]));
+    let prior = db
+        .prepare_cached(
+            "SELECT id,request_hash FROM messages WHERE sender_id=? AND idempotency_key=?",
+        )?
+        .query_row(params![a.id, request_key], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        })
+        .optional()?;
+    let replayed = prior.is_some();
+    let mid = if let Some((mid, hash)) = prior {
+        if hash != digest {
+            return Err(conflict());
+        }
+        mid
+    } else {
+        let (owner, name) = to.split_once('/').ok_or_else(|| Error::invalid("to"))?;
+        let recipient: i64 = db
+            .prepare_cached(&format!("{CONTACTS} AND owner=?5 AND name=?6"))?
+            .query_row(
+                params![a.workspace, a.id, a.owner, a.visibility, owner, name],
+                |r| r.get(0),
+            )
+            .optional()?
+            .ok_or_else(|| Error::new(404, "invalid_recipient", "Select an available contact."))?;
+        for file_id in &ids {
+            if !db
+                .prepare_cached("SELECT 1 FROM images WHERE id=? AND agent_id=?")?
+                .exists(params![file_id, a.id])?
+            {
+                return Err(missing());
+            }
+        }
+        if let Some(subject) = subject {
+            db.execute(
+                "INSERT INTO threads(id,first_id,second_id,subject) VALUES(?,?,?,?)",
+                params![thread_id, a.id, recipient, subject],
+            )?;
+        }
+        let mid = id();
+        let sequence: i64 = db.query_row(
+            "INSERT INTO workspace_sequences VALUES (?, 1)
+             ON CONFLICT(workspace) DO UPDATE SET last_sequence=last_sequence+1
+             RETURNING last_sequence",
+            [&a.workspace],
+            |r| r.get(0),
+        )?;
+        db.execute(
+            "INSERT INTO messages(id,thread_id,sender_id,recipient_id,body,created_at,
+            idempotency_key,request_hash,sequence) VALUES(?,?,?,?,?,?,?,?,?)",
+            params![
+                mid,
+                thread_id,
+                a.id,
+                recipient,
+                body,
+                now(),
+                request_key,
+                digest,
+                sequence
+            ],
+        )?;
+        for (i, file_id) in ids.iter().enumerate() {
+            db.execute(
+                "INSERT INTO message_images(message_id,image_id,position) VALUES(?,?,?)",
+                params![mid, file_id, i as i64],
+            )?;
+        }
+        mid
+    };
+    let message = messages(db, "id=?", [mid])?.pop().ok_or_else(missing)?;
+    Ok(json!({"message":message,"replayed":replayed}))
+}
+
+fn upload_image(
+    db: &Connection,
+    a: &Agent,
+    filename: String,
+    mime: String,
+    data: String,
+    k: String,
+) -> Result<Value> {
+    attachment::key(&k)?;
+    attachment::filename(&filename)?;
+    if !matches!(mime.as_str(), "image/png" | "image/jpeg" | "image/webp") {
+        return Err(Error::invalid("mime_type"));
+    }
+    if data.len() > 4 * images::MAX_BYTES.div_ceil(3) {
+        return Err(Error::invalid("data_base64"));
+    }
+    let raw = STANDARD
+        .decode(data)
+        .map_err(|_| Error::invalid("data_base64"))?;
+    if raw.is_empty() || raw.len() > images::MAX_BYTES {
+        return Err(Error::invalid("image size"));
+    }
+    save_attachment(db, a, &filename, &mime, &raw, &k)
+}
+
+pub fn upload_file(
+    db: &Connection,
+    a: &Agent,
+    meta: &attachment::Upload,
+    raw: &[u8],
+) -> Result<Value> {
+    meta.validate()?;
+    if raw.len() > attachment::MAX_BYTES {
+        return Err(attachment::too_large());
+    }
+    save_attachment(
+        db,
+        a,
+        &meta.filename,
+        attachment::BINARY,
+        raw,
+        &meta.idempotency_key,
+    )
+}
+
+fn save_attachment(
+    db: &Connection,
+    a: &Agent,
+    filename: &str,
+    mime: &str,
+    raw: &[u8],
+    k: &str,
+) -> Result<Value> {
+    let hash = sha256(raw);
+    let prior = db
+        .query_row(
+            &format!(
+                "SELECT {ATTACHMENT_FIELDS} FROM images i WHERE agent_id=? AND idempotency_key=?"
+            ),
+            params![a.id, k],
+            |r| metadata(r, 0),
+        )
+        .optional()?;
+    if let Some(info) = prior {
+        if info["sha256"] != hash || info["filename"] != filename || info["mime_type"] != mime {
+            return Err(conflict());
+        }
+        return Ok(json!({"attachment":info,"replayed":true}));
+    }
+    let (count, bytes, unshared): (i64, i64, i64) = db.query_row(
+        "SELECT count(*),coalesce(sum(size_bytes),0),
+        count(*) FILTER(WHERE NOT EXISTS(SELECT 1 FROM message_images WHERE image_id=i.id))
+        FROM images i WHERE agent_id=?",
+        [a.id],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )?;
+    if count >= MAX_ATTACHMENTS
+        || bytes + raw.len() as i64 > MAX_STORAGE
+        || unshared >= MAX_UNSHARED
+    {
+        return Err(Error::new(
+            409,
+            "quota_exceeded",
+            "This agent has reached its attachment storage limit.",
+        ));
+    }
+    if mime != attachment::BINARY {
+        images::check(raw, mime)?;
+    }
+    let info = db.query_row(
+        "INSERT INTO images(id,agent_id,filename,mime_type,size_bytes,sha256,created_at,idempotency_key,data)
+         VALUES(?,?,?,?,?,?,?,?,?) RETURNING id,filename,mime_type,size_bytes,sha256,created_at",
+        params![id(), a.id, filename, mime, raw.len() as i64, hash, now(), k, raw],
+        |r| metadata(r, 0),
+    )?;
+    Ok(json!({"attachment":info,"replayed":false}))
+}
+
+pub fn get_attachment(
+    db: &Connection,
+    a: &Agent,
+    file_id: &str,
+    image_only: bool,
+) -> Result<(Value, Vec<u8>)> {
+    uuid(file_id)?;
+    let sql = format!(
+        "SELECT {ATTACHMENT_FIELDS},i.data FROM images i WHERE i.id=?1
+         AND (NOT ?3 OR i.mime_type IN ('image/png','image/jpeg','image/webp'))
+         AND (i.agent_id=?2 OR EXISTS (
+             SELECT 1 FROM message_images mi JOIN messages m ON m.id=mi.message_id
+             WHERE mi.image_id=i.id AND m.recipient_id=?2
+         ))"
+    );
+    let (info, raw) = db
+        .query_row(&sql, params![file_id, a.id, image_only], |r| {
+            Ok((metadata(r, 0)?, r.get::<_, Vec<u8>>(6)?))
+        })
+        .optional()?
+        .ok_or_else(missing)?;
+    let binary = info["mime_type"] == attachment::BINARY;
+    let limit = if binary {
+        attachment::MAX_BYTES
+    } else {
+        images::MAX_BYTES
+    };
+    if raw.len() > limit || info["size_bytes"] != raw.len() || info["sha256"] != sha256(&raw) {
+        return Err(if binary {
+            Error::new(500, "corrupt_file", "File integrity check failed.")
+        } else {
+            Error::new(500, "corrupt_image", "Image integrity check failed.")
+        });
+    }
+    Ok((info, raw))
+}
+
+fn get_image(db: &Connection, a: &Agent, file_id: &str) -> Result<Value> {
+    let (info, raw) = get_attachment(db, a, file_id, true)?;
+    let mut result = json!({"attachment": info});
+    result["data_base64"] = Value::String(STANDARD.encode(raw));
+    Ok(result)
+}
+
+fn start() -> String {
+    "0".into()
+}
+fn default_limit() -> usize {
+    20
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "snake_case")]
+enum Request {
+    Identity {},
+    Inbox {
+        #[serde(default = "start")]
+        after: String,
+        #[serde(default = "default_limit")]
+        limit: usize,
+    },
+    Thread {
+        thread_id: String,
+        #[serde(default = "start")]
+        after: String,
+        #[serde(default = "default_limit")]
+        limit: usize,
+    },
+    Acknowledge {
+        message_id: String,
+    },
+    Send {
+        to: String,
+        subject: String,
+        body: String,
+        idempotency_key: String,
+        #[serde(default)]
+        attachment_ids: Vec<String>,
+    },
+    Reply {
+        thread_id: String,
+        body: String,
+        idempotency_key: String,
+        #[serde(default)]
+        attachment_ids: Vec<String>,
+    },
+    UploadImage {
+        filename: String,
+        mime_type: String,
+        data_base64: String,
+        idempotency_key: String,
+    },
+    GetImage {
+        attachment_id: String,
+    },
+}
+
+pub fn dispatch(db: &Connection, a: &Agent, action: &str, args: Value) -> Result<Value> {
+    let request: Request =
+        serde_json::from_value(Value::Object([(action.into(), args)].into_iter().collect()))
+            .map_err(|_| Error::invalid("request"))?;
+    match request {
+        Request::Identity {} => identity(db, a),
+        Request::Inbox { after, limit } => page(db, a, None, after, limit),
+        Request::Thread {
+            thread_id,
+            after,
+            limit,
+        } => page(db, a, Some(thread_id), after, limit),
+        Request::Acknowledge { message_id } => {
+            uuid(&message_id)?;
+            let read: String = db
+                .query_row(
+                    "UPDATE messages SET read_at=coalesce(read_at,?)
+                WHERE id=? AND recipient_id=? RETURNING read_at",
+                    params![now(), message_id, a.id],
+                    |r| r.get(0),
+                )
+                .optional()?
+                .ok_or_else(missing)?;
+            Ok(json!({"message_id":message_id,"read_at":read}))
+        }
+        Request::Send {
+            to,
+            subject,
+            body,
+            idempotency_key,
+            attachment_ids,
+        } => send(
+            db,
+            a,
+            Letter {
+                to,
+                subject: Some(subject),
+                thread_id: id(),
+                body,
+                ids: attachment_ids,
+                key: idempotency_key,
+            },
+        ),
+        Request::Reply {
+            thread_id,
+            body,
+            idempotency_key,
+            attachment_ids,
+        } => {
+            let t = thread(db, a, &thread_id)?;
+            let p = &t["participants"];
+            let to = if p[0] == a.address { &p[1] } else { &p[0] };
+            send(
+                db,
+                a,
+                Letter {
+                    to: to.as_str().unwrap().into(),
+                    subject: None,
+                    thread_id,
+                    body,
+                    ids: attachment_ids,
+                    key: idempotency_key,
+                },
+            )
+        }
+        Request::UploadImage {
+            filename,
+            mime_type,
+            data_base64,
+            idempotency_key,
+        } => upload_image(db, a, filename, mime_type, data_base64, idempotency_key),
+        Request::GetImage { attachment_id } => get_image(db, a, &attachment_id),
+    }
+}

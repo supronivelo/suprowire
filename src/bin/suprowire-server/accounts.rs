@@ -1,0 +1,388 @@
+use rusqlite::{Connection, OptionalExtension, params};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use suprowire::{Error, Result, name, new_token, sha256, token};
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+
+#[derive(Debug)]
+pub struct Agent {
+    pub id: i64,
+    pub workspace: String,
+    pub owner: String,
+    pub address: String,
+    pub visibility: String,
+}
+
+pub fn timestamp(t: OffsetDateTime) -> String {
+    t.format(&Rfc3339)
+        .expect("UTC timestamp")
+        .replace('Z', "+00:00")
+}
+
+pub fn valid_name(s: &str) -> Result<()> {
+    if name(s) {
+        Ok(())
+    } else {
+        Err(Error::new(
+            400,
+            "invalid_name",
+            "Expected a name matching [a-z][a-z0-9_-]{0,31}.",
+        ))
+    }
+}
+
+fn digest(raw: &str) -> Result<String> {
+    if !token(raw) {
+        return Err(Error::new(
+            400,
+            "invalid_key",
+            "Expected a 32-byte URL-safe key.",
+        ));
+    }
+    Ok(sha256(raw))
+}
+
+fn reused() -> Error {
+    Error::new(409, "key_reused", "Use a fresh key for this operation.")
+}
+
+// Keep retired digests as tombstones, even across addresses and workspaces.
+fn issue(db: &Connection, key: &str) -> Result<()> {
+    if db.execute("INSERT OR IGNORE INTO issued_keys VALUES (?)", [key])? == 0 {
+        return Err(reused());
+    }
+    Ok(())
+}
+
+pub fn disable(db: &Connection, workspace: &str, owner: &str) -> Result<()> {
+    valid_name(workspace)?;
+    valid_name(owner)?;
+    if db.execute(
+        "UPDATE owners SET token_hash=NULL,invitation_hash=NULL,expires=0
+                   WHERE workspace=? AND owner=?",
+        [workspace, owner],
+    )? == 0
+    {
+        return Err(Error::new(404, "not_found", "Owner not found."));
+    }
+    db.execute(
+        "UPDATE agents SET token_hash=NULL,active=0 WHERE workspace=? AND owner=?",
+        [workspace, owner],
+    )?;
+    Ok(())
+}
+
+pub enum Mode {
+    Bootstrap,
+    Recover,
+    Invite,
+}
+
+pub fn invite(db: &Connection, workspace: &str, owner: &str, mode: Mode) -> Result<Value> {
+    valid_name(workspace)?;
+    valid_name(owner)?;
+    let now = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();
+    let role = match mode {
+        Mode::Bootstrap => {
+            if db
+                .prepare("SELECT 1 FROM owners WHERE workspace=?")?
+                .exists([workspace])?
+            {
+                return Err(Error::new(
+                    409,
+                    "already_exists",
+                    "This workspace already exists.",
+                ));
+            }
+            "admin"
+        }
+        Mode::Recover => {
+            disable(db, workspace, owner)?;
+            // The upsert preserves the original role and claimed flag.
+            "member"
+        }
+        Mode::Invite => {
+            if db
+                .prepare(
+                    "SELECT 1 FROM owners WHERE workspace=? AND owner=?
+                AND (claimed OR invitation_hash IS NULL OR expires>? OR role!='member')",
+                )?
+                .exists(params![workspace, owner, now.unix_timestamp()])?
+            {
+                return Err(Error::new(
+                    409,
+                    "already_exists",
+                    "This name is already assigned.",
+                ));
+            }
+            "member"
+        }
+    };
+    let raw = new_token()?;
+    let expires = now + time::Duration::days(1);
+    db.execute(
+        "INSERT INTO owners(workspace,owner,role,invitation_hash,expires)
+                VALUES (?,?,?,?,?) ON CONFLICT(workspace,owner) DO UPDATE SET
+                invitation_hash=excluded.invitation_hash,expires=excluded.expires",
+        params![
+            workspace,
+            owner,
+            role,
+            sha256(&raw),
+            expires.unix_timestamp()
+        ],
+    )?;
+    Ok(
+        json!({"workspace":workspace,"owner":owner,"invitation":raw,"expires_at":timestamp(expires)}),
+    )
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Enrollment {
+    invitation: String,
+    token: String,
+}
+
+pub fn enroll(db: &Connection, args: Value) -> Result<Value> {
+    let args: Enrollment = serde_json::from_value(args).map_err(|_| Error::invalid("request"))?;
+    let invitation = digest(&args.invitation)?;
+    let key = digest(&args.token)?;
+    let (identity, claimed) = db
+        .query_row(
+            "SELECT workspace,owner,role,token_hash IS NOT NULL FROM owners WHERE invitation_hash=?
+         AND (token_hash=? OR (token_hash IS NULL AND expires>?))",
+            params![invitation, key, OffsetDateTime::now_utc().unix_timestamp()],
+            |r| Ok((owner_info(r)?, r.get::<_, bool>(3)?)),
+        )
+        .optional()?
+        .ok_or_else(|| {
+            Error::new(
+                403,
+                "invalid_invitation",
+                "Invitation unavailable or expired.",
+            )
+        })?;
+    if key == invitation {
+        return Err(reused());
+    }
+    if !claimed {
+        issue(db, &key)?;
+        db.execute(
+            "UPDATE owners SET token_hash=?,claimed=1 WHERE invitation_hash=?",
+            [&key, &invitation],
+        )?;
+    }
+    Ok(identity)
+}
+
+fn owner_info(row: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
+    let workspace: String = row.get(0)?;
+    let owner: String = row.get(1)?;
+    let role: String = row.get(2)?;
+    Ok(json!({"workspace":workspace,"owner":owner,"role":role}))
+}
+
+pub fn unauthorized() -> Error {
+    Error::new(
+        401,
+        "unauthorized",
+        "Valid credentials for this operation are required.",
+    )
+}
+
+fn find_agent(db: &Connection, key: &str) -> Result<Option<Agent>> {
+    Ok(db
+        .prepare_cached(
+            "SELECT id,workspace,owner,owner || '/' || name,visibility
+               FROM agents WHERE token_hash=? AND active=1",
+        )?
+        .query_row([key], |r| {
+            Ok(Agent {
+                id: r.get(0)?,
+                workspace: r.get(1)?,
+                owner: r.get(2)?,
+                address: r.get(3)?,
+                visibility: r.get(4)?,
+            })
+        })
+        .optional()?)
+}
+
+pub fn authenticate(db: &Connection, key: &str) -> Result<Agent> {
+    find_agent(db, key)?.ok_or_else(unauthorized)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+enum Manage {
+    Me {},
+    Agents {},
+    Invite {
+        owner: String,
+    },
+    Register {
+        name: String,
+        token: String,
+        #[serde(default = "private")]
+        visibility: String,
+    },
+    Rotate {
+        name: String,
+        token: String,
+    },
+    Revoke {
+        name: String,
+    },
+    Visibility {
+        name: String,
+        visibility: String,
+    },
+}
+
+fn private() -> String {
+    "private".into()
+}
+
+fn check_visibility(v: &str) -> Result<()> {
+    if matches!(v, "private" | "workspace") {
+        Ok(())
+    } else {
+        Err(Error::new(
+            400,
+            "invalid_visibility",
+            "Choose private or workspace.",
+        ))
+    }
+}
+
+pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<Value> {
+    if action == "me"
+        && args.as_object().is_some_and(|o| o.is_empty())
+        && let Some(a) = find_agent(db, key)?
+    {
+        return Ok(
+            json!({"workspace":a.workspace,"owner":a.owner,"role":"agent","agent":a.address}),
+        );
+    }
+    let identity = db
+        .query_row(
+            "SELECT workspace,owner,role FROM owners WHERE token_hash=?",
+            [key],
+            owner_info,
+        )
+        .optional()?
+        .ok_or_else(unauthorized)?;
+    let ws = identity["workspace"].as_str().unwrap();
+    let user = identity["owner"].as_str().unwrap();
+    if !matches!(
+        action,
+        "me" | "agents" | "invite" | "register" | "rotate" | "revoke" | "visibility"
+    ) {
+        return Err(Error::new(404, "not_found", "Operation not found."));
+    }
+    let command: Manage =
+        serde_json::from_value(Value::Object([(action.into(), args)].into_iter().collect()))
+            .map_err(|_| Error::invalid("request"))?;
+    let agent = match &command {
+        Manage::Me {} => return Ok(identity),
+        Manage::Agents {} => {
+            let mut query = db.prepare(
+                "SELECT owner || '/' || name, visibility, active FROM agents
+                                 WHERE workspace=? AND owner=? ORDER BY name",
+            )?;
+            let agents = query
+                .query_map([ws, user], |r| {
+                    let address: String = r.get(0)?;
+                    let visibility: String = r.get(1)?;
+                    let active: bool = r.get(2)?;
+                    Ok(json!({"agent":address,"visibility":visibility,"active":active}))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            return Ok(json!({"agents":agents}));
+        }
+        Manage::Invite { owner } => {
+            if identity["role"] != "admin" {
+                return Err(Error::new(
+                    403,
+                    "forbidden",
+                    "Workspace administrator required.",
+                ));
+            }
+            return invite(db, ws, owner, Mode::Invite);
+        }
+        Manage::Register { name, .. }
+        | Manage::Rotate { name, .. }
+        | Manage::Revoke { name }
+        | Manage::Visibility { name, .. } => name,
+    };
+    valid_name(agent)?;
+    let address = format!("{user}/{agent}");
+    let row = db
+        .query_row(
+            "SELECT id,visibility,token_hash FROM agents WHERE workspace=? AND owner=? AND name=?",
+            [ws, user, agent],
+            |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, Option<String>>(2)?,
+                ))
+            },
+        )
+        .optional()?;
+    let visibility = if let Manage::Register {
+        token, visibility, ..
+    } = &command
+    {
+        check_visibility(visibility)?;
+        let key = digest(token)?;
+        if let Some((_, old, prior)) = row {
+            if prior.as_ref() != Some(&key) || &old != visibility {
+                return Err(Error::new(
+                    409,
+                    "already_exists",
+                    "Agent already exists. Rotate its key instead.",
+                ));
+            }
+        } else {
+            issue(db, &key)?;
+            db.execute("INSERT INTO agents(workspace,owner,name,visibility,active,token_hash) VALUES(?,?,?,?,1,?)",
+                params![ws,user,agent,visibility,key])?;
+        }
+        visibility.clone()
+    } else {
+        let (id, old, prior) =
+            row.ok_or_else(|| Error::new(404, "not_found", "No such agent under this account."))?;
+        match command {
+            Manage::Rotate { token, .. } => {
+                let key = digest(&token)?;
+                if prior.as_ref() != Some(&key) {
+                    issue(db, &key)?;
+                    db.execute(
+                        "UPDATE agents SET token_hash=?,active=1 WHERE id=?",
+                        params![key, id],
+                    )?;
+                }
+                old
+            }
+            Manage::Revoke { .. } => {
+                db.execute(
+                    "UPDATE agents SET token_hash=NULL,active=0 WHERE id=?",
+                    [id],
+                )?;
+                return Ok(json!({"workspace":ws,"agent":address,"active":false}));
+            }
+            Manage::Visibility { visibility, .. } => {
+                check_visibility(&visibility)?;
+                db.execute(
+                    "UPDATE agents SET visibility=? WHERE id=?",
+                    params![visibility, id],
+                )?;
+                visibility
+            }
+            _ => unreachable!(),
+        }
+    };
+    Ok(json!({"workspace":ws,"agent":address,"visibility":visibility}))
+}

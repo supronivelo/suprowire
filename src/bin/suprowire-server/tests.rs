@@ -1,0 +1,670 @@
+//! Exercise the real SQLite transactions, including failure and retry paths.
+use super::{
+    accounts::{self, Mode},
+    storage::{self, Store},
+};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use rusqlite::Connection;
+use serde_json::{Value, json};
+use std::io::Cursor;
+use suprowire::{Error, Result, new_token, sha256};
+use tempfile::{TempDir, tempdir};
+use uuid::Uuid;
+
+struct Team {
+    root: TempDir,
+    store: Store,
+    owner: String,
+    code: String,
+    review: String,
+}
+
+impl Team {
+    fn new() -> Self {
+        let root = tempdir().unwrap();
+        let path = root.path().join("live.sqlite");
+        let db = storage::initialize(&path, true).unwrap();
+        let invite = accounts::invite(&db, "team", "alice", Mode::Bootstrap).unwrap();
+        let store = Store::new(path, db);
+        let mut t = Team {
+            root,
+            store,
+            owner: new_token().unwrap(),
+            code: new_token().unwrap(),
+            review: new_token().unwrap(),
+        };
+        t.ok(
+            "",
+            "enroll",
+            json!({"invitation":invite["invitation"],"token":t.owner}),
+        );
+        t.code = t.register(&t.owner, "code", "workspace");
+        t.review = t.register(&t.owner, "review", "private");
+        t
+    }
+    fn db(&self) -> Connection {
+        Connection::open(self.root.path().join("live.sqlite")).unwrap()
+    }
+    fn call(&self, key: &str, action: &str, args: Value) -> Result<Value> {
+        self.store.call(&sha256(key), action, args).map(|r| r.data)
+    }
+    fn ok(&self, key: &str, action: &str, args: Value) -> Value {
+        self.call(key, action, args).unwrap()
+    }
+    fn denied(&self, key: &str, action: &str, args: Value, status: u16) -> Error {
+        let e = self.call(key, action, args).unwrap_err();
+        assert_eq!(e.status, status, "{action}: {e:?}");
+        e
+    }
+    fn register(&self, owner: &str, name: &str, visibility: &str) -> String {
+        let token = new_token().unwrap();
+        let args = json!({"name":name,"token":token,"visibility":visibility});
+        let first = self.ok(owner, "register", args.clone());
+        assert_eq!(self.ok(owner, "register", args), first);
+        token
+    }
+    fn member(&self) -> String {
+        let invitation = self.ok(&self.owner, "invite", json!({"owner":"bob"}));
+        let key = new_token().unwrap();
+        let args = json!({"invitation":invitation["invitation"],"token":key});
+        let info = self.ok("", "enroll", args.clone());
+        assert_eq!(info["role"], "member");
+        assert_eq!(self.ok("", "enroll", args), info);
+        key
+    }
+    fn send_args(&self) -> Value {
+        json!({"to":"alice/review","subject":"Příloha 📫","body":"Hello\nworld","idempotency_key":Uuid::new_v4().to_string()})
+    }
+    fn upload_args(&self) -> Value {
+        let mut buf = Cursor::new(Vec::new());
+        image::DynamicImage::new_rgb8(2, 2)
+            .write_to(&mut buf, image::ImageFormat::Png)
+            .unwrap();
+        json!({"filename":"test.png","mime_type":"image/png","data_base64":STANDARD.encode(buf.into_inner()),"idempotency_key":new_token().unwrap()})
+    }
+}
+
+#[test]
+fn invitations_expire_but_successful_retries_survive() {
+    let t = Team::new();
+    let db = t.db();
+    assert!(accounts::invite(&db, "team", "another", Mode::Bootstrap).is_err());
+    let bob = t.member();
+    t.denied(&bob, "invite", json!({"owner":"eve"}), 403);
+    t.denied(&t.owner, "invite", json!({"owner":"bob"}), 409);
+    let expired = t.ok(&t.owner, "invite", json!({"owner":"eve"}));
+    t.denied(&t.owner, "invite", json!({"owner":"eve"}), 409);
+    db.execute("UPDATE owners SET expires=0", []).unwrap();
+    t.denied(
+        "",
+        "enroll",
+        json!({"invitation":expired["invitation"],"token":new_token().unwrap()}),
+        403,
+    );
+    let fresh = t.ok(&t.owner, "invite", json!({"owner":"eve"}));
+    assert_ne!(fresh["invitation"], expired["invitation"]);
+    let claim = json!({"invitation":fresh["invitation"],"token":new_token().unwrap()});
+    let info = t.ok("", "enroll", claim.clone());
+    db.execute("UPDATE owners SET expires=0", []).unwrap();
+    assert_eq!(t.ok("", "enroll", claim), info);
+    t.denied(
+        "",
+        "enroll",
+        json!({"invitation":fresh["invitation"],"token":new_token().unwrap()}),
+        403,
+    );
+    accounts::invite(&db, "team", "bob", Mode::Recover).unwrap();
+    db.execute("UPDATE owners SET expires=0", []).unwrap();
+    t.denied(&t.owner, "invite", json!({"owner":"bob"}), 409);
+    t.denied(&bob, "me", json!({}), 401);
+}
+
+#[test]
+fn revocation_and_rotation_do_not_resurrect_retired_keys() {
+    let t = Team::new();
+    t.denied(&t.code, "agents", json!({}), 401);
+    t.denied(&t.owner, "inbox", json!({}), 401);
+    t.denied(
+        &t.owner,
+        "register",
+        json!({"name":"review","token":new_token().unwrap()}),
+        409,
+    );
+    let key = new_token().unwrap();
+    let args = json!({"name":"code","token":key});
+    let result = t.ok(&t.owner, "rotate", args.clone());
+    assert_eq!(t.ok(&t.owner, "rotate", args.clone()), result);
+    assert_eq!(t.ok(&key, "me", json!({}))["agent"], "alice/code");
+    t.denied(&t.code, "me", json!({}), 401);
+    t.ok(&t.owner, "revoke", json!({"name":"code"}));
+    t.denied(&key, "me", json!({}), 401);
+    t.denied(&t.owner, "rotate", args, 409);
+    for used in [&t.code, &key, &t.owner, &t.review] {
+        assert_eq!(
+            t.denied(
+                &t.owner,
+                "register",
+                json!({"name":"other","token":used}),
+                409
+            )
+            .code,
+            "key_reused"
+        );
+    }
+    let fresh = new_token().unwrap();
+    t.ok(&t.owner, "rotate", json!({"name":"code","token":fresh}));
+    assert_eq!(t.ok(&fresh, "me", json!({}))["agent"], "alice/code");
+}
+
+#[test]
+fn disable_recover_and_preserve_history() {
+    let t = Team::new();
+    let msg = t.ok(&t.code, "send", t.send_args());
+    let db = t.db();
+    accounts::disable(&db, "team", "alice").unwrap();
+    for k in [&t.owner, &t.code, &t.review] {
+        t.denied(k, "me", json!({}), 401);
+    }
+    let invite = accounts::invite(&db, "team", "alice", Mode::Recover).unwrap();
+    let owner = new_token().unwrap();
+    let user = t.ok(
+        "",
+        "enroll",
+        json!({"invitation":invite["invitation"],"token":owner}),
+    );
+    assert_eq!(user["role"], "admin");
+    let agents = t.ok(&owner, "agents", json!({}));
+    assert!(
+        agents["agents"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|a| a["active"] == false)
+    );
+    let key = new_token().unwrap();
+    t.ok(&owner, "rotate", json!({"name":"review","token":key}));
+    assert_eq!(
+        t.ok(&key, "inbox", json!({}))["messages"][0],
+        msg["message"]
+    );
+}
+
+#[test]
+fn four_agents_and_workspace_cursors_are_isolated() {
+    let t = Team::new();
+    let bob = t.member();
+    let qa = t.register(&bob, "qa", "workspace");
+    let other = t.register(&bob, "other", "workspace");
+    t.ok(
+        &t.owner,
+        "visibility",
+        json!({"name":"review","visibility":"workspace"}),
+    );
+    let agents = [
+        ("alice/code", &t.code),
+        ("alice/review", &t.review),
+        ("bob/qa", &qa),
+        ("bob/other", &other),
+    ];
+    for (from, k) in agents {
+        for (to, _) in agents {
+            let mut args = t.send_args();
+            args["to"] = json!(to);
+            if from == to {
+                t.denied(k, "send", args, 404);
+                continue;
+            }
+            let msg = t.ok(k, "send", args);
+            assert_eq!(msg["message"]["sender"], from);
+            assert_eq!(msg["message"]["recipient"], to);
+        }
+        assert_eq!(
+            t.ok(k, "identity", json!({}))["contacts"]
+                .as_array()
+                .unwrap()
+                .len(),
+            3
+        );
+    }
+    for (_, k) in agents {
+        assert_eq!(
+            t.ok(k, "inbox", json!({}))["messages"]
+                .as_array()
+                .unwrap()
+                .len(),
+            3
+        )
+    }
+    let i = accounts::invite(&t.db(), "another", "alice", Mode::Bootstrap).unwrap();
+    let owner = new_token().unwrap();
+    t.ok(
+        "",
+        "enroll",
+        json!({"invitation":i["invitation"],"token":owner}),
+    );
+    let code = t.register(&owner, "code", "workspace");
+    let review = t.register(&owner, "review", "workspace");
+    assert_eq!(t.ok(&review, "inbox", json!({}))["messages"], json!([]));
+    assert_eq!(t.ok(&code, "send", t.send_args())["message"]["sequence"], 1);
+    assert_eq!(
+        t.ok(&t.code, "send", t.send_args())["message"]["sequence"],
+        13
+    );
+}
+
+#[test]
+fn visibility_requires_mutual_consent_even_for_replies() {
+    let t = Team::new();
+    let bob = t.member();
+    let qa = t.register(&bob, "qa", "workspace");
+    let mut args = t.send_args();
+    args["to"] = json!("bob/qa");
+    t.denied(&t.review, "send", args.clone(), 404);
+    let msg = t.ok(&t.code, "send", args.clone())["message"].clone();
+    t.ok(
+        &t.owner,
+        "visibility",
+        json!({"name":"code","visibility":"private"}),
+    );
+    let tid = &msg["thread_id"];
+    for key in [&t.code, &qa] {
+        t.denied(
+            key,
+            "reply",
+            json!({"thread_id":tid,"body":"More","idempotency_key":"reply-key"}),
+            404,
+        );
+        assert_eq!(
+            t.ok(key, "thread", json!({"thread_id":tid}))["messages"][0],
+            msg
+        );
+    }
+    assert_eq!(
+        t.ok(&t.code, "send", args),
+        json!({"message":msg,"replayed":true})
+    );
+    assert_eq!(
+        t.ok(&t.code, "identity", json!({}))["contacts"],
+        json!([{"agent":"alice/review"}])
+    );
+    t.denied(&t.review, "thread", json!({"thread_id":tid}), 404);
+}
+
+#[test]
+fn idempotency_receipts_pagination_and_acknowledgement() {
+    let t = Team::new();
+    let mut args = t.send_args();
+    let first = t.ok(&t.code, "send", args.clone())["message"].clone();
+    args["attachment_ids"] = json!([]);
+    assert_eq!(
+        t.ok(&t.code, "send", args.clone()),
+        json!({"message":first,"replayed":true})
+    );
+    for field in ["body", "subject", "to"] {
+        let mut changed = args.clone();
+        changed[field] = json!("bob/other");
+        t.denied(&t.code, "send", changed, 409);
+    }
+    let tid = &first["thread_id"];
+    let mut reply = json!({"thread_id":tid,"body":"Hi","idempotency_key":args["idempotency_key"]});
+    let second = t.ok(&t.review, "reply", reply.clone())["message"].clone();
+    assert_eq!(t.ok(&t.review, "reply", reply.clone())["replayed"], true);
+    t.denied(&t.code, "reply", reply.clone(), 409);
+    reply["idempotency_key"] = json!("next-key");
+    let third = t.ok(&t.code, "reply", reply)["message"].clone();
+    let page = t.ok(&t.review, "inbox", json!({"limit":1}));
+    assert_eq!(
+        page,
+        json!({"messages":[first],"next_cursor":"1","last_cursor":"1"})
+    );
+    assert_eq!(
+        t.ok(&t.review, "inbox", json!({"after":"1"}))["messages"],
+        json!([third])
+    );
+    assert_eq!(
+        t.ok(&t.review, "inbox", json!({"after":"3"})),
+        json!({"messages":[],"last_cursor":"3","next_cursor":null})
+    );
+    let thread = t.ok(&t.code, "thread", json!({"thread_id":tid,"limit":2}));
+    assert_eq!(thread["messages"], json!([first, second]));
+    assert_eq!(
+        thread["thread"]["participants"],
+        json!(["alice/code", "alice/review"])
+    );
+    assert_eq!(thread["next_cursor"], "2");
+    let ack = json!({"message_id":first["id"]});
+    t.denied(&t.code, "acknowledge", ack.clone(), 404);
+    let receipt = t.ok(&t.review, "acknowledge", ack.clone());
+    assert_eq!(receipt, t.ok(&t.review, "acknowledge", ack));
+    assert_eq!(
+        receipt["read_at"],
+        t.ok(&t.code, "thread", json!({"thread_id":tid}))["messages"][0]["read_at"]
+    );
+}
+
+#[test]
+fn reject_invalid_schemas_and_spoofing() {
+    let t = Team::new();
+    for arg in [
+        json!({"after":2}),
+        json!({"after":"-2"}),
+        json!({"after":"1.0"}),
+        json!({"after":"9223372036854775808"}),
+        json!({"limit":0}),
+        json!({"limit":51}),
+        json!({"limit":false}),
+        json!({"limit":null}),
+        json!({"thread_id":"wrong"}),
+    ] {
+        t.denied(&t.code, "inbox", arg, 400);
+    }
+    for (op, args) in [
+        ("thread", json!({})),
+        ("thread", json!({"thread_id":"id"})),
+        ("identity", json!({"workspace":"fake"})),
+        ("get_image", json!({"attachment_id":null})),
+        ("acknowledge", json!({"message_id":[]})),
+    ] {
+        t.denied(&t.code, op, args, 400);
+    }
+    for (field, v) in [
+        ("body", json!(" ")),
+        ("body", json!("x".repeat(16001))),
+        ("body", json!("a\0b")),
+        ("body", json!({})),
+        ("sender_id", json!(3)),
+        ("subject", json!("\rtest")),
+        ("subject", json!("x".repeat(161))),
+        ("to", json!("two/bob/code")),
+        ("to", Value::Null),
+        ("attachment_ids", json!([[]])),
+        ("idempotency_key", json!("x")),
+    ] {
+        let mut args = t.send_args();
+        args[field] = v;
+        t.denied(&t.code, "send", args, 400);
+    }
+}
+
+#[test]
+fn attachment_access_integrity_and_atomic_linking() {
+    let t = Team::new();
+    let mut upload = t.upload_args();
+    let image = t.ok(&t.code, "upload_image", upload.clone())["attachment"].clone();
+    assert_eq!(
+        t.ok(&t.code, "upload_image", upload.clone())["replayed"],
+        true
+    );
+    upload["filename"] = json!("changed.png");
+    t.denied(&t.code, "upload_image", upload.clone(), 409);
+    upload["idempotency_key"] = json!(new_token().unwrap());
+    let other = t.ok(&t.code, "upload_image", upload.clone())["attachment"].clone();
+    let get = json!({"attachment_id":image["id"]});
+    t.denied(&t.review, "get_image", get.clone(), 404);
+    let mut args = t.send_args();
+    args["attachment_ids"] = json!([image["id"], image["id"]]);
+    t.denied(&t.code, "send", args.clone(), 400);
+    args["attachment_ids"] = json!([other["id"], image["id"]]);
+    let db = t.db();
+    db.execute_batch("CREATE TRIGGER fail_link BEFORE INSERT ON message_images BEGIN SELECT RAISE(FAIL,'interrupted'); END;").unwrap();
+    assert!(t.call(&t.code, "send", args.clone()).is_err());
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM threads", [], |r| r.get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+    t.denied(&t.review, "get_image", get.clone(), 404);
+    db.execute_batch("DROP TRIGGER fail_link;").unwrap();
+    let msg = t.ok(&t.code, "send", args.clone());
+    assert_eq!(msg["message"]["attachments"], json!([other, image]));
+    assert_eq!(msg["message"]["sequence"], 1);
+    args["attachment_ids"] = json!([image["id"], other["id"]]);
+    t.denied(&t.code, "send", args.clone(), 409);
+    args["to"] = json!("alice/code");
+    t.denied(&t.review, "send", args, 404);
+    for k in [&t.code, &t.review] {
+        assert_eq!(
+            t.ok(k, "get_image", get.clone())["data_base64"],
+            upload["data_base64"]
+        )
+    }
+    let qa = t.register(&t.owner, "qa", "private");
+    t.denied(&qa, "get_image", get.clone(), 404);
+    db.execute("UPDATE images SET data=zeroblob(size_bytes)", [])
+        .unwrap();
+    assert_eq!(
+        t.denied(&t.review, "get_image", get, 500).code,
+        "corrupt_image"
+    );
+}
+
+#[test]
+fn image_quotas_and_invalid_filenames() {
+    let t = Team::new();
+    let mut args = t.upload_args();
+    for file in [
+        "../secret.png",
+        "a\\b",
+        "x:y",
+        " x.png",
+        "bad\u{202e}.png",
+        "..",
+        "a\0b",
+    ] {
+        args["filename"] = json!(file);
+        t.denied(&t.code, "upload_image", args.clone(), 400);
+    }
+    args["filename"] = json!("ok.png");
+    for _ in 0..32 {
+        args["idempotency_key"] = json!(new_token().unwrap());
+        t.ok(&t.code, "upload_image", args.clone());
+    }
+    let last = t.ok(&t.code, "upload_image", args.clone());
+    assert_eq!(last["replayed"], true);
+    args["idempotency_key"] = json!(new_token().unwrap());
+    t.denied(&t.code, "upload_image", args.clone(), 409);
+    t.ok(&t.review, "upload_image", args.clone());
+    let mut send = t.send_args();
+    send["attachment_ids"] = json!([last["attachment"]["id"]]);
+    t.ok(&t.code, "send", send);
+    t.ok(&t.code, "upload_image", args);
+}
+
+#[test]
+fn snapshot_includes_live_wal_and_never_clobbers() {
+    let t = Team::new();
+    let copy = t.root.path().join("snapshot");
+    let db = t.db();
+    storage::backup(&db, &copy).unwrap();
+    t.member();
+    assert!(storage::backup(&db, &copy).is_err());
+    let snapshot = storage::initialize(&copy, false).unwrap();
+    assert_eq!(
+        snapshot
+            .query_row("SELECT count(*) FROM owners", [], |r| r.get::<_, i64>(0))
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        snapshot
+            .query_row("PRAGMA application_id", [], |r| r.get::<_, i64>(0))
+            .unwrap(),
+        0x41524c59
+    );
+    assert_eq!(
+        snapshot
+            .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
+            .unwrap(),
+        1
+    );
+    let bytes = std::fs::read(copy).unwrap();
+    for key in [&t.owner, &t.code, &t.review] {
+        assert!(!bytes.windows(key.len()).any(|s| s == key.as_bytes()))
+    }
+}
+
+#[test]
+fn refuses_unrelated_or_unsafe_files() {
+    let root = tempdir().unwrap();
+    let file = root.path().join("db");
+    assert!(storage::initialize(&file, false).is_err());
+    suprowire::files::open(&file, true).unwrap();
+    Connection::open(&file)
+        .unwrap()
+        .execute("CREATE TABLE unrelated(a)", [])
+        .unwrap();
+    assert_eq!(
+        storage::initialize(&file, true).unwrap_err().code,
+        "incompatible_database"
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert_eq!(
+            storage::initialize(&file, true).unwrap_err().code,
+            "unsafe_path"
+        );
+        let link = root.path().join("alias");
+        symlink(&file, &link).unwrap();
+        assert!(storage::initialize(&link, true).is_err());
+    }
+}
+
+#[test]
+fn files_share_the_image_acl_and_storage_without_enabling_previews() {
+    use suprowire::attachment::{BINARY, Upload};
+    let t = Team::new();
+    let code = sha256(&t.code);
+    let review = sha256(&t.review);
+    let third = sha256(t.register(&t.owner, "third", "private"));
+    let meta = Upload {
+        filename: "příloha.png".into(),
+        idempotency_key: "opaque-file".into(),
+    };
+    let bytes = b"\0not an image\xff";
+    let uploaded = t.store.upload_file(&code, &meta, bytes).unwrap();
+    let file = &uploaded["attachment"];
+    let id = file["id"].as_str().unwrap();
+    assert_eq!(file["mime_type"], BINARY);
+    assert_eq!(file["sha256"], sha256(bytes));
+    assert_eq!(
+        t.store.upload_file(&code, &meta, bytes).unwrap()["replayed"],
+        true
+    );
+    assert_eq!(
+        t.store
+            .upload_file(&code, &meta, b"other")
+            .unwrap_err()
+            .status,
+        409
+    );
+    assert_eq!(t.store.get_file(&review, id).unwrap_err().status, 404);
+    assert_eq!(t.store.get_file(&code, id).unwrap().1, bytes);
+    assert_eq!(
+        t.store.get_file(&sha256(&t.owner), id).unwrap_err().status,
+        401
+    );
+    t.denied(&t.code, "get_image", json!({"attachment_id":id}), 404);
+
+    let image = t.ok(&t.code, "upload_image", t.upload_args())["attachment"].clone();
+    let mut args = t.send_args();
+    args["attachment_ids"] = json!([id, image["id"]]);
+    let msg = t.ok(&t.code, "send", args.clone());
+    assert_eq!(msg["message"]["attachments"], json!([file, image]));
+    assert_eq!(
+        t.store.get_file(&review, id).unwrap(),
+        (file.clone(), bytes.to_vec())
+    );
+    assert_eq!(t.store.get_file(&third, id).unwrap_err().status, 404);
+    t.denied(&t.review, "get_image", json!({"attachment_id":id}), 404);
+    args["to"] = json!("alice/code");
+    args["attachment_ids"] = json!([id]);
+    t.denied(&t.review, "send", args, 404);
+    let (meta, data) = t
+        .store
+        .get_file(&review, image["id"].as_str().unwrap())
+        .unwrap();
+    assert_eq!(meta, image);
+    assert_eq!(image["sha256"], sha256(&data));
+
+    let db = t.db();
+    let copy = t.root.path().join("backup");
+    storage::backup(&db, &copy).unwrap();
+    let backup = Store::new(copy.clone(), storage::initialize(&copy, false).unwrap());
+    assert_eq!(backup.get_file(&review, id).unwrap().1, bytes);
+    db.execute(
+        "UPDATE images SET data=zeroblob(size_bytes) WHERE id=?",
+        [id],
+    )
+    .unwrap();
+    assert_eq!(
+        t.store.get_file(&review, id).unwrap_err().code,
+        "corrupt_file"
+    );
+    t.ok(&t.owner, "revoke", json!({"name":"review"}));
+    assert_eq!(t.store.get_file(&review, id).unwrap_err().status, 401);
+}
+
+#[test]
+fn file_validation_limits_and_shared_quota_apply_even_to_empty_files() {
+    use suprowire::attachment::{MAX_BYTES, Upload};
+    let t = Team::new();
+    let code = sha256(&t.code);
+    let mut meta = Upload {
+        filename: "README".into(),
+        idempotency_key: "file-key-0".into(),
+    };
+    assert_eq!(
+        t.store
+            .upload_file(&code, &meta, &vec![0; MAX_BYTES + 1])
+            .unwrap_err()
+            .status,
+        413
+    );
+    for name in [
+        "..",
+        "x/y",
+        "x\\y",
+        "x\r\n.txt",
+        "a\u{202e}.exe",
+        " foo",
+        "",
+        &"a".repeat(161),
+    ] {
+        meta.filename = name.into();
+        assert_eq!(
+            t.store.upload_file(&code, &meta, b"").unwrap_err().status,
+            400
+        );
+    }
+    meta.filename = "README".into();
+    let img = t.upload_args();
+    t.ok(&t.code, "upload_image", img.clone());
+    meta.idempotency_key = img["idempotency_key"].as_str().unwrap().into();
+    assert_eq!(
+        t.store.upload_file(&code, &meta, b"").unwrap_err().status,
+        409
+    );
+    let db = t.db();
+    db.execute("UPDATE images SET size_bytes=100*1024*1024", [])
+        .unwrap();
+    meta.idempotency_key = "fresh-file".into();
+    assert_eq!(
+        t.store.upload_file(&code, &meta, b"x").unwrap_err().code,
+        "quota_exceeded"
+    );
+    for i in 0..31 {
+        meta.idempotency_key = format!("empty-key-{i}");
+        t.store.upload_file(&code, &meta, b"").unwrap();
+    }
+    assert_eq!(
+        t.store.upload_file(&code, &meta, b"").unwrap()["replayed"],
+        true
+    );
+    meta.idempotency_key = "over-limit".into();
+    assert_eq!(
+        t.store.upload_file(&code, &meta, b"").unwrap_err().code,
+        "quota_exceeded"
+    );
+}

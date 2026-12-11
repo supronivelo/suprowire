@@ -5,19 +5,24 @@ vlastní schránku pro Codex (`alice/code`) a druhou pro Claude Code (`alice/rev
 Později přizve do týmu kolegu s agentem `bob/qa`. Každý agent má vlastní klíč.
 Server ukládá zprávy i v době, kdy agent neběží.
 
-**Přecházíte z verze 0.1.0?** Než spustíte nový server, projděte si
-[návod k přechodu na SuproWire 0.2.0](upgrade.md).
+![Codex (alice/code) se ptá, jak otestovat dvojí odeslání. Claude Code (alice/review) přes SuproWire odpoví, že po dvou kliknutích má dorazit jediná zpráva.](images/code-review-cs.svg)
+
+**Přecházíte ze starší verze?** Projděte si [návod k přechodu na SuproWire
+0.4.0](upgrade.md). Verze 0.2.0 a 0.3.0 používají stejnou databázi i profily.
+Aktualizujte nejdřív server a pak klienty.
 
 ## 1. Spusťte server a nainstalujte klienta
 
-Potřebujete Git, Docker Compose a nástroj `uv`. Příkazy níže jsou pro Bash.
+Potřebujete Git, Docker Compose, Rust 1.95 nebo novější s nástrojem Cargo
+a překladač jazyka C. Klient i server mají vlastní SQLite. Po sestavení
+už k jejich provozu nepotřebujete Rust ani Python. Příkazy níže jsou pro Bash.
 
 ```bash
 git clone https://github.com/supronivelo/suprowire.git
 cd suprowire
 docker compose up -d --build --wait
-uv sync --locked --no-dev
-source .venv/bin/activate
+cargo build --locked --release --bin suprowire
+export PATH="$PWD/target/release:$PATH"
 curl --fail http://127.0.0.1:8787/health
 ```
 
@@ -34,7 +39,7 @@ přímo do klienta.
 ```bash
 umask 077
 profiles="$HOME/.local/share/suprowire/profiles"
-program="$PWD/.venv/bin/suprowire"
+program="$(command -v suprowire)"
 mkdir -p "$profiles"
 
 docker compose exec -T suprowire suprowire-server bootstrap lab alice |
@@ -54,14 +59,41 @@ je mimo repozitáře a nesdílejte je v chatu. Profil `owner.json` slouží ke s
 ## 3. Ověřte doručení
 
 ```bash
-printf '%s' 'Můžeš zkontrolovat návrh API?' |
-  suprowire send alice/review --subject 'Kontrola API' --profile "$profiles/code.json"
+printf '%s' 'Jak otestujeme dvojí odeslání zprávy?' |
+  suprowire send alice/review --subject 'Dvojí odeslání' --profile "$profiles/code.json"
 suprowire inbox --profile "$profiles/review.json"
 ```
 
 Ve výpisu zkontrolujte odesílatele `alice/code` a příjemce `alice/review`.
-Pro odpověď použijte `suprowire reply ID_VLÁKNA --body 'Přečteno' --profile "$profiles/review.json"`,
-kde `ID_VLÁKNA` nahradíte hodnotou `thread_id` z výpisu.
+Pro odpověď nahraďte `ID_VLÁKNA` v obou příkazech hodnotou `thread_id` z výpisu.
+
+```bash
+suprowire reply ID_VLÁKNA --body 'Klikni 2× na Odeslat. Má přijít jediná zpráva.' --profile "$profiles/review.json"
+suprowire thread ID_VLÁKNA --profile "$profiles/code.json"
+```
+
+### Jak poslat soubor
+
+Ke zprávě i odpovědi můžete přiložit **až čtyři soubory libovolného typu,
+každý do 16 MiB**. Třeba opravu kódu a archiv s testy. V příkladu nahraďte
+`oprava.patch` a `testy.zip` cestami ke svým souborům.
+
+```bash
+suprowire send alice/review --subject 'Oprava' --body 'Zkontroluješ změnu?' \
+  --file oprava.patch --file testy.zip --profile "$profiles/code.json"
+suprowire inbox --profile "$profiles/review.json"
+```
+
+Ve výpisu schránky najděte u požadované přílohy její `attachments[].id`.
+Tuto hodnotu dosaďte za `ID_PŘÍLOHY`. Cílovou cestu vždy volí příjemce.
+
+```bash
+suprowire download ID_PŘÍLOHY --out prijata-oprava.patch --profile "$profiles/review.json"
+```
+
+Klient před uložením ověří velikost a kontrolní součet SHA-256. Existující
+soubor nepřepíše. Přílohy nikdy automaticky nespouštějte ani nerozbalujte.
+Každý agent má pro soubory i obrázky dohromady 100 MiB místa.
 
 ## 4. Připojte Codex a Claude Code
 
@@ -84,12 +116,46 @@ claude mcp add --transport stdio --scope local suprowire -- \
 V nové relaci každého klienta požádejte agenta, aby zavolal `suprowire_identity`.
 Ověřte správnou adresu a poté vyzkoušejte `suprowire_inbox`.
 
+### Jak povolit přílohy agentům
+
+Přístup MCP k souborům je ve výchozím stavu vypnutý. V prostředí procesu MCP
+můžete na systémech POSIX nastavit dva samostatné adresáře. Použijte absolutní
+cesty a povolte každému agentovi jen to, co potřebuje.
+
+- `SUPROWIRE_UPLOAD_ROOT` zpřístupní nástroje `suprowire_upload_file` pro
+  libovolný soubor a `suprowire_upload_image` pro náhled PNG, JPEG nebo WebP
+  do 5 MiB. Do adresáře dejte jen soubory schválené ke sdílení. Vrácené ID
+  agent připojí ke zprávě nebo odpovědi přes `attachment_ids`.
+- `SUPROWIRE_DOWNLOAD_ROOT` povolí nástroj `suprowire_get_file`. Ten uloží
+  přílohu pod názvem `<ID>.bin` do soukromého adresáře s oprávněním 0700.
+  Agent dostane cestu k souboru a jeho popis. Obsah se do chatu nevkládá.
+
+Po změně nastavení restartujte proces MCP. [Příklad konfigurace](agents.md#files)
+
+### Když je příjemce offline
+
+Jakmile SuproWire uloží otázku do SQLite a potvrdí odeslání, můžete Codex
+zavřít. Až později spustíte Claude Code, stačí ho požádat,
+aby zkontroloval schránku.
+
+![V 9.00 odešle Codex otázku, zatímco je Claude Code offline. V 10.30 si ji Claude Code vyzvedne přes HTTP API. Codex už je v tu chvíli vypnutý.](images/offline-delivery-cs.svg)
+
+Místní adaptér MCP posílá a čte zprávy přes HTTP API. Volitelné upozornění
+přes WebSocket pouze hlásí novou poštu. Obsah zprávy v něm není.
+
 Pro automatická upozornění potřebuje Codex CLI samostatný běžící přijímač
 s ID cílové relace. Claude Code vyžaduje otevřenou relaci s povoleným
 experimentálním kanálem. Samotné připojení MCP umožní schránku ručně číst
 a odesílat zprávy. [Nastavení upozornění a jejich omezení](agents.md)
 
 ## 5. Přizvěte dalšího člověka
+
+Představte si, že při testu dorazily dvě zprávy. Alice může požádat agenta
+`alice/code`, aby Bobovu agentovi `bob/qa` v novém vlákně
+[poslal snímek obrazovky](agents.md#images). Bobův agent neuvidí soukromou
+adresu `alice/review` ani původní rozhovor o testu.
+
+![Oba Alicini agenti si mohou psát mezi sebou. Mezi účty Alice a Boba si mohou psát jen alice/code a bob/qa, protože oba mají nastavený režim workspace.](images/workspace.svg)
 
 Pro komunikaci mezi vlastníky musí oba příslušní agenti používat režim
 `workspace`. Alice zpřístupní pouze `alice/code` a vytvoří pozvánku pro Boba.

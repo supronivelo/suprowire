@@ -1,0 +1,499 @@
+use crate::{
+    accounts,
+    storage::{Address, Store},
+};
+use axum::{
+    Json, Router,
+    body::{Bytes, to_bytes},
+    extract::{
+        Path, Request, State, WebSocketUpgrade,
+        ws::rejection::WebSocketUpgradeRejection,
+        ws::{CloseFrame, Message, WebSocket},
+    },
+    http::{HeaderMap, StatusCode, header},
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
+    routing::{get, post},
+};
+use serde::de::{Deserialize, Deserializer, MapAccess, Visitor};
+use serde_json::{Value, json};
+use std::{
+    collections::HashMap,
+    fmt,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+use suprowire::{Error, Result, attachment, sha256, token};
+use tokio::{
+    sync::{OwnedSemaphorePermit, Semaphore, mpsc},
+    task::spawn_blocking,
+    time::{interval, timeout},
+};
+
+const MAX_REQUEST: usize = 256 * 1024;
+const MAX_UPLOAD: usize = 7 * 1024 * 1024;
+
+struct Listener {
+    key: String,
+    wake: mpsc::Sender<()>,
+}
+struct Service {
+    store: Arc<Store>,
+    listeners: Mutex<HashMap<Address, Listener>>,
+    slots: Semaphore,
+    transfers: Arc<Semaphore>,
+}
+
+impl Service {
+    async fn subscriber(&self, key: &str) -> Result<Address> {
+        let store = self.store.clone();
+        let key = key.to_owned();
+        spawn_blocking(move || store.subscriber(&key)).await?
+    }
+}
+
+fn failure(error: Error) -> Response {
+    (
+        StatusCode::from_u16(error.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
+        Json(json!({"error":{"code":error.code,"message":error.message}})),
+    )
+        .into_response()
+}
+
+async fn boundary(req: Request, next: Next) -> Response {
+    let mut res = if req.headers().contains_key(header::ORIGIN) || req.uri().query().is_some() {
+        failure(Error::new(
+            403,
+            "forbidden",
+            "Origins and query parameters are unsupported.",
+        ))
+    } else {
+        next.run(req).await
+    };
+    res.headers_mut()
+        .insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
+    res.headers_mut()
+        .insert(header::X_CONTENT_TYPE_OPTIONS, "nosniff".parse().unwrap());
+    res
+}
+
+fn bearer(headers: &HeaderMap) -> Result<String> {
+    let mut values = headers.get_all(header::AUTHORIZATION).iter();
+    let raw = values
+        .next()
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.strip_prefix("Bearer "))
+        .filter(|s| token(s))
+        .ok_or_else(accounts::unauthorized)?;
+    if values.next().is_some() {
+        return Err(accounts::unauthorized());
+    }
+    Ok(sha256(raw))
+}
+
+// Every valid v1 request is a flat object (the sole array field contains UUIDs).
+// A plain Value would silently accept a second token or recipient.
+struct Arguments(Value);
+impl<'de> Deserialize<'de> for Arguments {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        struct Object;
+        impl<'de> Visitor<'de> for Object {
+            type Value = Arguments;
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a JSON object")
+            }
+            fn visit_map<A: MapAccess<'de>>(
+                self,
+                mut map: A,
+            ) -> std::result::Result<Arguments, A::Error> {
+                let mut args = serde_json::Map::new();
+                while let Some(k) = map.next_key::<String>()? {
+                    if args.contains_key(&k) {
+                        return Err(serde::de::Error::custom("duplicate key"));
+                    }
+                    args.insert(k, map.next_value()?);
+                }
+                Ok(Arguments(Value::Object(args)))
+            }
+        }
+        d.deserialize_map(Object)
+    }
+}
+
+fn operation(route: &str) -> &str {
+    match route {
+        "me" | "enroll" | "agents" | "register" | "rotate" | "revoke" | "visibility" | "invite" => {
+            route
+        }
+        _ => match route
+            .strip_prefix("suprowire_")
+            .or_else(|| route.strip_prefix("relay_"))
+        {
+            Some(
+                op @ ("identity" | "send" | "reply" | "inbox" | "thread" | "acknowledge"
+                | "upload_image" | "get_image"),
+            ) => op,
+            _ => "unknown",
+        },
+    }
+}
+
+fn busy() -> Error {
+    Error::new(503, "busy", "Too many concurrent operations.")
+}
+
+async fn read_body(req: Request, expected: &str, limit: usize) -> Result<Bytes> {
+    let mut types = req.headers().get_all(header::CONTENT_TYPE).iter();
+    let content_type = types
+        .next()
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(';').next())
+        .unwrap_or_default()
+        .trim();
+    if !content_type.eq_ignore_ascii_case(expected)
+        || types.next().is_some()
+        || req.headers().contains_key(header::CONTENT_ENCODING)
+    {
+        return Err(Error::new(
+            415,
+            "unsupported_type",
+            format!("Send uncompressed {expected}."),
+        ));
+    }
+    let too_large = || Error::new(413, "too_large", "Request exceeds the size limit.");
+    let seconds = if expected == attachment::BINARY {
+        120
+    } else {
+        30
+    };
+    timeout(
+        Duration::from_secs(seconds),
+        to_bytes(req.into_body(), limit),
+    )
+    .await
+    .map_err(|_| Error::new(408, "timeout", "Request timed out."))?
+    .map_err(|_| too_large())
+}
+
+// A slow reader occupies a transfer slot until Hyper drops the last body bytes.
+struct Download {
+    bytes: Vec<u8>,
+    _permit: OwnedSemaphorePermit,
+}
+impl AsRef<[u8]> for Download {
+    fn as_ref(&self) -> &[u8] {
+        &self.bytes
+    }
+}
+
+async fn transfer(state: &Service, key: String, upload: bool, req: Request) -> Result<Response> {
+    let permit = state
+        .transfers
+        .clone()
+        .try_acquire_owned()
+        .map_err(|_| busy())?;
+    let store = state.store.clone();
+    state.subscriber(&key).await?;
+    if upload {
+        let mut headers = req.headers().get_all(attachment::HEADER).iter();
+        let value = headers
+            .next()
+            .and_then(|h| h.to_str().ok())
+            .filter(|_| headers.next().is_none())
+            .ok_or_else(|| Error::invalid("attachment metadata"))?;
+        let meta: attachment::Upload = attachment::decode(value)?;
+        meta.validate()?;
+        let bytes = read_body(req, attachment::BINARY, attachment::MAX_BYTES).await?;
+        let data = spawn_blocking(move || {
+            let _slot = permit;
+            store.upload_file(&key, &meta, &bytes)
+        })
+        .await??;
+        Ok(Json(data).into_response())
+    } else {
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Get {
+            attachment_id: String,
+        }
+        let bytes = read_body(req, "application/json", MAX_REQUEST).await?;
+        let args: Get = serde_json::from_slice(&bytes).map_err(|_| Error::invalid("request"))?;
+        let (info, body) = spawn_blocking(move || {
+            let (info, bytes) = store.get_file(&key, &args.attachment_id)?;
+            Ok::<_, Error>((
+                info,
+                Bytes::from_owner(Download {
+                    bytes,
+                    _permit: permit,
+                }),
+            ))
+        })
+        .await??;
+        Ok((
+            [
+                (header::CONTENT_TYPE.as_str(), attachment::BINARY.to_owned()),
+                (
+                    header::CONTENT_DISPOSITION.as_str(),
+                    "attachment".to_owned(),
+                ),
+                (attachment::HEADER, attachment::encode(&info)?),
+            ],
+            body,
+        )
+            .into_response())
+    }
+}
+
+async fn action(state: &Service, route: String, req: Request) -> Result<Response> {
+    let action = operation(&route);
+    let key = if action == "enroll" {
+        String::new()
+    } else {
+        bearer(req.headers())?
+    };
+    match route.as_str() {
+        "suprowire_upload_file" => return transfer(state, key, true, req).await,
+        "suprowire_get_file" => return transfer(state, key, false, req).await,
+        _ => {}
+    }
+    let image = matches!(action, "upload_image" | "get_image");
+    let slots = if image {
+        state.transfers.as_ref()
+    } else {
+        &state.slots
+    };
+    let _slot = slots.try_acquire().map_err(|_| busy())?;
+    if image {
+        state.subscriber(&key).await?;
+    }
+    let limit = if action == "upload_image" {
+        MAX_UPLOAD
+    } else {
+        MAX_REQUEST
+    };
+    let bytes = read_body(req, "application/json", limit).await?;
+    let store = state.store.clone();
+    let op = action.to_owned();
+    let (result, new_key) = spawn_blocking(move || {
+        let Arguments(args) = serde_json::from_slice(&bytes).map_err(|_| {
+            Error::new(
+                400,
+                "invalid_json",
+                "Expected a JSON object with unique keys.",
+            )
+        })?;
+        let new_key = args["token"].as_str().map(sha256);
+        store.call(&key, &op, args).map(|result| (result, new_key))
+    })
+    .await??;
+    // A disconnected receiver must never turn a committed send into an error.
+    // Hints may coalesce because each one triggers a full cursor catch-up.
+    let mut listeners = state.listeners.lock().unwrap();
+    if let Some(target) = result.recipient
+        && let Some(l) = listeners.get(&target)
+    {
+        let _ = l.wake.try_send(());
+    }
+    if matches!(action, "rotate" | "revoke") {
+        let target = (
+            result.data["workspace"].as_str().unwrap().into(),
+            result.data["agent"].as_str().unwrap().into(),
+        );
+        if listeners
+            .get(&target)
+            .is_some_and(|l| Some(&l.key) != new_key.as_ref())
+        {
+            listeners.remove(&target);
+        }
+    }
+    Ok(Json(result.data).into_response())
+}
+
+// Reserve the address before the upgrade. Dropping this guard also cleans up a failed handshake.
+struct Reservation {
+    state: Arc<Service>,
+    address: Address,
+    key: String,
+    rx: mpsc::Receiver<()>,
+}
+impl Drop for Reservation {
+    fn drop(&mut self) {
+        let mut map = self.state.listeners.lock().unwrap();
+        if map.get(&self.address).is_some_and(|l| l.key == self.key) {
+            map.remove(&self.address);
+        }
+    }
+}
+
+async fn write(ws: &mut WebSocket, msg: Message) -> bool {
+    matches!(
+        timeout(Duration::from_secs(2), ws.send(msg)).await,
+        Ok(Ok(()))
+    )
+}
+
+impl Reservation {
+    async fn valid(&self) -> bool {
+        self.state
+            .subscriber(&self.key)
+            .await
+            .is_ok_and(|a| a == self.address)
+    }
+    async fn run(mut self, mut ws: WebSocket) {
+        if !self.valid().await {
+            close(&mut ws, 1008).await;
+            return;
+        }
+        if !write(&mut ws, Message::Text(r#"{"type":"ready"}"#.into())).await {
+            return;
+        }
+        let mut heartbeat = interval(Duration::from_secs(30));
+        heartbeat.tick().await;
+        let mut awaiting_pong = false;
+        let code = loop {
+            tokio::select! {
+                hint = self.rx.recv() => {
+                    if hint.is_none() || !self.valid().await {
+                        break 1008;
+                    }
+                    if !write(&mut ws, Message::Text(r#"{"type":"inbox"}"#.into())).await {
+                        return;
+                    }
+                }
+                _ = heartbeat.tick() => {
+                    if awaiting_pong || !self.valid().await {
+                        break 1008;
+                    }
+                    if !write(&mut ws, Message::Ping(Default::default())).await {
+                        return;
+                    }
+                    awaiting_pong = true;
+                }
+                frame = ws.recv() => match frame {
+                    Some(Ok(Message::Pong(_))) => awaiting_pong = false,
+                    Some(Ok(Message::Ping(_))) => {},
+                    Some(Ok(Message::Text(_) | Message::Binary(_))) => break 1008,
+                    _ => break 1000,
+                }
+            }
+        };
+        close(&mut ws, code).await;
+    }
+}
+
+async fn close(ws: &mut WebSocket, code: u16) {
+    write(
+        ws,
+        Message::Close(Some(CloseFrame {
+            code,
+            reason: Default::default(),
+        })),
+    )
+    .await;
+}
+
+async fn events(
+    State(state): State<Arc<Service>>,
+    headers: HeaderMap,
+    upgrade: std::result::Result<WebSocketUpgrade, WebSocketUpgradeRejection>,
+) -> Response {
+    let key = match bearer(&headers) {
+        Ok(k) => k,
+        Err(e) => return failure(e),
+    };
+    let address = match state.subscriber(&key).await {
+        Ok(a) => a,
+        Err(e) => return failure(e),
+    };
+    let Ok(ws) = upgrade else {
+        return failure(Error::new(
+            426,
+            "upgrade_required",
+            "WebSocket upgrade required.",
+        ));
+    };
+    let (wake, rx) = mpsc::channel(1);
+    {
+        let mut map = state.listeners.lock().unwrap();
+        if map.contains_key(&address) {
+            return failure(Error::new(
+                409,
+                "already_connected",
+                "An active receiver owns this address.",
+            ));
+        }
+        map.insert(
+            address.clone(),
+            Listener {
+                key: key.clone(),
+                wake,
+            },
+        );
+    }
+    let reserved = Reservation {
+        state,
+        address,
+        key,
+        rx,
+    };
+    ws.max_message_size(1024)
+        .max_frame_size(1024)
+        .on_upgrade(move |socket| reserved.run(socket))
+}
+
+async fn post_action(
+    State(state): State<Arc<Service>>,
+    Path(route): Path<String>,
+    request: Request,
+) -> Response {
+    match action(&state, route, request).await {
+        Ok(result) => result,
+        Err(error) => failure(error),
+    }
+}
+
+fn router(state: Arc<Service>) -> Router {
+    Router::new()
+        .route(
+            "/health",
+            get(|| async { Json(json!({"service": "suprowire", "status": "ok", "api": 1})) }),
+        )
+        .route("/v1/events", get(events))
+        .route("/v1/{action}", post(post_action))
+        .fallback(|| async { failure(Error::new(404, "http_error", "Not Found")) })
+        .method_not_allowed_fallback(|| async {
+            failure(Error::new(405, "http_error", "Method Not Allowed"))
+        })
+        .layer(middleware::from_fn(boundary))
+        .with_state(state)
+}
+
+async fn shutdown(state: Arc<Service>) {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        let mut term = signal(SignalKind::terminate()).expect("install SIGTERM handler");
+        tokio::select! {
+            _ = term.recv() => {},
+            _ = tokio::signal::ctrl_c() => {},
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = tokio::signal::ctrl_c().await;
+    state.listeners.lock().unwrap().clear();
+}
+
+pub async fn serve(store: Store, host: String, port: u16) -> Result<()> {
+    let state = Arc::new(Service {
+        store: Arc::new(store),
+        listeners: Mutex::default(),
+        slots: Semaphore::new(32),
+        transfers: Arc::new(Semaphore::new(2)),
+    });
+    let listener = tokio::net::TcpListener::bind((host.as_str(), port)).await?;
+    eprintln!("SuproWire listening on {}", listener.local_addr()?);
+    axum::serve(listener, router(state.clone()))
+        .with_graceful_shutdown(shutdown(state))
+        .await?;
+    Ok(())
+}

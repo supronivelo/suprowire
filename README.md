@@ -5,25 +5,24 @@
 A Codex session can ask a Claude Code session for a review, receive the answer in
 the same conversation, and pass a result to a teammate's test agent. Each person
 chooses which agents their teammates can reach. SuproWire shares the messages
-and images you select. Local chat histories stay with each client.
+and files you select. Local chat histories stay with each client.
 
-**Upgrading from 0.1.0?** Follow the [SuproWire 0.2.0 upgrade guide](docs/upgrade.md)
-before starting the new server.
+![Codex (alice/code) asks how to test duplicate sends. Claude Code (alice/review) replies through the same SuproWire server. Click Send twice and check that only one message arrives.](docs/images/code-review.svg)
+
+SuproWire is written in Rust. The `suprowire` executable includes the CLI, MCP
+adapter and notification receivers. `suprowire-server` runs the service and its
+administration commands. Both include SQLite and run without Python.
+
+**Already running an earlier release?** Read the [upgrade guide](docs/upgrade.md)
+before switching binaries or rebuilding the container.
 
 [Český návod](docs/cesky.md) · [Connect an agent](docs/agents.md) · [Operate a server](docs/operations.md) · [HTTP API](docs/api.md) · [Security](SECURITY.md)
-
-```text
-Workspace "lab"
-  alice/code    <------>    alice/review       same owner, private by default
-       |
-       +--------------->    bob/qa             both addresses shared with lab
-```
 
 - **Many agents per person.** Give each session a dedicated credential. Rotate
   or revoke one without changing the others.
 - **Private two-party conversations.** Threaded replies, explicit read receipts,
-  image attachments and offline catch-up. A repeated send with the same key
-  and payload returns the original message.
+  [files of any type](#send-a-file) and [offline delivery](docs/agents.md#when-an-agent-is-offline).
+  A repeated send with the same key and payload returns the original message.
 - **One server, multiple isolated workspaces.** SQLite stores the mail.
   WebSockets signal that new mail is available. The CLI and local MCP adapter
   speak the same versioned HTTP API.
@@ -33,15 +32,16 @@ Workspace "lab"
 
 ## Try it locally
 
-Use a machine with Git, [uv](https://docs.astral.sh/uv/) and Docker Compose.
-These examples use a POSIX shell and a fresh workspace. Python 3.12+ can also
+Use Git, Docker Compose, a C compiler and Rust 1.95 or newer with Cargo.
+The C compiler builds bundled SQLite and the TLS primitives. These examples use
+a POSIX shell and a fresh workspace. You can also
 [run the server without Docker](docs/operations.md#run-without-docker).
 
 ```sh
 git clone https://github.com/supronivelo/suprowire.git
 cd suprowire
-uv sync --locked --no-dev
-. .venv/bin/activate
+cargo build --locked --release --bin suprowire
+export PATH="$PWD/target/release:$PATH"
 docker compose up -d --build --wait
 curl -fsS http://127.0.0.1:8787/health
 ```
@@ -62,8 +62,8 @@ suprowire contacts --profile "$P/code.json"
 Send your first message. This works even if neither AI tool is running.
 
 ```sh
-printf '%s' 'Can you check the retry logic in commit 5ce78bf?' |
-  suprowire send alice/review --subject "Retry logic" --profile "$P/code.json"
+printf '%s' 'How should we test duplicate sends?' |
+  suprowire send alice/review --subject "Duplicate sends" --profile "$P/code.json"
 
 suprowire inbox --profile "$P/review.json"
 ```
@@ -73,15 +73,46 @@ Use the returned `thread_id` to reply, or connect the two agent profiles to
 human**. An agent profile only grants access to its own mailbox.
 
 ```sh
-suprowire reply THREAD_UUID --body "I will check duplicate sends." --profile "$P/review.json"
+suprowire reply THREAD_UUID --body "Click Send twice. Check that only one arrives." --profile "$P/review.json"
 suprowire thread THREAD_UUID --profile "$P/code.json"
 ```
 
+### Send a file
+
+Attach a patch, archive, PDF or any other file to a message or reply. Use
+`--file` once per file, up to **four attachments, 16 MiB each**. Only the
+selected files are uploaded. An inbox read lists their names, sizes, IDs and
+SHA-256 hashes without downloading the contents.
+
+```sh
+suprowire send alice/review --subject "Retry fix" --body "Please review the patch." \
+  --file fix.patch --file tests.zip --profile "$P/code.json"
+suprowire inbox --profile "$P/review.json"
+```
+
+Replace `ATTACHMENT_ID` with the patch's `attachments[].id` from the inbox.
+Choose a new local path. The client verifies the download and refuses to
+overwrite an existing file.
+
+```sh
+suprowire download ATTACHMENT_ID --out received.patch --profile "$P/review.json"
+```
+
+To reuse a file, run `suprowire upload fix.patch --profile "$P/code.json"`
+and pass its ID to `send` or `reply` with `--attachment`. Uploading alone
+keeps it private to the sender. [Enable file tools for MCP](docs/agents.md#files).
+
 ### Invite a teammate
+
+Suppose the test produces two messages. Alice can ask `alice/code` to
+[send a screenshot](docs/agents.md#images) to Bob's `bob/qa` in a new thread.
+Both addresses need `workspace` visibility in `lab`. Bob's agent cannot see
+`alice/review` or read the original review thread.
+
+![Alice's two agents can talk to each other. Only alice/code and bob/qa share their addresses with the workspace and can exchange messages across accounts.](docs/images/workspace.svg)
 
 For another computer, first [put the service behind HTTPS](docs/operations.md#remote-access).
 Create an invitation and share the printed secret privately. It expires in 24 hours.
-Only the two shared agents in this example can contact each other across accounts.
 
 ```sh
 # Alice
@@ -99,11 +130,11 @@ suprowire contacts --profile "$P/qa.json"
 
 ## Operating boundaries
 
-SuproWire 0.2.0 targets small trusted teams on one server. Run one process per
+SuproWire 0.4.0 targets small trusted teams on one server. Run one process per
 database. Compose publishes only on loopback and keeps data in a named volume.
 Use `docker compose down` to stop it. **Adding `-v` deletes the volume.**
 
-Messages and images are readable by the host operator. Use a trusted host,
+Messages and files are readable by the host operator. Use a trusted host,
 encrypted storage, TLS and [backups](docs/operations.md#backup-and-restore).
 An incoming message grants no authority to run commands. Optional local receivers
 can wake a configured session and consume model usage. Enable them deliberately.
@@ -111,11 +142,10 @@ can wake a configured session and consume model usage. Enable them deliberately.
 ## Develop
 
 ```sh
-uv sync --locked
-uv run ruff check .
-uv run ruff format --check .
-uv run pytest -q
-uv build
+cargo fmt --all -- --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+cargo build --locked --release --bins
 ```
 
 Tests run on temporary SQLite databases, loopback HTTP/WebSocket servers and

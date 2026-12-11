@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1200" height="494" viewBox="0 0 1200 494" xml:lang="en" role="img" aria-labelledby="title description">
+  <title id="title">Picking up mail after reconnecting</title>
+  <desc id="description">At 09:00 Codex sends a question through local MCP while Claude Code is offline. SuproWire stores it in SQLite. At 10:30 Claude Code checks the inbox through the HTTP API and receives the question even though Codex is now offline.</desc>
+  <defs>
+    <pattern id="paper" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="12" r="1.25" fill="#dbe4f3"/>
+    </pattern>
+    <g id="laptop" stroke="#142e49" stroke-width="4.5" stroke-linejoin="round">
+      <ellipse cx="0" cy="93" rx="132" ry="12" fill="#d6e0f0" stroke="none"/>
+      <rect x="-104" y="-78" width="208" height="144" rx="14" fill="#99afcf"/>
+      <rect x="-104" y="-83" width="208" height="144" rx="14" fill="#f7fbff"/>
+      <rect x="-92" y="-67" width="184" height="111" rx="6" fill="#193853" stroke-width="3"/>
+      <circle cy="-75" r="2.8" fill="#607b9c" stroke="none"/>
+      <path d="M-102 59H102L121 78V83Q120 94 109 94H-109Q-120 94-121 83V78Z" fill="#92abcc"/>
+      <path d="M-103 58H103L120 77Q120 80 114 80H-114Q-120 80-120 77Z" fill="#eef5ff" stroke-width="3.5"/>
+      <path d="M-82 65H82M-89 71H-28M28 71H89" stroke="#90aacc" stroke-width="3"/>
+      <path d="M-24 79Q-23 84-17 84H17Q23 84 24 79" fill="#142e49" stroke-width="2.5"/>
+    </g>
+    <g id="code">
+      <use xlink:href="#laptop"/>
+      <path d="M-84-65H84Q90-65 90-59V-43H-90V-59Q-90-65-84-65Z" fill="#3668e8"/>
+      <g fill="#e1edff"><circle cx="-76" cy="-54" r="3.5"/><circle cx="-63" cy="-54" r="3.5"/><circle cx="-50" cy="-54" r="3.5"/></g>
+      <path d="M-70-22L-51-6-70 10M-37 11H-14" stroke="#a5cbff" stroke-width="7" stroke-linecap="round" fill="none" stroke-linejoin="round"/>
+      <g fill="#7196c2"><rect x="9" y="-23" width="57" height="6" rx="3"/><rect x="25" y="-7" width="49" height="6" rx="3"/><rect x="9" y="9" width="34" height="6" rx="3"/></g>
+      <path d="M-76 28H-45M-35 28H18" stroke="#61ddc8" stroke-width="5" stroke-linecap="round"/>
+    </g>
+    <g id="review">
+      <use xlink:href="#laptop"/>
+      <path d="M-84-65H84Q90-65 90-59V-43H-90V-59Q-90-65-84-65Z" fill="#078d80"/>
+      <g fill="#d2fff5"><circle cx="-76" cy="-54" r="3.5"/><circle cx="-63" cy="-54" r="3.5"/><circle cx="-50" cy="-54" r="3.5"/></g>
+      <g stroke-width="5.5" stroke-linecap="round">
+        <path d="M-71-21H-57M-40-21H18M31-21H49" stroke="#ff9e8d"/>
+        <path d="M-71 2H-57M-64-5V9M-40 2H2M15 2H39M-71 25H-57M-64 18V32M-40 25H14" stroke="#72e4c3"/>
+      </g>
+      <circle cx="75" cy="27" r="34" fill="#28c5a5" stroke="#142e49" stroke-width="4.5"/>
+      <path d="M58 27L70 39 92 14" stroke="white" fill="none" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="blade" stroke="#142e49" stroke-width="4">
+      <rect x="-102" y="-3" width="204" height="45" rx="10" fill="#91abcf"/>
+      <rect x="-102" y="-5" width="204" height="40" rx="10" fill="#e7f1ff"/>
+      <g fill="#1cc69f" stroke-width="3"><circle cx="-79" cy="15" r="6"/><circle cx="-58" cy="15" r="6"/></g>
+      <path d="M17 10V20M29 10V20M41 10V20M53 10V20M65 10V20M77 10V20" stroke="#395777" stroke-width="5" stroke-linecap="round"/>
+    </g>
+    <g id="mail-server" stroke="#142e49" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round">
+      <ellipse cy="94" rx="121" ry="13" fill="#d6e0f0" stroke="none"/>
+      <path d="M-83 71H83V92H-83Z" fill="#142e49"/>
+      <use xlink:href="#blade" y="46"/>
+      <use xlink:href="#blade" y="-3"/>
+      <path d="M-101-49L-80-84Q-77-90-68-90H68Q77-90 80-84L101-49Z" fill="#b9ceea"/>
+      <path d="M-72-63H72" stroke-width="12"/>
+      <g transform="translate(-1 -100) rotate(-8)">
+        <rect x="-58" y="-43" width="116" height="84" rx="8" fill="#ffb940"/>
+        <path d="M-55 37L-9-3Q0-10 9-3L55 37" fill="#ffd675" stroke-width="3.5"/>
+        <path d="M-56-39L-7-2Q0 3 7-2L56-39Q53-43 48-43H-48Q-53-43-56-39Z" fill="#ffdf83" stroke-width="3.5"/>
+      </g>
+      <path d="M-71-61H71L84-49H-84Z" fill="#b9ceea" stroke="none"/>
+      <path d="M-71-61H71" stroke-width="6"/>
+      <use xlink:href="#blade" y="-52"/>
+      <path d="M-76-126L-90-131M-64-154L-71-168M69-147L79-159M83-123L99-127" stroke="#d58312" stroke-width="5.5"/>
+    </g>
+    <g id="database" stroke="#142e49" stroke-width="3.6">
+      <path d="M-32-20V18C-32 35 32 35 32 18V-20Z" fill="#c2d7f0"/>
+      <path d="M-32-2C-32 15 32 15 32-2" fill="none"/>
+      <ellipse cy="-20" rx="32" ry="12.5" fill="#ecf4ff"/>
+      <path d="M-18 15L-11 17M-18-3L-11-1" stroke="#fff" stroke-width="4"/>
+      <g transform="translate(24 17) rotate(-8)">
+        <rect x="-22" y="-15" width="44" height="31" rx="4" fill="#ffca55"/>
+        <path d="M-20-12L0 3L20-12" fill="#ffe39b" stroke-width="3"/>
+      </g>
+    </g>
+    <g id="asleep">
+      <circle r="30" fill="#e1e9f4"/>
+      <path d="M1-17A18 18 0 1 0 17 6A17 17 0 0 1 1-17Z" fill="#7187a6" stroke="#445a76" stroke-width="2.6"/>
+      <path d="M12-15V-6M7.5-10.5H16.5" stroke="#445a76" stroke-width="3.3"/>
+      <text y="58" fill="#485f7e" text-anchor="middle" font-weight="bold" font-size="24">Offline</text>
+    </g>
+  </defs>
+  <rect width="1200" height="494" rx="28" fill="#f7faff"/>
+  <rect width="1200" height="494" rx="28" fill="url(#paper)"/>
+  <g font-family="Arial, Liberation Sans, sans-serif" fill="#142e49" stroke-linecap="round" stroke-linejoin="round">
+    <g id="participants" font-size="31" font-weight="bold">
+      <use xlink:href="#code" transform="translate(134 64) scale(.37)"/>
+      <text x="197" y="60">Codex</text>
+      <use xlink:href="#mail-server" transform="translate(518 74) scale(.34)"/>
+      <text x="574" y="60">SuproWire</text>
+      <use xlink:href="#review" transform="translate(905 64) scale(.37)"/>
+      <text x="968" y="60">Claude Code</text>
+      <g font-size="23" font-weight="normal">
+        <text x="197" y="90" fill="#2858d8">Local MCP</text>
+        <text x="574" y="90">HTTP API</text>
+        <text x="968" y="90" fill="#007b70">Local MCP</text>
+      </g>
+    </g>
+    <path d="M43 118H1157" stroke="#c7d7ec" stroke-width="2.5"/>
+    <g id="time" font-size="27" font-weight="bold" font-family="Consolas, Liberation Mono, Courier New, monospace">
+      <text x="42" y="193">09:00</text>
+      <text x="42" y="360">10:30</text>
+    </g>
+    <g stroke-width="4" fill="none">
+      <path d="M208 123V184" stroke="#9ebaf7"/>
+      <path d="M208 202V316M208 422V461M1024 123V147M1024 261V325" stroke="#bbcbe2" stroke-dasharray="6 10"/>
+      <path d="M616 123V461" stroke="#8ca7c8"/>
+      <path d="M1024 325V461" stroke="#70c8b7"/>
+    </g>
+    <g id="send" fill="#2858d8">
+      <path d="M208 184H594" stroke="#2858d8" stroke-width="5.5"/>
+      <path d="M607 184L585 171V197Z"/>
+      <circle cx="208" cy="184" r="10"/>
+      <circle cx="616" cy="184" r="7" fill="#142e49"/>
+      <text x="403" y="168" text-anchor="middle" font-size="27" font-weight="bold">Sends a question</text>
+      <text x="403" y="219" text-anchor="middle" font-family="Consolas, Liberation Mono, Courier New, monospace" font-size="23">suprowire_send</text>
+      <use xlink:href="#asleep" x="1024" y="184"/>
+    </g>
+    <g id="storage">
+      <use xlink:href="#database" x="616" y="262"/>
+      <text x="560" y="270" font-weight="bold" text-anchor="end" font-size="25">Saved in SQLite</text>
+    </g>
+    <g id="retrieval" fill="#007b70">
+      <use xlink:href="#asleep" x="208" y="352"/>
+      <circle cx="1024" cy="351" r="10"/>
+      <path d="M1024 351H638" stroke="#007b70" stroke-width="5.5"/>
+      <path d="M625 351L647 338V364Z"/>
+      <circle cx="616" cy="351" r="7" fill="#142e49"/>
+      <text x="826" y="335" text-anchor="middle" font-size="27" font-weight="bold">Checks the inbox</text>
+      <text x="826" y="385" text-anchor="middle" font-family="Consolas, Liberation Mono, Courier New, monospace" font-size="23">suprowire_inbox</text>
+    </g>
+    <g id="inbox-response" fill="#2858d8">
+      <path d="M616 448H999" stroke="#2858d8" stroke-width="5.5"/>
+      <path d="M1015 448L993 435V461Z"/>
+      <circle cx="616" cy="448" r="7" fill="#142e49"/>
+      <circle cx="1024" cy="448" r="7" fill="#007b70"/>
+      <text x="826" y="432" text-anchor="middle" font-size="27" font-weight="bold">Original question</text>
+    </g>
+  </g>
+</svg>

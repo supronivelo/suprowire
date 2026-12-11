@@ -1,0 +1,236 @@
+//! Shared v1 wire formats and validation for the local client and server.
+pub mod attachment;
+pub mod files;
+pub mod images;
+
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use serde::Serialize;
+use serde_json::{Value, ser::Formatter};
+use sha2::{Digest, Sha256};
+use std::{
+    fmt,
+    io::{self, Write},
+};
+use uuid::Uuid;
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+/// Only safe messages cross the HTTP, MCP and terminal boundaries.
+#[derive(Debug)]
+pub struct Error {
+    pub status: u16,
+    pub code: String,
+    pub message: String,
+}
+
+impl Error {
+    pub fn new(status: u16, code: impl Into<String>, message: impl Into<String>) -> Self {
+        Self {
+            status,
+            code: code.into(),
+            message: message.into(),
+        }
+    }
+
+    pub fn invalid(field: &str) -> Self {
+        Self::new(400, "invalid_arguments", format!("Invalid {field}."))
+    }
+
+    pub fn local(code: &str, message: impl Into<String>) -> Self {
+        Self::new(0, code, message)
+    }
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for Error {}
+
+impl From<io::Error> for Error {
+    fn from(err: io::Error) -> Self {
+        Self::new(
+            500,
+            "io_error",
+            format!(
+                "Local I/O failed ({}). Check paths and permissions.",
+                err.kind()
+            ),
+        )
+    }
+}
+
+impl From<rusqlite::Error> for Error {
+    fn from(_: rusqlite::Error) -> Self {
+        Self::new(
+            503,
+            "storage_unavailable",
+            "Storage temporarily unavailable.",
+        )
+    }
+}
+
+impl From<tokio::task::JoinError> for Error {
+    fn from(_: tokio::task::JoinError) -> Self {
+        Self::new(500, "internal_error", "Internal error.")
+    }
+}
+
+pub fn name(s: &str) -> bool {
+    (1..=32).contains(&s.len())
+        && s.as_bytes()[0].is_ascii_lowercase()
+        && s.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-'))
+}
+
+pub fn address(s: &str) -> bool {
+    s.split_once('/')
+        .is_some_and(|(owner, agent)| name(owner) && name(agent))
+}
+
+pub fn token(s: &str) -> bool {
+    s.len() == 43
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+}
+
+pub fn new_token() -> Result<String> {
+    let mut bytes = [0; 32];
+    getrandom::fill(&mut bytes)
+        .map_err(|_| Error::new(500, "entropy", "Cannot generate a secure key."))?;
+    Ok(URL_SAFE_NO_PAD.encode(bytes))
+}
+
+pub fn canonical_id(s: &str) -> bool {
+    Uuid::try_parse(s).is_ok_and(|id| id.to_string() == s)
+}
+
+pub fn sha256(bytes: impl AsRef<[u8]>) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::with_capacity(64);
+    for b in Sha256::digest(bytes.as_ref()) {
+        write!(out, "{b:02x}").unwrap();
+    }
+    out
+}
+
+// Schema 1 stored SHA-256 of json.dumps(..., sort_keys=True). serde_json::Value
+// sorts object keys. Keep Python's separators, ASCII escaping and surrogate pairs
+// for receipts, pending profile fingerprints and notification ledger names.
+struct SchemaOne;
+impl Formatter for SchemaOne {
+    fn begin_array_value<W: ?Sized + Write>(&mut self, w: &mut W, first: bool) -> io::Result<()> {
+        if first { Ok(()) } else { w.write_all(b", ") }
+    }
+
+    fn begin_object_key<W: ?Sized + Write>(&mut self, w: &mut W, first: bool) -> io::Result<()> {
+        self.begin_array_value(w, first)
+    }
+
+    fn begin_object_value<W: ?Sized + Write>(&mut self, w: &mut W) -> io::Result<()> {
+        w.write_all(b": ")
+    }
+
+    fn write_string_fragment<W: ?Sized + Write>(&mut self, w: &mut W, s: &str) -> io::Result<()> {
+        for unit in s.encode_utf16() {
+            if unit < 0x7f {
+                w.write_all(&[unit as u8])?;
+            } else {
+                write!(w, "\\u{unit:04x}")?;
+            }
+        }
+        Ok(())
+    }
+}
+
+pub fn fingerprint(value: &Value) -> String {
+    let mut bytes = Vec::new();
+    value
+        .serialize(&mut serde_json::Serializer::with_formatter(
+            &mut bytes, SchemaOne,
+        ))
+        .expect("writing JSON to memory");
+    sha256(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use image::{DynamicImage, ImageFormat};
+    use serde_json::json;
+    use std::io::Cursor;
+
+    #[test]
+    fn schema_one_hashes_match_python_including_unicode() {
+        let send = json!(["relay_send",{"idempotency_key":"test-key","subject":"Řešení 📫",
+            "body":"A\n\"\t🔑 \u{7f}","attachment_ids":[],"to":"alice/review"}]);
+        assert_eq!(
+            fingerprint(&send),
+            "b25c0bda661a60574c843918fa4347704a9bd226c321f8cd467f2993dbad9cb3"
+        );
+        let url = "http://127.0.0.1:8080";
+        assert_eq!(
+            fingerprint(&json!([url, "team", "alice/review"])),
+            "dc148504933386b2d5b592d5afa056f07416848107741639ed814cf40d3ecb42"
+        );
+        assert_eq!(
+            fingerprint(&json!([url,null,"enroll",{"invitation":"I".repeat(43)}])),
+            "d098555633eefd1a95fe89dda5adfc14f5630c6c6556d9c1050269489c3c6152"
+        );
+    }
+
+    #[test]
+    fn credentials_and_names_have_distinct_grammars() {
+        let key = new_token().unwrap();
+        assert!(token(&key));
+        assert_ne!(key, new_token().unwrap());
+        for v in [
+            "",
+            "Aa",
+            "a/b",
+            "a.b",
+            "-bad",
+            "alice\n",
+            "čau",
+            "123",
+            &"a".repeat(33),
+        ] {
+            assert!(!name(v))
+        }
+        assert!(name(&"a".repeat(32)));
+        assert!(address("alice/qa_2"));
+        assert!(!address("team/alice/qa"));
+        assert!(canonical_id(&Uuid::new_v4().to_string()));
+        assert!(!canonical_id("A022675D-7B7A-4907-9F3F-43E3A7ED3E17"));
+    }
+
+    fn image_bytes(fmt: ImageFormat, w: u32, h: u32) -> Vec<u8> {
+        let mut bytes = Cursor::new(Vec::new());
+        DynamicImage::new_rgb8(w, h)
+            .write_to(&mut bytes, fmt)
+            .unwrap();
+        bytes.into_inner()
+    }
+
+    #[test]
+    fn images_must_decode_in_the_declared_format() {
+        for (fmt, mime) in [
+            (ImageFormat::Png, "image/png"),
+            (ImageFormat::Jpeg, "image/jpeg"),
+            (ImageFormat::WebP, "image/webp"),
+        ] {
+            let raw = image_bytes(fmt, 3, 2);
+            images::check(&raw, mime).unwrap();
+            assert!(images::check(&raw[..raw.len() / 2], mime).is_err());
+            for wrong in ["image/png", "image/jpeg", "image/webp", "image/gif"] {
+                if wrong != mime {
+                    assert!(images::check(&raw, wrong).is_err())
+                }
+            }
+        }
+        assert!(images::check(&image_bytes(ImageFormat::Png, 8193, 1), "image/png").is_err());
+        assert!(images::check(&vec![0; images::MAX_BYTES + 1], "image/jpeg").is_err());
+    }
+}

@@ -1,0 +1,327 @@
+//! One exact origin and one principal. Neither transport follows redirects.
+use http_body_util::{BodyExt, Full};
+use hyper::{
+    Request, Response,
+    body::{Bytes, Incoming},
+    header,
+};
+use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
+use hyper_util::{
+    client::legacy::{Client as HttpClient, connect::HttpConnector},
+    rt::TokioExecutor,
+};
+use serde_json::{Value, json};
+use std::{
+    net::{IpAddr, Ipv6Addr},
+    time::Duration,
+};
+use suprowire::{Error, Result, attachment, canonical_id, token};
+use tokio::{net::TcpStream, time::timeout};
+use tokio_tungstenite::{
+    MaybeTlsStream, WebSocketStream, connect_async_with_config,
+    tungstenite::{self, client::IntoClientRequest, protocol::WebSocketConfig},
+};
+
+const MAX_RESPONSE: usize = 8 * 1024 * 1024;
+const TRANSFER_TIMEOUT: Duration = Duration::from_secs(150);
+pub type Events = WebSocketStream<MaybeTlsStream<TcpStream>>;
+
+pub fn origin(value: &str) -> Result<String> {
+    let bad = || {
+        Error::local(
+            "invalid_url",
+            "Use an HTTPS origin or an HTTP loopback origin.",
+        )
+    };
+    let value = value.strip_suffix('/').unwrap_or(value);
+    let (scheme, authority) = value.split_once("://").ok_or_else(bad)?;
+    if !matches!(scheme, "http" | "https") {
+        return Err(bad());
+    }
+    let (host, port) = if let Some(ip) = authority.strip_prefix('[') {
+        let (ip, suffix) = ip.split_once(']').ok_or_else(bad)?;
+        ip.parse::<Ipv6Addr>().map_err(|_| bad())?;
+        (
+            ip,
+            if suffix.is_empty() {
+                None
+            } else {
+                Some(suffix.strip_prefix(':').ok_or_else(bad)?)
+            },
+        )
+    } else {
+        let (host, port) = authority
+            .split_once(':')
+            .map_or((authority, None), |(h, p)| (h, Some(p)));
+        if host.is_empty()
+            || host.starts_with('.')
+            || host.contains("..")
+            || !host
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+        {
+            return Err(bad());
+        }
+        (host, port)
+    };
+    if let Some(p) = port
+        && (!p.bytes().all(|b| b.is_ascii_digit()) || p.parse::<u16>().unwrap_or(0) == 0)
+    {
+        return Err(bad());
+    }
+    if scheme == "http"
+        && !host.eq_ignore_ascii_case("localhost")
+        && !host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
+    {
+        return Err(bad());
+    }
+    Ok(value.to_ascii_lowercase())
+}
+
+#[derive(Clone)]
+enum Transport {
+    Local(HttpClient<HttpConnector, Full<Bytes>>),
+    Tls(HttpClient<HttpsConnector<HttpConnector>, Full<Bytes>>),
+}
+
+#[derive(Clone)]
+pub struct Client {
+    pub url: String,
+    pub token: Option<String>,
+    http: Transport,
+}
+
+fn network() -> Error {
+    Error::local("network_error", "Could not confirm the SuproWire request.")
+}
+pub fn bad_response() -> Error {
+    Error::local("bad_response", "Invalid response from SuproWire.")
+}
+
+impl Client {
+    pub fn new(url: &str, key: Option<String>) -> Result<Self> {
+        let url = origin(url)?;
+        if key.as_ref().is_some_and(|s| !token(s)) {
+            return Err(Error::local(
+                "invalid_profile",
+                "Invalid profile credential.",
+            ));
+        }
+        let mut connector = HttpConnector::new();
+        connector.set_connect_timeout(Some(Duration::from_secs(10)));
+        let builder = HttpClient::builder(TokioExecutor::new());
+        let http = if url.starts_with("https://") {
+            connector.enforce_http(false);
+            let tls = HttpsConnectorBuilder::new()
+                .with_native_roots()?
+                .https_only()
+                .enable_http1()
+                .wrap_connector(connector);
+            Transport::Tls(builder.build(tls))
+        } else {
+            Transport::Local(builder.build(connector))
+        };
+        Ok(Self {
+            url,
+            token: key,
+            http,
+        })
+    }
+
+    fn authorization(&self) -> Result<header::HeaderValue> {
+        let key = self
+            .token
+            .as_ref()
+            .ok_or_else(|| Error::local("unauthorized", "Select a profile for this action."))?;
+        let mut header =
+            header::HeaderValue::from_str(&format!("Bearer {key}")).map_err(|_| bad_response())?;
+        header.set_sensitive(true);
+        Ok(header)
+    }
+
+    pub async fn call(&self, action: &str, args: Value) -> Result<Value> {
+        let body = serde_json::to_vec(&args).map_err(|_| Error::invalid("request"))?;
+        drop(args);
+        timeout(Duration::from_secs(45), async {
+            let response = self.post(action, body, None).await?;
+            json_response(response).await
+        })
+        .await
+        .map_err(|_| network())?
+    }
+
+    pub async fn upload_file(&self, meta: &attachment::Upload, bytes: Vec<u8>) -> Result<Value> {
+        let header = attachment::encode(meta)?;
+        timeout(TRANSFER_TIMEOUT, async {
+            let res = self
+                .post("suprowire_upload_file", bytes, Some(header))
+                .await?;
+            json_response(res).await
+        })
+        .await
+        .map_err(|_| network())?
+    }
+
+    pub async fn get_file(&self, id: &str) -> Result<(Value, Vec<u8>)> {
+        if !canonical_id(id) {
+            return Err(Error::invalid("attachment_id"));
+        }
+        let body = json!({"attachment_id":id}).to_string().into_bytes();
+        timeout(TRANSFER_TIMEOUT, async {
+            let res = self.post("suprowire_get_file", body, None).await?;
+            if res
+                .headers()
+                .get(header::CONTENT_TYPE)
+                .is_none_or(|v| v != attachment::BINARY)
+                || res.headers().contains_key(header::CONTENT_ENCODING)
+            {
+                return Err(bad_response());
+            }
+            let mut headers = res.headers().get_all(attachment::HEADER).iter();
+            let header = headers
+                .next()
+                .and_then(|v| v.to_str().ok())
+                .filter(|_| headers.next().is_none())
+                .ok_or_else(bad_response)?;
+            let info: Value = attachment::decode(header).map_err(|_| bad_response())?;
+            if info["id"] != id {
+                return Err(bad_response());
+            }
+            let size = info["size_bytes"]
+                .as_u64()
+                .filter(|n| *n <= attachment::MAX_BYTES as u64)
+                .ok_or_else(bad_response)? as usize;
+            let bytes = read_bounded(res, size).await?;
+            if bytes.len() != size {
+                return Err(bad_response());
+            }
+            Ok((info, bytes))
+        })
+        .await
+        .map_err(|_| network())?
+    }
+
+    async fn post(
+        &self,
+        action: &str,
+        body: Vec<u8>,
+        meta: Option<String>,
+    ) -> Result<Response<Incoming>> {
+        if action.is_empty() || !action.bytes().all(|b| b.is_ascii_lowercase() || b == b'_') {
+            return Err(Error::invalid("action"));
+        }
+        let mut request = Request::post(format!("{}/v1/{action}", self.url))
+            .header(header::ACCEPT_ENCODING, "identity");
+        request = if let Some(header) = meta {
+            request
+                .header(header::CONTENT_TYPE, attachment::BINARY)
+                .header(attachment::HEADER, header)
+        } else {
+            request.header(header::CONTENT_TYPE, "application/json")
+        };
+        if action != "enroll" {
+            request = request.header(header::AUTHORIZATION, self.authorization()?);
+        }
+        let req = request
+            .body(Full::new(Bytes::from(body)))
+            .map_err(|_| network())?;
+        let res = match &self.http {
+            Transport::Local(http) => http.request(req).await,
+            Transport::Tls(http) => http.request(req).await,
+        }
+        .map_err(|_| network())?;
+        let status = res.status();
+        if status.is_redirection() {
+            return Err(Error::new(
+                status.as_u16(),
+                "redirect",
+                "SuproWire redirects are disabled.",
+            ));
+        }
+        if !status.is_success() {
+            let error = json_response(res).await?;
+            // Never echo server-provided free text. It can contain credentials.
+            let code = error["error"]["code"]
+                .as_str()
+                .filter(|s| {
+                    (1..=40).contains(&s.len())
+                        && s.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
+                })
+                .unwrap_or("request_failed");
+            return Err(Error::new(
+                status.as_u16(),
+                code,
+                format!(
+                    "SuproWire rejected the request ({}, {code}).",
+                    status.as_u16()
+                ),
+            ));
+        }
+        Ok(res)
+    }
+
+    pub async fn events(&self) -> Result<Events> {
+        let url = format!("{}/v1/events", self.url.replacen("http", "ws", 1));
+        let mut req = url.into_client_request().map_err(|_| network())?;
+        req.headers_mut()
+            .insert(header::AUTHORIZATION, self.authorization()?);
+        let config = WebSocketConfig::default()
+            .max_message_size(Some(4096))
+            .max_frame_size(Some(4096));
+        match timeout(
+            Duration::from_secs(10),
+            connect_async_with_config(req, Some(config), true),
+        )
+        .await
+        {
+            Ok(Ok((socket, _))) => Ok(socket),
+            Ok(Err(tungstenite::Error::Http(res))) => {
+                let status = res.status();
+                if status.is_redirection() {
+                    return Err(Error::new(
+                        status.as_u16(),
+                        "redirect",
+                        "SuproWire redirects are disabled.",
+                    ));
+                }
+                Err(Error::new(
+                    status.as_u16(),
+                    "handshake",
+                    format!("WebSocket handshake failed ({status})."),
+                ))
+            }
+            _ => Err(network()),
+        }
+    }
+}
+
+async fn read_bounded(res: Response<Incoming>, limit: usize) -> Result<Vec<u8>> {
+    let len = res
+        .headers()
+        .get(header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok()?.parse::<usize>().ok())
+        .unwrap_or_default();
+    if len > limit {
+        return Err(bad_response());
+    }
+    let mut body = res.into_body();
+    let mut bytes = Vec::with_capacity(len);
+    while let Some(frame) = body.frame().await {
+        if let Ok(chunk) = frame.map_err(|_| network())?.into_data() {
+            if chunk.len() > limit - bytes.len() {
+                return Err(bad_response());
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+    }
+    Ok(bytes)
+}
+
+async fn json_response(res: Response<Incoming>) -> Result<Value> {
+    let bytes = read_bounded(res, MAX_RESPONSE).await?;
+    let value: Value = serde_json::from_slice(&bytes).map_err(|_| bad_response())?;
+    if !value.is_object() {
+        return Err(bad_response());
+    }
+    Ok(value)
+}
