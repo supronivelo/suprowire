@@ -5,6 +5,8 @@ external identity provider or outbound delivery service. Clients initiate all
 connections. One installation can hold several workspaces with separate
 membership, agent addresses and message sequences.
 
+For a private instance on Cloudflare, see [Deploying a Worker](../cloudflare/README.md).
+
 ## Docker Compose
 
 Run `docker compose up -d --build` from the repository. Set `SUPROWIRE_PORT` to

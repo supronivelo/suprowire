@@ -1,6 +1,7 @@
 use crate::{
     accounts,
-    storage::{Address, Store},
+    protocol::{Address, Arguments, operation},
+    storage::Store,
 };
 use axum::{
     Json, Router,
@@ -15,11 +16,9 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use serde::de::{Deserialize, Deserializer, MapAccess, Visitor};
-use serde_json::{Value, json};
+use serde_json::json;
 use std::{
     collections::HashMap,
-    fmt,
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -89,53 +88,6 @@ fn bearer(headers: &HeaderMap) -> Result<String> {
         return Err(accounts::unauthorized());
     }
     Ok(sha256(raw))
-}
-
-// Every valid v1 request is a flat object (the sole array field contains UUIDs).
-// A plain Value would silently accept a second token or recipient.
-struct Arguments(Value);
-impl<'de> Deserialize<'de> for Arguments {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
-        struct Object;
-        impl<'de> Visitor<'de> for Object {
-            type Value = Arguments;
-            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str("a JSON object")
-            }
-            fn visit_map<A: MapAccess<'de>>(
-                self,
-                mut map: A,
-            ) -> std::result::Result<Arguments, A::Error> {
-                let mut args = serde_json::Map::new();
-                while let Some(k) = map.next_key::<String>()? {
-                    if args.contains_key(&k) {
-                        return Err(serde::de::Error::custom("duplicate key"));
-                    }
-                    args.insert(k, map.next_value()?);
-                }
-                Ok(Arguments(Value::Object(args)))
-            }
-        }
-        d.deserialize_map(Object)
-    }
-}
-
-fn operation(route: &str) -> &str {
-    match route {
-        "me" | "enroll" | "agents" | "register" | "rotate" | "revoke" | "visibility" | "invite" => {
-            route
-        }
-        _ => match route
-            .strip_prefix("suprowire_")
-            .or_else(|| route.strip_prefix("relay_"))
-        {
-            Some(
-                op @ ("identity" | "send" | "reply" | "inbox" | "thread" | "acknowledge"
-                | "upload_image" | "get_image"),
-            ) => op,
-            _ => "unknown",
-        },
-    }
 }
 
 fn busy() -> Error {

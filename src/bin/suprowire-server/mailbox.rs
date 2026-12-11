@@ -1,11 +1,10 @@
 //! Two-party mailboxes. The caller supplies an authenticated agent and transaction.
 use crate::accounts::{Agent, timestamp};
+use crate::db::{self, Connection, OptionalExtension, Params, Row, params};
 use base64::{Engine, engine::general_purpose::STANDARD};
-use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use suprowire::{Error, Result, address, attachment, canonical_id, fingerprint, images, sha256};
-use time::OffsetDateTime;
 use uuid::Uuid;
 
 const CONTACTS: &str = "SELECT id,owner || '/' || name AS agent FROM agents
@@ -28,7 +27,7 @@ fn conflict() -> Error {
     )
 }
 fn now() -> String {
-    timestamp(OffsetDateTime::now_utc())
+    timestamp(crate::accounts::now_utc())
 }
 fn id() -> String {
     Uuid::new_v4().to_string()
@@ -55,7 +54,7 @@ fn identity(db: &Connection, a: &Agent) -> Result<Value> {
         .query_map(params![a.workspace, a.id, a.owner, a.visibility], |r| {
             Ok(json!({"agent":r.get::<_,String>(1)?}))
         })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
+        .collect::<db::Result<Vec<_>>>()?;
     Ok(json!({"workspace":a.workspace,"agent":a.address,"contacts":contacts}))
 }
 
@@ -75,7 +74,7 @@ fn thread(db: &Connection, a: &Agent, tid: &str) -> Result<Value> {
     .ok_or_else(missing)
 }
 
-fn metadata(row: &Row<'_>, i: usize) -> rusqlite::Result<Value> {
+fn metadata(row: &Row<'_>, i: usize) -> db::Result<Value> {
     Ok(json!({
         "id": row.get::<_, String>(i)?,
         "filename": row.get::<_, String>(i+1)?,
@@ -101,7 +100,9 @@ fn messages(db: &Connection, filter: &str, values: impl Params) -> Result<Vec<Va
     let mut rows = stmt.query(values)?;
     let mut result: Vec<Value> = Vec::new();
     while let Some(r) = rows.next()? {
-        let mid = r.get_ref(0)?.as_str().map_err(|_| missing())?;
+        #[cfg(target_arch = "wasm32")]
+        let r = &r;
+        let mid: String = r.get(0)?;
         if result.last().is_none_or(|m| m["id"] != mid) {
             result.push(json!({
                 "id": mid,
@@ -116,7 +117,7 @@ fn messages(db: &Connection, filter: &str, values: impl Params) -> Result<Vec<Va
                 "attachments": [],
             }));
         }
-        if !matches!(r.get_ref(9)?, rusqlite::types::ValueRef::Null) {
+        if r.get::<_, Option<String>>(9)?.is_some() {
             result.last_mut().unwrap()["attachments"]
                 .as_array_mut()
                 .unwrap()
@@ -375,12 +376,21 @@ fn save_attachment(
     if mime != attachment::BINARY {
         images::check(raw, mime)?;
     }
+    let file_id = id();
+    // Durable Object SQLite limits the size of one row. The additional chunks
+    // are committed in the same transaction as the first chunk and metadata.
+    #[cfg(target_arch = "wasm32")]
+    let first = &raw[..raw.len().min(db::CHUNK)];
+    #[cfg(not(target_arch = "wasm32"))]
+    let first = raw;
     let info = db.query_row(
         "INSERT INTO images(id,agent_id,filename,mime_type,size_bytes,sha256,created_at,idempotency_key,data)
          VALUES(?,?,?,?,?,?,?,?,?) RETURNING id,filename,mime_type,size_bytes,sha256,created_at",
-        params![id(), a.id, filename, mime, raw.len() as i64, hash, now(), k, raw],
+        params![file_id, a.id, filename, mime, raw.len() as i64, hash, now(), k, first],
         |r| metadata(r, 0),
     )?;
+    #[cfg(target_arch = "wasm32")]
+    db.write_parts(&file_id, &raw[first.len()..])?;
     Ok(json!({"attachment":info,"replayed":false}))
 }
 
@@ -411,6 +421,13 @@ pub fn get_attachment(
     } else {
         images::MAX_BYTES
     };
+    #[cfg(target_arch = "wasm32")]
+    let raw = db.read_parts(
+        file_id,
+        raw,
+        info["size_bytes"].as_u64().unwrap_or_default() as usize,
+        limit,
+    )?;
     if raw.len() > limit || info["size_bytes"] != raw.len() || info["sha256"] != sha256(&raw) {
         return Err(if binary {
             Error::new(500, "corrupt_file", "File integrity check failed.")

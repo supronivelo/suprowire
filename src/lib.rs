@@ -1,5 +1,6 @@
 //! Shared v1 wire formats and validation for the local client and server.
 pub mod attachment;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod files;
 pub mod images;
 
@@ -12,6 +13,8 @@ use std::{
     io::{self, Write},
 };
 use uuid::Uuid;
+
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -62,6 +65,7 @@ impl From<io::Error> for Error {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl From<rusqlite::Error> for Error {
     fn from(_: rusqlite::Error) -> Self {
         Self::new(
@@ -72,6 +76,7 @@ impl From<rusqlite::Error> for Error {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl From<tokio::task::JoinError> for Error {
     fn from(_: tokio::task::JoinError) -> Self {
         Self::new(500, "internal_error", "Internal error.")

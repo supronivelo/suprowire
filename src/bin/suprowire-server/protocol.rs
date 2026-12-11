@@ -1,0 +1,80 @@
+//! Shared v1 wire protocol. Each call runs inside a single storage transaction.
+use crate::{accounts, db::Connection, mailbox};
+use serde::de::{Deserialize, Deserializer, MapAccess, Visitor};
+use serde_json::Value;
+use std::fmt;
+use suprowire::Result;
+
+// Every valid v1 request is a flat object (the sole array field contains UUIDs).
+// A plain Value would silently accept a second token or recipient.
+pub struct Arguments(pub Value);
+impl<'de> Deserialize<'de> for Arguments {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        struct Object;
+        impl<'de> Visitor<'de> for Object {
+            type Value = Arguments;
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a JSON object")
+            }
+            fn visit_map<A: MapAccess<'de>>(
+                self,
+                mut map: A,
+            ) -> std::result::Result<Arguments, A::Error> {
+                let mut args = serde_json::Map::new();
+                while let Some(k) = map.next_key::<String>()? {
+                    if args.contains_key(&k) {
+                        return Err(serde::de::Error::custom("duplicate key"));
+                    }
+                    args.insert(k, map.next_value()?);
+                }
+                Ok(Arguments(Value::Object(args)))
+            }
+        }
+        d.deserialize_map(Object)
+    }
+}
+
+pub fn operation(route: &str) -> &str {
+    match route {
+        "me" | "enroll" | "agents" | "register" | "rotate" | "revoke" | "visibility" | "invite" => {
+            route
+        }
+        _ => match route
+            .strip_prefix("suprowire_")
+            .or_else(|| route.strip_prefix("relay_"))
+        {
+            Some(
+                op @ ("identity" | "send" | "reply" | "inbox" | "thread" | "acknowledge"
+                | "upload_image" | "get_image"),
+            ) => op,
+            _ => "unknown",
+        },
+    }
+}
+
+pub type Address = (String, String);
+pub struct Outcome {
+    pub data: Value,
+    pub recipient: Option<Address>,
+}
+
+pub fn call(db: &Connection, key: &str, action: &str, args: Value) -> Result<Outcome> {
+    let mut recipient = None;
+    let data = match action {
+        "enroll" => accounts::enroll(db, args)?,
+        "identity" | "send" | "reply" | "inbox" | "thread" | "acknowledge" | "upload_image"
+        | "get_image" => {
+            let agent = accounts::authenticate(db, key)?;
+            let data = mailbox::dispatch(db, &agent, action, args)?;
+            if matches!(action, "send" | "reply") && data["replayed"] == false {
+                recipient = Some((
+                    agent.workspace,
+                    data["message"]["recipient"].as_str().unwrap().to_owned(),
+                ));
+            }
+            data
+        }
+        _ => accounts::manage(db, key, action, args)?,
+    };
+    Ok(Outcome { data, recipient })
+}

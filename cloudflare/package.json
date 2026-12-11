@@ -1,0 +1,7 @@
+{
+  "name": "suprowire-cloud-tests",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test test.mjs" },
+  "devDependencies": { "miniflare": "5.20261208.1" }
+}

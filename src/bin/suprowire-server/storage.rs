@@ -1,6 +1,9 @@
 //! SQLite schema 1. One writer, reusable read connections and a single snapshot
 //! per request. No locks or database handles cross an async suspension point.
-use crate::{accounts, mailbox};
+use crate::{
+    accounts, mailbox,
+    protocol::{self, Address, Outcome},
+};
 use rusqlite::{Connection, OpenFlags, TransactionBehavior, backup::Backup};
 use serde_json::Value;
 use std::{
@@ -9,12 +12,6 @@ use std::{
     time::Duration,
 };
 use suprowire::{Error, Result, attachment, files};
-
-pub type Address = (String, String);
-pub struct Outcome {
-    pub data: Value,
-    pub recipient: Option<Address>,
-}
 
 fn connect(path: &Path) -> Result<Connection> {
     let db = Connection::open_with_flags(
@@ -154,25 +151,9 @@ impl Store {
             } else {
                 TransactionBehavior::Immediate
             })?;
-            let mut recipient = None;
-            let data = match action {
-                "enroll" => accounts::enroll(&tx, args)?,
-                "identity" | "send" | "reply" | "inbox" | "thread" | "acknowledge"
-                | "upload_image" | "get_image" => {
-                    let agent = accounts::authenticate(&tx, key)?;
-                    let data = mailbox::dispatch(&tx, &agent, action, args)?;
-                    if matches!(action, "send" | "reply") && data["replayed"] == false {
-                        recipient = Some((
-                            agent.workspace,
-                            data["message"]["recipient"].as_str().unwrap().to_owned(),
-                        ));
-                    }
-                    data
-                }
-                _ => accounts::manage(&tx, key, action, args)?,
-            };
+            let outcome = protocol::call(&tx, key, action, args)?;
             tx.commit()?;
-            Ok(Outcome { data, recipient })
+            Ok(outcome)
         };
         if readonly {
             self.read(run)

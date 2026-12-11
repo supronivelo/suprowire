@@ -1,7 +1,9 @@
 mod accounts;
 mod http;
 mod mailbox;
+mod protocol;
 mod storage;
+use rusqlite as db;
 
 use accounts::Mode;
 use clap::{Parser, Subcommand};

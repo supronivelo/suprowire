@@ -1,4 +1,4 @@
-use rusqlite::{Connection, OptionalExtension, params};
+use crate::db::{self, Connection, OptionalExtension, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use suprowire::{Error, Result, name, new_token, sha256, token};
@@ -11,6 +11,17 @@ pub struct Agent {
     pub owner: String,
     pub address: String,
     pub visibility: String,
+}
+
+pub fn now_utc() -> OffsetDateTime {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        OffsetDateTime::now_utc()
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        OffsetDateTime::from_unix_timestamp_nanos(js_sys::Date::now() as i128 * 1_000_000).unwrap()
+    }
 }
 
 pub fn timestamp(t: OffsetDateTime) -> String {
@@ -72,6 +83,7 @@ pub fn disable(db: &Connection, workspace: &str, owner: &str) -> Result<()> {
     Ok(())
 }
 
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub enum Mode {
     Bootstrap,
     Recover,
@@ -81,7 +93,7 @@ pub enum Mode {
 pub fn invite(db: &Connection, workspace: &str, owner: &str, mode: Mode) -> Result<Value> {
     valid_name(workspace)?;
     valid_name(owner)?;
-    let now = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();
+    let now = now_utc().replace_nanosecond(0).unwrap();
     let role = match mode {
         Mode::Bootstrap => {
             if db
@@ -152,7 +164,7 @@ pub fn enroll(db: &Connection, args: Value) -> Result<Value> {
         .query_row(
             "SELECT workspace,owner,role,token_hash IS NOT NULL FROM owners WHERE invitation_hash=?
          AND (token_hash=? OR (token_hash IS NULL AND expires>?))",
-            params![invitation, key, OffsetDateTime::now_utc().unix_timestamp()],
+            params![invitation, key, now_utc().unix_timestamp()],
             |r| Ok((owner_info(r)?, r.get::<_, bool>(3)?)),
         )
         .optional()?
@@ -176,7 +188,7 @@ pub fn enroll(db: &Connection, args: Value) -> Result<Value> {
     Ok(identity)
 }
 
-fn owner_info(row: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
+fn owner_info(row: &db::Row<'_>) -> db::Result<Value> {
     let workspace: String = row.get(0)?;
     let owner: String = row.get(1)?;
     let role: String = row.get(2)?;
@@ -298,7 +310,7 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
                     let active: bool = r.get(2)?;
                     Ok(json!({"agent":address,"visibility":visibility,"active":active}))
                 })?
-                .collect::<rusqlite::Result<Vec<_>>>()?;
+                .collect::<db::Result<Vec<_>>>()?;
             return Ok(json!({"agents":agents}));
         }
         Manage::Invite { owner } => {

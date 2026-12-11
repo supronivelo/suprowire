@@ -258,14 +258,32 @@ async fn connected(
     let mut socket = client.events().await?;
     let mut refresh = interval(Duration::from_secs(240));
     refresh.tick().await;
+    // A hibernating server can answer control frames without waking its
+    // mailbox. Probe an idle connection once before treating it as lost.
+    let mut probing = false;
     loop {
         let frame = tokio::select! {
             _ = refresh.tick() => {
                 ledger.catch_up(client, target).await?;
                 continue;
             }
-            next = timeout(Duration::from_secs(90), socket.next()) => next,
+            next = timeout(Duration::from_secs(45), socket.next()) => next,
         };
+        if frame.is_err() && !probing {
+            if !matches!(
+                timeout(
+                    Duration::from_secs(5),
+                    socket.send(Message::Ping(Default::default()))
+                )
+                .await,
+                Ok(Ok(()))
+            ) {
+                return Ok(());
+            }
+            probing = true;
+            continue;
+        }
+        probing = false;
         match frame {
             Ok(Some(Ok(Message::Text(s)))) => {
                 let v: Value = serde_json::from_str(&s).map_err(|_| bad_response())?;

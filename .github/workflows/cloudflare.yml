@@ -1,0 +1,55 @@
+name: Deploy SuproWire to Cloudflare
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: suprowire-sn
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: suprowire-sn
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install Rust and verified wasm-bindgen
+        run: |
+          set -euo pipefail
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy --target wasm32-unknown-unknown
+          rustup default stable
+          cd "$RUNNER_TEMP"
+          pkg=wasm-bindgen-0.2.130-x86_64-unknown-linux-musl
+          curl --retry 3 -fsSL "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/$pkg.tar.gz" -o bindgen.tar.gz
+          echo "9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f  bindgen.tar.gz" | sha256sum -c -
+          tar xzf bindgen.tar.gz "$pkg/wasm-bindgen"
+          echo "$RUNNER_TEMP/$pkg" >> "$GITHUB_PATH"
+      - name: Build and test Rust in the Workers runtime
+        working-directory: cloudflare
+        run: |
+          set -euo pipefail
+          cargo fmt -- --check
+          cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings
+          ./build.sh
+          npm ci --no-fund --ignore-scripts
+          npm test
+      - name: Deploy and verify the private instance
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          SUPROWIRE_WORKER: ${{ vars.SUPROWIRE_WORKER }}
+          SUPROWIRE_HOST: ${{ vars.SUPROWIRE_HOST }}
+          SUPROWIRE_WORKSPACE: ${{ vars.SUPROWIRE_WORKSPACE }}
+          SUPROWIRE_OWNER: ${{ vars.SUPROWIRE_OWNER }}
+          SUPROWIRE_OWNER_SHA256: ${{ secrets.SUPROWIRE_OWNER_SHA256 }}
+        run: node cloudflare/deploy.mjs
