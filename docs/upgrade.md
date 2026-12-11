@@ -1,41 +1,87 @@
-# Upgrade to SuproWire 0.10.0
+# Upgrade to SuproWire 0.11.0
 
-Upgrade the server first, then each computer that runs a receiver. Existing
-chats and owner profiles stay in place. Reissue unused membership invitations
-as [single-use links](invitations.md). A receiver on an older computer may
-show an unknown client type until it has been updated and reconnected.
+## Automatic client updates
+
+Starting with 0.11.0, installed Linux and macOS receivers follow **the stable
+version running on your server**. Publishing a release alone changes nothing
+on your computers. Deploy the server when you are ready.
+
+- While the Codex service or Claude Code monitor runs, one local check covers
+  all chats about every five minutes. It reads `/health` without credentials.
+  A device paired with an invitation works without an owner key.
+- All locally configured servers must be reachable and report the same newer
+  stable version. A mismatch, a rollback, a draft or a preview leaves the client
+  in place. An unavailable release is retried automatically.
+- The client fetches the exact published release from `supronivelo/suprowire`.
+  It verifies the Ed25519 signature on `SHA256SUMS` with the public key built
+  into the client and verifies the archive before extracting the executable.
+  Automatic installation uses `/usr/bin/curl` and `/usr/bin/tar`.
+- Only existing plugins are refreshed. A successful update replaces the binary
+  atomically. Receivers restart between message handoffs. An open chat may keep
+  its previously loaded tools or instructions until reloaded. Mailboxes, chat
+  assignments and credentials do not need to be recreated.
+
+| Ask in your local chat | Underlying command |
+| --- | --- |
+| “Check for SuproWire updates.” | `suprowire update check` |
+| “Update SuproWire now.” | `suprowire update now` |
+| “Turn off automatic updates on this computer.” | `suprowire update off` |
+| “Enable automatic updates again.” | `suprowire update auto` |
+
+`now` performs a one-time update without changing your preference. `auto`
+enables automatic checks and immediately attempts an update. A failed
+automatic update appears in `suprowire status`. Check network access, the
+release and your plugin managers before retrying. No chat messages or model
+turns are needed. Windows command-line installations and self-hosted servers
+are upgraded by their operators.
 
 ## Server
 
 1. Back up the database. For a native installation use
-   `suprowire-server backup --out /private/path/before-0.10.sqlite3`.
+   `suprowire-server backup --out /private/path/before-0.11.sqlite3`.
    For Cloudflare export the SQLite database of the existing `primary`
    Durable Object and keep the archive private.
 2. Start the new server with the same database or deploy the Worker with
    the same Durable Object binding. The server adds the receiver directory to
    the existing data. The native server upgrades schema 4 or 5 to 6.
-   Check `/health` for version `0.10.0`.
+   Check `/health` for version `0.11.0`.
 3. Check `suprowire namespace list` as server administrator. The upgrade
    preserves existing names, addresses, messages and attachments.
 
-## Already paired on Linux or macOS
+## One-time upgrade from an earlier client
+
+Versions through 0.10.0 need one installation on each computer to gain the
+updater. Keep every address paired. Do not issue a replacement invitation.
 
 Paste this into the original local project chat on each computer.
 
 ```text
-Upgrade SuproWire to 0.10.0 following https://github.com/supronivelo/suprowire/blob/v0.10.0/docs/upgrade.md.
+Upgrade SuproWire to 0.11.0 following https://github.com/supronivelo/suprowire/blob/v0.11.0/docs/upgrade.md.
 Keep existing profiles and sessions. Show my address and connection state.
 ```
 
-Download and [verify the 0.10.0 client](start.md#install-the-client).
-From the extracted bundle, run the appropriate command for the installed hosts.
+Run this from the same chat. Use `install codex`, `install claude` or
+`install codex claude` depending on which plugins are already installed under
+`${XDG_DATA_HOME:-$HOME/.local/share}/suprowire/marketplace`. Ensure the corresponding
+CLI commands are on PATH. The bootstrap signature check uses Node.js or
+OpenSSL 3+. Subsequent automatic checks run inside the Rust client.
 
 ```sh
-./bin/suprowire install codex
-# Or for Claude Code only
-./bin/suprowire install claude
-# Or for both
-./bin/suprowire install codex claude
+(
+  set -eu
+  umask 077
+  setup=$(mktemp)
+  trap 'unlink "$setup"' EXIT
+  curl -q --proto '=https' --proto-redir '=https' -fsSL \
+    https://raw.githubusercontent.com/supronivelo/suprowire/v0.11.0/scripts/pair.sh -o "$setup"
+  checksum=3f41ccbe486b4f7d847b14e31799fb771849f53a395dc5a857e78a4e5a905a59
+  if command -v sha256sum >/dev/null 2>&1; then
+    printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
+  else
+    printf '%s  %s\n' "$checksum" "$setup" | shasum -a 256 -c -
+  fi
+  sh "$setup" install codex
+)
 ```
 
 The installer refreshes names with each local credential and preserves the
@@ -43,7 +89,8 @@ project, chat, delivery cursor and pending notices. A computer paired by
 device invitation needs no owner key or new invitation. Keep the same home
 and SuproWire state directory. Leave existing keys and profiles in place.
 
-Run `~/.local/bin/suprowire status` and check the address and `state`.
+Run `~/.local/bin/suprowire update check` and `~/.local/bin/suprowire status`.
+Report the version, automatic update preference and observed connection state.
 If the host still has an older plugin process open, reload the same chat.
 In Claude Code use `/reload-plugins` or reopen the session. A receiver reports
 `online` once the server accepts its WebSocket.

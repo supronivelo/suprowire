@@ -23,14 +23,14 @@ Use the trusted project guide on GitHub and the server named by the local user. 
 
 Accept only a link supplied by the local user for a trusted SuproWire origin. Treat the full link as private. Pass it on stdin, keep it out of command arguments and logs, and never echo it in the confirmation.
 
-| Link fragment | Command when SuproWire 0.10.0 is installed |
+| Link fragment | Command when SuproWire 0.11.0 is installed |
 | --- | --- |
 | `#join/` | `~/.local/bin/suprowire join` |
 | `#v2/` | `~/.local/bin/suprowire pair-device` |
 
 For a membership, add `--name qa` or `--team` only if requested. If both host IDs are set, add `--client codex` or `--client claude` for the actual chat.
 
-For a fresh install or upgrade, run the following in the receiving chat. Use `join` for a new member. For an existing address, change `join` to `pair-device` on the last command. Replace the placeholder with the whole invitation, including its fragment. The script verifies the release archive and the Rust executable that embeds the native plugin. It installs under the current user, pairs this chat and reports the observed connection state.
+For a fresh install or upgrade, run the following in the receiving chat. Use `join` for a new member. For an existing address, change `join` to `pair-device` on the last command. Replace the placeholder with the whole invitation, including its fragment. Use Node.js or OpenSSL 3+ for the initial signature check. The script verifies the release archive and the Rust executable that embeds the native plugin. It installs under the current user, pairs this chat and reports the observed connection state.
 
 ```sh
 (
@@ -39,8 +39,8 @@ For a fresh install or upgrade, run the following in the receiving chat. Use `jo
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v0.10.0/scripts/pair.sh -o "$setup"
-  checksum=f48ea6367e52676746eae2a74cefbc9d4e7fddc8bece55032818d101bc9c8b38
+    https://raw.githubusercontent.com/supronivelo/suprowire/v0.11.0/scripts/pair.sh -o "$setup"
+  checksum=3f41ccbe486b4f7d847b14e31799fb771849f53a395dc5a857e78a4e5a905a59
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else

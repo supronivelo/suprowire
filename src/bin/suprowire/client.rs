@@ -50,6 +50,48 @@ pub fn bad_response() -> Error {
     Error::local("bad_response", "Invalid response from SuproWire.")
 }
 
+fn transport(url: &str) -> Result<Transport> {
+    let mut connector = HttpConnector::new();
+    connector.set_connect_timeout(Some(Duration::from_secs(10)));
+    let builder = HttpClient::builder(TokioExecutor::new());
+    let http = if url.starts_with("https://") {
+        connector.enforce_http(false);
+        let tls = HttpsConnectorBuilder::new()
+            .with_native_roots()?
+            .https_only()
+            .enable_http1()
+            .wrap_connector(connector);
+        Transport::Tls(builder.build(tls))
+    } else {
+        Transport::Local(builder.build(connector))
+    };
+    Ok(http)
+}
+
+#[cfg(unix)]
+pub async fn health(origin_url: &str) -> Result<Value> {
+    let url = origin(origin_url)?;
+    let req = Request::get(format!("{url}/health"))
+        .header(header::CACHE_CONTROL, "no-cache")
+        .body(Full::new(Bytes::new()))
+        .map_err(|_| network())?;
+    // Never use a mailbox key or follow a redirect for version discovery.
+    timeout(Duration::from_secs(8), async {
+        let response = match transport(&url)? {
+            Transport::Local(http) => http.request(req).await,
+            Transport::Tls(http) => http.request(req).await,
+        }
+        .map_err(|_| network())?;
+        if response.status() != 200 {
+            return Err(network());
+        }
+        let data = read_bounded(response, 4096).await?;
+        serde_json::from_slice(&data).map_err(|_| bad_response())
+    })
+    .await
+    .map_err(|_| network())?
+}
+
 impl Client {
     pub fn new(url: &str, key: String) -> Result<Self> {
         let url = origin(url)?;
@@ -59,20 +101,7 @@ impl Client {
                 "Invalid profile credential.",
             ));
         }
-        let mut connector = HttpConnector::new();
-        connector.set_connect_timeout(Some(Duration::from_secs(10)));
-        let builder = HttpClient::builder(TokioExecutor::new());
-        let http = if url.starts_with("https://") {
-            connector.enforce_http(false);
-            let tls = HttpsConnectorBuilder::new()
-                .with_native_roots()?
-                .https_only()
-                .enable_http1()
-                .wrap_connector(connector);
-            Transport::Tls(builder.build(tls))
-        } else {
-            Transport::Local(builder.build(connector))
-        };
+        let http = transport(&url)?;
         Ok(Self {
             url,
             token: key,

@@ -2,10 +2,10 @@
 # Run in the selected local project chat. Only the single-use link comes from stdin.
 set -eu
 umask 077
-version=0.10.0
+version=0.11.0
 case "${1:-}" in
-    join|pair-device) ;;
-    *) echo "Choose join for a membership or pair-device for an address." >&2; exit 1 ;;
+    join|pair-device|install) ;;
+    *) echo "Choose join, pair-device or install." >&2; exit 1 ;;
 esac
 if [ -z "${CODEX_THREAD_ID:-}${CLAUDE_CODE_SESSION_ID:-}" ]; then
     echo "Open the project in local Codex or Claude Code and paste the invitation into the receiving chat." >&2
@@ -26,7 +26,7 @@ archive="$bundle.tar.gz"
 base="https://github.com/supronivelo/suprowire/releases/download/v$version"
 tmp=$(mktemp -d)
 cleanup() {
-    for file in "$archive" SHA256SUMS selected "$bundle/selected" "$bundle/SHA256SUMS" "$bundle/bin/suprowire"; do
+    for file in "$archive" SHA256SUMS SHA256SUMS.sig release.pem selected "$bundle/selected" "$bundle/SHA256SUMS" "$bundle/bin/suprowire"; do
         if [ -f "$tmp/$file" ]; then unlink "$tmp/$file"; fi
     done
     for dir in "$tmp/$bundle/bin" "$tmp/$bundle" "$tmp"; do
@@ -36,13 +36,28 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 download() {
-    curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL --retry 2 "$base/$1" -o "$tmp/$1"
+    curl -q --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL --retry 2 "$base/$1" -o "$tmp/$1"
 }
 verify() {
     if command -v sha256sum >/dev/null 2>&1; then sha256sum -c "$1" >&2
     else shasum -a 256 -c "$1" >&2; fi
 }
 download SHA256SUMS
+download SHA256SUMS.sig
+(
+    cd "$tmp"
+    cat > "release.pem" <<'PEM'
+-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEA/nbbNBu+9rndiN4lfPKtuOVLoBsDKObViR6MXk/umDo=
+-----END PUBLIC KEY-----
+PEM
+    if command -v node >/dev/null 2>&1; then
+        node -e 'const fs = require("node:fs"), read = fs.readFileSync
+          if (!require("node:crypto").verify(null,read("SHA256SUMS"),read(process.argv[1]),read("SHA256SUMS.sig"))) process.exit(1)' "release.pem"
+    else
+        openssl pkeyutl -verify -rawin -pubin -inkey "release.pem" -in SHA256SUMS -sigfile SHA256SUMS.sig >&2
+    fi
+)
 download "$archive"
 (
     cd "$tmp"

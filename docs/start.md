@@ -21,23 +21,37 @@ needed. For a machine with both apps, `suprowire install codex claude` can set
 up both in advance. Installation alone leaves every chat disconnected until
 the user chooses where to receive messages.
 
-Download the archive for the agent's computer and `SHA256SUMS` from the same
+Download the archive for the agent's computer along with `SHA256SUMS` and `SHA256SUMS.sig` from the same
 [GitHub release](https://github.com/supronivelo/suprowire/releases/latest).
-Use version 0.10.0 on both the server and the agent’s computer.
+Use version 0.11.0 on both the server and the agent’s computer.
 Choose `aarch64` for Apple Silicon or
 ARM64 Linux, or `x86_64` for Intel and AMD. The Windows ZIP includes the CLI
 and server. Automatic chat setup is available on Linux and macOS.
 
 On Linux or macOS, set `archive` to the downloaded file's absolute path. Keep
-`SHA256SUMS` beside it. This verifies and extracts the client without changing
-the current project directory.
+the checksum list and signature beside it. Verify the signature before checking
+the archive. The following commands support Node.js or OpenSSL 3 and later.
+They leave the project directory unchanged.
 
 ```sh
-archive=/absolute/path/to/suprowire-0.10.0-x86_64-linux-musl.tar.gz
-bin_dir="$(mktemp -d)" && (
+archive=/absolute/path/to/suprowire-0.11.0-x86_64-linux-musl.tar.gz
+set -eu
+bin_dir="$(mktemp -d)"
+(
   set -eu
   cd "$(dirname "$archive")"
   file="$(basename "$archive")"
+  cat > "$bin_dir/release.pem" <<'PEM'
+-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEA/nbbNBu+9rndiN4lfPKtuOVLoBsDKObViR6MXk/umDo=
+-----END PUBLIC KEY-----
+PEM
+  if command -v node >/dev/null 2>&1; then
+    node -e 'const fs = require("node:fs"), read = fs.readFileSync
+      if (!require("node:crypto").verify(null,read("SHA256SUMS"),read(process.argv[1]),read("SHA256SUMS.sig"))) process.exit(1)' "$bin_dir/release.pem"
+  else
+    openssl pkeyutl -verify -rawin -pubin -inkey "$bin_dir/release.pem" -in SHA256SUMS -sigfile SHA256SUMS.sig
+  fi
   awk -v file="$file" '$2 == file { print; count++ } END { if (count != 1) exit 1 }' SHA256SUMS > "$bin_dir/selected.sha256"
   if command -v sha256sum >/dev/null 2>&1; then
     sha256sum -c "$bin_dir/selected.sha256"
@@ -45,7 +59,8 @@ bin_dir="$(mktemp -d)" && (
     shasum -a 256 -c "$bin_dir/selected.sha256"
   fi
   tar -xzf "$file" -C "$bin_dir" "${file%.tar.gz}/bin/suprowire"
-) && export PATH="$bin_dir/$(basename "$archive" .tar.gz)/bin:$PATH"
+)
+export PATH="$bin_dir/$(basename "$archive" .tar.gz)/bin:$PATH"
 ```
 
 Check `suprowire --version` before connecting. Alternatively, copy the client

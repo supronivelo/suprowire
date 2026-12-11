@@ -10,6 +10,8 @@ use pairing::Host;
 mod profile;
 mod receiver;
 mod status;
+#[cfg(unix)]
+mod updates;
 
 use clap::{Args, CommandFactory, Parser, Subcommand, error::ErrorKind};
 use client::Client;
@@ -199,6 +201,15 @@ enum Command {
         #[arg(required = true)]
         clients: Vec<Host>,
     },
+    /// Check for the stable release deployed on your servers or manage automatic updates.
+    #[cfg(unix)]
+    Update {
+        #[arg(value_enum, default_value = "check")]
+        action: updates::Action,
+    },
+    #[cfg(unix)]
+    #[command(hide = true)]
+    RefreshPlugins,
     /// Configure this machine once. The owner profile enables creation of private project agents.
     Setup {
         #[arg(long)]
@@ -288,6 +299,10 @@ async fn run(cli: Cli) -> Result<()> {
             pairing::sync(None).await?;
             install::install(clients).await?
         }
+        #[cfg(unix)]
+        Update { action } => updates::run(action).await?,
+        #[cfg(unix)]
+        RefreshPlugins => install::refresh_plugins().await?,
         Setup {
             codex_profile,
             claude_profile,
@@ -365,6 +380,8 @@ async fn run_profile(path: &Path, command: Command) -> Result<()> {
     } else {
         let client = profile::load(path)?;
         match command {
+            #[cfg(unix)]
+            Update { .. } | RefreshPlugins => unreachable!(),
             Enroll
             | Join(_)
             | Onboard(_)

@@ -31,7 +31,7 @@ fn publish(path: &Path, write: impl FnOnce(&mut fs::File) -> io::Result<()>) -> 
     tmp.persist(path).map_err(|e| e.error)?;
     Ok(())
 }
-fn text(path: &Path, body: &str) -> Result<()> {
+pub(crate) fn text(path: &Path, body: &str) -> Result<()> {
     publish(path, |f| f.write_all(body.as_bytes()))
 }
 fn settings(home: &Path, var: &str, default: &str) -> PathBuf {
@@ -91,10 +91,15 @@ fn marketplace(home: &Path) -> PathBuf {
 
 const PLUGIN: &str = "suprowire@supro-nivelo";
 
-async fn plugin_command(home: &Path, host: Host, args: &[&std::ffi::OsStr]) -> Result<()> {
+async fn plugin_command(
+    home: &Path,
+    host: Host,
+    program: &Path,
+    args: &[&std::ffi::OsStr],
+) -> Result<()> {
     let result = timeout(
         Duration::from_secs(60),
-        Command::new(host.key())
+        Command::new(program)
             .arg("plugin")
             .args(args)
             .current_dir(home)
@@ -118,7 +123,30 @@ async fn plugin_command(home: &Path, host: Host, args: &[&std::ffi::OsStr]) -> R
     ))
 }
 
-async fn register_plugin(home: &Path, host: Host) -> Result<()> {
+// Desktop hosts sometimes expose their CLI only during the initial setup.
+// Remember that path outside the catalog. Ignore relative PATH entries.
+fn manager(host: Host, saved: &Path, refresh: bool) -> Result<PathBuf> {
+    if refresh && saved.try_exists()? {
+        let path = PathBuf::from(fs::read_to_string(saved)?);
+        if path.is_absolute() && path.is_file() {
+            return Ok(path);
+        }
+    }
+    env::split_paths(&env::var_os("PATH").unwrap_or_default())
+        .filter(|dir| dir.is_absolute())
+        .map(|dir| dir.join(host.key()))
+        .find(|p| p.is_file())
+        .ok_or_else(|| {
+            Error::local(
+                "plugin_install",
+                format!("Cannot find the {} CLI.", host.key()),
+            )
+        })
+}
+
+async fn register_plugin(home: &Path, host: Host, refresh: bool) -> Result<()> {
+    let saved = crate::receiver::state_dir(None)?.join(format!("{}-manager", host.key()));
+    let program = manager(host, &saved, refresh)?;
     let root = marketplace(home);
     let dir = root.join(host.key()).join("suprowire");
     files::mkdir(&root)?;
@@ -148,6 +176,7 @@ async fn register_plugin(home: &Path, host: Host) -> Result<()> {
     plugin_command(
         home,
         host,
+        &program,
         &["marketplace".as_ref(), "add".as_ref(), root.as_os_str()],
     )
     .await?;
@@ -156,12 +185,13 @@ async fn register_plugin(home: &Path, host: Host) -> Result<()> {
     } else {
         "install"
     };
-    plugin_command(home, host, &[verb.as_ref(), PLUGIN.as_ref()]).await?;
+    plugin_command(home, host, &program, &[verb.as_ref(), PLUGIN.as_ref()]).await?;
     if host == Host::Claude {
         // Claude's install command keeps the cached version on an existing machine.
         plugin_command(
             home,
             host,
+            &program,
             &[
                 "update".as_ref(),
                 PLUGIN.as_ref(),
@@ -170,6 +200,14 @@ async fn register_plugin(home: &Path, host: Host) -> Result<()> {
             ],
         )
         .await?;
+    }
+    if !refresh {
+        text(
+            &saved,
+            program
+                .to_str()
+                .ok_or_else(|| Error::invalid("client path"))?,
+        )?;
     }
     Ok(())
 }
@@ -364,11 +402,38 @@ fn unsupported() -> Error {
         "Automatic installation is supported on Linux with systemd and macOS.",
     )
 }
+/// Only refresh plugins that were explicitly installed before. No service,
+/// approval rules or host settings are set up by an unattended upgrade.
+#[cfg(unix)]
+pub async fn refresh_plugins() -> Result<Value> {
+    let home = env::home_dir().ok_or_else(|| Error::invalid("home directory"))?;
+    let mut found = Vec::new();
+    for host in [Host::Codex, Host::Claude] {
+        let root = marketplace(&home).join(host.key()).join("suprowire");
+        if root
+            .join(format!(".{}-plugin/plugin.json", host.key()))
+            .is_file()
+        {
+            register_plugin(&home, host, true).await?;
+            found.push(host.key());
+        }
+    }
+    if found.is_empty() {
+        return Err(Error::local(
+            "unmanaged",
+            "Install a SuproWire plugin first.",
+        ));
+    }
+    Ok(json!({"refreshed":found}))
+}
+
 pub async fn install(clients: Vec<Host>) -> Result<Value> {
     if !cfg!(any(target_os = "linux", target_os = "macos")) {
         return Err(unsupported());
     }
     let home = env::home_dir().ok_or_else(|| Error::invalid("home directory"))?;
+    #[cfg(unix)]
+    let _guard = crate::updates::lock()?;
     let bin = home.join(".local/bin/suprowire");
     let src = env::current_exe()?;
     if src != bin {
@@ -387,7 +452,7 @@ pub async fn install(clients: Vec<Host>) -> Result<Value> {
         if !clients.contains(&host) {
             continue;
         }
-        register_plugin(&home, host).await?;
+        register_plugin(&home, host, false).await?;
         match host {
             Host::Codex => {
                 timeout(Duration::from_secs(30), configure_codex(&home))

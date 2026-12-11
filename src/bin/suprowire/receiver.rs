@@ -211,6 +211,10 @@ impl Ledger {
                 .await?;
             let items = page["messages"].as_array().ok_or_else(bad_response)?;
             for item in items {
+                // A managed receiver can re-exec between messages, never
+                // between recording a pending handoff and advancing its cursor.
+                #[cfg(unix)]
+                let _delivery = crate::updates::HANDOFF.read().await;
                 let seq = item["sequence"].as_i64().ok_or_else(bad_response)?;
                 if seq <= cursor || item["recipient"] != self.agent {
                     return Err(Error::local(

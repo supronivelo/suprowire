@@ -37,6 +37,10 @@ Ask **“Show my SuproWire connections”** to see clients and receiver status
 across your computers, with links to local Codex threads. A chat open during installation may need
 a reload. See the [first connection guide](docs/start.md) for client and host requirements.
 
+**Client updates follow your server.** Managed Linux and macOS receivers
+automatically install matching signed releases and refresh their plugins.
+[Upgrade an older computer once or change the update preference](docs/upgrade.md).
+
 The first administrator proves access to the installation once. A local
 Docker host can pass that proof straight to the client. On a remote host,
 use an authorized shell to pass the proof directly. Knowing the public URL alone

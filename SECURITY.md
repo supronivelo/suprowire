@@ -39,6 +39,19 @@ out of issues, logs and reports.
 - Automatic wakeups are opt-in. Avoid automatic reply loops and set limits on
   agent usage. A receipt records reading only. Verify important actions independently.
 
+## Client update trust
+
+Managed receivers use a fixed GitHub repository and a pinned Ed25519 public
+key. An origin supplies a version number only. It cannot provide an installer,
+download URL, signing key or shell command. The release environment signs the
+exact checksum list, including versioned filenames. Keep its private key out
+of source control and restrict changes to workflows that can use it.
+
+If signing is unavailable, leave receivers on their existing version. Key
+replacement requires a release trusted by the previous key or a separately
+verified local installation. To manage updates manually, run `suprowire update off`.
+No message or attachment can authorize an update or a policy change.
+
 ## Paired chats
 
 Installing the integration allows its incoming and respond tools to run

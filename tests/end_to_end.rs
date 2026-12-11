@@ -2030,6 +2030,74 @@ esac
 
 #[cfg(target_os = "linux")]
 #[tokio::test]
+async fn managed_updates_reuse_the_installed_plugins_and_preserve_local_settings() {
+    let mut lab = Lab::new().await;
+    let home = lab.root.path();
+    lab.cli("owner", &["setup"], b"").await;
+    let managers = plugin_managers(home);
+    let managed = home.join(".local/bin/suprowire");
+    let run = |exe: &str, args: &[&str]| {
+        let mut cmd = command(exe, home);
+        cmd.env("HOME", home)
+            .env("XDG_DATA_HOME", home.join("data"))
+            .env("XDG_CONFIG_HOME", home.join("config"))
+            .env("CLAUDE_CONFIG_DIR", home.join(".claude"))
+            .env("PATH", &managers)
+            .args(args);
+        cmd
+    };
+    value(&mut run(CLI, &["install", "codex", "claude"])).await;
+    let installed = managed.to_str().unwrap();
+    let local = |args: &[&str]| run(installed, args);
+    let before = fs::read(home.join(".claude/settings.json")).unwrap();
+    let checked = value(&mut local(&["update"])).await;
+    assert_eq!(checked["version"], suprowire::VERSION);
+    assert_eq!(checked["target"], suprowire::VERSION);
+    assert_eq!(checked["status"], "current");
+    assert_eq!(checked["automatic"], true);
+    assert_eq!(
+        value(&mut local(&["update", "off"])).await["automatic"],
+        false
+    );
+    assert_eq!(
+        value(&mut local(&["update", "check"])).await["automatic"],
+        false
+    );
+    assert_eq!(
+        value(&mut local(&["update", "auto"])).await["automatic"],
+        true
+    );
+    let guard = suprowire::files::receiver_file(&home.join("state/update.lock")).unwrap();
+    guard.lock().unwrap();
+    assert!(
+        !execute(&mut local(&["update", "now"]), b"")
+            .await
+            .status
+            .success()
+    );
+    drop(guard);
+    let refresh = value(local(&["refresh-plugins"]).env("PATH", "")).await;
+    assert_eq!(refresh["refreshed"], json!(["codex", "claude"]));
+    assert_eq!(
+        fs::read(home.join(".claude/settings.json")).unwrap(),
+        before
+    );
+    let log = fs::read_to_string(home.join("commands")).unwrap();
+    assert_eq!(log.matches("systemctl --user restart").count(), 1);
+    assert_eq!(log.matches("codex app-server").count(), 1);
+    assert_eq!(log.matches("codex plugin add").count(), 2);
+    assert_eq!(log.matches("claude plugin update").count(), 2);
+    lab._server.kill().await.unwrap();
+    let failed = value(&mut local(&["update", "now"])).await;
+    assert_eq!(failed["status"], "server_unavailable");
+    assert_eq!(
+        value(&mut local(&["status"])).await["update"]["status"],
+        "server_unavailable"
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
 async fn codex_installs_a_real_marketplace_without_a_second_mcp_or_skill() {
     let tmp = tempdir().unwrap();
     let root = tmp.path();
@@ -2824,8 +2892,24 @@ fn invitation_prompt_pins_the_published_installer_and_client() {
     let guide = include_str!("../docs/invitations.md");
     let installer = include_str!("../scripts/pair.sh");
     let version = env!("CARGO_PKG_VERSION");
-    assert!(guide.contains(&format!("v{version}/scripts/pair.sh")));
-    assert!(guide.contains(&format!("checksum={}", suprowire::sha256(installer))));
+    for document in [guide, include_str!("../docs/upgrade.md")] {
+        assert!(document.contains(&format!("v{version}/scripts/pair.sh")));
+        assert!(document.contains(&format!("checksum={}", suprowire::sha256(installer))));
+    }
+    use base64::{
+        Engine as _,
+        engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
+    };
+    let key = URL_SAFE_NO_PAD
+        .decode(include_str!("../src/bin/suprowire/release.pub").trim())
+        .unwrap();
+    let mut der = vec![
+        0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
+    ];
+    der.extend(key);
+    let public = STANDARD.encode(der);
+    assert!(installer.contains(&public));
+    assert!(include_str!("../docs/start.md").contains(&public));
     assert!(
         installer
             .lines()

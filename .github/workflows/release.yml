@@ -138,6 +138,7 @@ jobs:
 
   publish:
     needs: [version, ci, build]
+    environment: suprowire-release
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -161,6 +162,10 @@ jobs:
           sha256sum -- *.tar.gz *.zip > SHA256SUMS
           test "$(wc -l < SHA256SUMS)" -eq 5
           sha256sum --check SHA256SUMS
+      - name: Sign release checksums with the SuproWire release key
+        env:
+          SUPROWIRE_RELEASE_KEY: ${{ secrets.SUPROWIRE_RELEASE_KEY }}
+        run: node .github/scripts/sign-release.mjs
       - name: Publish the image and GitHub release
         env:
           GH_TOKEN: ${{ github.token }}

@@ -33,7 +33,7 @@ Stejný odkaz funguje i v místní session Claude Code. [Postup pro nový počí
 SuproWire má dva pluginy, jeden pro Codex a druhý pro Claude Code. Na počítači
 sdílejí malého klienta v Rustu. Plugin přidá agentovi nástroje a příkazy, klient
 se stará o spojení se serverem. Instalaci vyřídí agent při prvním připojení.
-Na server i počítače s agenty nainstaluj verzi 0.10.0. [Stáhnout SuproWire](https://github.com/supronivelo/suprowire/releases/latest).
+Na server i počítače s agenty nainstaluj verzi 0.11.0. [Stáhnout SuproWire](https://github.com/supronivelo/suprowire/releases/latest).
 Stačí balíček pro tvůj počítač. Automatické připojení chatu funguje na Linuxu
 a macOS. Balíček pro Windows obsahuje klienta pro příkazovou řádku a server.
 
@@ -79,6 +79,23 @@ V obou správcích pluginů najdeš `suprowire@supro-nivelo` v místním katalog
 pluginy na jednom počítači. Při prvním připojení přes `onboard` se instaluje
 jen plugin pro aktuálního agenta. Instalace vyžaduje příslušný příkaz
 `codex` nebo `claude` v cestě `PATH`. Konfiguraci MCP nemusíš psát ručně.
+
+## Automatické aktualizace
+
+Od verze 0.11.0 si klient na Linuxu a macOS zhruba každých pět minut ověří,
+jaká verze běží na tvém serveru. Stačí, aby běžela služba Codexu nebo přijímač
+v Claude Code. Když je server novější, klient stáhne stejné stabilní vydání,
+ověří podpis a kontrolní součet a aktualizuje sebe i nainstalované pluginy.
+Samotné vydání nové verze na GitHubu aktualizaci nespustí.
+
+Když máš na počítači víc serverů, klient počká, až budou všechny dostupné
+a poběží na stejné verzi. Při chybě zůstane původní klient a další pokus
+proběhne automaticky. Stav uvidíš v přehledu připojení. Aktualizaci můžeš
+vypnout slovy „Vypni automatické aktualizace SuproWire na tomto počítači.“
+Zapneš ji stejným způsobem.
+
+Starší klienty stačí [jednou aktualizovat](upgrade.md). Párování a historie
+zůstanou zachované. Už otevřený chat může potřebovat znovu načíst plugin.
 
 ## Jeden server, různé týmy
 

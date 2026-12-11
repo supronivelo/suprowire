@@ -137,6 +137,10 @@ pub async fn overview() -> Result<Value> {
         }
     }
     let mut result = json!({"bindings":rows.into_iter().map(present).collect::<Vec<_>>()});
+    #[cfg(unix)]
+    if let Some(update) = crate::updates::notice() {
+        result["update"] = update;
+    }
     if unavailable > 0 {
         result["unavailable_accounts"] = json!(unavailable);
     }

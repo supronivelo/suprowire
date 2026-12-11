@@ -519,6 +519,14 @@ pub async fn sync(origin: Option<&str>) -> Result<()> {
     accounts.into_iter().chain(bindings).collect()
 }
 
+#[cfg(unix)]
+pub fn origins() -> Result<Vec<String>> {
+    Ok(db()?
+        .prepare("SELECT origin FROM accounts UNION SELECT origin FROM bindings")?
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
 pub fn status() -> Result<Value> {
     let conn = db()?;
     let mut stmt = conn.prepare(
@@ -1333,6 +1341,8 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
     } else {
         None
     };
+    #[cfg(unix)]
+    crate::updates::watch();
     // Only one local supervisor refreshes the account directory. Active
     // receivers also follow a rename immediately on socket reconnection.
     tokio::spawn(async {
