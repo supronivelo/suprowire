@@ -1,4 +1,4 @@
-//! Server authority is separate from workspace membership. A fresh installation
+//! Server authority is separate from namespace membership. A fresh installation
 //! requires proof from the host, never an unauthenticated first HTTP request.
 use crate::{
     accounts::{digest, issue, now_utc, unauthorized, valid_name},
@@ -19,7 +19,7 @@ fn conflict() -> Error {
     Error::new(
         409,
         "already_exists",
-        "This workspace or installation has already been claimed.",
+        "This namespace or installation has already been claimed.",
     )
 }
 
@@ -40,13 +40,13 @@ pub fn first_key(db: &Connection) -> Result<String> {
 
 pub fn server_admin(db: &Connection, ws: &str, owner: &str) -> Result<bool> {
     Ok(db
-        .prepare("SELECT 1 FROM server_admins WHERE workspace=? AND owner=?")?
+        .prepare("SELECT 1 FROM server_admins WHERE namespace=? AND owner=?")?
         .exists([ws, owner])?)
 }
 
-pub fn workspace_id(db: &Connection, ws: &str) -> Result<i64> {
+pub fn namespace_id(db: &Connection, ws: &str) -> Result<i64> {
     Ok(db.query_row(
-        "SELECT id FROM workspace_registry WHERE workspace=? AND deleted_by IS NULL",
+        "SELECT id FROM namespace_registry WHERE namespace=? AND deleted_by IS NULL",
         [ws],
         |row| row.get(0),
     )?)
@@ -54,26 +54,26 @@ pub fn workspace_id(db: &Connection, ws: &str) -> Result<i64> {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct DeleteWorkspace {
-    workspace: String,
-    workspace_id: i64,
+struct DeleteNamespace {
+    namespace: String,
+    namespace_id: i64,
 }
 
-pub fn delete_workspace(db: &Connection, key: &str, args: Value) -> Result<Value> {
-    let DeleteWorkspace {
-        workspace,
-        workspace_id: id,
-    } = serde_json::from_value(args).map_err(|_| Error::invalid("workspace and workspace_id"))?;
-    valid_name(&workspace)?;
+pub fn delete_namespace(db: &Connection, key: &str, args: Value) -> Result<Value> {
+    let DeleteNamespace {
+        namespace,
+        namespace_id: id,
+    } = serde_json::from_value(args).map_err(|_| Error::invalid("namespace and namespace_id"))?;
+    valid_name(&namespace)?;
     if id <= 0 {
-        return Err(Error::invalid("workspace_id"));
+        return Err(Error::invalid("namespace_id"));
     }
-    let ws = workspace.as_str();
+    let ws = namespace.as_str();
     let receipt =
-        |changed| json!({"workspace":ws,"workspace_id":id,"deleted":true,"changed":changed});
+        |changed| json!({"namespace":ws,"namespace_id":id,"deleted":true,"changed":changed});
     // The deleting admin's own account may be gone. Its spent key can recover this exact receipt.
     if db
-        .prepare("SELECT 1 FROM workspace_registry WHERE workspace=? AND id=? AND deleted_by=?")?
+        .prepare("SELECT 1 FROM namespace_registry WHERE namespace=? AND id=? AND deleted_by=?")?
         .exists(params![ws, id, key])?
     {
         return Ok(receipt(false));
@@ -81,7 +81,7 @@ pub fn delete_workspace(db: &Connection, key: &str, args: Value) -> Result<Value
     let admin = db
         .query_row(
             "SELECT o.role='admin' AND s.owner IS NOT NULL FROM owners o
-        LEFT JOIN server_admins s USING(workspace,owner) WHERE o.token_hash=?",
+        LEFT JOIN server_admins s USING(namespace,owner) WHERE o.token_hash=?",
             [key],
             |r| r.get::<_, bool>(0),
         )
@@ -92,30 +92,30 @@ pub fn delete_workspace(db: &Connection, key: &str, args: Value) -> Result<Value
     }
     let deleted = db
         .query_row(
-            "SELECT deleted_by IS NOT NULL FROM workspace_registry WHERE workspace=? AND id=?",
+            "SELECT deleted_by IS NOT NULL FROM namespace_registry WHERE namespace=? AND id=?",
             params![ws, id],
             |r| r.get::<_, bool>(0),
         )
         .optional()?
-        .ok_or_else(|| Error::new(404, "not_found", "Workspace registration not found."))?;
+        .ok_or_else(|| Error::new(404, "not_found", "Namespace registration not found."))?;
     if deleted {
         return Ok(receipt(false));
     }
     if !db
         .prepare(
-            "SELECT 1 FROM server_admins JOIN owners USING(workspace,owner)
-        WHERE workspace<>? AND role='admin' AND token_hash IS NOT NULL",
+            "SELECT 1 FROM server_admins JOIN owners USING(namespace,owner)
+        WHERE namespace<>? AND role='admin' AND token_hash IS NOT NULL",
         )?
         .exists([ws])?
     {
         return Err(Error::new(
             409,
             "last_server_admin",
-            "This workspace holds the last active server administrator. Another workspace must have one before deletion.",
+            "This namespace holds the last active server administrator. Another namespace must have one before deletion.",
         ));
     }
-    // All participants of a thread belong to the same workspace. Delete children before parents.
-    let agents = "SELECT id FROM agents WHERE workspace=?1";
+    // All participants of a thread belong to the same namespace. Delete children before parents.
+    let agents = "SELECT id FROM agents WHERE namespace=?1";
     let images = format!("SELECT id FROM images WHERE agent_id IN ({agents})");
     let threads = format!("SELECT id FROM threads WHERE first_id IN ({agents})");
     #[cfg(target_arch = "wasm32")]
@@ -140,21 +140,21 @@ pub fn delete_workspace(db: &Connection, key: &str, args: Value) -> Result<Value
         [ws],
     )?;
     db.execute(
-        "INSERT INTO retired_workspace_agents(id,token_hash,workspace_id)
-        SELECT id,token_hash,?2 FROM agents WHERE workspace=?1",
+        "INSERT INTO retired_namespace_agents(id,token_hash,namespace_id)
+        SELECT id,token_hash,?2 FROM agents WHERE namespace=?1",
         params![ws, id],
     )?;
     db.execute(
-        "INSERT INTO retired_workspace_owners(token_hash)
-        SELECT token_hash FROM owners WHERE workspace=? AND token_hash IS NOT NULL",
+        "INSERT INTO retired_namespace_owners(token_hash)
+        SELECT token_hash FROM owners WHERE namespace=? AND token_hash IS NOT NULL",
         [ws],
     )?;
-    db.execute("DELETE FROM agents WHERE workspace=?", [ws])?;
-    db.execute("DELETE FROM server_admins WHERE workspace=?", [ws])?;
-    db.execute("DELETE FROM owners WHERE workspace=?", [ws])?;
-    db.execute("DELETE FROM workspace_sequences WHERE workspace=?", [ws])?;
+    db.execute("DELETE FROM agents WHERE namespace=?", [ws])?;
+    db.execute("DELETE FROM server_admins WHERE namespace=?", [ws])?;
+    db.execute("DELETE FROM owners WHERE namespace=?", [ws])?;
+    db.execute("DELETE FROM namespace_sequences WHERE namespace=?", [ws])?;
     db.execute(
-        "UPDATE workspace_registry SET deleted_by=? WHERE id=?",
+        "UPDATE namespace_registry SET deleted_by=? WHERE id=?",
         params![key, id],
     )?;
     Ok(receipt(true))
@@ -164,28 +164,28 @@ fn create(db: &Connection, ws: &str, owner: &str, hash: &str) -> Result<()> {
     valid_name(ws)?;
     valid_name(owner)?;
     if db
-        .prepare("SELECT 1 FROM owners WHERE workspace=?")?
+        .prepare("SELECT 1 FROM owners WHERE namespace=?")?
         .exists([ws])?
     {
-        if db.prepare("SELECT 1 FROM owners WHERE workspace=? AND owner=? AND token_hash=? AND role='admin'")?.exists([ws,owner,hash])?{return Ok(())}
+        if db.prepare("SELECT 1 FROM owners WHERE namespace=? AND owner=? AND token_hash=? AND role='admin'")?.exists([ws,owner,hash])?{return Ok(())}
         return Err(conflict());
     }
     issue(db, hash)?;
-    db.execute("INSERT INTO owners(workspace,owner,role,claimed,expires,token_hash) VALUES(?,?,'admin',1,0,?)",[ws,owner,hash])?;
+    db.execute("INSERT INTO owners(namespace,owner,role,claimed,expires,token_hash) VALUES(?,?,'admin',1,0,?)",[ws,owner,hash])?;
     Ok(())
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Claim {
-    workspace: String,
+    namespace: String,
     owner: String,
     token: String,
 }
 
 pub fn claim(db: &Connection, proof: &str, args: Value) -> Result<Value> {
     let Claim {
-        workspace,
+        namespace,
         owner,
         token,
     } = serde_json::from_value(args).map_err(|_| Error::invalid("claim"))?;
@@ -202,29 +202,43 @@ pub fn claim(db: &Connection, proof: &str, args: Value) -> Result<Value> {
         {
             return Err(conflict());
         }
-        create(db, &workspace, &owner, &hash)?;
+        create(db, &namespace, &owner, &hash)?;
         db.execute(
             "INSERT INTO server_admins VALUES(?,?)",
-            [&workspace, &owner],
+            [&namespace, &owner],
         )?;
         db.execute("UPDATE installation SET claimed_hash=? WHERE id=1", [&hash])?;
     } else if !db
-        .prepare("SELECT 1 FROM owners WHERE workspace=? AND owner=? AND token_hash=?")?
-        .exists([&workspace, &owner, &hash])?
+        .prepare("SELECT 1 FROM owners WHERE namespace=? AND owner=? AND token_hash=?")?
+        .exists([&namespace, &owner, &hash])?
     {
         return Err(unauthorized());
     }
-    Ok(json!({"workspace":workspace,"owner":owner,"role":"admin","server_admin":true}))
+    Ok(json!({"namespace":namespace,"owner":owner,"role":"admin","server_admin":true}))
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 enum Request {
-    Workspaces {},
-    CreateWorkspace { workspace: String, token: String },
+    Namespaces {},
+    RenameNamespace {
+        namespace: String,
+        namespace_id: i64,
+        new_name: String,
+    },
+    CreateNamespace {
+        namespace: String,
+        token: String,
+    },
     Members {},
-    SetRole { owner: String, role: String },
-    ServerRole { owner: String, enabled: bool },
+    SetRole {
+        owner: String,
+        role: String,
+    },
+    ServerRole {
+        owner: String,
+        enabled: bool,
+    },
 }
 
 pub fn manage(
@@ -246,26 +260,76 @@ pub fn manage(
         return Err(forbidden());
     }
     match req {
-        Request::Workspaces {} => {
+        Request::RenameNamespace {
+            namespace,
+            namespace_id: id,
+            new_name,
+        } => {
+            valid_name(&namespace)?;
+            valid_name(&new_name)?;
+            let current = db
+                .query_row(
+                    "SELECT namespace FROM namespace_registry WHERE id=? AND deleted_by IS NULL",
+                    [id],
+                    |r| r.get::<_, String>(0),
+                )
+                .optional()?
+                .ok_or_else(|| Error::new(404, "not_found", "Namespace not found."))?;
+            if current != namespace && current != new_name {
+                return Err(conflict());
+            }
+            if current != new_name {
+                if db
+                    .prepare(
+                        "SELECT 1 FROM namespace_registry WHERE namespace=? AND deleted_by IS NULL",
+                    )?
+                    .exists([&new_name])?
+                {
+                    return Err(conflict());
+                }
+                // Validate foreign keys at commit. Only names change, never
+                // membership, sequence counters, participant IDs or mail.
+                db.execute("PRAGMA defer_foreign_keys=ON", params![])?;
+                db.execute(
+                    "DELETE FROM device_invitations WHERE agent_id IN
+                     (SELECT id FROM agents WHERE namespace=?)",
+                    [&namespace],
+                )?;
+                for table in ["owners", "server_admins", "agents", "namespace_sequences"] {
+                    db.execute(
+                        &format!("UPDATE {table} SET namespace=? WHERE namespace=?"),
+                        [&new_name, &namespace],
+                    )?;
+                }
+                db.execute(
+                    "UPDATE namespace_registry SET namespace=? WHERE id=?",
+                    params![new_name, id],
+                )?;
+            }
+            Ok(
+                json!({"namespace":new_name,"namespace_id":id,"previous":namespace,"changed":current!=new_name}),
+            )
+        }
+        Request::Namespaces {} => {
             let mut query = db.prepare(
-                "SELECT w.workspace,count(*),w.id FROM workspace_registry w JOIN owners o USING(workspace)
-                 WHERE w.deleted_by IS NULL GROUP BY w.id ORDER BY w.workspace",
+                "SELECT w.namespace,count(*),w.id FROM namespace_registry w JOIN owners o USING(namespace)
+                 WHERE w.deleted_by IS NULL GROUP BY w.id ORDER BY w.namespace",
             )?;
-            let workspaces = query
+            let namespaces = query
                 .query_map(params![], |r| {
-                    Ok(json!({"workspace":r.get::<_,String>(0)?,"members":r.get::<_,i64>(1)?,"workspace_id":r.get::<_,i64>(2)?}))
+                    Ok(json!({"namespace":r.get::<_,String>(0)?,"members":r.get::<_,i64>(1)?,"namespace_id":r.get::<_,i64>(2)?}))
                 })?
                 .collect::<crate::db::Result<Vec<_>>>()?;
-            Ok(json!({"workspaces":workspaces}))
+            Ok(json!({"namespaces":namespaces}))
         }
-        Request::CreateWorkspace { workspace, token } => {
-            create(db, &workspace, user, &digest(&token)?)?;
+        Request::CreateNamespace { namespace, token } => {
+            create(db, &namespace, user, &digest(&token)?)?;
             Ok(
-                json!({"workspace":workspace,"workspace_id":workspace_id(db,&workspace)?,"owner":user,"role":"admin","server_admin":false}),
+                json!({"namespace":namespace,"namespace_id":namespace_id(db,&namespace)?,"owner":user,"role":"admin","server_admin":false}),
             )
         }
         Request::Members {} => {
-            let mut query=db.prepare("SELECT o.owner,o.role,o.token_hash IS NOT NULL,a.owner IS NOT NULL FROM owners o LEFT JOIN server_admins a USING(workspace,owner) WHERE o.workspace=? ORDER BY o.owner")?;
+            let mut query=db.prepare("SELECT o.owner,o.role,o.token_hash IS NOT NULL,a.owner IS NOT NULL FROM owners o LEFT JOIN server_admins a USING(namespace,owner) WHERE o.namespace=? ORDER BY o.owner")?;
             let members = query
                 .query_map([ws], |r| {
                     Ok(
@@ -274,7 +338,7 @@ pub fn manage(
                     )
                 })?
                 .collect::<crate::db::Result<Vec<_>>>()?;
-            Ok(json!({"workspace":ws,"members":members}))
+            Ok(json!({"namespace":ws,"members":members}))
         }
         Request::SetRole { owner, role } => {
             valid_name(&owner)?;
@@ -282,16 +346,16 @@ pub fn manage(
                 || !matches!(role.as_str(), "admin" | "member")
                 || server_admin(db, ws, &owner)?
             {
-                return Err(Error::invalid("role change for another workspace member"));
+                return Err(Error::invalid("role change for another namespace member"));
             }
             if db.execute(
-                "UPDATE owners SET role=? WHERE workspace=? AND owner=? AND token_hash IS NOT NULL",
+                "UPDATE owners SET role=? WHERE namespace=? AND owner=? AND token_hash IS NOT NULL",
                 [role.as_str(), ws, &owner],
             )? == 0
             {
                 return Err(Error::new(404, "not_found", "Active member not found."));
             }
-            Ok(json!({"workspace":ws,"owner":owner,"role":role}))
+            Ok(json!({"namespace":ws,"owner":owner,"role":role}))
         }
         Request::ServerRole { owner, enabled } => {
             valid_name(&owner)?;
@@ -299,8 +363,8 @@ pub fn manage(
                 return Err(Error::invalid("another administrator"));
             }
             if enabled {
-                if !db.prepare("SELECT 1 FROM owners WHERE workspace=? AND owner=? AND role='admin' AND token_hash IS NOT NULL")?.exists([ws,&owner])?{
-                    return Err(Error::invalid("active workspace administrator"))
+                if !db.prepare("SELECT 1 FROM owners WHERE namespace=? AND owner=? AND role='admin' AND token_hash IS NOT NULL")?.exists([ws,&owner])?{
+                    return Err(Error::invalid("active namespace administrator"))
                 }
                 db.execute(
                     "INSERT OR IGNORE INTO server_admins VALUES(?,?)",
@@ -308,11 +372,11 @@ pub fn manage(
                 )?;
             } else {
                 db.execute(
-                    "DELETE FROM server_admins WHERE workspace=? AND owner=?",
+                    "DELETE FROM server_admins WHERE namespace=? AND owner=?",
                     [ws, &owner],
                 )?;
             }
-            Ok(json!({"workspace":ws,"owner":owner,"server_admin":enabled}))
+            Ok(json!({"namespace":ws,"owner":owner,"server_admin":enabled}))
         }
     }
 }

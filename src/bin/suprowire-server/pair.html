@@ -22,7 +22,7 @@
 <span id="feedback" role="status"></span>
 </section>
 <p id="details">The link works once for ten minutes. Pairing moves delivery to this chat and keeps the address and its message history.</p>
-<p><a id="guide" href="https://github.com/supronivelo/suprowire/blob/v0.8.1/docs/device.md">Setup guide for a new computer</a></p>
+<p><a id="guide" href="https://github.com/supronivelo/suprowire/blob/v0.9.0/docs/device.md">Setup guide for a new computer</a></p>
 </main>
 <script>
   const cs = navigator.language.startsWith("cs");
@@ -36,14 +36,15 @@
     el("copy").textContent = "Zkopírovat pokyn";
     el("prompt").setAttribute("aria-label", "Pokyn pro spárování");
   }
-  const scope = /^#v1\/([a-z][a-z0-9_-]{0,31})\/([a-z][a-z0-9_-]{0,31}\/[a-z][a-z0-9_-]{0,31})\/[A-Za-z0-9_-]{43}$/.exec(location.hash);
+  const scope = /^#v2\/([a-z][a-z0-9_-]{0,31})\/(?:(?!default\/)([a-z][a-z0-9_-]{0,31})\/)?([a-z][a-z0-9_-]{0,31})\/[A-Za-z0-9_-]{43}$/.exec(location.hash);
   if (scope) {
-    const [, workspace, agent] = scope;
-    el("title").textContent = agent + " · " + workspace;
+    const [, owner, namespace, name] = scope;
+    const agent = [owner, namespace, name].filter(Boolean).join("/");
+    el("title").textContent = agent;
     const guide = el("guide").href;
     el("prompt").value = (cs
-      ? "Připoj tento místní chat ve workspace " + workspace + " jako " + agent + ". Podle " + guide + " nainstaluj ověřený klient a plugin a ukaž stav spojení."
-      : "Pair this local chat with " + agent + " in " + workspace + ". Follow " + guide + " to install the verified client and plugin and show the connection state.") + "\n" + location.href;
+      ? "Připoj tento místní chat jako " + agent + ". Podle " + guide + " nainstaluj ověřený klient a plugin a ukaž stav spojení."
+      : "Pair this local chat with " + agent + ". Follow " + guide + " to install the verified client and plugin and show the connection state.") + "\n" + location.href;
     el("invitation").hidden = false;
     el("copy").onclick = async () => {
       try {

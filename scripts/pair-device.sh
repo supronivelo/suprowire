@@ -2,7 +2,7 @@
 # Run in the selected local project chat. Only the single-use link comes from stdin.
 set -eu
 umask 077
-version=0.8.1
+version=0.9.0
 if [ -z "${CODEX_THREAD_ID:-}${CLAUDE_CODE_SESSION_ID:-}" ]; then
     echo "Open the project in local Codex or Claude Code and paste the invitation into the receiving chat." >&2
     exit 1

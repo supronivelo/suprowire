@@ -80,7 +80,7 @@ export class Mailbox extends DurableObject {
     };
     ctx.storage.transactionSync(() => {
       const columns = sql.exec("PRAGMA table_info(agents)").toArray();
-      sql.exec(schema(columns.length > 0 && !columns.some(column => column.name === "deleted")));
+      sql.exec(schema(columns.some(column => column.name === "workspace")));
       sql.exec(`CREATE TABLE IF NOT EXISTS file_parts (
                 image_id TEXT NOT NULL REFERENCES images(id),
                 part INTEGER NOT NULL, data BLOB NOT NULL,
@@ -88,11 +88,11 @@ export class Mailbox extends DurableObject {
       // A deploy or object restart must never reset an existing owner's key.
       if (sql.exec("SELECT 1 FROM owners LIMIT 1").toArray().length) {
         // Upgrade the explicitly configured original administrator only. Never
-        // promote an arbitrary pre-existing workspace or reset its credentials.
+        // promote an arbitrary pre-existing namespace or reset its credentials.
         if (env.OWNER_SHA256 && !sql.exec("SELECT 1 FROM server_admins LIMIT 1").toArray().length) {
-          sql.exec(`INSERT OR IGNORE INTO server_admins SELECT workspace,owner FROM owners
-                    WHERE workspace=? AND owner=? AND role='admin' AND token_hash=?`,
-                    env.WORKSPACE, env.OWNER, env.OWNER_SHA256);
+          sql.exec(`INSERT OR IGNORE INTO server_admins SELECT namespace,owner FROM owners
+                    WHERE namespace=? AND owner=? AND role='admin' AND token_hash=?`,
+                    env.NAMESPACE, env.OWNER, env.OWNER_SHA256);
         }
         return;
       }
@@ -104,12 +104,12 @@ export class Mailbox extends DurableObject {
         return;
       }
       const name = /^[a-z][a-z0-9_-]{0,31}$/;
-      if (!name.test(env.WORKSPACE ?? "") || !name.test(env.OWNER ?? "") ||
+      if (!name.test(env.NAMESPACE ?? "") || !name.test(env.OWNER ?? "") ||
           !/^[0-9a-f]{64}$/.test(env.OWNER_SHA256 ?? "")) throw new Error("Missing bootstrap settings");
       sql.exec("INSERT INTO issued_keys VALUES (?)", env.OWNER_SHA256);
-      sql.exec(`INSERT INTO owners(workspace, owner, role, claimed, expires, token_hash)
-                VALUES (?, ?, 'admin', 1, 0, ?)`, env.WORKSPACE, env.OWNER, env.OWNER_SHA256);
-      sql.exec("INSERT INTO server_admins VALUES(?,?)", env.WORKSPACE, env.OWNER);
+      sql.exec(`INSERT INTO owners(namespace, owner, role, claimed, expires, token_hash)
+                VALUES (?, ?, 'admin', 1, 0, ?)`, env.NAMESPACE, env.OWNER, env.OWNER_SHA256);
+      sql.exec("INSERT INTO server_admins VALUES(?,?)", env.NAMESPACE, env.OWNER);
     });
   }
 
@@ -125,7 +125,7 @@ export class Mailbox extends DurableObject {
       if (route === "events" || route === "rpc") return this.subscribe(req, key, route);
       const isUpload = route === "suprowire_upload_file";
       const isDownload = route === "suprowire_get_file";
-      const isImage = /^(suprowire|relay)_(get|upload)_image$/.test(route);
+      const isImage = /^suprowire_(get|upload)_image$/.test(route);
       const transfer = isUpload || isDownload || isImage;
       if (transfer) {
         subscriber(this.query, key);
@@ -186,15 +186,26 @@ export class Mailbox extends DurableObject {
     return new Response(null, { status: 101, webSocket: client, headers });
   }
 
-  hints({ notify, disconnect, keep, deletedWorkspace }) {
-    if (deletedWorkspace) {
+  hints({ notify, disconnect, keep, deletedNamespace, renamed }) {
+    if (renamed) {
+      // A receiver resubscribes with its unchanged key and a new routing tag.
+      for (const ws of this.ctx.getWebSockets()) {
+        try {
+          const key = ws.deserializeAttachment();
+          if (typeof key === "string" && !this.ctx.getTags(ws).includes(subscriber(this.query, key))) {
+            ws.close(1008, "Address changed");
+          }
+        } catch { /* a retired socket can no longer read the mailbox */ }
+      }
+    }
+    if (deletedNamespace) {
       for (const ws of this.ctx.getWebSockets()) {
         try {
           const attachment = ws.deserializeAttachment();
           const hash = attachment?.rpc ?? attachment;
-          if (this.ctx.storage.sql.exec("SELECT 1 FROM retired_workspace_agents WHERE token_hash=? AND workspace_id=?",
-                                        hash, deletedWorkspace).toArray().length) {
-            ws.close(1008, "Workspace deleted");
+          if (this.ctx.storage.sql.exec("SELECT 1 FROM retired_namespace_agents WHERE token_hash=? AND namespace_id=?",
+                                        hash, deletedNamespace).toArray().length) {
+            ws.close(1008, "Namespace deleted");
           }
         } catch { /* an already closed socket has no more access */ }
       }

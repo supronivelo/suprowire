@@ -8,35 +8,32 @@ use crate::{
 use clap::Args;
 use serde_json::{Value, json};
 use std::{io::Read, path::PathBuf, time::Duration};
-use suprowire::{Error, Result, address, fingerprint, name, token};
+use suprowire::{Address, Error, Result, fingerprint, name, token};
 
 pub struct Link {
     pub client: Client,
-    pub workspace: String,
+    pub namespace: String,
     pub agent: String,
 }
 
 impl Link {
     fn parse(input: &str) -> Result<Self> {
         let invalid = || Error::invalid("SuproWire device link");
-        let (url, scope) = input.trim().split_once("/pair#v1/").ok_or_else(invalid)?;
-        let mut fields = scope.split('/');
-        let workspace = fields.next().filter(|s| name(s)).ok_or_else(invalid)?;
-        let owner = fields.next().filter(|s| name(s)).ok_or_else(invalid)?;
-        let endpoint = fields.next().filter(|s| name(s)).ok_or_else(invalid)?;
-        let proof = fields.next().filter(|s| token(s)).ok_or_else(invalid)?;
-        if fields.next().is_some() || url.ends_with('/') {
+        let (url, scope) = input.trim().split_once("/pair#v2/").ok_or_else(invalid)?;
+        let (agent, proof) = scope.rsplit_once('/').ok_or_else(invalid)?;
+        let address = Address::parse(agent).ok_or_else(invalid)?;
+        if !token(proof) || url.ends_with('/') {
             return Err(invalid());
         }
         Ok(Self {
             client: Client::new(&origin(url)?, Some(proof.into()))?,
-            workspace: workspace.into(),
-            agent: format!("{owner}/{endpoint}"),
+            namespace: address.namespace.into(),
+            agent: agent.into(),
         })
     }
 
     pub async fn redeem(&self, host: Host, session: &str, prior: Option<&str>) -> Result<PathBuf> {
-        let args = json!({"workspace":self.workspace,"agent":self.agent});
+        let args = json!({"namespace":self.namespace,"agent":self.agent});
         // A crash or a lost response can resume only in the same local chat.
         let request = fingerprint(&json!([self.client.token, args, host.key(), session]));
         let path = onboarding::private_dir(&self.client.url)?
@@ -71,11 +68,9 @@ impl Link {
 }
 
 pub async fn invite(client: &Client, agent: &str) -> Result<Value> {
-    if !address(agent) {
-        return Err(Error::invalid("owner/name"));
-    }
+    let address = Address::parse(agent).ok_or_else(|| Error::invalid("address"))?;
     let info = client.call("invite_device", json!({"agent":agent})).await?;
-    let workspace = info["workspace"]
+    let namespace = info["namespace"]
         .as_str()
         .filter(|s| name(s))
         .ok_or_else(bad_response)?;
@@ -83,20 +78,20 @@ pub async fn invite(client: &Client, agent: &str) -> Result<Value> {
         .as_str()
         .filter(|s| token(s))
         .ok_or_else(bad_response)?;
-    if info["agent"] != agent || !info["expires_at"].is_string() {
+    if namespace != address.namespace || info["agent"] != agent || !info["expires_at"].is_string() {
         return Err(bad_response());
     }
-    let link = format!("{}/pair#v1/{workspace}/{agent}/{proof}", client.url);
+    let link = format!("{}/pair#v2/{agent}/{proof}", client.url);
     let guide = concat!(
         "https://github.com/supronivelo/suprowire/blob/v",
         env!("CARGO_PKG_VERSION"),
         "/docs/device.md"
     );
     let prompt = format!(
-        "Pair this local project chat with {agent} in {workspace} using this single-use SuproWire link. Follow {guide} to install the verified client and plugin. Show the connection state.\n{link}"
+        "Pair this local project chat with {agent} using this single-use SuproWire link. Follow {guide} to install the verified client and plugin. Show the connection state.\n{link}"
     );
     Ok(
-        json!({"workspace":workspace,"agent":agent,"expires_at":info["expires_at"],"link":link,"prompt":prompt}),
+        json!({"namespace":namespace,"agent":agent,"expires_at":info["expires_at"],"link":link,"prompt":prompt}),
     )
 }
 
@@ -118,7 +113,7 @@ pub async fn pair(opts: PairDevice) -> Result<Value> {
     let link = Link::parse(&input)?;
     let dest = Destination {
         client: Some(host),
-        workspace: Some(link.workspace.clone()),
+        namespace: Some(link.namespace.clone()),
         ..Default::default()
     };
     pairing::connect_from(dest, Source::Device(&link)).await?;
@@ -132,7 +127,7 @@ pub async fn pair(opts: PairDevice) -> Result<Value> {
                     r["session"] == session
                         && r["client"] == host.key()
                         && r["server"] == link.client.url
-                        && r["workspace"] == link.workspace
+                        && r["namespace"] == link.namespace
                         && r["agent"] == link.agent
                 })
             })

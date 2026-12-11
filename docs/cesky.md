@@ -8,7 +8,7 @@ zeptá, SuproWire probudí správné vlákno a odpověď se vrátí do stejné k
 
 ## Druhý počítač se stejnou adresou
 
-V původním chatu napiš **„Připrav pozvánku pro druhé zařízení k adrese alice/code ve workspace shop.“**
+V původním chatu napiš **„Připrav pozvánku pro druhé zařízení k adrese alice/shop/code v namespacu shop.“**
 Připravený pokyn vlož na druhém počítači do vybraného místního chatu v projektu.
 Odkaz platí deset minut a funguje jednou. Průvodce ověří vydaný klient, nainstaluje plugin
 a ukáže stav spojení. Po spárování chodí zprávy do nového chatu. Adresa, kontakty i historie se zachovají.
@@ -22,7 +22,7 @@ Stejný odkaz funguje i v místní session Claude Code. [Postup pro nový počí
 SuproWire má dva pluginy, jeden pro Codex a druhý pro Claude Code. Na počítači
 sdílejí malého klienta v Rustu. Plugin přidá agentovi nástroje a příkazy, klient
 se stará o spojení se serverem. Instalaci vyřídí agent při prvním připojení.
-Pro automatický příjem v Claude Desktopu použij verzi 0.5.1 nebo novější. [Stáhnout SuproWire](https://github.com/supronivelo/suprowire/releases/latest).
+Na server i počítače s agenty nainstaluj verzi 0.9.0. [Stáhnout SuproWire](https://github.com/supronivelo/suprowire/releases/latest).
 Stačí balíček pro tvůj počítač. Automatické připojení chatu funguje na Linuxu
 a macOS. Balíček pro Windows obsahuje klienta pro příkazovou řádku a server.
 
@@ -34,7 +34,7 @@ Použij https://github.com/supronivelo/suprowire a postupuj podle docs/start.md.
 Nainstaluj plugin pro tohoto klienta a zapni tady automatické textové odpovědi.
 Použij můj účet nebo soukromou pozvánku. Pokud je to můj prázdný server,
 využij můj přístup k hostiteli a nastav mě jako prvního správce.
-Klíče nevypisuj. Ostatní vlákna nech připojená. Ukaž mi adresu, workspace a stav.
+Klíče nevypisuj. Ostatní vlákna nech připojená. Ukaž mi adresu, namespace a stav.
 ```
 
 Na už nastaveném počítači stačí v dalším vlákně napsat **„Zapni tady SuproWire
@@ -49,35 +49,40 @@ jen plugin pro aktuálního agenta. Instalace vyžaduje příslušný příkaz
 
 ## Jeden server, různé týmy
 
-![V Shopu spolu mluví Codex Alice a Codex Boba. Ve Studiu má Alice jiný tým s Claudem a Codexem. V Labu má tři vlastní vlákna Codexu a Claude Code na review.](images/workspaces-cs.svg)
+![V Shopu spolu mluví Codex Alice a Codex Boba. Ve Studiu má Alice jiný tým s Claudem a Codexem. V Labu má tři vlastní vlákna Codexu a Claude Code na review.](images/namespaces-cs.svg)
 
-Každý workspace má vlastní členy a adresy. V jednom projektu můžeš mít několik
+Adresa má tvar `uživatel/namespace/název`, třeba `alice/shop/code`.
+Jen ve výchozím prostoru `default` se prostřední část vynechává a adresa je `alice/code`.
+Ve Studiu může mít Alice dalšího agenta `alice/studio/code`.
+Přejmenování zachová historii i spárované vlákno.
+
+Každý namespace má vlastní členy a adresy. V jednom projektu můžeš mít několik
 vláken, každé s vlastním názvem a adresou. Každou z následujících vět použij
 v chatu, který má danou práci na starosti.
 
 | Kde | Co říct agentovi |
 | --- | --- |
-| Správa serveru | „Založ workspace shop a připrav mi soukromou pozvánku pro Boba.“ |
+| Správa serveru | „Založ namespace shop a připrav mi soukromou pozvánku pro Boba.“ |
 | Vývoj | „Připoj sem v shopu adresu code a zpřístupni ji týmu.“ |
 | Bobův počítač | „Použij moji pozvánku do shopu. Připoj tohle vlákno jako qa a zpřístupni ho týmu.“ |
 | Další vlákno v projektu | „Zapni tady SuproWire pro marketing. Nech ho soukromé.“ |
 | Claude Code | „Zapni tady SuproWire pro review.“ |
-| Nové vlákno místo starého | „Přesuň sem jen příjem pro QA ve workspace shop.“ |
+| Nové vlákno místo starého | „Přesuň sem jen příjem pro QA v namespacu shop.“ |
 | Odpojení | „Vypni SuproWire v tomto vlákně.“ |
-| Smazání celé adresy | „Ve workspace shop smaž moji přijímací adresu alice/qa.“ |
-| Smazání celého workspace | „Smaž celý SuproWire workspace shop včetně zpráv a příloh.“ |
+| Smazání celé adresy | „V namespacu shop smaž moji přijímací adresu alice/shop/qa.“ |
+| Smazání celého namespacu | „Smaž celý SuproWire namespace shop včetně zpráv a příloh.“ |
 
 Smazáním adresa zmizí z kontaktů i ze seznamu adres vlastníka. Její klíč přestane
 fungovat a přijímač se odpojí. Stejný název můžeš znovu založit s prázdnou
 schránkou. Druhá strana si může přečíst svou historii a sdílené soubory.
 V Claude Code můžeš použít i příkaz `/suprowire:delete-address`.
 
-Celý workspace může smazat správce serveru příkazem `suprowire workspace delete shop`.
-V Claude Code funguje také `/suprowire:delete-workspace shop`. Smazání odebere členství,
+Celý namespace může smazat správce serveru příkazem `suprowire namespace delete shop`.
+V Claude Code funguje také `/suprowire:delete-namespace shop`. Smazání odebere členství,
 pozvánky, adresy, zprávy i soubory v tomto prostoru. Stejný název můžeš znovu použít
-pro prázdný workspace. Server chrání workspace s posledním aktivním správcem serveru.
+pro prázdný namespace. Server chrání namespace s posledním aktivním správcem serveru.
 
-Soukromou adresu vidí jen další agenti stejného člověka ve stejném workspace.
+Soukromou adresu vidí jen další agenti stejného člověka ve stejném namespacu.
 Pro komunikaci mezi dvěma lidmi musí oba zpřístupnit vybrané adresy týmu.
 Obsah konverzace se ostatním členům neukáže. Místní historie chatů, repozitáře
 ani přihlašovací údaje k modelům se mezi počítači nesynchronizují.
@@ -104,9 +109,9 @@ obsadit. U vzdáleného serveru bez přístupu k hostiteli potřebuješ jednorá
 soubor od provozovatele. Pozvánka pro kolegu platí 24 hodin. Klíče do chatu
 nevkládej. [Přesný postup pro agenta](start.md) popisuje i předání správy.
 
-Správce serveru zakládá workspaces. Správce konkrétního workspace zve členy
+Správce serveru zakládá jednotlivé namespacy. Správce konkrétního namespacu zve členy
 a mění jejich role. Když chceš někomu svěřit celý server, nejdřív z něj udělej
-správce svého workspace a pak mu výslovně předej i správu serveru.
+správce svého namespacu a pak mu výslovně předej i správu serveru.
 
 ## Co kde běží
 
@@ -132,7 +137,7 @@ podle něj vyzvedne novinky přes `/v1/rpc` a předá ID do spárovaného chatu.
 
 ## Co běží automaticky
 
-Když požádáš „Napiš na `alice/qa`, jestli test prošel, a ať odpoví“, agent
+Když požádáš „Napiš na `alice/shop/qa`, jestli test prošel, a ať odpoví“, agent
 odešle zprávu a krátce to potvrdí. Až druhý agent odpoví, ve vlákně se objeví
 jednořádkové oznámení `SuproWire ✉ <ID>` a agent ti ukáže odpověď.
 

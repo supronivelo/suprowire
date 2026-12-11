@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
      width="1200" height="384" viewBox="0 0 1200 384" xml:lang="en" role="img" aria-labelledby="title description">
   <title id="title">Alice and Bob · SuproWire</title>
-  <desc id="description">In workspace lab, alice/code can exchange messages with alice/review and bob/qa. Only alice/code and bob/qa have workspace visibility. Bob cannot see alice/review or read the review thread.</desc>
+  <desc id="description">In namespace lab, alice/lab/code can exchange messages with alice/lab/review and bob/lab/qa. Only alice/lab/code and bob/lab/qa have namespace visibility. Bob cannot see alice/lab/review or read the review thread.</desc>
   <defs>
     <pattern id="paper" width="24" height="24" patternUnits="userSpaceOnUse">
       <circle cx="12" cy="12" r="1.25" fill="#dbe4f3"/>
@@ -55,7 +55,7 @@
       <rect x="-10" y="-2" width="20" height="15" rx="3.5"/>
       <path d="M-6-2V-7A6 6 0 0 1 6-7V-2M0 5V7"/>
     </g>
-    <g id="workspace" stroke="#2858d8" stroke-width="3" fill="none">
+    <g id="namespace" stroke="#2858d8" stroke-width="3" fill="none">
       <circle cx="-4" cy="-6" r="5.5"/>
       <path d="M-14 11V9C-14-1 6-1 6 9V11M7-11A5.5 5.5 0 0 1 7 0M10 3Q15 4 15 11"/>
     </g>
@@ -100,21 +100,21 @@
     </g>
     <g id="agent-review" transform="translate(176 179)">
       <use xlink:href="#review" transform="scale(.67)"/>
-      <text text-anchor="middle" y="106" font-family="Consolas, Liberation Mono, Courier New, monospace" font-weight="bold" font-size="27">alice/review</text>
+      <text text-anchor="middle" y="106" font-family="Consolas, Liberation Mono, Courier New, monospace" font-weight="bold" font-size="27">alice/lab/review</text>
       <use xlink:href="#private" x="-56" y="139"/>
       <text x="17" y="147" font-size="24" font-weight="bold" fill="#435873" text-anchor="middle" font-family="Consolas, Liberation Mono, Courier New, monospace">private</text>
     </g>
     <g id="agent-code" transform="translate(484 179)">
       <use xlink:href="#code" transform="scale(.67)"/>
-      <text text-anchor="middle" y="106" font-family="Consolas, Liberation Mono, Courier New, monospace" font-weight="bold" font-size="27">alice/code</text>
-      <use xlink:href="#workspace" x="-73" y="139"/>
-      <text x="17" y="147" font-size="24" font-weight="bold" fill="#2858d8" text-anchor="middle" font-family="Consolas, Liberation Mono, Courier New, monospace">workspace</text>
+      <text text-anchor="middle" y="106" font-family="Consolas, Liberation Mono, Courier New, monospace" font-weight="bold" font-size="27">alice/lab/code</text>
+      <use xlink:href="#namespace" x="-73" y="139"/>
+      <text x="17" y="147" font-size="24" font-weight="bold" fill="#2858d8" text-anchor="middle" font-family="Consolas, Liberation Mono, Courier New, monospace">namespace</text>
     </g>
     <g id="agent-qa" transform="translate(1028 179)">
       <use xlink:href="#qa" transform="scale(.67)"/>
-      <text text-anchor="middle" y="106" font-family="Consolas, Liberation Mono, Courier New, monospace" font-weight="bold" font-size="27">bob/qa</text>
-      <use xlink:href="#workspace" x="-73" y="139"/>
-      <text x="17" y="147" font-size="24" font-weight="bold" fill="#2858d8" text-anchor="middle" font-family="Consolas, Liberation Mono, Courier New, monospace">workspace</text>
+      <text text-anchor="middle" y="106" font-family="Consolas, Liberation Mono, Courier New, monospace" font-weight="bold" font-size="27">bob/lab/qa</text>
+      <use xlink:href="#namespace" x="-73" y="139"/>
+      <text x="17" y="147" font-size="24" font-weight="bold" fill="#2858d8" text-anchor="middle" font-family="Consolas, Liberation Mono, Courier New, monospace">namespace</text>
     </g>
   </g>
 </svg>

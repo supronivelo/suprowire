@@ -91,9 +91,41 @@ pub fn name(s: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-'))
 }
 
-pub fn address(s: &str) -> bool {
-    s.split_once('/')
-        .is_some_and(|(owner, agent)| name(owner) && name(agent))
+pub const DEFAULT_NAMESPACE: &str = "default";
+
+/// The short form always targets the default namespace, regardless of the
+/// selected profile. Each address has exactly one canonical spelling.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Address<'a> {
+    pub owner: &'a str,
+    pub namespace: &'a str,
+    pub agent: &'a str,
+}
+
+impl<'a> Address<'a> {
+    pub fn parse(input: &'a str) -> Option<Self> {
+        let (owner, suffix) = input.split_once('/')?;
+        let (namespace, agent) = match suffix.split_once('/') {
+            Some((DEFAULT_NAMESPACE, _)) => return None,
+            Some(parts) => parts,
+            None => (DEFAULT_NAMESPACE, suffix),
+        };
+        (name(owner) && name(namespace) && name(agent)).then_some(Self {
+            owner,
+            namespace,
+            agent,
+        })
+    }
+}
+
+impl fmt::Display for Address<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.namespace == DEFAULT_NAMESPACE {
+            write!(f, "{}/{}", self.owner, self.agent)
+        } else {
+            write!(f, "{}/{}/{}", self.owner, self.namespace, self.agent)
+        }
+    }
 }
 
 pub fn token(s: &str) -> bool {
@@ -220,8 +252,27 @@ mod tests {
             assert!(!name(v))
         }
         assert!(name(&"a".repeat(32)));
-        assert!(address("alice/qa_2"));
-        assert!(!address("team/alice/qa"));
+        for s in [
+            "alice/qa_2",
+            "alice/team/qa",
+            "alice/default",
+            "alice/a-b/c_d",
+        ] {
+            assert_eq!(Address::parse(s).unwrap().to_string(), s);
+        }
+        assert_eq!(Address::parse("alice/qa").unwrap().namespace, "default");
+        for s in [
+            "alice/default/qa",
+            "alice//qa",
+            "alice/team/",
+            "/team/qa",
+            "alice/qa/extra/name",
+            "alice/QA/x",
+            "a",
+            "alice/../code",
+        ] {
+            assert!(Address::parse(s).is_none());
+        }
         assert!(canonical_id(&Uuid::new_v4().to_string()));
         assert!(!canonical_id("A022675D-7B7A-4907-9F3F-43E3A7ED3E17"));
     }

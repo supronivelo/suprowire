@@ -7,7 +7,7 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 #[derive(Debug)]
 pub struct Agent {
     pub id: i64,
-    pub workspace: String,
+    pub namespace: String,
     pub owner: String,
     pub address: String,
     pub visibility: String,
@@ -57,7 +57,7 @@ fn reused() -> Error {
     Error::new(409, "key_reused", "Use a fresh key for this operation.")
 }
 
-// Keep retired digests as tombstones, even across addresses and workspaces.
+// Keep retired digests as tombstones, even across addresses and namespaces.
 pub(crate) fn issue(db: &Connection, key: &str) -> Result<()> {
     if db.execute("INSERT OR IGNORE INTO issued_keys VALUES (?)", [key])? == 0 {
         return Err(reused());
@@ -65,20 +65,20 @@ pub(crate) fn issue(db: &Connection, key: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn disable(db: &Connection, workspace: &str, owner: &str) -> Result<()> {
-    valid_name(workspace)?;
+pub fn disable(db: &Connection, namespace: &str, owner: &str) -> Result<()> {
+    valid_name(namespace)?;
     valid_name(owner)?;
     if db.execute(
         "UPDATE owners SET token_hash=NULL,invitation_hash=NULL,expires=0
-                   WHERE workspace=? AND owner=?",
-        [workspace, owner],
+                   WHERE namespace=? AND owner=?",
+        [namespace, owner],
     )? == 0
     {
         return Err(Error::new(404, "not_found", "Owner not found."));
     }
     db.execute(
-        "UPDATE agents SET token_hash=NULL,active=0 WHERE workspace=? AND owner=? AND deleted=0",
-        [workspace, owner],
+        "UPDATE agents SET token_hash=NULL,active=0 WHERE namespace=? AND owner=? AND deleted=0",
+        [namespace, owner],
     )?;
     Ok(())
 }
@@ -90,36 +90,36 @@ pub enum Mode {
     Invite,
 }
 
-pub fn invite(db: &Connection, workspace: &str, owner: &str, mode: Mode) -> Result<Value> {
-    valid_name(workspace)?;
+pub fn invite(db: &Connection, namespace: &str, owner: &str, mode: Mode) -> Result<Value> {
+    valid_name(namespace)?;
     valid_name(owner)?;
     let now = now_utc().replace_nanosecond(0).unwrap();
     let role = match mode {
         Mode::Bootstrap => {
             if db
-                .prepare("SELECT 1 FROM owners WHERE workspace=?")?
-                .exists([workspace])?
+                .prepare("SELECT 1 FROM owners WHERE namespace=?")?
+                .exists([namespace])?
             {
                 return Err(Error::new(
                     409,
                     "already_exists",
-                    "This workspace already exists.",
+                    "This namespace already exists.",
                 ));
             }
             "admin"
         }
         Mode::Recover => {
-            disable(db, workspace, owner)?;
+            disable(db, namespace, owner)?;
             // The upsert preserves the original role and claimed flag.
             "member"
         }
         Mode::Invite => {
             if db
                 .prepare(
-                    "SELECT 1 FROM owners WHERE workspace=? AND owner=?
+                    "SELECT 1 FROM owners WHERE namespace=? AND owner=?
                 AND (claimed OR invitation_hash IS NULL OR expires>? OR role!='member')",
                 )?
-                .exists(params![workspace, owner, now.unix_timestamp()])?
+                .exists(params![namespace, owner, now.unix_timestamp()])?
             {
                 return Err(Error::new(
                     409,
@@ -133,11 +133,11 @@ pub fn invite(db: &Connection, workspace: &str, owner: &str, mode: Mode) -> Resu
     let raw = new_token()?;
     let expires = now + time::Duration::days(1);
     db.execute(
-        "INSERT INTO owners(workspace,owner,role,invitation_hash,expires)
-                VALUES (?,?,?,?,?) ON CONFLICT(workspace,owner) DO UPDATE SET
+        "INSERT INTO owners(namespace,owner,role,invitation_hash,expires)
+                VALUES (?,?,?,?,?) ON CONFLICT(namespace,owner) DO UPDATE SET
                 invitation_hash=excluded.invitation_hash,expires=excluded.expires",
         params![
-            workspace,
+            namespace,
             owner,
             role,
             sha256(&raw),
@@ -145,7 +145,7 @@ pub fn invite(db: &Connection, workspace: &str, owner: &str, mode: Mode) -> Resu
         ],
     )?;
     Ok(
-        json!({"workspace":workspace,"owner":owner,"invitation":raw,"expires_at":timestamp(expires)}),
+        json!({"namespace":namespace,"owner":owner,"invitation":raw,"expires_at":timestamp(expires)}),
     )
 }
 
@@ -162,7 +162,7 @@ pub fn enroll(db: &Connection, args: Value) -> Result<Value> {
     let key = digest(&args.token)?;
     let (identity, claimed) = db
         .query_row(
-            "SELECT workspace,owner,role,token_hash IS NOT NULL FROM owners WHERE invitation_hash=?
+            "SELECT namespace,owner,role,token_hash IS NOT NULL FROM owners WHERE invitation_hash=?
          AND (token_hash=? OR (token_hash IS NULL AND expires>?))",
             params![invitation, key, now_utc().unix_timestamp()],
             |r| Ok((owner_info(r)?, r.get::<_, bool>(3)?)),
@@ -189,10 +189,10 @@ pub fn enroll(db: &Connection, args: Value) -> Result<Value> {
 }
 
 fn owner_info(row: &db::Row<'_>) -> db::Result<Value> {
-    let workspace: String = row.get(0)?;
+    let namespace: String = row.get(0)?;
     let owner: String = row.get(1)?;
     let role: String = row.get(2)?;
-    Ok(json!({"workspace":workspace,"owner":owner,"role":role}))
+    Ok(json!({"namespace":namespace,"owner":owner,"role":role}))
 }
 
 pub fn unauthorized() -> Error {
@@ -206,14 +206,14 @@ pub fn unauthorized() -> Error {
 fn find_agent(db: &Connection, key: &str) -> Result<Option<Agent>> {
     let result = db
         .prepare_cached(
-            "SELECT id,workspace,owner,owner || '/' || name,visibility,deleted
-               FROM agents WHERE token_hash=? AND (active=1 OR deleted=1)",
+            "SELECT id,namespace,owner,address,visibility,deleted
+               FROM agent_directory WHERE token_hash=? AND (active=1 OR deleted=1)",
         )?
         .query_row([key], |r| {
             Ok((
                 Agent {
                     id: r.get(0)?,
-                    workspace: r.get(1)?,
+                    namespace: r.get(1)?,
                     owner: r.get(2)?,
                     address: r.get(3)?,
                     visibility: r.get(4)?,
@@ -225,7 +225,7 @@ fn find_agent(db: &Connection, key: &str) -> Result<Option<Agent>> {
     let retired = match &result {
         Some((_, deleted)) => *deleted,
         None => db
-            .prepare("SELECT 1 FROM retired_workspace_agents WHERE token_hash=?")?
+            .prepare("SELECT 1 FROM retired_namespace_agents WHERE token_hash=?")?
             .exists([key])?,
     };
     if retired {
@@ -277,6 +277,11 @@ enum Manage {
     Revoke {
         name: String,
     },
+    RenameAgent {
+        agent: String,
+        agent_id: i64,
+        new_name: String,
+    },
     DeleteAgent {
         name: String,
         agent_id: i64,
@@ -292,13 +297,13 @@ fn private() -> String {
 }
 
 fn check_visibility(v: &str) -> Result<()> {
-    if matches!(v, "private" | "workspace") {
+    if matches!(v, "private" | "namespace") {
         Ok(())
     } else {
         Err(Error::new(
             400,
             "invalid_visibility",
-            "Choose private or workspace.",
+            "Choose private or namespace.",
         ))
     }
 }
@@ -309,34 +314,39 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
         && let Some(a) = find_agent(db, key)?
     {
         return Ok(
-            json!({"workspace":a.workspace,"workspace_id":crate::administration::workspace_id(db,&a.workspace)?,"owner":a.owner,"role":"agent","agent":a.address}),
+            json!({"namespace":a.namespace,"namespace_id":crate::administration::namespace_id(db,&a.namespace)?,"owner":a.owner,"role":"agent","agent":a.address}),
         );
     }
     let identity = db
         .query_row(
-            "SELECT workspace,owner,role FROM owners WHERE token_hash=?",
+            "SELECT namespace,owner,role FROM owners WHERE token_hash=?",
             [key],
             owner_info,
         )
         .optional()?;
     let Some(identity) = identity else {
         if db
-            .prepare("SELECT 1 FROM retired_workspace_owners WHERE token_hash=?")?
+            .prepare("SELECT 1 FROM retired_namespace_owners WHERE token_hash=?")?
             .exists([key])?
         {
             return Err(Error::new(
                 410,
-                "workspace_deleted",
-                "This workspace was deleted.",
+                "namespace_deleted",
+                "This namespace was deleted.",
             ));
         }
         return Err(unauthorized());
     };
-    let ws = identity["workspace"].as_str().unwrap();
+    let ws = identity["namespace"].as_str().unwrap();
     let user = identity["owner"].as_str().unwrap();
     if matches!(
         action,
-        "workspaces" | "create_workspace" | "members" | "set_role" | "server_role"
+        "namespaces"
+            | "rename_namespace"
+            | "create_namespace"
+            | "members"
+            | "set_role"
+            | "server_role"
     ) {
         return crate::administration::manage(
             db,
@@ -355,6 +365,7 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
             | "register"
             | "rotate"
             | "revoke"
+            | "rename_agent"
             | "delete_agent"
             | "visibility"
     ) {
@@ -366,16 +377,16 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
     let agent = match &command {
         Manage::Me {} => {
             let root = crate::administration::server_admin(db, ws, user)?;
-            let id = crate::administration::workspace_id(db, ws)?;
+            let id = crate::administration::namespace_id(db, ws)?;
             let mut result = identity;
             result["server_admin"] = json!(root);
-            result["workspace_id"] = json!(id);
+            result["namespace_id"] = json!(id);
             return Ok(result);
         }
         Manage::Agents {} => {
             let mut query = db.prepare(
-                "SELECT owner || '/' || name, visibility, active, id FROM agents
-                                 WHERE workspace=? AND owner=? AND deleted=0 ORDER BY name",
+                "SELECT address, visibility, active, id FROM agent_directory
+                                 WHERE namespace=? AND owner=? AND deleted=0 ORDER BY name",
             )?;
             let agents = query
                 .query_map([ws, user], |r| {
@@ -393,16 +404,55 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
                 return Err(Error::new(
                     403,
                     "forbidden",
-                    "Workspace administrator required.",
+                    "Namespace administrator required.",
                 ));
             }
             return invite(db, ws, owner, Mode::Invite);
+        }
+        Manage::RenameAgent {
+            agent,
+            agent_id,
+            new_name,
+        } => {
+            valid_name(new_name)?;
+            let old = suprowire::Address::parse(agent)
+                .filter(|a| a.owner == user && a.namespace == ws)
+                .ok_or_else(|| Error::invalid("address"))?;
+            let current = db
+                .query_row(
+                    "SELECT name FROM agents WHERE namespace=? AND owner=? AND id=? AND deleted=0",
+                    params![ws, user, agent_id],
+                    |r| r.get::<_, String>(0),
+                )
+                .optional()?
+                .ok_or_else(|| Error::new(404, "not_found", "Address not found."))?;
+            if current != *new_name {
+                if current != old.agent || db.prepare("SELECT 1 FROM agents WHERE namespace=? AND owner=? AND name=? AND deleted=0")?.exists([ws,user,new_name])? {
+                    return Err(Error::new(409,"already_exists","The address changed or is already taken."));
+                }
+                db.execute(
+                    "DELETE FROM device_invitations WHERE agent_id=?",
+                    [*agent_id],
+                )?;
+                db.execute(
+                    "UPDATE agents SET name=? WHERE id=?",
+                    params![new_name, agent_id],
+                )?;
+            }
+            let address = suprowire::Address {
+                agent: new_name,
+                ..old
+            }
+            .to_string();
+            return Ok(
+                json!({"namespace":ws,"agent":address,"agent_id":agent_id,"previous":agent,"changed":current!=*new_name}),
+            );
         }
         Manage::DeleteAgent { name, agent_id } => {
             valid_name(name)?;
             let deleted: bool = db
                 .query_row(
-                    "SELECT deleted FROM agents WHERE id=? AND workspace=? AND owner=? AND name=?",
+                    "SELECT deleted FROM agents WHERE id=? AND namespace=? AND owner=? AND name=?",
                     params![agent_id, ws, user, name],
                     |r| r.get(0),
                 )
@@ -427,7 +477,7 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
                 )?;
             }
             return Ok(
-                json!({"workspace":ws,"agent":format!("{user}/{name}"),"agent_id":agent_id,"deleted":true,"changed":!deleted}),
+                json!({"namespace":ws,"agent":suprowire::Address {owner:user, namespace:ws, agent:name}.to_string(),"agent_id":agent_id,"deleted":true,"changed":!deleted}),
             );
         }
         Manage::Register { name, .. }
@@ -436,10 +486,15 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
         | Manage::Visibility { name, .. } => name,
     };
     valid_name(agent)?;
-    let address = format!("{user}/{agent}");
+    let address = suprowire::Address {
+        owner: user,
+        namespace: ws,
+        agent,
+    }
+    .to_string();
     let row = db
         .query_row(
-            "SELECT id,visibility,token_hash,active FROM agents WHERE workspace=? AND owner=? AND name=? AND deleted=0",
+            "SELECT id,visibility,token_hash,active FROM agents WHERE namespace=? AND owner=? AND name=? AND deleted=0",
             [ws, user, agent],
             |r| {
                 Ok((
@@ -468,8 +523,8 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
         } else {
             issue(db, &key)?;
             // A retry of delete_agent must never be able to target a reused participant ID.
-            db.execute("INSERT INTO agents(id,workspace,owner,name,visibility,active,token_hash)
-                VALUES(max(coalesce((SELECT max(id) FROM agents),0),coalesce((SELECT max(id) FROM retired_workspace_agents),0))+1,?,?,?,?,1,?)",
+            db.execute("INSERT INTO agents(id,namespace,owner,name,visibility,active,token_hash)
+                VALUES(max(coalesce((SELECT max(id) FROM agents),0),coalesce((SELECT max(id) FROM retired_namespace_agents),0))+1,?,?,?,?,1,?)",
                 params![ws,user,agent,visibility,key])?;
         }
         visibility.clone()
@@ -490,7 +545,7 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
             }
             Manage::Revoke { .. } => {
                 db.execute("UPDATE agents SET active=0 WHERE id=?", [id])?;
-                return Ok(json!({"workspace":ws,"agent":address,"active":false}));
+                return Ok(json!({"namespace":ws,"agent":address,"active":false}));
             }
             Manage::Visibility { visibility, .. } => {
                 check_visibility(&visibility)?;
@@ -503,5 +558,5 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
             _ => unreachable!(),
         }
     };
-    Ok(json!({"workspace":ws,"agent":address,"visibility":visibility}))
+    Ok(json!({"namespace":ws,"agent":address,"visibility":visibility}))
 }

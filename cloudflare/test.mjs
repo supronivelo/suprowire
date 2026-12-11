@@ -25,7 +25,7 @@ function start(dir, owner, proof) {
     compatibilityDate: "2026-09-01",
     durableObjects: { MAILBOX: { className: "Mailbox", useSQLite: true } },
     bindings: { HOST: host, REVISION: "local", ...(proof ? { CLAIM_SHA256: hash(proof) } :
-      { OWNER: "alice", WORKSPACE: "private", OWNER_SHA256: hash(owner) }) },
+      { OWNER: "alice", NAMESPACE: "private", OWNER_SHA256: hash(owner) }) },
   });
   return new Miniflare({ ...options, isolatedResourcePersistencePath: dir, resourcePersistencePath: dir });
 }
@@ -61,7 +61,7 @@ test("private mailbox, delivery, attachments and persistent credentials", { time
   await call(owner, "register", { name: "one", token: a });
   await call(owner, "register", { name: "two", token: b });
   await call(a, "agents", {}, 401);
-  assert.deepEqual((await call(a, "suprowire_identity")).contacts, [{ agent: "alice/two" }]);
+  assert.deepEqual((await call(a, "suprowire_identity")).contacts, [{ agent: "alice/private/two" }]);
   const invite = await call(owner, "invite", { owner: "bob" });
   const bob = token();
   assert.equal((await call(null, "enroll", { invitation: invite.invitation, token: bob })).role, "member");
@@ -84,7 +84,7 @@ test("private mailbox, delivery, attachments and persistent credentials", { time
   await call(b, "suprowire_get_file", get, 404);
   assert.equal((await upload(a, new Blob([bytes, "x"]).stream())).status, 413);
   assert.equal((await upload(a, Buffer.alloc(12))).status, 409);
-  const send = { to: "alice/two", body: "Ahoj", subject: "Přenos", attachment_ids: [attachment.id],
+  const send = { to: "alice/private/two", body: "Ahoj", subject: "Přenos", attachment_ids: [attachment.id],
     idempotency_key: "first-message" };
   const connect = () => worker.dispatchFetch(base + "events", { headers: { ...auth(b), upgrade: "websocket" } });
   const { webSocket: ws } = await connect();
@@ -125,7 +125,7 @@ test("private mailbox, delivery, attachments and persistent credentials", { time
   assert.ok(inbox.messages[0].read_at);
   assert.equal(inbox.messages[0].id, message.id);
   assert.equal(hash(Buffer.from(await (await post(rotated, "suprowire_get_file", get)).arrayBuffer())), hash(bytes));
-  const { agent_id } = (await call(owner, "agents")).agents.find(row => row.agent === "alice/one");
+  const { agent_id } = (await call(owner, "agents")).agents.find(row => row.agent === "alice/private/one");
   const deletion = { name: "one", agent_id };
   await call(bob, "delete_agent", deletion, 404);
   assert.equal((await call(owner, "delete_agent", deletion)).changed, true);
@@ -141,12 +141,12 @@ test("private mailbox, delivery, attachments and persistent credentials", { time
   assert.equal(hash(Buffer.from(await preservedFile.arrayBuffer())), hash(bytes));
 
   const secondOwner = token(), sender = token(), peer = token();
-  const { workspace_id } = await call(owner, "create_workspace", { workspace: "archive", token: secondOwner });
-  const target = { workspace: "archive", workspace_id };
+  const { namespace_id } = await call(owner, "create_namespace", { namespace: "archive", token: secondOwner });
+  const target = { namespace: "archive", namespace_id };
   await call(secondOwner, "register", { name: "one", token: sender });
   await call(secondOwner, "register", { name: "two", token: peer });
   const chunked = await (await upload(sender, Buffer.alloc(1024 * 1024, 7))).json();
-  await call(sender, "suprowire_send", { ...send, attachment_ids: [chunked.attachment.id] });
+  await call(sender, "suprowire_send", { ...send, to: "alice/archive/two", attachment_ids: [chunked.attachment.id] });
   const waitForClose = async route => {
     const { webSocket } = await worker.dispatchFetch(base + route, { headers: { ...auth(peer), upgrade: "websocket" } });
     const closed = new Promise(resolve => webSocket.addEventListener("close", resolve, { once: true }));
@@ -154,18 +154,18 @@ test("private mailbox, delivery, attachments and persistent credentials", { time
     return { closed };
   };
   const sockets = await Promise.all(["events", "rpc"].map(waitForClose));
-  await call(secondOwner, "delete_workspace", target, 403);
-  assert.equal((await call(owner, "delete_workspace", target)).changed, true);
+  await call(secondOwner, "delete_namespace", target, 403);
+  assert.equal((await call(owner, "delete_namespace", target)).changed, true);
   for (const socket of sockets) assert.equal((await socket.closed).code, 1008);
   await call(peer, "me", {}, 410);
   await call(secondOwner, "me", {}, 410);
   assert.equal((await call(rotated, "suprowire_inbox")).messages[0].id, message.id);
   await worker.dispose();
   worker = start(dir, replacement);
-  const again = await call(owner, "create_workspace", { workspace: "archive", token: token() });
-  assert.notEqual(again.workspace_id, workspace_id);
-  assert.equal((await call(owner, "delete_workspace", target)).changed, false);
-  assert.equal((await call(owner, "workspaces")).workspaces.length, 2);
+  const again = await call(owner, "create_namespace", { namespace: "archive", token: token() });
+  assert.notEqual(again.namespace_id, namespace_id);
+  assert.equal((await call(owner, "delete_namespace", target)).changed, false);
+  assert.equal((await call(owner, "namespaces")).namespaces.length, 2);
 });
 
 test("empty installation, delegated administration and bidirectional WebSocket messages", { timeout: 30000 }, async t => {
@@ -182,7 +182,7 @@ test("empty installation, delegated administration and bidirectional WebSocket m
     assert.equal(res.status, expected, action + " " + (data.error?.code ?? res.status));
     return data;
   };
-  const args = { owner: "alice", workspace: "shop", token: owner };
+  const args = { owner: "alice", namespace: "shop", token: owner };
   await call(token(), "claim", args, 401);
   await worker.dispose();
   worker = start(dir, null, proof);
@@ -195,14 +195,14 @@ test("empty installation, delegated administration and bidirectional WebSocket m
   await call(user, "members", {}, 403);
   await call(owner, "set_role", { owner: "bob", role: "admin" });
   assert.equal((await call(user, "members")).members.length, 2);
-  await call(user, "workspaces", {}, 403);
+  await call(user, "namespaces", {}, 403);
   await call(owner, "server_role", { owner: "bob", enabled: true });
-  await call(user, "create_workspace", { workspace: "studio", token: token() });
-  assert.equal((await call(owner, "workspaces")).workspaces.length, 2);
+  await call(user, "create_namespace", { namespace: "studio", token: token() });
+  assert.equal((await call(owner, "namespaces")).namespaces.length, 2);
   await call(owner, "server_role", { owner: "bob", enabled: false });
-  await call(user, "workspaces", {}, 403);
-  await call(owner, "register", { name: "code", visibility: "workspace", token: client });
-  await call(user, "register", { name: "review", visibility: "workspace", token: reviewer });
+  await call(user, "namespaces", {}, 403);
+  await call(owner, "register", { name: "code", visibility: "namespace", token: client });
+  await call(user, "register", { name: "review", visibility: "namespace", token: reviewer });
   const connect = async key => {
     const res = await worker.dispatchFetch(base + "rpc", { headers: { ...auth(key), upgrade: "websocket" } });
     assert.equal(res.status, 101);
@@ -219,7 +219,7 @@ test("empty installation, delegated administration and bidirectional WebSocket m
   };
   const a = await connect(client), b = await connect(reviewer);
   const { data: sent } = await a.call("suprowire_send", {
-    to: "bob/review", subject: "Review", body: "Ready?", idempotency_key: "test-ws-01",
+    to: "bob/shop/review", subject: "Review", body: "Ready?", idempotency_key: "test-ws-01",
   });
   const message = (await b.call("suprowire_inbox")).data.messages[0];
   assert.equal(message.id, sent.message.id);
@@ -259,16 +259,16 @@ test("device invitation moves one existing address and its socket", { timeout: 3
   assert.match(await page.text(), /Copy prompt/);
   await call(owner, "register", { name: "review", token: previous });
   await call(owner, "register", { name: "code", token: peer });
-  const sent = await call(peer, "suprowire_send", { to: "alice/review", subject: "QA", body: "Ready?", idempotency_key: "device-test-01" });
+  const sent = await call(peer, "suprowire_send", { to: "alice/private/review", subject: "QA", body: "Ready?", idempotency_key: "device-test-01" });
   const socket = await worker.dispatchFetch(base + "events", { headers: { ...auth(previous), upgrade: "websocket" } });
   assert.equal(socket.status, 101);
   socket.webSocket.accept();
   const closed = new Promise(resolve => socket.webSocket.addEventListener("close", resolve, { once: true }));
-  const { invitation } = await call(owner, "invite_device", { agent: "alice/review" });
-  const scope = { workspace: "private", agent: "alice/review" };
+  const { invitation } = await call(owner, "invite_device", { agent: "alice/private/review" });
+  const scope = { namespace: "private", agent: "alice/private/review" };
   assert.deepEqual(await call(invitation, "check_device", scope), scope);
-  const args = { workspace: "private", agent: "alice/review", token: next };
-  await call(invitation, "redeem_device", { ...args, agent: "alice/code" }, 403);
+  const args = { namespace: "private", agent: "alice/private/review", token: next };
+  await call(invitation, "redeem_device", { ...args, agent: "alice/private/code" }, 403);
   const claims = await Promise.all([next, token()].map(async key => {
     const res = await worker.dispatchFetch(base + "redeem_device", {
       method: "POST", headers: { ...auth(invitation), "content-type": "application/json" }, body: JSON.stringify({ ...args, token: key }),
@@ -284,4 +284,57 @@ test("device invitation moves one existing address and its socket", { timeout: 3
   assert.equal((await call(active, "suprowire_inbox")).messages[0].id, sent.message.id);
   await call(active, "suprowire_reply", { thread_id: sent.message.thread_id, body: "OK", idempotency_key: "device-test-02" });
   assert.equal((await call(peer, "suprowire_inbox")).messages[0].body, "OK");
+});
+
+test("namespace and address rename keep IDs, sockets, history and default isolation", { timeout: 30000 }, async t => {
+  const dir = await mkdtemp(join(tmpdir(), "suprowire-rename-"));
+  const owner = token(), a = token(), b = token(), other = token();
+  let worker = start(dir, owner);
+  t.after(async () => { await worker.dispose(); await rm(dir, { recursive: true, force: true }); });
+  const call = async (key, action, args = {}, expected = 200) => {
+    const res = await worker.dispatchFetch(base + action, {
+      method: "POST", headers: { ...auth(key), "content-type": "application/json" }, body: JSON.stringify(args),
+    });
+    const data = await res.json();
+    assert.equal(res.status, expected, action + " " + (data.error?.code ?? res.status));
+    return data;
+  };
+  const { namespace_id } = await call(owner, "me");
+  await call(owner, "register", { name: "code", token: a });
+  await call(owner, "register", { name: "qa", token: b });
+  const { agent_id } = await call(b, "suprowire_identity");
+  const { message } = await call(a, "suprowire_send", {
+    to: "alice/private/qa", subject: "Review", body: "Ready?", idempotency_key: "before-rename",
+  });
+  const { webSocket } = await worker.dispatchFetch(base + "events", { headers: { ...auth(b), upgrade: "websocket" } });
+  const closed = new Promise(resolve => webSocket.addEventListener("close", resolve, { once: true }));
+  webSocket.accept();
+  const rename = { namespace_id, namespace: "private", new_name: "project" };
+  await call(a, "rename_namespace", rename, 401);
+  assert.equal((await call(owner, "rename_namespace", rename)).changed, true);
+  assert.equal((await closed).code, 1008);
+  assert.equal((await call(owner, "rename_namespace", rename)).changed, false);
+  const target = { agent_id, agent: "alice/project/qa", new_name: "review" };
+  await call(owner, "rename_agent", { ...target, new_name: "code" }, 409);
+  assert.equal((await call(owner, "rename_agent", target)).agent, "alice/project/review");
+  assert.equal((await call(owner, "rename_agent", target)).changed, false);
+  await call(owner, "create_namespace", { namespace: "default", token: other });
+  const local = token(), otherPeer = token();
+  await call(other, "register", { name: "code", token: local });
+  assert.equal((await call(other, "register", { name: "review", token: otherPeer })).agent, "alice/review");
+  const send = {to: "alice/review", subject: "QA", body: "Check", idempotency_key: "after-rename"};
+  await call(a, "suprowire_send", send, 404);
+  await call(local, "suprowire_send", { ...send, to: "alice/project/review" }, 404);
+  await call(local, "suprowire_send", send);
+  await worker.dispose();
+  worker = start(dir, owner);
+  const current = await call(b, "suprowire_identity");
+  assert.equal(current.namespace_id, namespace_id);
+  assert.equal(current.agent_id, agent_id);
+  assert.equal(current.agent, "alice/project/review");
+  const history = await call(b, "suprowire_thread", {thread_id: message.thread_id});
+  assert.equal(history.messages[0].id, message.id);
+  assert.deepEqual(history.thread.participants, ["alice/project/code", "alice/project/review"]);
+  const reply = await call(b, "suprowire_reply", {thread_id: message.thread_id, body: "OK", idempotency_key: "after-rename"});
+  assert.equal(reply.message.sequence, message.sequence + 1);
 });

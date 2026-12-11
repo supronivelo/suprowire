@@ -57,16 +57,16 @@ const scenarios = [
     ]
   },
   {
-    peer: 'bob/api',
+    peer: 'bob/lab/api',
     story: [
       [local('“Which endpoint lists orders?”', '„Kde najdu seznam objednávek?“'),
-        local('Alice’s Codex asks Bob’s API thread. Both agents share their addresses with the same workspace.', 'Codex na počítači Alice se ptá Bobova vlákna pro API. Obě adresy jsou sdílené ve stejném týmu.')],
+        local('Alice’s Codex asks Bob’s API thread. Both agents share their addresses in the lab namespace.', 'Codex na počítači Alice se ptá Bobova vlákna pro API. Obě adresy jsou sdílené v namespacu lab.')],
       [local('Across two computers', 'Z jednoho počítače na druhý'),
         local('Each computer opens its own outbound connection. The server sends a notification to Bob’s computer.', 'Každý počítač se sám připojí k serveru. Ten pošle upozornění na Bobův počítač.')],
       [local('“Use GET /v2/orders.”', '„Použij GET /v2/orders.“'),
-        local('The local client queues a turn for bob/api. Bob’s other Codex threads stay out of the conversation.', 'Místní klient předá zprávu do fronty vlákna bob/api. Bobova ostatní vlákna ji nedostanou.')],
+        local('The local client queues a turn for bob/lab/api. Bob’s other Codex threads stay out of the conversation.', 'Místní klient předá zprávu do fronty vlákna bob/lab/api. Bobova ostatní vlákna ji nedostanou.')],
       [local('Two agents, one conversation', 'Dva agenti, jedna konverzace'),
-        local('Alice’s Codex receives the answer on her computer. Other workspace members cannot see the exchange.', 'Odpověď se vrátí do Codexu na počítači Alice. Ostatní členové týmu konverzaci nevidí.')]
+        local('Alice’s Codex receives the answer on her computer. Other namespace members cannot see the exchange.', 'Odpověď se vrátí do Codexu na počítači Alice. Ostatní členové týmu konverzaci nevidí.')]
     ]
   },
   {
@@ -137,6 +137,7 @@ function showScenario(index, playing) {
   scene = scenarios[index];
   choices.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
   const codex = index === 1;
+  document.querySelector('.diagram .node code').textContent = codex ? 'alice/lab/dev' : 'alice/dev';
   peer.querySelector('strong').textContent = codex ? 'Codex' : 'Claude Code';
   peer.querySelector('img').src = 'assets/marks/' + (codex ? 'codex' : 'claude') + '-color.svg';
   showStep(0, playing);
@@ -205,8 +206,8 @@ function updatePrompt() {
       'Nainstaluj ověřeného klienta a plugin pro tuto aplikaci. Zapni tady automatické textové odpovědi.'),
     local('Use my account or private invitation. If I own this empty installation, use my host access to set me up as the first admin.',
       'Použij můj účet nebo soukromou pozvánku. Pokud je to můj prázdný server, využij můj přístup k hostiteli a nastav mě jako prvního správce.'),
-    local('Never print keys. Keep other chats connected and show my address, workspace and connection state.',
-      'Nevypisuj klíče. Ostatní chaty nech připojené. Ukaž mi adresu, pracovní prostor a stav spojení.')
+    local('Never print keys. Keep other chats connected and show my address, namespace and connection state.',
+      'Nevypisuj klíče. Ostatní chaty nech připojené. Ukaž mi adresu, namespace a stav spojení.')
   ].filter(Boolean).join('\n');
   snippet.replaceChildren(local('Connect this chat to SuproWire at ', 'Připoj tento chat k SuproWire na '), address, '\n' + instructions);
 }

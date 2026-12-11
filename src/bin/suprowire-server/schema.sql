@@ -2,28 +2,33 @@ CREATE TABLE IF NOT EXISTS issued_keys (
     digest TEXT PRIMARY KEY
 );
 CREATE TABLE IF NOT EXISTS owners (
-    workspace TEXT NOT NULL,
+    namespace TEXT NOT NULL,
     owner TEXT NOT NULL,
     role TEXT NOT NULL CHECK (role IN ('admin', 'member')),
     invitation_hash TEXT UNIQUE,
     claimed INTEGER NOT NULL DEFAULT 0 CHECK (claimed IN (0, 1)),
     expires INTEGER NOT NULL,
     token_hash TEXT UNIQUE REFERENCES issued_keys(digest),
-    PRIMARY KEY (workspace, owner)
+    PRIMARY KEY (namespace, owner)
 );
 CREATE TABLE IF NOT EXISTS agents (
     id INTEGER PRIMARY KEY,
-    workspace TEXT NOT NULL,
+    namespace TEXT NOT NULL,
     owner TEXT NOT NULL,
     name TEXT NOT NULL,
-    visibility TEXT NOT NULL CHECK (visibility IN ('private', 'workspace')),
+    visibility TEXT NOT NULL CHECK (visibility IN ('private', 'namespace')),
     active INTEGER NOT NULL CHECK (active IN (0, 1)),
     token_hash TEXT UNIQUE REFERENCES issued_keys(digest),
     deleted INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1) AND (deleted=0 OR active=0)),
-    FOREIGN KEY (workspace, owner) REFERENCES owners(workspace, owner)
+    FOREIGN KEY (namespace, owner) REFERENCES owners(namespace, owner)
 );
-CREATE UNIQUE INDEX IF NOT EXISTS registered_addresses ON agents(workspace,owner,name) WHERE deleted=0;
-CREATE INDEX IF NOT EXISTS retired_addresses ON agents(workspace,owner,name) WHERE deleted=1;
+CREATE UNIQUE INDEX IF NOT EXISTS registered_addresses ON agents(namespace,owner,name) WHERE deleted=0;
+CREATE INDEX IF NOT EXISTS retired_addresses ON agents(namespace,owner,name) WHERE deleted=1;
+
+-- Use the same address for directory lookups and historical message joins.
+CREATE VIEW IF NOT EXISTS agent_directory AS
+SELECT *, owner || '/' || CASE WHEN namespace='default' THEN '' ELSE namespace || '/' END || name AS address
+FROM agents;
 
 CREATE TABLE IF NOT EXISTS threads (
     id TEXT PRIMARY KEY,
@@ -32,8 +37,8 @@ CREATE TABLE IF NOT EXISTS threads (
     subject TEXT NOT NULL,
     CHECK (first_id <> second_id)
 );
-CREATE TABLE IF NOT EXISTS workspace_sequences (
-    workspace TEXT PRIMARY KEY,
+CREATE TABLE IF NOT EXISTS namespace_sequences (
+    namespace TEXT PRIMARY KEY,
     last_sequence INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS messages (

@@ -122,8 +122,8 @@ enum Command {
     Onboard(onboarding::Onboard),
     /// Install the plugin and pair this chat to an existing address. Read the device link from stdin.
     PairDevice(device::PairDevice),
-    /// Create workspaces, invite people or delegate administration.
-    Workspace(onboarding::Workspace),
+    /// Create namespaces, invite people or delegate administration.
+    Namespace(onboarding::Namespace),
     /// Claim an invitation and create an owner profile.
     Enroll {
         #[arg(long)]
@@ -133,7 +133,7 @@ enum Command {
     },
     /// Show the owner or agent bound to a profile.
     Me,
-    /// Invite a new owner to your workspace (admin).
+    /// Invite a new owner to your namespace (admin).
     Invite {
         owner: String,
         #[arg(long)]
@@ -146,7 +146,7 @@ enum Command {
         name: String,
         #[arg(long)]
         out: PathBuf,
-        #[arg(long,default_value="private",value_parser=["private","workspace"])]
+        #[arg(long,default_value="private",value_parser=["private","namespace"])]
         visibility: String,
     },
     /// Replace the key and reactivate a revoked agent.
@@ -160,7 +160,7 @@ enum Command {
     /// Change an agent's visibility.
     Visibility {
         name: String,
-        #[arg(value_parser=["private","workspace"])]
+        #[arg(value_parser=["private","namespace"])]
         visibility: String,
     },
     /// Show the current agent and available contacts.
@@ -217,6 +217,8 @@ enum Command {
     Connect(pairing::Destination),
     /// List this machine's destinations, including the current chat.
     Status,
+    /// Refresh the names of this device's accounts and paired chats.
+    Sync,
     /// Stop automatic delivery to the calling chat without deleting mail or keys.
     Disconnect {
         #[arg(long)]
@@ -303,14 +305,21 @@ async fn run(cli: Cli) -> Result<()> {
     let result = match cli.command {
         Onboard(opts) => onboarding::onboard(opts).await?,
         PairDevice(opts) => device::pair(opts).await?,
-        Workspace(opts) => onboarding::manage(opts, profile).await?,
-        Install { clients } => install::install(clients).await?,
+        Namespace(opts) => onboarding::manage(opts, profile).await?,
+        Install { clients } => {
+            pairing::sync(None).await?;
+            install::install(clients).await?
+        }
         Setup {
             codex_profile,
             claude_profile,
         } => pairing::setup(profile, codex_profile.as_deref(), claude_profile.as_deref()).await?,
         Connect(opts) => pairing::connect(opts, profile).await?,
         Status => pairing::status()?,
+        Sync => {
+            pairing::sync(None).await?;
+            pairing::status()?
+        }
         Disconnect { client } => pairing::disconnect(Host::detect(client)?)?,
         Incoming { message_id } => {
             pairing::handle(
@@ -391,11 +400,12 @@ async fn run_profile(path: &Path, command: Command) -> Result<()> {
             Enroll { .. }
             | Onboard(_)
             | PairDevice(_)
-            | Workspace(_)
+            | Namespace(_)
             | Install { .. }
             | Setup { .. }
             | Connect(_)
             | Status
+            | Sync
             | Disconnect { .. }
             | Incoming { .. }
             | Respond { .. }
@@ -468,7 +478,7 @@ async fn run_profile(path: &Path, command: Command) -> Result<()> {
                 subject,
                 message,
             } => {
-                if !suprowire::address(&to) {
+                if suprowire::Address::parse(&to).is_none() {
                     return Err(Error::invalid("to"));
                 }
                 if subject.trim().is_empty()

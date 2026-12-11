@@ -38,7 +38,7 @@ impl Team {
             "enroll",
             json!({"invitation":invite["invitation"],"token":t.owner}),
         );
-        t.code = t.register(&t.owner, "code", "workspace");
+        t.code = t.register(&t.owner, "code", "namespace");
         t.review = t.register(&t.owner, "review", "private");
         t
     }
@@ -73,7 +73,7 @@ impl Team {
         key
     }
     fn send_args(&self) -> Value {
-        json!({"to":"alice/review","subject":"Příloha 📫","body":"Hello\nworld","idempotency_key":Uuid::new_v4().to_string()})
+        json!({"to":"alice/team/review","subject":"Příloha 📫","body":"Hello\nworld","idempotency_key":Uuid::new_v4().to_string()})
     }
     fn upload_args(&self) -> Value {
         let mut buf = Cursor::new(Vec::new());
@@ -134,7 +134,7 @@ fn revocation_and_rotation_do_not_resurrect_retired_keys() {
     let args = json!({"name":"code","token":key});
     let result = t.ok(&t.owner, "rotate", args.clone());
     assert_eq!(t.ok(&t.owner, "rotate", args.clone()), result);
-    assert_eq!(t.ok(&key, "me", json!({}))["agent"], "alice/code");
+    assert_eq!(t.ok(&key, "me", json!({}))["agent"], "alice/team/code");
     t.denied(&t.code, "me", json!({}), 401);
     t.ok(&t.owner, "revoke", json!({"name":"code"}));
     t.denied(&key, "me", json!({}), 401);
@@ -153,7 +153,7 @@ fn revocation_and_rotation_do_not_resurrect_retired_keys() {
     }
     let fresh = new_token().unwrap();
     t.ok(&t.owner, "rotate", json!({"name":"code","token":fresh}));
-    assert_eq!(t.ok(&fresh, "me", json!({}))["agent"], "alice/code");
+    assert_eq!(t.ok(&fresh, "me", json!({}))["agent"], "alice/team/code");
 }
 
 #[test]
@@ -190,21 +190,21 @@ fn disable_recover_and_preserve_history() {
 }
 
 #[test]
-fn four_agents_and_workspace_cursors_are_isolated() {
+fn four_agents_and_namespace_cursors_are_isolated() {
     let t = Team::new();
     let bob = t.member();
-    let qa = t.register(&bob, "qa", "workspace");
-    let other = t.register(&bob, "other", "workspace");
+    let qa = t.register(&bob, "qa", "namespace");
+    let other = t.register(&bob, "other", "namespace");
     t.ok(
         &t.owner,
         "visibility",
-        json!({"name":"review","visibility":"workspace"}),
+        json!({"name":"review","visibility":"namespace"}),
     );
     let agents = [
-        ("alice/code", &t.code),
-        ("alice/review", &t.review),
-        ("bob/qa", &qa),
-        ("bob/other", &other),
+        ("alice/team/code", &t.code),
+        ("alice/team/review", &t.review),
+        ("bob/team/qa", &qa),
+        ("bob/team/other", &other),
     ];
     for (from, k) in agents {
         for (to, _) in agents {
@@ -242,10 +242,16 @@ fn four_agents_and_workspace_cursors_are_isolated() {
         "enroll",
         json!({"invitation":i["invitation"],"token":owner}),
     );
-    let code = t.register(&owner, "code", "workspace");
-    let review = t.register(&owner, "review", "workspace");
+    let code = t.register(&owner, "code", "namespace");
+    let review = t.register(&owner, "review", "namespace");
     assert_eq!(t.ok(&review, "inbox", json!({}))["messages"], json!([]));
-    assert_eq!(t.ok(&code, "send", t.send_args())["message"]["sequence"], 1);
+    assert_eq!(
+        t.denied(&code, "send", t.send_args(), 404).code,
+        "invalid_recipient"
+    );
+    let mut local = t.send_args();
+    local["to"] = json!("alice/another/review");
+    assert_eq!(t.ok(&code, "send", local)["message"]["sequence"], 1);
     assert_eq!(
         t.ok(&t.code, "send", t.send_args())["message"]["sequence"],
         13
@@ -256,9 +262,9 @@ fn four_agents_and_workspace_cursors_are_isolated() {
 fn visibility_requires_mutual_consent_even_for_replies() {
     let t = Team::new();
     let bob = t.member();
-    let qa = t.register(&bob, "qa", "workspace");
+    let qa = t.register(&bob, "qa", "namespace");
     let mut args = t.send_args();
-    args["to"] = json!("bob/qa");
+    args["to"] = json!("bob/team/qa");
     t.denied(&t.review, "send", args.clone(), 404);
     let msg = t.ok(&t.code, "send", args.clone())["message"].clone();
     t.ok(
@@ -285,7 +291,7 @@ fn visibility_requires_mutual_consent_even_for_replies() {
     );
     assert_eq!(
         t.ok(&t.code, "identity", json!({}))["contacts"],
-        json!([{"agent":"alice/review"}])
+        json!([{"agent":"alice/team/review"}])
     );
     t.denied(&t.review, "thread", json!({"thread_id":tid}), 404);
 }
@@ -302,7 +308,7 @@ fn idempotency_receipts_pagination_and_acknowledgement() {
     );
     for field in ["body", "subject", "to"] {
         let mut changed = args.clone();
-        changed[field] = json!("bob/other");
+        changed[field] = json!("bob/team/other");
         t.denied(&t.code, "send", changed, 409);
     }
     let tid = &first["thread_id"];
@@ -329,7 +335,7 @@ fn idempotency_receipts_pagination_and_acknowledgement() {
     assert_eq!(thread["messages"], json!([first, second]));
     assert_eq!(
         thread["thread"]["participants"],
-        json!(["alice/code", "alice/review"])
+        json!(["alice/team/code", "alice/team/review"])
     );
     assert_eq!(thread["next_cursor"], "2");
     let ack = json!({"message_id":first["id"]});
@@ -361,7 +367,7 @@ fn reject_invalid_schemas_and_spoofing() {
     for (op, args) in [
         ("thread", json!({})),
         ("thread", json!({"thread_id":"id"})),
-        ("identity", json!({"workspace":"fake"})),
+        ("identity", json!({"namespace":"fake"})),
         ("get_image", json!({"attachment_id":null})),
         ("acknowledge", json!({"message_id":[]})),
     ] {
@@ -375,7 +381,7 @@ fn reject_invalid_schemas_and_spoofing() {
         ("sender_id", json!(3)),
         ("subject", json!("\rtest")),
         ("subject", json!("x".repeat(161))),
-        ("to", json!("two/bob/code")),
+        ("to", json!("two/bob/team/code")),
         ("to", Value::Null),
         ("attachment_ids", json!([[]])),
         ("idempotency_key", json!("x")),
@@ -420,7 +426,7 @@ fn attachment_access_integrity_and_atomic_linking() {
     assert_eq!(msg["message"]["sequence"], 1);
     args["attachment_ids"] = json!([image["id"], other["id"]]);
     t.denied(&t.code, "send", args.clone(), 409);
-    args["to"] = json!("alice/code");
+    args["to"] = json!("alice/team/code");
     t.denied(&t.review, "send", args, 404);
     for k in [&t.code, &t.review] {
         assert_eq!(
@@ -495,7 +501,7 @@ fn snapshot_includes_live_wal_and_never_clobbers() {
         snapshot
             .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
             .unwrap(),
-        4
+        5
     );
     let bytes = std::fs::read(copy).unwrap();
     for key in [&t.owner, &t.code, &t.review] {
@@ -504,52 +510,46 @@ fn snapshot_includes_live_wal_and_never_clobbers() {
 }
 
 #[test]
-fn upgrades_version_two_assigning_existing_workspaces_stable_ids() {
+fn upgrades_version_four_with_referenced_participants_and_attachment_data() {
     let t = Team::new();
-    let path = t.root.path().join("live.sqlite");
-    drop(t.store);
-    let legacy = Connection::open(&path).unwrap();
-    legacy.execute_batch("DROP TRIGGER register_workspace;
-        DROP TABLE retired_workspace_agents; DROP TABLE retired_workspace_owners; DROP TABLE workspace_registry;
-        PRAGMA user_version=2;").unwrap();
-    drop(legacy);
-    let upgraded = storage::initialize(&path, false).unwrap();
-    let id = crate::administration::workspace_id(&upgraded, "team").unwrap();
-    assert!(id > 0);
-    drop(upgraded);
-    let reopened = storage::initialize(&path, false).unwrap();
-    assert_eq!(
-        crate::administration::workspace_id(&reopened, "team").unwrap(),
-        id
-    );
-    assert!(accounts::authenticate(&reopened, &sha256(&t.review)).is_ok());
-}
-
-#[test]
-fn upgrades_version_one_with_referenced_participants_and_attachment_data() {
-    let t = Team::new();
+    let mut args = t.send_args();
     let file = t.ok(&t.code, "upload_image", t.upload_args())["attachment"]["id"].clone();
     let unshared = t.ok(&t.code, "upload_image", t.upload_args())["attachment"]["id"].clone();
-    let mut args = t.send_args();
     args["attachment_ids"] = json!([file]);
     let message = t.ok(&t.code, "send", args)["message"].clone();
+    let device = t.ok(
+        &t.owner,
+        "invite_device",
+        json!({"agent":"alice/team/review"}),
+    );
     let path = t.root.path().join("live.sqlite");
     drop(t.store);
-    // Reproduce the original unique address constraint and on-disk columns.
+    // Recreate the previous column names and visibility constraint.
     let legacy = Connection::open(&path).unwrap();
     legacy.execute_batch(
         "PRAGMA foreign_keys=OFF;
          BEGIN;
-         DROP TRIGGER register_workspace;
-         DROP TABLE retired_workspace_agents; DROP TABLE retired_workspace_owners; DROP TABLE workspace_registry;
-         CREATE TABLE original_agents(id INTEGER PRIMARY KEY, workspace TEXT NOT NULL, owner TEXT NOT NULL,
-           name TEXT NOT NULL, visibility TEXT NOT NULL, active INTEGER NOT NULL,
-           token_hash TEXT UNIQUE REFERENCES issued_keys(digest),
-           FOREIGN KEY(workspace,owner) REFERENCES owners(workspace,owner), UNIQUE(workspace,owner,name));
-         INSERT INTO original_agents SELECT id,workspace,owner,name,visibility,active,token_hash FROM agents;
+         DROP VIEW agent_directory;
+         DROP TRIGGER register_namespace;
+         DROP INDEX live_namespaces;
+         CREATE UNIQUE INDEX live_workspaces ON namespace_registry(namespace) WHERE deleted_by IS NULL;
+         ALTER TABLE namespace_registry RENAME COLUMN namespace TO workspace;
+         ALTER TABLE namespace_registry RENAME TO workspace_registry;
+         ALTER TABLE retired_namespace_agents RENAME COLUMN namespace_id TO workspace_id;
+         ALTER TABLE retired_namespace_agents RENAME TO retired_workspace_agents;
+         ALTER TABLE retired_namespace_owners RENAME TO retired_workspace_owners;
+         ALTER TABLE namespace_sequences RENAME COLUMN namespace TO workspace;
+         ALTER TABLE namespace_sequences RENAME TO workspace_sequences;
+         ALTER TABLE server_admins RENAME COLUMN namespace TO workspace;
+         ALTER TABLE owners RENAME COLUMN namespace TO workspace;
+         CREATE TRIGGER register_workspace AFTER INSERT ON owners BEGIN SELECT 1; END;
+         CREATE TABLE original_agents(id INTEGER PRIMARY KEY, workspace TEXT, owner TEXT, name TEXT, visibility TEXT, active INTEGER, token_hash TEXT, deleted INTEGER);
+         INSERT INTO original_agents SELECT id,namespace,owner,name,
+             CASE visibility WHEN 'namespace' THEN 'workspace' ELSE visibility END AS visibility,
+             active,token_hash,deleted FROM agents;
          DROP TABLE agents;
          ALTER TABLE original_agents RENAME TO agents;
-         PRAGMA user_version=1;
+         PRAGMA user_version=4;
          COMMIT;"
     ).unwrap();
     drop(legacy);
@@ -562,6 +562,20 @@ fn upgrades_version_one_with_referenced_participants_and_attachment_data() {
     );
     let store = Store::new(path.clone(), db);
     let reviewer = sha256(&t.review);
+    assert_eq!(
+        store
+            .call(&sha256(&t.code), "identity", json!({}))
+            .unwrap()
+            .data["visibility"],
+        "namespace"
+    );
+    store
+        .call(
+            &sha256(device["invitation"].as_str().unwrap()),
+            "check_device",
+            json!({"namespace":"team","agent":"alice/team/review"}),
+        )
+        .unwrap();
     let inbox = store.call(&reviewer, "inbox", json!({})).unwrap().data;
     assert_eq!(inbox["messages"][0], message);
     assert_eq!(
@@ -577,7 +591,7 @@ fn upgrades_version_one_with_referenced_participants_and_attachment_data() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|row| row["agent"] == "alice/code")
+        .find(|row| row["agent"] == "alice/team/code")
         .unwrap();
     store
         .call(
@@ -667,7 +681,7 @@ fn files_share_the_image_acl_and_storage_without_enabling_previews() {
     );
     assert_eq!(t.store.get_file(&third, id).unwrap_err().status, 404);
     t.denied(&t.review, "get_image", json!({"attachment_id":id}), 404);
-    args["to"] = json!("alice/code");
+    args["to"] = json!("alice/team/code");
     args["attachment_ids"] = json!([id]);
     t.denied(&t.review, "send", args, 404);
     let (meta, data) = t
@@ -762,14 +776,14 @@ fn file_validation_limits_and_shared_quota_apply_even_to_empty_files() {
 fn device_invitations_are_single_use_owned_scoped_and_expiring() {
     let t = Team::new();
     let bob = t.member();
-    let scope = json!({"agent":"alice/review"});
-    let args = json!({"workspace":"team","agent":"alice/review","token":new_token().unwrap()});
+    let scope = json!({"agent":"alice/team/review"});
+    let args = json!({"namespace":"team","agent":"alice/team/review","token":new_token().unwrap()});
     t.denied(&bob, "invite_device", scope.clone(), 403);
     t.denied(&t.review, "invite_device", scope.clone(), 401);
     t.denied(
         &t.owner,
         "invite_device",
-        json!({"agent":"alice/missing"}),
+        json!({"agent":"alice/team/missing"}),
         404,
     );
     let issue = || {
@@ -789,7 +803,7 @@ fn device_invitations_are_single_use_owned_scoped_and_expiring() {
     let superseded = issue();
     let proof = issue();
     t.denied(&superseded, "redeem_device", args.clone(), 403);
-    for (field, value) in [("workspace", "other"), ("agent", "alice/code")] {
+    for (field, value) in [("namespace", "other"), ("agent", "alice/team/code")] {
         let mut wrong = args.clone();
         wrong[field] = json!(value);
         t.denied(&proof, "redeem_device", wrong, 403);

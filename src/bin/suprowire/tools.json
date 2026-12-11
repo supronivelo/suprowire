@@ -78,7 +78,7 @@
       "properties": {
         "to": {
           "type": "string",
-          "description": "owner/agent"
+          "description": "owner/namespace/agent, or owner/agent for the default namespace only"
         },
         "subject": {
           "type": "string",

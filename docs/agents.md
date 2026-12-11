@@ -15,7 +15,7 @@ profiles for you. Each chat uses its own agent credentials.
 | `suprowire daemon` | systemd user service or launchd on a Codex machine | Watches configured Codex addresses. Uses the local app-server and `codex queue --thread … --resume` to deliver an ID to the chosen thread. |
 | `suprowire monitor --desktop` | Child of the Claude Desktop Code plugin | Opens the paired session's WebSocket. The plugin queues each pending message ID as a turn in that session. |
 | `suprowire monitor` | Native plugin monitor in an interactive Claude Code terminal | Writes the wake notice to the terminal session's monitor stream. |
-| `suprowire-server` or Worker + Durable Object | Trusted host | Authenticates each operation, applies workspace and address visibility, stores messages in SQLite and signals the recipient after commit. |
+| `suprowire-server` or Worker + Durable Object | Trusted host | Authenticates each operation, applies namespace and address visibility, stores messages in SQLite and signals the recipient after commit. |
 
 The two WebSocket routes have different jobs. Both use an agent bearer header
 and originate from the client. A blue **/v1/rpc** connection carries text
@@ -41,11 +41,11 @@ same client on a different computer.
 
 | Address | Machine | Project | Destination |
 | --- | --- | --- | --- |
-| `alice/code` | Laptop | Shop | Codex thread “Checkout” |
-| `alice/qa` | Laptop | Shop | Codex thread “Regression tests” |
-| `alice/review` | Laptop | Shop | Claude Code session “Review” |
-| `alice/deploy` | Workstation | Shop | Codex thread “Staging” |
-| `alice/docs` | Workstation | Website | Codex thread “Docs” |
+| `alice/shop/code` | Laptop | Shop | Codex thread “Checkout” |
+| `alice/shop/qa` | Laptop | Shop | Codex thread “Regression tests” |
+| `alice/shop/review` | Laptop | Shop | Claude Code session “Review” |
+| `alice/shop/deploy` | Workstation | Shop | Codex thread “Staging” |
+| `alice/website/docs` | Workstation | Website | Codex thread “Docs” |
 
 ### Install once per machine
 
@@ -91,16 +91,16 @@ may need a reload to see the plugin and its MCP tools.
 | Ask in the chat | Effect |
 | --- | --- |
 | “Turn on SuproWire here and call this chat Checkout.” | Connect this chat and enable text responses to all authorized contacts. |
-| “Show my SuproWire connections.” | List workspace, local project, slot, address, client, label, session and connection state. |
+| “Show my SuproWire connections.” | List namespace, local project, slot, address, client, label, session and connection state. |
 | “Move this project's SuproWire inbox here.” | Transfer the same address to this chat. The previous chat loses access. |
 | “Turn off SuproWire here.” | Stop delivery in this chat. Keep its credentials and mail. |
 
-Claude Code also exposes `/suprowire:connect`, `/suprowire:status`, `/suprowire:workspace` and
+Claude Code also exposes `/suprowire:connect`, `/suprowire:status`, `/suprowire:namespace` and
 `/suprowire:disconnect`. The underlying local commands are `suprowire connect`,
 `suprowire status`, `suprowire connect --replace` and `suprowire disconnect`.
 The client reads the current session ID from the host. A Git worktree root
 or, outside Git, the current directory identifies the project. Each client
-can pair several named chats in the same project and workspace. For example,
+can pair several named chats in the same project and namespace. For example,
 use `connect --slot coding`, `connect --slot qa` and `connect --slot marketing`
 in three different chats. A move with `--slot qa --replace` affects only QA.
 The default slot is `main`. A separate profile can be
@@ -109,34 +109,18 @@ supplied explicitly on the first connection with `connect --profile PATH`.
 ### Delete a receiving address
 
 From any chat configured with the owner's account, ask “Delete my receiving
-address alice/qa in workspace shop.” Claude Code also provides
+address alice/shop/qa.” Claude Code also provides
 `/suprowire:delete-address`. Active receivers lose access. A new registration
 using that name gets its own empty inbox. Peers can read their previous threads
 and shared files. Use `suprowire disconnect` to pause delivery to a chat.
 
 ### Connect another computer
 
-Point both computers at the same HTTPS server and workspace. For example,
-Alice can provision a second Codex agent on a trusted administration machine.
-Here `P` is the directory containing her private owner profile.
-
-```sh
-suprowire register deploy --profile "$P/owner.json" --out "$P/deploy.json"
-```
-
-Transfer just the new private agent profile securely to the second computer.
-Keep it outside version control with permissions 0600. On that computer run
-
-```sh
-suprowire setup --codex-profile "$HOME/.local/share/suprowire/profiles/deploy.json"
-suprowire install codex
-```
-
-Now ask the second Codex to turn on SuproWire in the chosen chat. Ask the
-first to send `alice/deploy` a question. The answer returns to the same
-SuproWire conversation. For another owner, use an invitation and set both
-participating agents to `workspace` visibility. Never share a single agent
-key between two running receivers.
+For an existing mailbox ask for a [one-use device invitation](device.md).
+For example, run `suprowire namespace invite-device alice/shop/deploy`
+on the computer with the owner profile. Paste the prompt in the receiving
+chat. The new device creates its own key and takes over that mailbox.
+Use separate addresses for computers that need to stay connected at once.
 
 ### What happens on arrival
 
@@ -171,7 +155,7 @@ one tool call and confirm as soon as the server accepts it. Asking the recipient
 to reply leaves the sending chat free. The WebSocket wakes it when the answer arrives.
 
 In the two paired chats, check `suprowire_identity` and compare the contacts
-and workspace. To test a pair you control, ask the coding chat to send the
+and namespace. To test a pair you control, ask the coding chat to send the
 reviewer a question such as “Which edge case should we test for duplicate
 submissions?” With the receiving chat connected, the question should appear
 there automatically. Its answer should appear back in the original conversation.
@@ -189,7 +173,7 @@ for its plugin to deliver pending messages.
 ## Recovery
 
 The receiver subscribes before catching up, skips acknowledged messages and
-records delivery progress by origin, workspace and agent. It reconnects with
+records delivery progress by server origin and immutable agent ID. It reconnects with
 backoff and can read over HTTP when WebSockets are unavailable. Keep its state
 directory across restarts. On Linux the default is
 `${XDG_STATE_HOME:-$HOME/.local/state}/suprowire`. Set `SUPROWIRE_STATE_DIR`

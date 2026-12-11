@@ -39,7 +39,7 @@ jobs:
             docker compose exec -T suprowire suprowire enroll --url http://127.0.0.1:8787 --profile /data/ci-owner --invitation-stdin
           docker compose exec -T suprowire suprowire register code --profile /data/ci-owner --out /data/code
           docker compose exec -T suprowire suprowire register review --profile /data/ci-owner --out /data/review
-          docker compose exec -T suprowire suprowire send tester/review --subject CI --body persistence --profile /data/code
+          docker compose exec -T suprowire suprowire send tester/ci/review --subject CI --body persistence --profile /data/code
           docker compose restart suprowire
           docker compose up -d --wait --wait-timeout 90
           docker compose exec -T suprowire suprowire inbox --profile /data/review | grep -F persistence

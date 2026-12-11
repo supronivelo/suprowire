@@ -25,7 +25,7 @@ const metadata = {
     ...(process.env.SUPROWIRE_CLAIM_SHA256 ? [
       { type: "secret_text", name: "CLAIM_SHA256", text: setting("SUPROWIRE_CLAIM_SHA256", /^[0-9a-f]{64}$/) },
     ] : [
-      { type: "plain_text", name: "WORKSPACE", text: setting("SUPROWIRE_WORKSPACE", name) },
+      { type: "plain_text", name: "NAMESPACE", text: setting("SUPROWIRE_NAMESPACE", name) },
       { type: "plain_text", name: "OWNER", text: setting("SUPROWIRE_OWNER", name) },
       { type: "secret_text", name: "OWNER_SHA256", text: setting("SUPROWIRE_OWNER_SHA256", /^[0-9a-f]{64}$/) },
     ]),

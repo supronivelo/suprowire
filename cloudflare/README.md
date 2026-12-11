@@ -51,7 +51,7 @@ Cloudflare plan. One large transfer at a time is accepted per instance.
    In the intended chat, use the [setup prompt](../README.md#start-in-the-chat-you-want-to-connect).
    The client can claim the empty installation with
    `suprowire onboard https://wire.example.org --first-file "$HOME/.local/share/suprowire/first.key"`.
-   Use your actual origin. Verify with `suprowire workspace me` and back up the
+   Use your actual origin. Verify with `suprowire namespace me` and back up the
    private owner profile. Discard the one-use file after success.
 
 The proof is valid for 24 hours from initialization. To replace an unused
@@ -59,10 +59,10 @@ proof, generate a different one and redeploy its digest. Restarting with the
 same digest does not extend its lifetime. Keep the configured digest for
 future deployments. It has no authority to open a second account.
 
-**Existing preconfigured installations** can keep `SUPROWIRE_WORKSPACE`,
+**Existing preconfigured installations** can keep `SUPROWIRE_NAMESPACE`,
 `SUPROWIRE_OWNER` and the environment secret `SUPROWIRE_OWNER_SHA256` instead
 of a claim digest. An existing first owner is granted server administration
-only when the configured workspace, owner, administrator role and digest match
+only when the configured namespace, owner, administrator role and digest match
 and no server administrator exists. Deployment never replaces an existing key.
 
 Local server commands for recovery and file-based backups do

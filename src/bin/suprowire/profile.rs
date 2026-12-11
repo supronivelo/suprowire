@@ -56,19 +56,19 @@ fn write(path: &Path, record: &Value) -> io::Result<()> {
 }
 
 fn confirmed(action: &str, args: &Value, result: &Value) -> Result<Value> {
-    let ws = result["workspace"]
+    let ws = result["namespace"]
         .as_str()
         .filter(|s| name(s))
         .ok_or_else(bad_response)?;
     if action == "redeem_device" {
-        if args["workspace"] != ws || result["agent"] != args["agent"] || result["role"] != "agent"
+        if args["namespace"] != ws || result["agent"] != args["agent"] || result["role"] != "agent"
         {
             return Err(bad_response());
         }
-        Ok(json!({"workspace":ws,"agent":result["agent"],"role":"agent"}))
-    } else if matches!(action, "enroll" | "claim" | "create_workspace") {
+        Ok(json!({"namespace":ws,"agent":result["agent"],"role":"agent"}))
+    } else if matches!(action, "enroll" | "claim" | "create_namespace") {
         if action != "enroll"
-            && (args["workspace"] != ws
+            && (args["namespace"] != ws
                 || result["role"] != "admin"
                 || (action == "claim"
                     && (result["owner"] != args["owner"] || result["server_admin"] != true)))
@@ -83,24 +83,24 @@ fn confirmed(action: &str, args: &Value, result: &Value) -> Result<Value> {
                 "SuproWire did not confirm the owner.",
             ));
         }
-        let mut info = json!({"workspace":ws,"owner":result["owner"],"role":result["role"]});
-        if let Some(id) = result["workspace_id"].as_i64() {
-            info["workspace_id"] = json!(id);
+        let mut info = json!({"namespace":ws,"owner":result["owner"],"role":result["role"]});
+        if let Some(id) = result["namespace_id"].as_i64() {
+            info["namespace_id"] = json!(id);
         }
         Ok(info)
     } else {
         if !result["agent"]
             .as_str()
-            .and_then(|s| s.split_once('/'))
-            .is_some_and(|(o, n)| name(o) && name(n) && args["name"] == n)
-            || !matches!(result["visibility"].as_str(), Some("private" | "workspace"))
+            .and_then(suprowire::Address::parse)
+            .is_some_and(|a| a.namespace == ws && args["name"] == a.agent)
+            || !matches!(result["visibility"].as_str(), Some("private" | "namespace"))
         {
             return Err(Error::local(
                 "bad_response",
                 "SuproWire did not confirm the agent.",
             ));
         }
-        Ok(json!({"workspace":ws,"agent":result["agent"],"visibility":result["visibility"]}))
+        Ok(json!({"namespace":ws,"agent":result["agent"],"visibility":result["visibility"]}))
     }
 }
 

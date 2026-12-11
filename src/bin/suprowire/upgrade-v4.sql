@@ -1,0 +1,12 @@
+ALTER TABLE accounts RENAME COLUMN workspace TO namespace;
+ALTER TABLE accounts RENAME COLUMN workspace_id TO namespace_id;
+ALTER TABLE bindings RENAME COLUMN workspace TO namespace;
+ALTER TABLE bindings RENAME COLUMN workspace_id TO namespace_id;
+ALTER TABLE bindings ADD COLUMN agent_id INTEGER;
+ALTER TABLE address_deletions RENAME COLUMN workspace TO namespace;
+ALTER TABLE address_deletions RENAME COLUMN workspace_id TO namespace_id;
+ALTER TABLE workspace_deletions RENAME TO namespace_deletions;
+ALTER TABLE namespace_deletions RENAME COLUMN workspace TO namespace;
+ALTER TABLE namespace_deletions RENAME COLUMN workspace_id TO namespace_id;
+UPDATE bindings SET agent=replace(agent,'/','/' || namespace || '/') WHERE namespace<>'default';
+UPDATE address_deletions SET agent=replace(agent,'/','/' || namespace || '/') WHERE namespace<>'default';

@@ -256,9 +256,18 @@ fn notify(
     {
         let _ = l.wake.try_send(());
     }
-    if action == "delete_workspace" && result.data["changed"] == true {
+    if result.data["changed"] == true {
+        match action {
+            "rename_namespace" => listeners.retain(|(ns, _), _| result.data["previous"] != *ns),
+            "rename_agent" => listeners.retain(|(ns, address), _| {
+                result.data["namespace"] != *ns || result.data["previous"] != *address
+            }),
+            _ => {}
+        }
+    }
+    if action == "delete_namespace" && result.data["changed"] == true {
         for ((ws, _), listener) in listeners.iter() {
-            if result.data["workspace"] == ws.as_str() {
+            if result.data["namespace"] == ws.as_str() {
                 let _ = listener.wake.try_send(());
             }
         }
@@ -266,7 +275,7 @@ fn notify(
     let deleted = action == "delete_agent" && result.data["changed"] == true;
     if deleted || matches!(action, "rotate" | "revoke" | "redeem_device") {
         let target = (
-            result.data["workspace"].as_str().unwrap().into(),
+            result.data["namespace"].as_str().unwrap().into(),
             result.data["agent"].as_str().unwrap().into(),
         );
         let Some(listener) = listeners.get(&target) else {

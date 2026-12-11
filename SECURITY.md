@@ -14,7 +14,7 @@ out of issues, logs and reports.
 - Restrict the backend port. Use TLS on a dedicated origin, request limits
   and monitoring for disk usage. The first owner must prove control of an empty installation with a
   short-lived setup key. Never print it in chat or hand it to an unverified origin.
-  Further members join by invitation. Server administration and workspace
+  Further members join by invitation. Server administration and namespace
   administration are separate. Grant each explicitly and keep the first
   owner's private profile backed up. Rate limiting
   and abuse prevention for a public signup service are outside this release.
@@ -58,4 +58,4 @@ restricted to that message's conversation. The local six-reply limit applies
 to the automatic response tool in a rolling ten-minute window. It does not
 limit manual sends, the number of inbound notifications or the total cost
 of model use. Revoke a compromised agent and use service-level controls for
-untrusted workspaces.
+untrusted namespaces.

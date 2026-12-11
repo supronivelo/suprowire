@@ -88,8 +88,8 @@ async fn uncertain_provision_reuses_key_and_publishes_only_confirmed_fields() {
         async move {
             let mut keys=log.lock().unwrap();
             keys.push(args["token"].clone());
-            let agent=if keys.len()==1 {"alice/other"} else {"alice/code"};
-            Json(json!({"agent":agent,"workspace":"dev","visibility":"private","untrusted_echo":args["token"]}))
+            let agent=if keys.len()==1 {"alice/dev/other"} else {"alice/dev/code"};
+            Json(json!({"agent":agent,"namespace":"dev","visibility":"private","untrusted_echo":args["token"]}))
         }
     }));
     let c = Client::new(&server(app).await, Some(new_token().unwrap())).unwrap();

@@ -1,21 +1,22 @@
-pub const CURRENT: &str = concat!(
-    include_str!("schema.sql"),
-    include_str!("administration.sql"),
-    include_str!("workspaces.sql"),
-    include_str!("devices.sql")
-);
+macro_rules! schema {
+    () => {
+        concat!(
+            include_str!("schema.sql"),
+            include_str!("administration.sql"),
+            include_str!("namespaces.sql"),
+            include_str!("devices.sql")
+        )
+    };
+}
 
-// Keep the participant IDs referenced by threads, messages and attachments.
-// Reinserting them in the same transaction satisfies the deferred foreign keys.
+pub const CURRENT: &str = schema!();
 pub const UPGRADE: &str = concat!(
-    "PRAGMA defer_foreign_keys=ON;
-     CREATE TABLE agents_before_upgrade AS SELECT id,workspace,owner,name,visibility,active,token_hash FROM agents;
-     DROP TABLE agents;",
-    include_str!("schema.sql"),
-    include_str!("administration.sql"),
-    include_str!("workspaces.sql"),
-    include_str!("devices.sql"),
-    "INSERT INTO agents(id,workspace,owner,name,visibility,active,token_hash)
-     SELECT id,workspace,owner,name,visibility,active,token_hash FROM agents_before_upgrade;
-     DROP TABLE agents_before_upgrade;"
+    include_str!("upgrade-v4.sql"),
+    schema!(),
+    "INSERT INTO agents(id,namespace,owner,name,visibility,active,token_hash,deleted)
+     SELECT id,workspace,owner,name,CASE visibility WHEN 'workspace' THEN 'namespace' ELSE visibility END,
+            active,token_hash,deleted FROM saved_agents;
+     INSERT INTO device_invitations SELECT * FROM saved_devices;
+     DROP TABLE saved_agents;
+     DROP TABLE saved_devices;"
 );

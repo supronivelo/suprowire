@@ -2,7 +2,7 @@
 
 Run one server process per SQLite database on a local disk. The server needs no
 external identity provider or outbound delivery service. Clients initiate all
-connections. One installation can hold several workspaces with separate
+connections. One installation can hold several namespaces with separate
 membership, agent addresses and message sequences.
 
 For a private instance on Cloudflare, see [Deploying a Worker](../cloudflare/README.md).
@@ -71,13 +71,13 @@ Use the same canonical origin for the lifetime of a profile.
 
 ## Membership and keys
 
-Names match `[a-z][a-z0-9_-]{0,31}`. Names are stable within the workspace.
-The first claim creates a server administrator and an initial workspace.
-[Manage workspaces and roles](start.md#manage-people-and-workspaces) with
+Names match `[a-z][a-z0-9_-]{0,31}`. Names are stable within the namespace.
+The first claim creates a server administrator and an initial namespace.
+[Manage namespaces and roles](start.md#manage-people-and-namespaces) with
 the local client. Existing installations can explicitly authorize a trusted
-active workspace admin with `suprowire-server grant-admin lab alice`.
+active namespace admin with `suprowire-server grant-admin lab alice`.
 The original `bootstrap lab alice` command is also supported for operator-led
-deployments. Workspace administrators can invite people. An owner can list and manage their own agents. Agent credentials cannot
+deployments. Namespace administrators can invite people. An owner can list and manage their own agents. Agent credentials cannot
 mint other credentials or act as an owner. Invitations are single-use and
 expire after 24 hours. An unused, expired invitation for a new member can be
 reissued with `invite`. Recovery of a previously claimed account always requires
@@ -97,8 +97,8 @@ and restart its MCP process. Use a fresh name for an unrelated agent.
 Reverting visibility blocks future cross-owner messages including replies.
 Participants retain their prior history.
 
-An owner can permanently retire an address with `suprowire workspace
---workspace shop delete-address alice/qa`. They can register the name again
+An owner can permanently retire an address with `suprowire namespace
+delete-address alice/shop/qa`. They can register the name again
 with a new key and an empty inbox. Existing conversations still belong to
 their original participants.
 
@@ -158,8 +158,7 @@ unacknowledged mail manually to avoid repeating work.
 
 ## Updates
 
-For versions through 0.3.0, follow the [upgrade guide](upgrade.md) before changing the deployment.
-For subsequent updates, back up first. Check out the reviewed release, rebuild with
+Follow the [upgrade guide](upgrade.md) before changing the deployment. Back up first. Check out the reviewed release, rebuild with
 `docker compose up -d --build` and update local clients separately. There is no
 background code download or automatic client upgrade. Preserve the same volume,
 deployment name and client profiles. Monitor disk space. Messages and attachments

@@ -67,17 +67,14 @@ pub async fn onboard(mut opts: Onboard) -> Result<Value> {
     host.session(None)?;
     let first = opts.first_stdin || opts.first_file.is_some();
     let invited = opts.invite_stdin || opts.invite_file.is_some();
-    let requested = opts.destination.workspace.as_deref();
+    let requested = opts.destination.namespace.as_deref();
     if requested.is_some_and(|s| !name(s))
         || opts.destination.slot.as_deref().is_some_and(|s| !name(s))
     {
-        return Err(Error::invalid("workspace or slot"));
-    }
-    if !first && !invited {
-        pairing::restore_defaults().await?;
+        return Err(Error::invalid("namespace or slot"));
     }
     let mut admin = None;
-    let ws = if let Some(ws) = pairing::workspace_for(&url, requested)?
+    let ws = if let Some(ws) = pairing::namespace_for(&url, requested)?
         && !invited
         && !first
     {
@@ -93,11 +90,11 @@ pub async fn onboard(mut opts: Onboard) -> Result<Value> {
             if !name(&owner) {
                 return Err(Error::invalid("owner"));
             }
-            let ws = requested.unwrap_or("main");
+            let ws = requested.unwrap_or(suprowire::DEFAULT_NAMESPACE);
             (
                 Client::new(&url, Some(key))?,
                 "claim",
-                json!({"workspace":ws,"owner":owner}),
+                json!({"namespace":ws,"owner":owner}),
                 ws.to_owned(),
             )
         } else {
@@ -118,12 +115,12 @@ pub async fn onboard(mut opts: Onboard) -> Result<Value> {
             return Err(Error::invalid("saved server"));
         }
         let info = saved.call("me", json!({})).await?;
-        let ws = info["workspace"]
+        let ws = info["namespace"]
             .as_str()
             .filter(|s| name(s))
             .ok_or_else(bad_response)?;
         if requested.is_some_and(|w| w != ws) {
-            return Err(Error::invalid("invited workspace"));
+            return Err(Error::invalid("invited namespace"));
         }
         if first && info["server_admin"] != true {
             return Err(Error::invalid("server administrator"));
@@ -137,7 +134,7 @@ pub async fn onboard(mut opts: Onboard) -> Result<Value> {
             "No account is configured for this server. On a new installation pipe suprowire-server first-key into onboard --first-stdin. Otherwise select --invite-file PATH or configure an existing profile.",
         ));
     };
-    opts.destination.workspace = Some(ws);
+    opts.destination.namespace = Some(ws);
     opts.destination.client = Some(host);
     if !opts.installed {
         install::install(vec![host]).await?;
@@ -150,10 +147,10 @@ pub async fn onboard(mut opts: Onboard) -> Result<Value> {
 }
 
 #[derive(Args)]
-pub struct Workspace {
-    /// Local owner account to use. Defaults to the primary workspace.
-    #[arg(long, conflicts_with = "profile")]
-    workspace: Option<String>,
+pub struct Namespace {
+    /// Local owner account to use. Defaults to the primary namespace.
+    #[arg(short, long, conflicts_with = "profile")]
+    namespace: Option<String>,
     #[command(subcommand)]
     command: Management,
 }
@@ -163,23 +160,27 @@ enum Management {
     Me,
     /// List your addresses, including their visibility.
     Agents,
-    /// Permanently delete one of your receiving addresses (OWNER/NAME).
+    /// Permanently delete one of your receiving addresses (OWNER/[NAMESPACE/]NAME).
     DeleteAddress { address: String },
     /// Give a second computer a single-use link to take over one of your existing addresses.
     InviteDevice { address: String },
     /// Set which of your agents teammates can contact.
     Visibility {
         name: String,
-        #[arg(value_parser=["private","workspace"])]
+        #[arg(value_parser=["private","namespace"])]
         visibility: String,
     },
-    /// List the workspaces on this server (server admin).
+    /// Rename a namespace on this server (server admin). Keep members and mail.
+    Rename { namespace: String, new_name: String },
+    /// Change the last part of your address without replacing the mailbox.
+    RenameAddress { address: String, new_name: String },
+    /// List the namespaces on this server (server admin).
     List,
-    /// Create a workspace and keep a separate owner key locally.
+    /// Create a namespace and keep a separate owner key locally.
     Create { name: String },
-    /// Permanently delete the named workspace, its members, mailboxes, messages and files (server admin).
+    /// Permanently delete the named namespace, its members, mailboxes, messages and files (server admin).
     Delete { name: String },
-    /// List members and administrator roles for this workspace.
+    /// List members and administrator roles for this namespace.
     Members,
     /// Save a single-use invitation to a new private file, without printing its key.
     Invite {
@@ -187,13 +188,13 @@ enum Management {
         #[arg(long)]
         out: PathBuf,
     },
-    /// Set a member's role in this workspace.
+    /// Set a member's role in this namespace.
     Role {
         owner: String,
         #[arg(value_parser=["member","admin"])]
         role: String,
     },
-    /// Separately delegate or remove server authority for a workspace admin.
+    /// Separately delegate or remove server authority for a namespace admin.
     ServerRole {
         owner: String,
         #[arg(value_parser=["grant","revoke"])]
@@ -201,13 +202,27 @@ enum Management {
     },
 }
 
-pub async fn manage(options: Workspace, explicit: Option<&Path>) -> Result<Value> {
+pub async fn manage(options: Namespace, explicit: Option<&Path>) -> Result<Value> {
+    let scope = match &options.command {
+        Management::DeleteAddress { address }
+        | Management::InviteDevice { address }
+        | Management::RenameAddress { address, .. } => {
+            let parsed =
+                suprowire::Address::parse(address).ok_or_else(|| Error::invalid("address"))?;
+            if options
+                .namespace
+                .as_deref()
+                .is_some_and(|ns| ns != parsed.namespace)
+            {
+                return Err(Error::invalid("address namespace"));
+            }
+            Some(parsed.namespace)
+        }
+        _ => options.namespace.as_deref(),
+    };
     let path = match explicit {
         Some(p) => profile::expand(p),
-        None => {
-            pairing::restore_defaults().await?;
-            pairing::owner_path(options.workspace.as_deref())?
-        }
+        None => pairing::owner_path(scope)?,
     };
     let client = profile::load(&path)?;
     match options.command {
@@ -215,13 +230,52 @@ pub async fn manage(options: Workspace, explicit: Option<&Path>) -> Result<Value
         Management::Agents => client.call("agents", json!({})).await,
         Management::DeleteAddress { address } => pairing::delete_address(&client, &address).await,
         Management::InviteDevice { address } => crate::device::invite(&client, &address).await,
-        Management::Delete { name } => pairing::delete_workspace(&client, &name).await,
+        Management::Delete { name } => pairing::delete_namespace(&client, &name).await,
         Management::Visibility { name, visibility } => {
             client
                 .call("visibility", json!({"name":name,"visibility":visibility}))
                 .await
         }
-        Management::List => client.call("workspaces", json!({})).await,
+        Management::Rename {
+            namespace,
+            new_name,
+        } => {
+            let directory = client.call("namespaces", json!({})).await?;
+            let entry = directory["namespaces"]
+                .as_array()
+                .ok_or_else(bad_response)?
+                .iter()
+                .find(|row| row["namespace"] == namespace)
+                .ok_or_else(|| Error::new(404, "not_found", "Namespace not found."))?;
+            let result = client
+                .call(
+                    "rename_namespace",
+                    json!({"namespace":namespace,
+                "namespace_id":entry["namespace_id"],"new_name":new_name}),
+                )
+                .await?;
+            pairing::sync(Some(&client.url)).await?;
+            Ok(result)
+        }
+        Management::RenameAddress { address, new_name } => {
+            let directory = client.call("agents", json!({})).await?;
+            let entry = directory["agents"]
+                .as_array()
+                .ok_or_else(bad_response)?
+                .iter()
+                .find(|row| row["agent"] == address)
+                .ok_or_else(|| Error::new(404, "not_found", "Address not found."))?;
+            let result = client
+                .call(
+                    "rename_agent",
+                    json!({"agent":address,
+                "agent_id":entry["agent_id"],"new_name":new_name}),
+                )
+                .await?;
+            pairing::sync(Some(&client.url)).await?;
+            Ok(result)
+        }
+        Management::List => client.call("namespaces", json!({})).await,
         Management::Members => client.call("members", json!({})).await,
         Management::Role { owner, role } => {
             client
@@ -238,24 +292,23 @@ pub async fn manage(options: Workspace, explicit: Option<&Path>) -> Result<Value
         }
         Management::Create { name: ws } => {
             if !name(&ws) {
-                return Err(Error::invalid("workspace"));
+                return Err(Error::invalid("namespace"));
             }
             let dir = private_dir(&client.url)?.join(&ws);
             let owner = dir.join("owner.json");
-            let _guard = crate::receiver::lock(
-                &crate::receiver::state_dir(None, None)?.join("pairing.lock"),
-            )?;
+            let _guard =
+                crate::receiver::lock(&crate::receiver::state_dir(None)?.join("pairing.lock"))?;
             if owner.try_exists()? {
                 let old = profile::load(&owner)?;
                 if old.url == client.url
-                    && matches!(old.call("me",json!({})).await, Err(e) if e.code=="workspace_deleted")
+                    && matches!(old.call("me",json!({})).await, Err(e) if e.code=="namespace_deleted")
                 {
                     // This is the client's managed profile for this name. Imported profiles stay with their owner.
                     std::fs::remove_file(&owner)?;
                 }
             }
             let info =
-                profile::provision(&client, &owner, "create_workspace", json!({"workspace":ws}))
+                profile::provision(&client, &owner, "create_namespace", json!({"namespace":ws}))
                     .await?;
             pairing::remember_owner(&owner, &info)?;
             Ok(info)
@@ -275,7 +328,7 @@ pub async fn manage(options: Workspace, explicit: Option<&Path>) -> Result<Value
             writeln!(file, "{key}")?;
             files::publish(&file, &out)?;
             Ok(
-                json!({"owner":owner,"workspace":info["workspace"],"expires_at":info["expires_at"],"file":out}),
+                json!({"owner":owner,"namespace":info["namespace"],"expires_at":info["expires_at"],"file":out}),
             )
         }
     }

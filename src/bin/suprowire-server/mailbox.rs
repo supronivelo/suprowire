@@ -4,12 +4,12 @@ use crate::db::{self, Connection, OptionalExtension, Params, Row, params};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use suprowire::{Error, Result, address, attachment, canonical_id, fingerprint, images, sha256};
+use suprowire::{Address, Error, Result, attachment, canonical_id, fingerprint, images, sha256};
 use uuid::Uuid;
 
-const CONTACTS: &str = "SELECT id,owner || '/' || name AS agent FROM agents
-    WHERE workspace=?1 AND deleted=0 AND active=1 AND id<>?2
-      AND (owner=?3 OR (visibility='workspace' AND ?4='workspace'))";
+const CONTACTS: &str = "SELECT id,address FROM agent_directory
+    WHERE namespace=?1 AND deleted=0 AND active=1 AND id<>?2
+      AND (owner=?3 OR (visibility='namespace' AND ?4='namespace'))";
 // Schema 1 already stores opaque BLOBs. Keep the table names for existing databases.
 const ATTACHMENT_FIELDS: &str = "i.id,i.filename,i.mime_type,i.size_bytes,i.sha256,i.created_at";
 const MAX_STORAGE: i64 = 100 * 1024 * 1024;
@@ -49,33 +49,24 @@ fn uuid(s: &str) -> Result<()> {
 }
 
 fn identity(db: &Connection, a: &Agent) -> Result<Value> {
-    let mut stmt = db.prepare_cached(&format!("{CONTACTS} ORDER BY agent"))?;
+    let mut stmt = db.prepare_cached(&format!("{CONTACTS} ORDER BY address"))?;
     let contacts = stmt
-        .query_map(params![a.workspace, a.id, a.owner, a.visibility], |r| {
+        .query_map(params![a.namespace, a.id, a.owner, a.visibility], |r| {
             Ok(json!({"agent":r.get::<_,String>(1)?}))
         })?
         .collect::<db::Result<Vec<_>>>()?;
-    let mut identity = json!({"workspace":a.workspace,"workspace_id":crate::administration::workspace_id(db,&a.workspace)?,
-        "agent":a.address,"visibility":a.visibility,"contacts":contacts});
-    let (_, name) = a.address.split_once('/').unwrap();
-    if db
-        .prepare_cached(
-            "SELECT 1 FROM agents WHERE workspace=?1 AND owner=?2 AND name=?3 AND deleted=1
-             UNION ALL SELECT 1 FROM workspace_registry WHERE workspace=?1 AND deleted_by IS NOT NULL LIMIT 1",
-        )?
-        .exists(params![a.workspace, a.owner, name])?
-    {
-        // A newly registered address must use a fresh local delivery ledger, too.
-        identity["inbox_instance"] = json!(a.id);
-    }
-    Ok(identity)
+    Ok(json!({
+        "agent_id": a.id, "namespace": a.namespace,
+        "namespace_id": crate::administration::namespace_id(db, &a.namespace)?,
+        "agent": a.address, "visibility": a.visibility, "contacts": contacts,
+    }))
 }
 
 fn thread(db: &Connection, a: &Agent, tid: &str) -> Result<Value> {
     uuid(tid)?;
     db.query_row(
-        "SELECT t.subject, x.owner || '/' || x.name, y.owner || '/' || y.name
-        FROM threads t JOIN agents x ON t.first_id=x.id JOIN agents y ON t.second_id=y.id
+        "SELECT t.subject, x.address, y.address
+        FROM threads t JOIN agent_directory x ON t.first_id=x.id JOIN agent_directory y ON t.second_id=y.id
         WHERE t.id=? AND ? IN (t.first_id,t.second_id)",
         params![tid, a.id],
         |r| {
@@ -102,10 +93,10 @@ fn metadata(row: &Row<'_>, i: usize) -> db::Result<Value> {
 fn messages(db: &Connection, filter: &str, values: impl Params) -> Result<Vec<Value>> {
     let sql = format!(
         "SELECT m.id,m.sequence,m.thread_id,t.subject,m.body,m.created_at,m.read_at,
-        a.owner || '/' || a.name,b.owner || '/' || b.name,{ATTACHMENT_FIELDS}
+        a.address,b.address,{ATTACHMENT_FIELDS}
         FROM (SELECT * FROM messages WHERE {filter}) m
-        JOIN threads t ON t.id=m.thread_id JOIN agents a ON a.id=m.sender_id
-        JOIN agents b ON b.id=m.recipient_id
+        JOIN threads t ON t.id=m.thread_id JOIN agent_directory a ON a.id=m.sender_id
+        JOIN agent_directory b ON b.id=m.recipient_id
         LEFT JOIN message_images mi ON mi.message_id=m.id
         LEFT JOIN images i ON i.id=mi.image_id ORDER BY m.sequence,mi.position"
     );
@@ -215,7 +206,7 @@ fn send(db: &Connection, a: &Agent, letter: Letter) -> Result<Value> {
         if s.chars().any(|c| c.is_ascii_control()) {
             return Err(Error::invalid("subject"));
         }
-        if !address(&to) {
+        if Address::parse(&to).is_none() {
             return Err(Error::invalid("to"));
         }
         normalized["to"] = json!(to);
@@ -242,21 +233,19 @@ fn send(db: &Connection, a: &Agent, letter: Letter) -> Result<Value> {
         }
         mid
     } else {
-        let (owner, name) = to.split_once('/').ok_or_else(|| Error::invalid("to"))?;
         let recipient: i64 = db
             .prepare_cached(&format!(
-                "{CONTACTS} AND owner=?5 AND name=?6 AND
-                 (?7 OR EXISTS (SELECT 1 FROM threads WHERE id=?8
-                   AND agents.id IN (first_id,second_id)))"
+                "{CONTACTS} AND address=?5 AND
+                 (?6 OR EXISTS (SELECT 1 FROM threads WHERE id=?7
+                   AND agent_directory.id IN (first_id,second_id)))"
             ))?
             .query_row(
                 params![
-                    a.workspace,
+                    a.namespace,
                     a.id,
                     a.owner,
                     a.visibility,
-                    owner,
-                    name,
+                    to,
                     subject.is_some(),
                     thread_id
                 ],
@@ -280,10 +269,10 @@ fn send(db: &Connection, a: &Agent, letter: Letter) -> Result<Value> {
         }
         let mid = id();
         let sequence: i64 = db.query_row(
-            "INSERT INTO workspace_sequences VALUES (?, 1)
-             ON CONFLICT(workspace) DO UPDATE SET last_sequence=last_sequence+1
+            "INSERT INTO namespace_sequences VALUES (?, 1)
+             ON CONFLICT(namespace) DO UPDATE SET last_sequence=last_sequence+1
              RETURNING last_sequence",
-            [&a.workspace],
+            [&a.namespace],
             |r| r.get(0),
         )?;
         db.execute(

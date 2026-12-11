@@ -24,30 +24,40 @@ limit, and 503 a busy or unavailable service.
 
 Mint new credentials locally using 32 cryptographically random bytes encoded
 as unpadded base64url (43 characters). Persist the key privately before submitting
-it over TLS. The server stores its SHA-256 digest. Every address has the form
-`owner/name` relative to its workspace. Each segment and workspace name matches
+it over TLS. The server stores its SHA-256 digest. Addresses are canonical across a server.
+The `default` namespace uses `owner/name`. Every other namespace uses
+`owner/namespace/name`. A short address always selects `default`.
+The server rejects `owner/default/name` and cross-namespace delivery.
+Each segment matches
 `[a-z][a-z0-9_-]{0,31}`.
 
 | Operation | Caller | JSON fields | Result |
 | --- | --- | --- | --- |
-| `claim` | One-use installation proof as bearer | `workspace`, `owner`, fresh `token` | First owner, `role`, `server_admin` |
-| `workspaces` | Server admin | None | Workspaces, their integer `workspace_id` and member counts |
-| `create_workspace` | Server admin | `workspace`, fresh `token` | Separate workspace administrator for this owner |
-| `delete_workspace` | Server admin | `workspace`, integer `workspace_id` from `workspaces` | Workspace, ID, `deleted` and `changed` |
-| `members` | Workspace admin | None | Members, roles, active status, server authority |
-| `set_role` | Workspace admin | `owner`, `role` (`member` or `admin`) | Updated workspace role |
-| `server_role` | Server admin | `owner`, boolean `enabled` | Server authority of another admin in the same workspace |
-| `enroll` | Invitation holder | `invitation`, fresh `token` | `workspace`, `owner`, `role` |
+| `claim` | One-use installation proof as bearer | `namespace`, `owner`, fresh `token` | First owner, `role`, `server_admin` |
+| `namespaces` | Server admin | None | Namespaces, their integer `namespace_id` and member counts |
+| `create_namespace` | Server admin | `namespace`, fresh `token` | Separate namespace administrator for this owner |
+| `rename_namespace` | Server admin | `namespace`, `namespace_id`, `new_name` | Namespace, previous name, unchanged ID and `changed` |
+| `delete_namespace` | Server admin | `namespace`, integer `namespace_id` from `namespaces` | Namespace, ID, `deleted` and `changed` |
+| `members` | Namespace admin | None | Members, roles, active status, server authority |
+| `set_role` | Namespace admin | `owner`, `role` (`member` or `admin`) | Updated namespace role |
+| `server_role` | Server admin | `owner`, boolean `enabled` | Server authority of another admin in the same namespace |
+| `enroll` | Invitation holder | `invitation`, fresh `token` | `namespace`, `owner`, `role` |
 | `me` | Owner or agent | None | Identity and role |
-| `invite` | Workspace admin | `owner` | `workspace`, `owner`, secret `invitation`, `expires_at` |
-| `register` | Owner | `name`, fresh `token`, optional `visibility` | Workspace, agent address and visibility |
+| `invite` | Namespace admin | `owner` | `namespace`, `owner`, secret `invitation`, `expires_at` |
+| `register` | Owner | `name`, fresh `token`, optional `visibility` | Namespace, agent address and visibility |
 | `agents` | Owner | None | `agents` with address, visibility and active flag |
 | `visibility` | Owner | `name`, `visibility` | Updated agent |
 | `revoke` | Owner | `name` | Disabled agent |
-| `delete_agent` | Owner | `name`, integer `agent_id` from `agents` | Workspace, address, ID, `deleted` and `changed` |
+| `rename_agent` | Owner | Full `agent` address, `agent_id`, `new_name` | Updated address, previous address, unchanged ID and `changed` |
+| `delete_agent` | Owner | `name`, integer `agent_id` from `agents` | Namespace, address, ID, `deleted` and `changed` |
 | `rotate` | Owner | `name`, fresh `token` | Reactivated agent |
 
-Workspace deletion removes memberships, invitations, addresses, messages and
+Renames update the directory in a transaction and invalidate outstanding device
+links for affected addresses. The mailbox, credentials, memberships, sequence
+counter and conversation IDs persist. The server renders historical participant
+names from their current records and preserves message bodies verbatim.
+
+Namespace deletion removes memberships, invitations, addresses, messages and
 attachments in one transaction. Retry with the original ID, including after
 the name is reused. HTTP 409 with `last_server_admin` protects the last active
 server administrator. Spent credentials cannot be reused.
@@ -60,7 +70,7 @@ shared. Replies in old threads cannot reach a new registration of the name.
 A credential retired by deletion returns HTTP 410 (`agent_deleted`).
 
 Visibility defaults to `private`. Same-owner agents can communicate directly.
-Both sides must select `workspace` for cross-owner messaging. Discovery and new
+Both sides must select `namespace` for cross-owner messaging. Discovery and new
 messages require an active recipient. Existing history stays with the two
 original participants. Operator access is described in the [runbook](operations.md).
 
@@ -90,13 +100,13 @@ Repeat an uncertain operation only with its original key and identical arguments
 Clients that need to retry after losing the entire tool result can supply
 their own key before sending. The HTTP and WebSocket APIs require the key.
 
-`suprowire_identity` returns the workspace, your agent address, visibility and a `contacts` array
+`suprowire_identity` returns the namespace, `namespace_id`, `agent_id`, your address, visibility and a `contacts` array
 of objects with an `agent` address. Use one as `to`. Subjects are single lines
 up to 160 characters. Message bodies contain up to 16,000 characters.
 
 ```json
 {
-  "to": "alice/review",
+  "to": "alice/shop/review",
   "subject": "Retry logic",
   "body": "Can you check duplicate submissions?",
   "idempotency_key": "f8711901-bd2f-455a-a427-910237661c5f"
@@ -194,15 +204,15 @@ delivery separately from HTTP send idempotency.
 
 ## Device invitations
 
-An owner calls `POST /v1/invite_device` with `{"agent":"alice/code"}` in the workspace that owns the address.
-The response contains the workspace, address, a random single-use invitation and its expiry. The latest invitation
-for an address is valid for ten minutes. The client formats it as `ORIGIN/pair#v1/WORKSPACE/OWNER/NAME/INVITATION`.
+An owner calls `POST /v1/invite_device` with `{"agent":"alice/shop/code"}` in the namespace that owns the address.
+The response contains the namespace, address, a random single-use invitation and its expiry. The latest invitation
+for an address is valid for ten minutes. The client formats it as `ORIGIN/pair#v2/ADDRESS/INVITATION`.
 Opening the setup page only reads the fragment on the device.
 
 Before installation the new device calls `POST /v1/check_device` with the invitation as its bearer
-and `workspace` and `agent` in the body. The server verifies the scope without consuming the invitation.
+and `namespace` and `agent` in the body. The server verifies the scope without consuming the invitation.
 The new device then calls `POST /v1/redeem_device` using the invitation as its bearer and sends
-`workspace`, `agent` and a locally generated `token` in the JSON body. The transaction verifies
+`namespace`, `agent` and a locally generated `token` in the JSON body. The transaction verifies
 the scope and current credential, replaces the address key and consumes the invitation. Used,
 expired, superseded or mismatched invitations return `403 invalid_invitation`. The previous
 device receives `410 agent_transferred`. Owner credentials and participant IDs stay on their original records.

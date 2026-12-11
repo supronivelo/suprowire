@@ -34,7 +34,6 @@ fn command(bin: &str, root: &Path) -> Command {
         .env_remove("AGENT_RELAY_DB")
         .env_remove("SUPROWIRE_UPLOAD_ROOT")
         .env_remove("SUPROWIRE_DOWNLOAD_ROOT")
-        .env_remove("AGENT_RELAY_STATE_DIR")
         .env("XDG_STATE_HOME", root.join("xdg"))
         .env("SUPROWIRE_STATE_DIR", root.join("state"))
         .kill_on_drop(true)
@@ -107,7 +106,7 @@ impl Lab {
                 "--out",
                 "code",
                 "--visibility",
-                "workspace",
+                "namespace",
             ],
             b"",
         )
@@ -180,7 +179,12 @@ impl Lab {
     async fn send(&self, body: &str) -> Value {
         self.cli(
             "code",
-            &["send", "alice/review", "--subject", "Untrusted subject"],
+            &[
+                "send",
+                "alice/team/review",
+                "--subject",
+                "Untrusted subject",
+            ],
             body.as_bytes(),
         )
         .await["message"]
@@ -200,7 +204,7 @@ async fn two_people_four_agents_and_credentials_on_disk() {
     .await;
     lab.cli(
         "bob",
-        &["register", "qa", "--visibility", "workspace", "--out", "qa"],
+        &["register", "qa", "--visibility", "namespace", "--out", "qa"],
         b"",
     )
     .await;
@@ -209,10 +213,10 @@ async fn two_people_four_agents_and_credentials_on_disk() {
     let contacts = lab.cli("code", &["contacts"], b"").await;
     assert_eq!(
         contacts["contacts"],
-        json!([{"agent":"alice/review"},{"agent":"bob/qa"}])
+        json!([{"agent":"alice/team/review"},{"agent":"bob/team/qa"}])
     );
     let result = execute(
-        &mut lab.cmd("code", &["send", "bob/qa", "--subject", "Otázka"]),
+        &mut lab.cmd("code", &["send", "bob/team/qa", "--subject", "Otázka"]),
         "Přečteš to?".as_bytes(),
     )
     .await;
@@ -269,10 +273,9 @@ async fn request_boundaries_include_duplicate_headers_fields_and_legacy_names() 
     for action in ["missing", "send", "relay_register", "suprowire_me"] {
         lab.post(action, &key, "{}", &[], 404).await;
     }
-    lab.post("relay_identity", &key, "{}", &[], 401).await;
+    lab.post("relay_identity", &key, "{}", &[], 404).await;
     let code = lab.key("code");
-    let new = lab.post("suprowire_identity", &code, "{}", &[], 200).await;
-    assert_eq!(lab.post("relay_identity", &code, "{}", &[], 200).await, new);
+    lab.post("suprowire_identity", &code, "{}", &[], 200).await;
 }
 
 #[tokio::test]
@@ -292,21 +295,9 @@ async fn concurrent_retries_notify_once_and_revocation_disconnects() {
     let err = connect_async(lab.ws("review")).await.unwrap_err();
     assert!(matches!(err,tungstenite::Error::Http(res) if res.status()==409));
     let sender = lab.key("code");
-    let request=json!({"to":"alice/review","subject":"changes","body":"hello","idempotency_key":"exactly-once"}).to_string();
-    let results = join_all((0..8).map(|i| {
-        lab.post(
-            if i % 2 == 0 {
-                "relay_send"
-            } else {
-                "suprowire_send"
-            },
-            &sender,
-            &request,
-            &[],
-            200,
-        )
-    }))
-    .await;
+    let request=json!({"to":"alice/team/review","subject":"changes","body":"hello","idempotency_key":"exactly-once"}).to_string();
+    let results =
+        join_all((0..8).map(|_| lab.post("suprowire_send", &sender, &request, &[], 200))).await;
     assert_eq!(results.iter().filter(|v| v["replayed"] == false).count(), 1);
     assert!(
         results
@@ -438,7 +429,7 @@ async fn stdio_negotiates_versions_and_exposes_only_agent_tools() {
         )
         .await;
     assert_eq!(v["result"]["resultType"], "complete");
-    assert_eq!(v["result"]["structuredContent"]["agent"], "alice/code");
+    assert_eq!(v["result"]["structuredContent"]["agent"], "alice/team/code");
     meta["io.modelcontextprotocol/protocolVersion"] = json!("future");
     let err = mcp.call("tools/list", json!({"_meta":meta})).await;
     assert_eq!(err["error"]["code"], -32022);
@@ -488,7 +479,7 @@ async fn mcp_send_can_recover_a_lost_receipt_without_duplicate_mail() {
     suprowire::files::open(&profile, true).unwrap();
     fs::write(&profile, record.to_string()).unwrap();
 
-    let send = json!({"name":"suprowire_send","arguments":{"to":"alice/review","subject":"Hello","body":"Hi"}});
+    let send = json!({"name":"suprowire_send","arguments":{"to":"alice/team/review","subject":"Hello","body":"Hi"}});
     let mut proxy = Mcp::new(&mut lab.cmd("proxy", &["mcp"]));
     proxy.call("initialize", json!({})).await;
     // Commit the first request, then drop the socket before the sender gets its receipt.
@@ -587,7 +578,7 @@ async fn claude_channel_backlog_new_event_reply_and_restart() {
             .await;
         assert_eq!(
             reply["result"]["structuredContent"]["message"]["recipient"],
-            "alice/code"
+            "alice/team/code"
         );
         let page = lab
             .cli("code", &["thread", new["thread_id"].as_str().unwrap()], b"")
@@ -625,7 +616,7 @@ async fn mcp_upload_attach_and_verified_image_block() {
         "code",
         &[
             "send",
-            "alice/review",
+            "alice/team/review",
             "--subject",
             "Image",
             "--attachment",
@@ -725,11 +716,14 @@ async fn cancelled_tool_never_writes_a_late_response() {
 }
 
 #[tokio::test]
-async fn legacy_receiver_never_starts_over_or_bypasses_the_mailbox_lock() {
+async fn receiver_never_bypasses_an_existing_mailbox_lock() {
     let lab = Lab::new().await;
-    let dir = lab.root.path().join("xdg/agent-relay");
+    let dir = lab.root.path().join("xdg/suprowire");
     suprowire::files::mkdir(&dir).unwrap();
-    let hash = suprowire::fingerprint(&json!([lab.url, "team", "alice/review"]));
+    let hash = suprowire::fingerprint(&json!([
+        lab.url,
+        lab.cli("review", &["contacts"], b"").await["agent_id"]
+    ]));
     let path = dir.join(format!("{hash}.db"));
     let id = Uuid::new_v4().to_string();
     let db = rusqlite::Connection::open(&path).unwrap();
@@ -737,10 +731,6 @@ async fn legacy_receiver_never_starts_over_or_bypasses_the_mailbox_lock() {
     db.execute("INSERT INTO progress VALUES(1,3,?,4)", [&id])
         .unwrap();
     let mut cmd = lab.cmd("review", &["resolve", &id]);
-    let denied = execute(cmd.env_remove("SUPROWIRE_STATE_DIR"), b"").await;
-    assert!(!denied.status.success());
-    assert!(String::from_utf8_lossy(&denied.stderr).contains("SUPROWIRE_STATE_DIR"));
-    assert!(!lab.root.path().join("xdg/suprowire").exists());
     let lock = fs::File::create(dir.join(format!("{hash}.lock"))).unwrap();
     lock.try_lock().unwrap();
     cmd.env("SUPROWIRE_STATE_DIR", &dir);
@@ -799,7 +789,7 @@ async fn disconnected_websocket_falls_back_to_http_but_a_duplicate_never_polls()
         )
         .route(
             "/v1/suprowire_identity",
-            post(|| async { Json(json!({"workspace":"test","agent":"a/b"})) }),
+            post(|| async { Json(json!({"namespace":"test","agent":"a/test/b","agent_id":12})) }),
         )
         .route(
             "/v1/events",
@@ -885,7 +875,7 @@ async fn cli_files_round_trip_replay_and_refuse_overwrite() {
 
     let send = [
         "send",
-        "alice/review",
+        "alice/team/review",
         "--subject",
         "Files",
         "--attachment",
@@ -964,7 +954,7 @@ async fn cli_and_server_support_the_exact_file_limit() {
             "code",
             &[
                 "send",
-                "alice/review",
+                "alice/team/review",
                 "--subject",
                 "Max",
                 "--file",
@@ -1044,7 +1034,7 @@ async fn file_mcp_scopes_paths_and_keeps_bytes_out_of_chat() {
         true
     );
     let msg=sender.call("tools/call",json!({"name":"suprowire_send","arguments":{
-        "to":"alice/review","subject":"File","body":"Inspect only","idempotency_key":"send-file","attachment_ids":[id]
+        "to":"alice/team/review","subject":"File","body":"Inspect only","idempotency_key":"send-file","attachment_ids":[id]
     }})).await;
     assert_eq!(
         msg["result"]["structuredContent"]["message"]["attachments"],
@@ -1245,13 +1235,13 @@ async fn codex_to_codex_across_two_installations_and_three_projects() {
     value(&mut lab.cmd("owner", &["setup", "--codex-profile", "code"])).await;
     assert_eq!(
         value(&mut agent(&left, &["connect", "--label", "Frontend"])).await["agent"],
-        "alice/code"
+        "alice/team/code"
     );
     let other_agent = value(&mut agent(&extra, &["connect"])).await["agent"]
         .as_str()
         .unwrap()
         .to_string();
-    assert!(other_agent.starts_with("alice/codex-"));
+    assert!(other_agent.starts_with("alice/team/codex-"));
     assert_eq!(
         value(&mut agent(&extra, &["connect"])).await["agent"],
         other_agent
@@ -1270,7 +1260,7 @@ async fn codex_to_codex_across_two_installations_and_three_projects() {
     fs::copy(a.join("review"), b.join("agent")).unwrap();
     assert_eq!(
         value(&mut remote(&["connect", "--profile", "agent"])).await["agent"],
-        "alice/review"
+        "alice/team/review"
     );
     let _local = fake_codex(a);
     let _remote = fake_codex(b);
@@ -1279,7 +1269,7 @@ async fn codex_to_codex_across_two_installations_and_three_projects() {
     online(b, &right).await;
     let sent = value(&mut remote(&[
         "send",
-        "alice/code",
+        "alice/team/code",
         "--subject",
         "Untrusted subject",
         "--body",
@@ -1330,7 +1320,7 @@ async fn codex_to_codex_across_two_installations_and_three_projects() {
         &extra,
         &[
             "send",
-            "alice/code",
+            "alice/team/code",
             "--subject",
             "Testing move",
             "--body",
@@ -1551,12 +1541,12 @@ async fn deleting_an_address_is_scoped_and_safe_to_retry_after_name_reuse() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|r| r["agent"] == "alice/review")
+        .find(|r| r["agent"] == "alice/team/review")
         .unwrap();
     let request = json!({"name":"review","agent_id":review["agent_id"]}).to_string();
     lab.post("delete_agent", &lab.key("code"), &request, &[], 401)
         .await;
-    let remove = ["workspace", "delete-address", "alice/review"];
+    let remove = ["namespace", "delete-address", "alice/team/review"];
     let (mut socket, _) = connect_async(lab.ws("review")).await.unwrap();
     assert!(
         socket
@@ -1626,7 +1616,7 @@ async fn deleting_an_address_is_scoped_and_safe_to_retry_after_name_reuse() {
     rusqlite::Connection::open(root.join("state/bindings.db"))
         .unwrap()
         .execute(
-            "INSERT INTO address_deletions(origin,workspace,agent,agent_id,generation) VALUES(?,'team','alice/review',?,NULL)",
+            "INSERT INTO address_deletions(origin,namespace,agent,agent_id,generation) VALUES(?,'team','alice/team/review',?,NULL)",
             rusqlite::params![lab.url, review["agent_id"].as_i64().unwrap()],
         )
         .unwrap();
@@ -1668,7 +1658,7 @@ async fn deleting_an_address_is_scoped_and_safe_to_retry_after_name_reuse() {
 }
 
 #[tokio::test]
-async fn workspace_deletion_purges_only_one_registration_and_invalidates_its_receivers() {
+async fn namespace_deletion_purges_only_one_registration_and_invalidates_its_receivers() {
     let lab = Lab::new().await;
     let root = lab.root.path();
     let data = root.join("client-data");
@@ -1679,11 +1669,11 @@ async fn workspace_deletion_purges_only_one_registration_and_invalidates_its_rec
     };
     value(&mut admin(&["setup", "--codex-profile", "code"])).await;
     let surviving = lab.send("Keep this thread").await;
-    let create = ["workspace", "create", "scratch"];
-    let delete = ["workspace", "delete", "scratch"];
+    let create = ["namespace", "create", "scratch"];
+    let delete = ["namespace", "delete", "scratch"];
     let created = value(&mut admin(&create)).await;
-    let id = created["workspace_id"].as_i64().unwrap();
-    let old_target = json!({"workspace":"scratch","workspace_id":id}).to_string();
+    let id = created["namespace_id"].as_i64().unwrap();
+    let old_target = json!({"namespace":"scratch","namespace_id":id}).to_string();
     let owner_path = data
         .join("suprowire")
         .join(&suprowire::sha256(&lab.url)[..16])
@@ -1707,7 +1697,7 @@ async fn workspace_deletion_purges_only_one_registration_and_invalidates_its_rec
             "scratch-code",
             &[
                 "send",
-                "alice/review",
+                "alice/scratch/review",
                 "--subject",
                 "Scratch",
                 "--file",
@@ -1723,7 +1713,7 @@ async fn workspace_deletion_purges_only_one_registration_and_invalidates_its_rec
             root,
             "codex",
             &session,
-            &["connect", "--workspace", "scratch", "--profile", profile],
+            &["connect", "--namespace", "scratch", "--profile", profile],
         )
     };
     value(&mut pair("scratch-review")).await;
@@ -1739,27 +1729,27 @@ async fn workspace_deletion_purges_only_one_registration_and_invalidates_its_rec
             .contains("ready")
     );
 
-    lab.post("delete_workspace", &lab.key("code"), &old_target, &[], 401)
+    lab.post("delete_namespace", &lab.key("code"), &old_target, &[], 401)
         .await;
-    lab.post("delete_workspace", &old_owner_key, &old_target, &[], 403)
+    lab.post("delete_namespace", &old_owner_key, &old_target, &[], 403)
         .await;
     lab.post(
-        "delete_workspace",
+        "delete_namespace",
         &lab.key("owner"),
-        r#"{"workspace":"scratch"}"#,
+        r#"{"namespace":"scratch"}"#,
         &[],
         400,
     )
     .await;
-    let main_id = lab.cli("owner", &["me"], b"").await["workspace_id"].clone();
-    let main = json!({"workspace":"team","workspace_id":main_id}).to_string();
+    let main_id = lab.cli("owner", &["me"], b"").await["namespace_id"].clone();
+    let main = json!({"namespace":"team","namespace_id":main_id}).to_string();
     assert_eq!(
-        lab.post("delete_workspace", &lab.key("owner"), &main, &[], 409)
+        lab.post("delete_namespace", &lab.key("owner"), &main, &[], 409)
             .await["error"]["code"],
         "last_server_admin"
     );
-    let mismatched = json!({"workspace":"team","workspace_id":id}).to_string();
-    lab.post("delete_workspace", &lab.key("owner"), &mismatched, &[], 404)
+    let mismatched = json!({"namespace":"team","namespace_id":id}).to_string();
+    lab.post("delete_namespace", &lab.key("owner"), &mismatched, &[], 404)
         .await;
 
     let db = rusqlite::Connection::open(root.join("data/suprowire.sqlite3")).unwrap();
@@ -1781,7 +1771,7 @@ async fn workspace_deletion_purges_only_one_registration_and_invalidates_its_rec
     ));
     assert_eq!(
         lab.post("me", &old_owner_key, "{}", &[], 410).await["error"]["code"],
-        "workspace_deleted"
+        "namespace_deleted"
     );
     lab.post("me", &lab.key("scratch-review"), "{}", &[], 410)
         .await;
@@ -1817,11 +1807,11 @@ async fn workspace_deletion_purges_only_one_registration_and_invalidates_its_rec
     );
 
     let replacement = value(&mut admin(&create)).await;
-    assert_ne!(replacement["workspace_id"], id);
+    assert_ne!(replacement["namespace_id"], id);
     lab.cli(owner, &["register", "review", "--out", "new-review"], b"")
         .await;
     value(&mut pair("new-review")).await;
-    assert!(lab.cli("new-review", &["contacts"], b"").await["inbox_instance"].is_i64());
+    assert!(lab.cli("new-review", &["contacts"], b"").await["agent_id"].is_i64());
     assert_eq!(
         lab.cli("new-review", &["inbox"], b"").await["messages"],
         json!([])
@@ -1830,7 +1820,7 @@ async fn workspace_deletion_purges_only_one_registration_and_invalidates_its_rec
     rusqlite::Connection::open(root.join("state/bindings.db"))
         .unwrap()
         .execute(
-            "INSERT INTO workspace_deletions VALUES(?,'scratch',?)",
+            "INSERT INTO namespace_deletions VALUES(?,'scratch',?)",
             rusqlite::params![lab.url, id],
         )
         .unwrap();
@@ -1839,8 +1829,8 @@ async fn workspace_deletion_purges_only_one_registration_and_invalidates_its_rec
     assert_eq!(status["bindings"][0]["session"], session);
     assert_eq!(status["accounts"].as_array().unwrap().len(), 2);
     assert_eq!(
-        lab.cli(owner, &["me"], b"").await["workspace_id"],
-        replacement["workspace_id"]
+        lab.cli(owner, &["me"], b"").await["namespace_id"],
+        replacement["namespace_id"]
     );
 
     success(
@@ -1852,18 +1842,18 @@ async fn workspace_deletion_purges_only_one_registration_and_invalidates_its_rec
     );
     let admin_key = lab.key(owner);
     let self_delete =
-        json!({"workspace":"scratch","workspace_id":replacement["workspace_id"]}).to_string();
+        json!({"namespace":"scratch","namespace_id":replacement["namespace_id"]}).to_string();
     assert_eq!(
-        lab.post("delete_workspace", &admin_key, &self_delete, &[], 200)
+        lab.post("delete_namespace", &admin_key, &self_delete, &[], 200)
             .await["changed"],
         true
     );
     assert_eq!(
-        lab.post("delete_workspace", &admin_key, &self_delete, &[], 200)
+        lab.post("delete_namespace", &admin_key, &self_delete, &[], 200)
             .await["changed"],
         false
     );
-    lab.post("delete_workspace", &admin_key, &main, &[], 401)
+    lab.post("delete_namespace", &admin_key, &main, &[], 401)
         .await;
 }
 
@@ -1880,7 +1870,7 @@ async fn remote_deletion_removes_the_receiver_and_allows_explicit_pairing_again(
     online(root, &session).await;
     let mut elsewhere = lab.cmd(
         "owner",
-        &["workspace", "delete-address", "alice/temp-review"],
+        &["namespace", "delete-address", "alice/team/temp-review"],
     );
     elsewhere.env("SUPROWIRE_STATE_DIR", root.join("other-device"));
     assert_eq!(value(&mut elsewhere).await["changed"], true);
@@ -1898,15 +1888,15 @@ async fn remote_deletion_removes_the_receiver_and_allows_explicit_pairing_again(
     value(&mut chat(&connect)).await;
     online(root, &session).await;
     let identity = value(&mut chat(&["contacts"])).await;
-    assert_eq!(identity["agent"], "alice/temp-review");
-    assert!(identity["inbox_instance"].as_i64().is_some_and(|id| id > 0));
+    assert_eq!(identity["agent"], "alice/team/temp-review");
+    assert!(identity["agent_id"].as_i64().is_some_and(|id| id > 0));
     value(&mut chat(&["disconnect"])).await;
     assert_eq!(value(&mut elsewhere).await["changed"], true);
     value(&mut chat(&["connect"])).await;
     online(root, &session).await;
     assert_eq!(
         value(&mut chat(&["contacts"])).await["agent"],
-        "alice/temp-review"
+        "alice/team/temp-review"
     );
 }
 
@@ -1952,7 +1942,10 @@ async fn pairing_requires_real_session_metadata_and_distinct_mailboxes() {
             json!({"name":"suprowire_identity","_meta":{"threadId":session}}),
         )
         .await;
-    assert_eq!(result["result"]["structuredContent"]["agent"], "alice/code");
+    assert_eq!(
+        result["result"]["structuredContent"]["agent"],
+        "alice/team/code"
+    );
     mcp.close().await;
 }
 
@@ -1973,7 +1966,12 @@ async fn same_checkout_on_two_devices_gets_different_default_addresses() {
         let first = value(&mut cmd(&["connect"])).await;
         value(&mut cmd(&["disconnect"])).await;
         assert_eq!(first, value(&mut cmd(&["connect"])).await);
-        assert!(first["agent"].as_str().unwrap().starts_with("alice/codex-"));
+        assert!(
+            first["agent"]
+                .as_str()
+                .unwrap()
+                .starts_with("alice/team/codex-")
+        );
         addresses.push(first["agent"].clone());
     }
     assert_ne!(addresses[0], addresses[1]);
@@ -2138,7 +2136,7 @@ async fn claude_install_merges_only_delivery_permissions_and_is_repeatable() {
 }
 
 #[tokio::test]
-async fn empty_server_claim_roles_invitation_and_multiple_workspaces() {
+async fn empty_server_claim_roles_invitation_and_multiple_namespaces() {
     let dir = tempdir().unwrap();
     let root = dir.path();
     let mut server = command(SERVER, root)
@@ -2164,7 +2162,7 @@ async fn empty_server_claim_roles_invitation_and_multiple_workspaces() {
     let join = [
         "onboard",
         &url,
-        "--workspace",
+        "--namespace",
         "shop",
         "--slot",
         "coding",
@@ -2189,7 +2187,7 @@ async fn empty_server_claim_roles_invitation_and_multiple_workspaces() {
     let created: Value =
         serde_json::from_slice(&success(execute(&mut alice(&join), &proof).await)).unwrap();
     assert_eq!(created["server_admin"], true);
-    assert_eq!(created["agent"], "alice/dev");
+    assert_eq!(created["agent"], "alice/shop/dev");
     assert!(
         !created
             .to_string()
@@ -2202,7 +2200,7 @@ async fn empty_server_claim_roles_invitation_and_multiple_workspaces() {
             .success()
     );
     let invite = value(&mut alice(&[
-        "workspace",
+        "namespace",
         "invite",
         "bob",
         "--out",
@@ -2233,71 +2231,71 @@ async fn empty_server_claim_roles_invitation_and_multiple_workspaces() {
         "--installed",
     ]))
     .await;
-    assert_eq!(joined["agent"], "bob/review");
+    assert_eq!(joined["agent"], "bob/shop/review");
     assert_eq!(joined["server_admin"], false);
     assert_eq!(
-        value(&mut alice(&["workspace", "me"])).await["server_admin"],
+        value(&mut alice(&["namespace", "me"])).await["server_admin"],
         true
     );
     assert_eq!(
-        value(&mut bob(&["workspace", "agents"])).await["agents"][0]["agent"],
-        "bob/review"
+        value(&mut bob(&["namespace", "agents"])).await["agents"][0]["agent"],
+        "bob/shop/review"
     );
-    value(&mut bob(&["workspace", "visibility", "review", "private"])).await;
+    value(&mut bob(&["namespace", "visibility", "review", "private"])).await;
     assert_eq!(
         value(&mut alice(&["contacts"])).await["contacts"],
         json!([])
     );
     value(&mut bob(&[
-        "workspace",
+        "namespace",
         "visibility",
         "review",
-        "workspace",
+        "namespace",
     ]))
     .await;
     assert_eq!(
         value(&mut bob(&["contacts"])).await["contacts"][0]["agent"],
-        "alice/dev"
+        "alice/shop/dev"
     );
     assert!(
-        !execute(&mut bob(&["workspace", "list"]), b"")
+        !execute(&mut bob(&["namespace", "list"]), b"")
             .await
             .status
             .success()
     );
     assert!(
-        !execute(&mut bob(&["workspace", "members"]), b"")
+        !execute(&mut bob(&["namespace", "members"]), b"")
             .await
             .status
             .success()
     );
-    value(&mut alice(&["workspace", "role", "bob", "admin"])).await;
+    value(&mut alice(&["namespace", "role", "bob", "admin"])).await;
     assert_eq!(
-        value(&mut bob(&["workspace", "members"])).await["members"]
+        value(&mut bob(&["namespace", "members"])).await["members"]
             .as_array()
             .unwrap()
             .len(),
         2
     );
     assert!(
-        !execute(&mut bob(&["workspace", "create", "ops"]), b"")
+        !execute(&mut bob(&["namespace", "create", "ops"]), b"")
             .await
             .status
             .success()
     );
-    value(&mut alice(&["workspace", "server-role", "bob", "grant"])).await;
+    value(&mut alice(&["namespace", "server-role", "bob", "grant"])).await;
     assert_eq!(
-        value(&mut bob(&["workspace", "create", "ops"])).await["workspace"],
+        value(&mut bob(&["namespace", "create", "ops"])).await["namespace"],
         "ops"
     );
-    value(&mut alice(&["workspace", "server-role", "bob", "revoke"])).await;
+    value(&mut alice(&["namespace", "server-role", "bob", "revoke"])).await;
     assert!(
-        !execute(&mut bob(&["workspace", "list"]), b"")
+        !execute(&mut bob(&["namespace", "list"]), b"")
             .await
             .status
             .success()
     );
-    let new = value(&mut alice(&["workspace", "create", "studio"])).await;
+    let new = value(&mut alice(&["namespace", "create", "studio"])).await;
     assert_eq!(new["role"], "admin");
     let another = Uuid::new_v4().to_string();
     let studio = value(
@@ -2307,7 +2305,7 @@ async fn empty_server_claim_roles_invitation_and_multiple_workspaces() {
             &another,
             &[
                 "connect",
-                "--workspace",
+                "--namespace",
                 "studio",
                 "--slot",
                 "coding",
@@ -2318,8 +2316,8 @@ async fn empty_server_claim_roles_invitation_and_multiple_workspaces() {
         .env("XDG_DATA_HOME", root.join("keys")),
     )
     .await;
-    assert_eq!(studio["agent"], "alice/dev");
-    assert_eq!(studio["workspace"], "studio");
+    assert_eq!(studio["agent"], "alice/studio/dev");
+    assert_eq!(studio["namespace"], "studio");
     assert_eq!(
         value(&mut session_cmd(root, "codex", &another, &["contacts"])).await["contacts"],
         json!([])
@@ -2327,7 +2325,7 @@ async fn empty_server_claim_roles_invitation_and_multiple_workspaces() {
     let status = value(&mut alice(&["status"])).await;
     assert_eq!(status["accounts"].as_array().unwrap().len(), 2);
     assert_eq!(
-        value(&mut alice(&["workspace", "list"])).await["workspaces"]
+        value(&mut alice(&["namespace", "list"])).await["namespaces"]
             .as_array()
             .unwrap()
             .len(),
@@ -2335,7 +2333,7 @@ async fn empty_server_claim_roles_invitation_and_multiple_workspaces() {
     );
     assert_eq!(
         value(&mut alice(&["onboard", &url, "--installed"])).await["agent"],
-        "alice/dev"
+        "alice/shop/dev"
     );
 }
 
@@ -2356,7 +2354,7 @@ async fn three_named_threads_in_the_same_project_route_independently() {
         ))
         .await;
         assert_eq!(data["slot"], slot);
-        assert_eq!(data["agent"], format!("alice/{slot}"));
+        assert_eq!(data["agent"], format!("alice/team/{slot}"));
         destinations.push((slot, id));
     }
     let _daemon = fake_codex(root);
@@ -2369,7 +2367,7 @@ async fn three_named_threads_in_the_same_project_route_independently() {
                 "code",
                 &[
                     "send",
-                    &format!("alice/{slot}"),
+                    &format!("alice/team/{slot}"),
                     "--subject",
                     "Task",
                     "--body",
@@ -2424,7 +2422,7 @@ async fn three_named_threads_in_the_same_project_route_independently() {
     .await;
     assert_eq!(
         value(&mut session_cmd(root, "codex", &new, &["contacts"])).await["agent"],
-        "alice/qa"
+        "alice/team/qa"
     );
     assert_eq!(
         value(&mut session_cmd(
@@ -2434,7 +2432,7 @@ async fn three_named_threads_in_the_same_project_route_independently() {
             &["contacts"]
         ))
         .await["agent"],
-        "alice/coding"
+        "alice/team/coding"
     );
 }
 
@@ -2480,26 +2478,77 @@ async fn upgrade_preserves_unused_profiles_and_default_destination() {
     let path = dir.join("bindings.db");
     suprowire::files::receiver_file(&path).unwrap();
     let db = rusqlite::Connection::open(path).unwrap();
-    db.execute_batch("CREATE TABLE setup(singleton INTEGER PRIMARY KEY,device TEXT,owner TEXT,codex TEXT,claude TEXT);
+    db.execute_batch("CREATE TABLE setup(singleton INTEGER PRIMARY KEY,device TEXT);
+        CREATE TABLE accounts(workspace TEXT PRIMARY KEY,origin TEXT,username TEXT,owner TEXT,codex TEXT,claude TEXT,preferred INTEGER,workspace_id INTEGER);
         CREATE TABLE bindings(project TEXT,host TEXT,session TEXT,label TEXT,profile TEXT,origin TEXT,
-        workspace TEXT,agent TEXT,generation TEXT UNIQUE,state TEXT,credential TEXT,PRIMARY KEY(project,host))").unwrap();
+        workspace TEXT,agent TEXT,generation TEXT UNIQUE,state TEXT,credential TEXT,slot TEXT,workspace_id INTEGER,PRIMARY KEY(project,host,workspace,slot));
+        CREATE TABLE notices(generation TEXT,mid TEXT,tid TEXT,seq INTEGER,answered INTEGER,desktop_pending INTEGER,PRIMARY KEY(generation,mid));
+        CREATE TABLE address_deletions(origin TEXT,workspace TEXT,agent TEXT,agent_id INTEGER,generation TEXT,workspace_id INTEGER);
+        CREATE TABLE workspace_deletions(origin TEXT,workspace TEXT,workspace_id INTEGER);
+        INSERT INTO setup VALUES(1,'old-device');
+        PRAGMA user_version=4;").unwrap();
     db.execute(
-        "INSERT INTO setup VALUES(1,'old-device',?,?,?)",
-        ["owner", "code", "review"].map(|file| root.join(file).display().to_string()),
+        "INSERT INTO accounts VALUES('team',?,'alice',?,?,?,1,NULL)",
+        rusqlite::params![
+            lab.url,
+            root.join("owner").display().to_string(),
+            root.join("code").display().to_string(),
+            root.join("review").display().to_string()
+        ],
     )
     .unwrap();
+    let session = Uuid::new_v4().to_string();
+    let generation = Uuid::new_v4().to_string();
+    db.execute(
+        "INSERT INTO bindings VALUES(?,'claude',?,'QA',?,?,'team','alice/review',?,'waiting',?,'qa',NULL)",
+        rusqlite::params![root.display().to_string(),session,root.join("review").display().to_string(),lab.url,
+                        generation,suprowire::fingerprint(&json!(lab.key("review")))]
+    ).unwrap();
+    let old_name = suprowire::fingerprint(&json!([lab.url, "team", "alice/review"]));
+    let ledger = rusqlite::Connection::open(dir.join(format!("{old_name}.db"))).unwrap();
+    ledger.execute_batch("CREATE TABLE progress(id INTEGER PRIMARY KEY,cursor INTEGER,pending_id TEXT,pending_seq INTEGER);
+        CREATE TABLE destination(id INTEGER PRIMARY KEY,generation TEXT);
+        INSERT INTO progress VALUES(1,7,NULL,NULL);").unwrap();
+    ledger
+        .execute("INSERT INTO destination VALUES(1,?)", [&generation])
+        .unwrap();
+    drop(ledger);
+    let synced = value(command(CLI, root).arg("sync")).await;
+    assert_eq!(synced["bindings"][0]["agent"], "alice/team/review");
+    assert_eq!(synced["bindings"][0]["session"], session);
+    assert_eq!(synced["bindings"][0]["slot"], "qa");
+    let agent_id = lab.cli("review", &["contacts"], b"").await["agent_id"].clone();
+    let new_name = suprowire::fingerprint(&json!([lab.url, agent_id]));
+    let ledger = rusqlite::Connection::open(dir.join(format!("{new_name}.db"))).unwrap();
+    assert_eq!(
+        ledger
+            .query_row("SELECT cursor FROM progress", [], |row| row
+                .get::<_, i64>(0))
+            .unwrap(),
+        7
+    );
+    assert_eq!(
+        ledger
+            .query_row("SELECT generation FROM destination", [], |row| row
+                .get::<_, String>(0))
+            .unwrap(),
+        generation
+    );
     drop(db);
     let id = Uuid::new_v4().to_string();
     let cmd = |args: &[&str]| session_cmd(root, "codex", &id, args);
-    assert_eq!(value(&mut cmd(&["connect"])).await["agent"], "alice/code");
-    let status = value(&mut cmd(&["status"])).await;
-    assert_eq!(status["accounts"][0]["workspace"], "team");
-    assert_eq!(status["bindings"][0]["slot"], "main");
     assert_eq!(
-        value(&mut cmd(&["workspace", "me"])).await["owner"],
+        value(&mut cmd(&["connect"])).await["agent"],
+        "alice/team/code"
+    );
+    let status = value(&mut cmd(&["status"])).await;
+    assert_eq!(status["accounts"][0]["namespace"], "team");
+    assert_eq!(status["bindings"][1]["slot"], "main");
+    assert_eq!(
+        value(&mut cmd(&["namespace", "me"])).await["owner"],
         "alice"
     );
-    value(&mut cmd(&["workspace", "visibility", "code", "private"])).await;
+    value(&mut cmd(&["namespace", "visibility", "code", "private"])).await;
     assert!(
         !execute(&mut cmd(&["connect", "--team"]), b"")
             .await
@@ -2545,7 +2594,7 @@ async fn onboarding_installs_claude_and_routes_two_sessions_in_one_checkout() {
     assert!(!String::from_utf8_lossy(&result).contains(join));
     let plugin = root.join("data/suprowire/marketplace/claude/suprowire");
     for asset in [
-        "skills/workspace/SKILL.md",
+        "skills/namespace/SKILL.md",
         "skills/connect/SKILL.md",
         "monitors/monitors.json",
         ".mcp.json",
@@ -2567,7 +2616,7 @@ async fn onboarding_installs_claude_and_routes_two_sessions_in_one_checkout() {
     let (_review, mut review) = start(&second);
     online(root, &first).await;
     online(root, &second).await;
-    for (to, lines) in [("bob/review", &mut review), ("bob/qa", &mut qa)] {
+    for (to, lines) in [("bob/team/review", &mut review), ("bob/team/qa", &mut qa)] {
         let msg = lab
             .cli(
                 "code",
@@ -2624,10 +2673,10 @@ async fn device_link_installs_in_a_clean_home_and_moves_the_existing_mailbox_to_
         .await;
     let (mut old_socket, _) = connect_async(lab.ws("review")).await.unwrap();
     let owner = |args: &[&str]| lab.cmd("owner", args);
-    let scope = ["workspace", "invite-device", "alice/review"];
+    let scope = ["namespace", "invite-device", "alice/team/review"];
     let invitation = value(&mut owner(&scope)).await;
     let link = invitation["link"].as_str().unwrap();
-    assert!(link.starts_with(&format!("{}/pair#v1/team/alice/review/", lab.url)));
+    assert!(link.starts_with(&format!("{}/pair#v2/alice/team/review/", lab.url)));
     let proof = link.rsplit('/').next().unwrap();
     for key in [&lab.key("owner"), &lab.key("review")] {
         assert!(!invitation.to_string().contains(key));
@@ -2646,7 +2695,7 @@ async fn device_link_installs_in_a_clean_home_and_moves_the_existing_mailbox_to_
         c
     };
     assert!(!b.join(".local/bin/suprowire").exists());
-    let incorrect = link.replace("/team/alice/", "/other/alice/");
+    let incorrect = link.replace("/alice/team/", "/alice/other/");
     let invalid = execute(&mut remote(&["pair-device"]), incorrect.as_bytes()).await;
     assert!(!invalid.status.success());
     assert!(String::from_utf8_lossy(&invalid.stderr).contains("invalid_invitation"));
@@ -2670,8 +2719,8 @@ async fn device_link_installs_in_a_clean_home_and_moves_the_existing_mailbox_to_
     let paired: Value = serde_json::from_slice(&success(paired)).unwrap();
     assert_eq!(paired["state"], "online");
     assert_eq!(paired["session"], id);
-    assert_eq!(paired["agent"], "alice/review");
-    assert_eq!(paired["workspace"], "team");
+    assert_eq!(paired["agent"], "alice/team/review");
+    assert_eq!(paired["namespace"], "team");
     let commands = fs::read(b.join("commands")).unwrap();
     let repeated = execute(&mut remote(&["pair-device"]), link.as_bytes()).await;
     assert!(!repeated.status.success());
@@ -2721,7 +2770,7 @@ async fn device_link_installs_in_a_clean_home_and_moves_the_existing_mailbox_to_
     .await
     .unwrap();
     let retry =
-        json!({"workspace":"team","agent":"alice/review","token":suprowire::new_token().unwrap()})
+        json!({"namespace":"team","agent":"alice/team/review","token":suprowire::new_token().unwrap()})
             .to_string();
     assert_eq!(
         lab.post("redeem_device", proof, &retry, &[], 403).await["error"]["code"],
@@ -2736,7 +2785,7 @@ async fn device_link_installs_in_a_clean_home_and_moves_the_existing_mailbox_to_
         })
         .unwrap();
     let mut record: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-    let args = json!({"workspace":"team","agent":"alice/review"});
+    let args = json!({"namespace":"team","agent":"alice/team/review"});
     record["pending"] = json!(suprowire::fingerprint(&json!([
         lab.url,
         proof,
@@ -2752,4 +2801,130 @@ async fn device_link_installs_in_a_clean_home_and_moves_the_existing_mailbox_to_
     .unwrap();
     assert_eq!(recovered["state"], "online");
     assert!(Path::new(&path).exists() && !Path::new(&pending).exists());
+}
+
+#[tokio::test]
+async fn renames_preserve_paired_chats_receipts_and_history() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    lab.cli("owner", &["setup"], b"").await;
+    let first = Uuid::new_v4().to_string();
+    let second = Uuid::new_v4().to_string();
+    for (host, session, profile) in [("codex", &first, "code"), ("claude", &second, "review")] {
+        value(&mut session_cmd(
+            root,
+            host,
+            session,
+            &["connect", "--profile", profile],
+        ))
+        .await;
+    }
+    let status = |session: &str| session_cmd(root, "codex", session, &["status"]);
+    let before = value(&mut status(&first)).await;
+    let mail = lab.send("Are you there?").await;
+    let original = lab.cli("review", &["contacts"], b"").await;
+    let mid = mail["id"].as_str().unwrap();
+    let tid = mail["thread_id"].as_str().unwrap();
+    lab.cli("review", &["ack", mid], b"").await;
+    let pending = lab
+        .cli(
+            "owner",
+            &["namespace", "invite-device", "alice/team/review"],
+            b"",
+        )
+        .await;
+    let proof = pending["link"]
+        .as_str()
+        .unwrap()
+        .rsplit('/')
+        .next()
+        .unwrap();
+    let ns = lab
+        .cli("owner", &["namespace", "rename", "team", "shop"], b"")
+        .await;
+    assert_eq!(ns["namespace_id"], original["namespace_id"]);
+    let renamed =
+        value(command(CLI, root).args(["namespace", "rename-address", "alice/shop/review", "qa"]))
+            .await;
+    assert_eq!(renamed["agent_id"], original["agent_id"]);
+    assert_eq!(renamed["agent"], "alice/shop/qa");
+    lab.post(
+        "check_device",
+        proof,
+        r#"{"namespace":"shop","agent":"alice/shop/qa"}"#,
+        &[],
+        403,
+    )
+    .await;
+    let after = value(&mut status(&first)).await;
+    assert_eq!(after["accounts"][0]["namespace"], "shop");
+    for i in [0, 1] {
+        let binding = &after["bindings"][i];
+        for field in ["project", "session", "client", "slot", "current", "label"] {
+            assert_eq!(binding[field], before["bindings"][i][field]);
+        }
+        assert_eq!(binding["namespace"], "shop");
+        assert_eq!(
+            binding["agent"],
+            if binding["client"] == "codex" {
+                "alice/shop/code"
+            } else {
+                "alice/shop/qa"
+            }
+        );
+    }
+    let history = lab.cli("review", &["thread", tid], b"").await;
+    assert_eq!(history["messages"][0]["id"], mid);
+    assert!(history["messages"][0]["read_at"].is_string());
+    assert_eq!(history["messages"][0]["recipient"], "alice/shop/qa");
+    let reply = value(&mut session_cmd(
+        root,
+        "claude",
+        &second,
+        &["reply", tid, "--body", "OK"],
+    ))
+    .await;
+    assert_eq!(reply["message"]["sequence"], 2);
+    assert_eq!(reply["message"]["sender"], "alice/shop/qa");
+    assert_eq!(reply["message"]["recipient"], "alice/shop/code");
+    let short = lab
+        .cli("owner", &["namespace", "create", "default"], b"")
+        .await;
+    assert_eq!(short["namespace"], "default");
+    let qa = value(&mut session_cmd(
+        root,
+        "codex",
+        &Uuid::new_v4().to_string(),
+        &["connect", "--namespace", "default", "--name", "qa"],
+    ))
+    .await;
+    assert_eq!(qa["agent"], "alice/qa");
+    let link = value(command(CLI, root).args(["namespace", "invite-device", "alice/qa"])).await;
+    assert!(
+        link["link"]
+            .as_str()
+            .unwrap()
+            .contains("/pair#v2/alice/qa/")
+    );
+    assert!(
+        !execute(
+            &mut session_cmd(
+                root,
+                "codex",
+                &first,
+                &[
+                    "send",
+                    "alice/qa",
+                    "--body",
+                    "unreachable",
+                    "--subject",
+                    "wrong namespace"
+                ]
+            ),
+            b""
+        )
+        .await
+        .status
+        .success()
+    );
 }

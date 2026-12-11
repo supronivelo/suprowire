@@ -12,7 +12,7 @@ use std::{
     path::{Path, PathBuf},
     time::Duration,
 };
-use suprowire::{Error, Result, address, canonical_id, files, fingerprint, name};
+use suprowire::{Address, Error, Result, canonical_id, files, fingerprint, name};
 use uuid::Uuid;
 
 #[derive(Clone, Copy, Debug, ValueEnum, PartialEq, Eq)]
@@ -62,7 +62,7 @@ impl Host {
 }
 
 fn db() -> Result<Connection> {
-    let path = receiver::state_dir(None, None)?.join("bindings.db");
+    let path = receiver::state_dir(None)?.join("bindings.db");
     files::receiver_file(&path)?;
     let mut conn = Connection::open_with_flags(
         path,
@@ -70,51 +70,20 @@ fn db() -> Result<Connection> {
     )?;
     conn.busy_timeout(Duration::from_secs(3))?;
     conn.execute_batch("PRAGMA trusted_schema=OFF;")?;
-    if conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? < 4 {
+    if conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? != 5 {
         let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        if tx.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? == 0 {
-            let legacy = tx
-                .prepare("SELECT 1 FROM sqlite_schema WHERE name='bindings'")?
-                .exists([])?;
-            if legacy {
-                tx.execute_batch("ALTER TABLE bindings RENAME TO single_destination;")?;
+        match tx.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? {
+            0 => tx.execute_batch(include_str!("pairing.sql"))?,
+            4 => tx.execute_batch(include_str!("upgrade-v4.sql"))?,
+            5 => {}
+            _ => {
+                return Err(Error::local(
+                    "incompatible_database",
+                    "Unsupported pairing database.",
+                ));
             }
-            tx.execute_batch(include_str!("pairing.sql"))?;
-            if legacy {
-                tx.execute_batch(
-                    "INSERT INTO bindings SELECT *, 'main' FROM single_destination;
-                    INSERT OR IGNORE INTO accounts
-                    SELECT workspace,origin,substr(agent,1,instr(agent,'/')-1),owner,codex,claude,1
-                    FROM single_destination JOIN setup ON (profile=codex OR profile=claude) LIMIT 1;
-                    DROP TABLE single_destination;",
-                )?;
-            }
-            tx.execute_batch("PRAGMA user_version=1;")?;
         }
-        if tx.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? == 1 {
-            tx.execute_batch(
-                "ALTER TABLE notices ADD COLUMN desktop_pending INTEGER NOT NULL DEFAULT 0;
-                 CREATE INDEX desktop_pending_notices ON notices(generation,seq) WHERE desktop_pending=1;
-                 PRAGMA user_version=2;",
-            )?;
-        }
-        if tx.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? == 2 {
-            tx.execute_batch(
-                "CREATE TABLE address_deletions(origin TEXT NOT NULL,workspace TEXT NOT NULL,
-                 agent TEXT NOT NULL,agent_id INTEGER NOT NULL,generation TEXT,PRIMARY KEY(origin,workspace,agent));
-                 PRAGMA user_version=3;"
-            )?;
-        }
-        if tx.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? == 3 {
-            tx.execute_batch(
-                "ALTER TABLE accounts ADD COLUMN workspace_id INTEGER;
-                 ALTER TABLE bindings ADD COLUMN workspace_id INTEGER;
-                 ALTER TABLE address_deletions ADD COLUMN workspace_id INTEGER;
-                 CREATE TABLE workspace_deletions(origin TEXT NOT NULL,workspace TEXT NOT NULL,
-                    workspace_id INTEGER NOT NULL,PRIMARY KEY(origin,workspace));
-                 PRAGMA user_version=4;",
-            )?;
-        }
+        tx.execute_batch("PRAGMA user_version=5;")?;
         tx.commit()?;
     }
     Ok(conn)
@@ -137,34 +106,6 @@ fn private_path(path: &Path) -> Result<String> {
     Ok(path_str(&profile::expand(path).canonicalize()?)?.into())
 }
 
-// An earlier setup may have saved profiles without pairing the first chat.
-// In that case no binding can tell the offline migration which workspace
-// they belong to. Resolve through the authenticated setup path on first use.
-pub async fn restore_defaults() -> Result<()> {
-    let conn = db()?;
-    if conn.prepare("SELECT 1 FROM accounts LIMIT 1")?.exists([])?
-        || !conn
-            .prepare("SELECT 1 FROM pragma_table_info('setup') WHERE name='owner'")?
-            .exists([])?
-    {
-        return Ok(());
-    }
-    let defaults = conn
-        .query_row(
-            "SELECT owner,codex,claude FROM setup WHERE singleton=1",
-            [],
-            |r| Ok([r.get::<_, Option<String>>(0)?, r.get(1)?, r.get(2)?]),
-        )
-        .optional()?;
-    if let Some(paths) = defaults
-        && paths.iter().any(Option::is_some)
-    {
-        let [owner, codex, claude] = paths.each_ref().map(|p| p.as_deref().map(Path::new));
-        setup(owner, codex, claude).await?;
-    }
-    Ok(())
-}
-
 pub async fn setup(
     owner: Option<&Path>,
     codex: Option<&Path>,
@@ -185,7 +126,7 @@ pub async fn setup(
         let identity = client.call("me", json!({})).await?;
         let key = (
             client.url,
-            identity["workspace"]
+            identity["namespace"]
                 .as_str()
                 .filter(|v| name(v))
                 .ok_or_else(bad_response)?
@@ -195,11 +136,11 @@ pub async fn setup(
                 .filter(|v| name(v))
                 .ok_or_else(bad_response)?
                 .to_owned(),
-            identity["workspace_id"].as_i64(),
+            identity["namespace_id"].as_i64(),
         );
         if identity_key.as_ref().is_some_and(|prior| prior != &key) {
             return Err(Error::invalid(
-                "profiles for the same server, workspace and user",
+                "profiles for the same server, namespace and user",
             ));
         }
         identity_key = Some(key);
@@ -214,7 +155,7 @@ pub async fn setup(
     let (origin, ws, user, id) = identity_key.ok_or_else(bad_response)?;
     remember(&origin, &ws, &user, id, &defaults, true)?;
     Ok(
-        json!({"server":origin,"workspace":ws,"owner":user,"automatic_registration":owner.is_some(),
+        json!({"server":origin,"namespace":ws,"owner":user,"automatic_registration":owner.is_some(),
         "codex_profile":codex.is_some(),"claude_profile":claude.is_some()}),
     )
 }
@@ -231,21 +172,21 @@ fn remember(
     let tx = conn.transaction()?;
     if let Some(old_id) = tx
         .query_row(
-            "SELECT workspace_id FROM accounts WHERE origin=? AND workspace=? AND workspace_id<>?",
+            "SELECT namespace_id FROM accounts WHERE origin=? AND namespace=? AND namespace_id<>?",
             params![origin, ws, id],
             |r| r.get::<_, i64>(0),
         )
         .optional()?
     {
-        forget_workspace(&tx, origin, ws, old_id)?;
+        forget_namespace(&tx, origin, ws, old_id)?;
     }
     if tx
-        .prepare("SELECT 1 FROM accounts WHERE workspace=? AND (origin<>? OR username<>?)")?
+        .prepare("SELECT 1 FROM accounts WHERE namespace=? AND (origin<>? OR username<>?)")?
         .exists([ws, origin, user])?
     {
         return Err(Error::local(
-            "workspace_in_use",
-            "This workspace name is already associated with another account on this device.",
+            "namespace_in_use",
+            "This namespace name is already associated with another account on this device.",
         ));
     }
     tx.execute(
@@ -259,10 +200,10 @@ fn remember(
     if preferred {
         tx.execute("UPDATE accounts SET preferred=0", [])?;
     }
-    tx.execute("INSERT INTO accounts(workspace,origin,username,owner,codex,claude,preferred,workspace_id)
-          VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(workspace) DO UPDATE SET
+    tx.execute("INSERT INTO accounts(namespace,origin,username,owner,codex,claude,preferred,namespace_id)
+          VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(namespace) DO UPDATE SET
           owner=excluded.owner,codex=excluded.codex,claude=excluded.claude,preferred=max(preferred,excluded.preferred),
-          workspace_id=coalesce(excluded.workspace_id,accounts.workspace_id)",
+          namespace_id=coalesce(excluded.namespace_id,accounts.namespace_id)",
           params![ws,origin,user,defaults[0],defaults[1],defaults[2],preferred,id])?;
     tx.commit()?;
     Ok(())
@@ -270,7 +211,7 @@ fn remember(
 
 pub fn remember_owner(path: &Path, info: &Value) -> Result<()> {
     let url = profile::load(path)?.url;
-    let ws = info["workspace"]
+    let ws = info["namespace"]
         .as_str()
         .filter(|v| name(v))
         .ok_or_else(bad_response)?;
@@ -285,7 +226,7 @@ pub fn remember_owner(path: &Path, info: &Value) -> Result<()> {
         &url,
         ws,
         owner,
-        info["workspace_id"].as_i64(),
+        info["namespace_id"].as_i64(),
         &[Some(private_path(path)?), None, None],
         first,
     )
@@ -295,7 +236,7 @@ pub fn owner_path(ws: Option<&str>) -> Result<PathBuf> {
     db()?
         .query_row(
             "SELECT owner FROM accounts WHERE owner IS NOT NULL AND
-       (workspace=?1 OR (?1 IS NULL AND preferred=1))",
+       (namespace=?1 OR (?1 IS NULL AND preferred=1))",
             [ws],
             |r| r.get::<_, String>(0),
         )
@@ -304,16 +245,16 @@ pub fn owner_path(ws: Option<&str>) -> Result<PathBuf> {
         .ok_or_else(|| {
             Error::local(
                 "no_owner",
-                "Select a configured workspace or supply its owner profile.",
+                "Select a configured namespace or supply its owner profile.",
             )
         })
 }
 
-pub fn workspace_for(url: &str, requested: Option<&str>) -> Result<Option<String>> {
+pub fn namespace_for(url: &str, requested: Option<&str>) -> Result<Option<String>> {
     Ok(db()?
         .query_row(
-            "SELECT workspace FROM accounts WHERE origin=?1 AND (workspace=?2 OR ?2 IS NULL)
-        ORDER BY preferred DESC,workspace LIMIT 1",
+            "SELECT namespace FROM accounts WHERE origin=?1 AND (namespace=?2 OR ?2 IS NULL)
+        ORDER BY preferred DESC,namespace LIMIT 1",
             params![url, requested],
             |r| r.get(0),
         )
@@ -328,8 +269,10 @@ pub struct Binding {
     pub generation: String,
     pub agent: String,
     origin: String,
-    workspace: String,
+    namespace: String,
     credential: String,
+    namespace_id: Option<i64>,
+    agent_id: Option<i64>,
 }
 impl Binding {
     fn row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
@@ -344,8 +287,10 @@ impl Binding {
             generation: row.get(3)?,
             agent: row.get(4)?,
             origin: row.get(5)?,
-            workspace: row.get(6)?,
+            namespace: row.get(6)?,
             credential: row.get(7)?,
+            namespace_id: row.get(8)?,
+            agent_id: row.get(9)?,
         })
     }
     pub fn client(&self) -> Result<Client> {
@@ -355,10 +300,46 @@ impl Binding {
         }
         Ok(client)
     }
-    pub fn verify(&self, id: &Value) -> Result<()> {
-        if id["workspace"] != self.workspace || id["agent"] != self.agent {
+    /// Only the original credential, owner and immutable IDs may follow a rename.
+    /// Keep the generation, pending handoffs, host session and local slot intact.
+    pub fn refresh(&self, identity: &Value) -> Result<()> {
+        let agent_id = positive_id(identity, "agent_id")?;
+        let namespace_id = positive_id(identity, "namespace_id")?;
+        let agent = identity["agent"].as_str().ok_or_else(bad_response)?;
+        let address = Address::parse(agent).ok_or_else(bad_response)?;
+        let prior = Address::parse(&self.agent).ok_or_else(wrong_identity)?;
+        if address.owner != prior.owner
+            || identity["namespace"] != address.namespace
+            || self.agent_id.is_some_and(|id| id != agent_id)
+            || self.namespace_id.is_some_and(|id| id != namespace_id)
+        {
             return Err(wrong_identity());
         }
+        if self.agent_id.is_some() && self.agent == agent && self.namespace == address.namespace {
+            return Ok(());
+        }
+        if self.agent_id.is_none() {
+            receiver::upgrade_ledger(&self.origin, prior, agent_id, &self.generation)?;
+        }
+        let mut conn = db()?;
+        let tx = conn.transaction()?;
+        if tx.execute(
+            "UPDATE bindings SET namespace=?1,agent=?2,namespace_id=?3,agent_id=?4
+            WHERE generation=?5 AND credential=?6 AND (agent_id IS NULL OR agent_id=?4)
+            AND (namespace_id IS NULL OR namespace_id=?3)",
+            params![
+                address.namespace,
+                agent,
+                namespace_id,
+                agent_id,
+                self.generation,
+                self.credential
+            ],
+        )? != 1
+        {
+            return Err(wrong_identity());
+        }
+        tx.commit()?;
         Ok(())
     }
     pub fn state(&self, state: &str) -> Result<()> {
@@ -419,6 +400,13 @@ pub fn desktop_next(accepted: &[String]) -> Result<Value> {
     }
 }
 
+fn positive_id(value: &Value, key: &str) -> Result<i64> {
+    value[key]
+        .as_i64()
+        .filter(|id| *id > 0)
+        .ok_or_else(bad_response)
+}
+
 fn wrong_identity() -> Error {
     Error::local(
         "wrong_identity",
@@ -431,13 +419,13 @@ fn not_paired() -> Error {
         "SuproWire is off in this chat. Ask to connect it here first.",
     )
 }
-const SELECT: &str = "SELECT host,session,profile,generation,agent,origin,workspace,credential FROM bindings WHERE session IS NOT NULL";
+const SELECT_ALL: &str = "SELECT host,coalesce(session,''),profile,generation,agent,origin,namespace,credential,namespace_id,agent_id FROM bindings";
 
 pub fn current(host: Host, meta: Option<&str>) -> Result<Binding> {
     let session = host.session(meta)?;
     db()?
         .query_row(
-            &format!("{SELECT} AND host=? AND session=?"),
+            &format!("{SELECT_ALL} WHERE session IS NOT NULL AND host=? AND session=?"),
             params![host.key(), session],
             Binding::row,
         )
@@ -445,13 +433,69 @@ pub fn current(host: Host, meta: Option<&str>) -> Result<Binding> {
         .ok_or_else(not_paired)
 }
 
+/// Refresh each account and destination using its own credential. Never infer
+/// membership or an address from a project path, session or display name.
+pub async fn sync(origin: Option<&str>) -> Result<()> {
+    let _guard = receiver::lock(&receiver::state_dir(None)?.join("pairing.lock"))?;
+    let conn = db()?;
+    let accounts = conn
+        .prepare(
+            "SELECT origin, namespace, username, namespace_id, coalesce(owner,codex,claude)
+             FROM accounts WHERE (?1 IS NULL OR origin=?1) AND coalesce(owner,codex,claude) IS NOT NULL",
+        )?
+        .query_map([origin], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, Option<i64>>(3)?,
+                r.get::<_, String>(4)?,
+            ))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    for (url, old, owner, prior, path) in accounts {
+        let client = profile::load(Path::new(&path))?;
+        if client.url != url {
+            return Err(wrong_identity());
+        }
+        let info = client.call("me", json!({})).await?;
+        let ns = info["namespace"]
+            .as_str()
+            .filter(|v| name(v))
+            .ok_or_else(bad_response)?;
+        let id = positive_id(&info, "namespace_id")?;
+        if info["owner"] != owner || prior.is_some_and(|p| p != id) {
+            return Err(wrong_identity());
+        }
+        conn.execute("UPDATE accounts SET namespace=?1,namespace_id=?2
+            WHERE origin=?3 AND namespace=?4 AND username=?5 AND (namespace_id IS NULL OR namespace_id=?2)",
+            params![ns,id,url,old,owner])?;
+    }
+    let bindings = conn
+        .prepare(&format!("{SELECT_ALL} WHERE (?1 IS NULL OR origin=?1)"))?
+        .query_map([origin], Binding::row)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    for binding in bindings {
+        match binding
+            .client()?
+            .call("suprowire_identity", json!({}))
+            .await
+        {
+            Ok(info) => binding.refresh(&info)?,
+            Err(e) if e.status == 410 => retire_binding(&binding, &e).await?,
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
+}
+
 pub fn status() -> Result<Value> {
     let conn = db()?;
     let mut stmt = conn.prepare(
-        "SELECT project,host,session,label,workspace,agent,origin,state,slot
-        FROM bindings ORDER BY workspace,project,host,slot",
+        "SELECT project,host,session,label,namespace,agent,origin,state,slot
+        FROM bindings ORDER BY namespace,project,host,slot",
     )?;
-    let dir = receiver::state_dir(None, None)?;
+    let dir = receiver::state_dir(None)?;
     let mut rows = stmt.query([])?;
     let mut items = Vec::new();
     while let Some(row) = rows.next()? {
@@ -477,19 +521,19 @@ pub fn status() -> Result<Value> {
             }
         }
         items.push(json!({"project":row.get::<_,String>(0)?,"client":host,"session":session,
-           "label":row.get::<_,String>(3)?,"workspace":row.get::<_,String>(4)?,"agent":row.get::<_,String>(5)?,
+           "label":row.get::<_,String>(3)?,"namespace":row.get::<_,String>(4)?,"agent":row.get::<_,String>(5)?,
            "server":row.get::<_,String>(6)?,"state":state,"current":here,"slot":row.get::<_,String>(8)?}));
     }
-    let accounts=conn.prepare("SELECT workspace,origin,username,preferred FROM accounts ORDER BY preferred DESC,workspace")?
-        .query_map([],|r|Ok(json!({"workspace":r.get::<_,String>(0)?,"server":r.get::<_,String>(1)?,
-            "owner":r.get::<_,String>(2)?,"default":r.get::<_,bool>(3)?})))?.collect::<rusqlite::Result<Vec<Value>>>()?;
+    let accounts=conn.prepare("SELECT namespace,origin,username,preferred FROM accounts ORDER BY preferred DESC,namespace")?
+        .query_map([],|r|Ok(json!({"namespace":r.get::<_,String>(0)?,"server":r.get::<_,String>(1)?,
+            "owner":r.get::<_,String>(2)?,"preferred":r.get::<_,bool>(3)?})))?.collect::<rusqlite::Result<Vec<Value>>>()?;
     Ok(json!({"bindings":items,"accounts":accounts}))
 }
 
 async fn allocate(
     host: Host,
     root: &str,
-    workspace: Option<&str>,
+    namespace: Option<&str>,
     slot: &str,
     custom: Option<&str>,
     team: bool,
@@ -498,15 +542,15 @@ async fn allocate(
     let (device, owner, first): (String, Option<String>, Option<String>) = conn
         .query_row(
             "SELECT device,a.owner,CASE ?1 WHEN 'codex' THEN a.codex ELSE a.claude END
-         FROM accounts a CROSS JOIN setup WHERE a.workspace=?2 OR (?2 IS NULL AND a.preferred=1)",
-            params![host.key(), workspace],
+         FROM accounts a CROSS JOIN setup WHERE a.namespace=?2 OR (?2 IS NULL AND a.preferred=1)",
+            params![host.key(), namespace],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .optional()?
         .ok_or_else(|| {
             Error::local(
                 "setup",
-                "Set up this workspace once on this machine or supply an agent --profile.",
+                "Set up this namespace once on this machine or supply an agent --profile.",
             )
         })?;
     if !team
@@ -525,8 +569,8 @@ async fn allocate(
         conn.execute(
             "UPDATE accounts SET codex=CASE WHEN codex=?1 THEN NULL ELSE codex END,
              claude=CASE WHEN claude=?1 THEN NULL ELSE claude END
-             WHERE origin=?2 AND (workspace=?3 OR (?3 IS NULL AND preferred=1))",
-            params![path, default.url, workspace],
+             WHERE origin=?2 AND (namespace=?3 OR (?3 IS NULL AND preferred=1))",
+            params![path, default.url, namespace],
         )?;
     }
     let owner = owner.ok_or_else(|| Error::local(
@@ -537,7 +581,7 @@ async fn allocate(
     let account = profile::load(owner)?;
     // A device-specific suffix keeps two checkouts of the same repository independent.
     // The full path, machine identifier and local session IDs never leave the device.
-    let suffix = fingerprint(&json!([device, root, workspace, host.key(), slot]));
+    let suffix = fingerprint(&json!([device, root, namespace, host.key(), slot]));
     let default = if slot == "main" {
         format!("{}-{}", host.key(), &suffix[..10])
     } else {
@@ -560,7 +604,16 @@ async fn allocate(
         if saved.url != account.url {
             return Err(wrong_identity());
         }
-        if let Err(e) = saved.call("me", json!({})).await {
+        let owner_of_file = saved.call("me", json!({})).await;
+        if let Ok(ref info) = owner_of_file
+            && info["agent"]
+                .as_str()
+                .and_then(Address::parse)
+                .is_none_or(|a| a.agent != agent || namespace.is_some_and(|ns| ns != a.namespace))
+        {
+            return Err(wrong_identity());
+        }
+        if let Err(e) = owner_of_file {
             // A profile revoked by an older server can only report 401. The
             // owner directory must also confirm that the name is free.
             let retired = if e.code == "agent_deleted" {
@@ -574,8 +627,8 @@ async fn allocate(
                     .any(|entry| {
                         entry["agent"]
                             .as_str()
-                            .and_then(|s| s.split_once('/'))
-                            .is_some_and(|(_, n)| n == agent)
+                            .and_then(Address::parse)
+                            .is_some_and(|a| a.agent == agent)
                     })
             } else {
                 false
@@ -593,7 +646,7 @@ async fn allocate(
             &account,
             &path,
             "register",
-            json!({"name":agent,"visibility":if team {"workspace"}else{"private"}}),
+            json!({"name":agent,"visibility":if team {"namespace"}else{"private"}}),
         )
         .await?;
     }
@@ -604,9 +657,9 @@ async fn allocate(
 pub struct Destination {
     #[arg(long)]
     pub client: Option<Host>,
-    /// Choose a configured workspace.
-    #[arg(long)]
-    pub workspace: Option<String>,
+    /// Choose a configured namespace.
+    #[arg(short, long)]
+    pub namespace: Option<String>,
     /// A named inbox in this project, e.g. coding, qa, marketing.
     #[arg(long)]
     pub slot: Option<String>,
@@ -646,14 +699,11 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
     if label.is_some_and(|s| s.is_empty() || s.len() > 120 || s.chars().any(char::is_control)) {
         return Err(Error::invalid("label"));
     }
-    let _guard = receiver::lock(&receiver::state_dir(None, None)?.join("pairing.lock"))?;
-    if matches!(source, Source::Account) {
-        restore_defaults().await?;
-    }
+    let _guard = receiver::lock(&receiver::state_dir(None)?.join("pairing.lock"))?;
     let mut conn = db()?;
     let here: Option<(String, String)> = conn
         .query_row(
-            "SELECT workspace,slot FROM bindings WHERE host=? AND session=?",
+            "SELECT namespace,slot FROM bindings WHERE host=? AND session=?",
             params![host.key(), session],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
@@ -663,20 +713,20 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
         .as_deref()
         .or_else(|| here.as_ref().map(|p| p.1.as_str()))
         .or_else(|| match source {
-            Source::Device(link) => link.agent.split_once('/').map(|(_, n)| n),
+            Source::Device(link) => Address::parse(&link.agent).map(|a| a.agent),
             _ => None,
         })
         .unwrap_or("main");
-    if !name(slot) || opts.workspace.as_deref().is_some_and(|s| !name(s)) {
-        return Err(Error::invalid("workspace or slot"));
+    if !name(slot) || opts.namespace.as_deref().is_some_and(|s| !name(s)) {
+        return Err(Error::invalid("namespace or slot"));
     }
     let mut selected = opts
-        .workspace
+        .namespace
         .or_else(|| here.as_ref().map(|p| p.0.clone()));
     if selected.is_none() && matches!(source, Source::Account) {
         selected = conn
             .query_row(
-                "SELECT workspace FROM accounts WHERE preferred=1",
+                "SELECT namespace FROM accounts WHERE preferred=1",
                 [],
                 |r| r.get(0),
             )
@@ -689,7 +739,7 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
             .call("suprowire_identity", json!({}))
             .await?;
         selected = Some(
-            id["workspace"]
+            id["namespace"]
                 .as_str()
                 .filter(|s| name(s))
                 .ok_or_else(bad_response)?
@@ -702,14 +752,14 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
         label: String,
         agent: String,
         origin: String,
-        workspace: String,
+        namespace: String,
         generation: String,
         credential: String,
     }
     let mut prior = conn
         .query_row(
-            "SELECT profile,session,label,agent,origin,workspace,generation,credential FROM bindings
-         WHERE project=? AND host=? AND workspace=? AND slot=?",
+            "SELECT profile,session,label,agent,origin,namespace,generation,credential FROM bindings
+         WHERE project=? AND host=? AND namespace=? AND slot=?",
             params![root, host.key(), selected, slot],
             |r| {
                 Ok(Prior {
@@ -718,7 +768,7 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
                     label: r.get(2)?,
                     agent: r.get(3)?,
                     origin: r.get(4)?,
-                    workspace: r.get(5)?,
+                    namespace: r.get(5)?,
                     generation: r.get(6)?,
                     credential: r.get(7)?,
                 })
@@ -737,11 +787,11 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
         let tx = conn.transaction()?;
         forget_generation(&tx, &p.generation)?;
         tx.commit()?;
-        retired_name = p.agent.split_once('/').map(|(_, n)| n.to_owned());
+        retired_name = Address::parse(&p.agent).map(|a| a.agent.to_owned());
         prior = None;
     }
     if conn
-        .prepare("SELECT 1 FROM bindings WHERE host=? AND session=? AND (project<>? OR slot<>? OR workspace<>?)")?
+        .prepare("SELECT 1 FROM bindings WHERE host=? AND session=? AND (project<>? OR slot<>? OR namespace<>?)")?
         .exists(params![host.key(),session,root,slot,selected])?
     {
         return Err(Error::local(
@@ -760,21 +810,21 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
             "This inbox already has a chat. Choose another --slot or request --replace to move this inbox here.",
         ));
     }
-    let check_destination = |origin: &str, workspace: &str, agent: &str| -> Result<()> {
+    let check_destination = |origin: &str, namespace: &str, agent: &str| -> Result<()> {
         if prior
             .as_ref()
-            .is_some_and(|p| p.agent != agent || p.origin != origin || p.workspace != workspace)
-            || selected.as_deref().is_some_and(|s| s != workspace)
-            || custom.is_some_and(|s| agent.split_once('/').map(|(_, n)| n) != Some(s))
+            .is_some_and(|p| p.agent != agent || p.origin != origin || p.namespace != namespace)
+            || selected.as_deref().is_some_and(|s| s != namespace)
+            || custom.is_some_and(|s| Address::parse(agent).map(|a| a.agent) != Some(s))
         {
             return Err(wrong_identity());
         }
         if conn
             .prepare(
-                "SELECT 1 FROM bindings WHERE origin=? AND workspace=? AND agent=?
+                "SELECT 1 FROM bindings WHERE origin=? AND namespace=? AND agent=?
             AND (project<>? OR host<>? OR slot<>?)",
             )?
-            .exists(params![origin, workspace, agent, root, host.key(), slot])?
+            .exists(params![origin, namespace, agent, root, host.key(), slot])?
         {
             return Err(Error::local(
                 "address_taken",
@@ -787,7 +837,7 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
         (Source::Profile(path), _) => private_path(path)?,
         (Source::Device(link), prior) => {
             // While holding the pairing lock, reject any collision before rotating the remote key.
-            check_destination(&link.client.url, &link.workspace, &link.agent)?;
+            check_destination(&link.client.url, &link.namespace, &link.agent)?;
             private_path(
                 &link
                     .redeem(host, &session, prior.map(|p| p.path.as_str()))
@@ -809,47 +859,47 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
     };
     let client = profile::load(Path::new(&path))?;
     let identity = client.call("suprowire_identity", json!({})).await?;
-    let workspace = identity["workspace"]
+    let namespace = identity["namespace"]
         .as_str()
         .filter(|s| name(s))
         .ok_or_else(bad_response)?;
     let agent = identity["agent"]
         .as_str()
-        .filter(|s| address(s))
+        .filter(|s| Address::parse(s).is_some_and(|a| a.namespace == namespace))
         .ok_or_else(bad_response)?;
-    check_destination(&client.url, workspace, agent)?;
+    check_destination(&client.url, namespace, agent)?;
     if let Source::Device(link) = source
-        && (link.workspace != workspace || link.agent != agent)
+        && (link.namespace != namespace || link.agent != agent)
     {
         return Err(wrong_identity());
     }
     if opts.team && identity["visibility"] == "private" {
         return Err(Error::local(
             "private_agent",
-            "This address already exists and is private. Change its visibility explicitly with the workspace command.",
+            "This address already exists and is private. Change its visibility explicitly with the namespace command.",
         ));
     }
     let label = label
         .or_else(|| prior.as_ref().map(|p| p.label.as_str()))
         .unwrap_or("");
     let tx = conn.transaction()?;
-    tx.execute("INSERT INTO bindings(project,host,session,label,profile,origin,workspace,agent,generation,credential,state,slot,workspace_id)
-        VALUES(?,?,?,?,?,?,?,?,?,?,'waiting',?,?) ON CONFLICT(project,host,workspace,slot) DO UPDATE SET
+    tx.execute("INSERT INTO bindings(project,host,session,label,profile,origin,namespace,agent,generation,credential,state,slot,namespace_id,agent_id)
+        VALUES(?,?,?,?,?,?,?,?,?,?,'waiting',?,?,?) ON CONFLICT(project,host,namespace,slot) DO UPDATE SET
         session=excluded.session,label=excluded.label,profile=excluded.profile,credential=excluded.credential,
-        workspace_id=coalesce(excluded.workspace_id,bindings.workspace_id),
+        namespace_id=excluded.namespace_id,agent_id=excluded.agent_id,
         generation=CASE WHEN session=excluded.session AND profile=excluded.profile AND credential=excluded.credential THEN generation ELSE excluded.generation END,
         state=CASE WHEN session=excluded.session AND profile=excluded.profile AND credential=excluded.credential THEN state ELSE 'waiting' END",
-        params![root,host.key(),session,label,path,client.url,workspace,agent,Uuid::new_v4().to_string(),fingerprint(&json!(client.token)),slot,identity["workspace_id"].as_i64()])?;
+        params![root,host.key(),session,label,path,client.url,namespace,agent,Uuid::new_v4().to_string(),fingerprint(&json!(client.token)),slot,positive_id(&identity,"namespace_id")?, positive_id(&identity,"agent_id")?])?;
     tx.execute("DELETE FROM notices WHERE generation NOT IN (SELECT generation FROM bindings) AND (answered IS NULL OR answered<unixepoch()-600)",[])?;
     tx.commit()?;
     Ok(
-        json!({"project":root,"client":host.key(),"session":session,"agent":agent,"workspace":workspace,"label":label,"slot":slot,"enabled":true}),
+        json!({"project":root,"client":host.key(),"session":session,"agent":agent,"namespace":namespace,"label":label,"slot":slot,"enabled":true}),
     )
 }
 
 pub fn disconnect(host: Host) -> Result<Value> {
     let session = host.session(None)?;
-    let _guard = receiver::lock(&receiver::state_dir(None, None)?.join("pairing.lock"))?;
+    let _guard = receiver::lock(&receiver::state_dir(None)?.join("pairing.lock"))?;
     let n = db()?.execute(
         "UPDATE bindings SET session=NULL,state='off',generation=? WHERE host=? AND session=?",
         params![Uuid::new_v4().to_string(), host.key(), session],
@@ -862,7 +912,7 @@ fn forget_generation(conn: &Connection, generation: &str) -> Result<()> {
         "UPDATE accounts SET
            codex=CASE WHEN codex=b.profile THEN NULL ELSE codex END,
            claude=CASE WHEN claude=b.profile THEN NULL ELSE claude END
-         FROM bindings b WHERE b.generation=? AND accounts.origin=b.origin AND accounts.workspace=b.workspace",
+         FROM bindings b WHERE b.generation=? AND accounts.origin=b.origin AND accounts.namespace=b.namespace",
         [generation],
     )?;
     conn.execute("DELETE FROM notices WHERE generation=?", [generation])?;
@@ -870,9 +920,9 @@ fn forget_generation(conn: &Connection, generation: &str) -> Result<()> {
     Ok(())
 }
 
-fn forget_workspace(conn: &Connection, origin: &str, ws: &str, id: i64) -> Result<()> {
-    // NULL belongs to local state from before workspace IDs were supported.
-    let target = "origin=?1 AND workspace=?2 AND (workspace_id=?3 OR workspace_id IS NULL)";
+fn forget_namespace(conn: &Connection, origin: &str, ws: &str, id: i64) -> Result<()> {
+    // NULL belongs to local state from before namespace IDs were supported.
+    let target = "origin=?1 AND namespace=?2 AND (namespace_id=?3 OR namespace_id IS NULL)";
     let bindings = format!("SELECT generation FROM bindings WHERE {target}");
     conn.execute(
         &format!("DELETE FROM notices WHERE generation IN ({bindings})"),
@@ -898,21 +948,21 @@ fn forget_workspace(conn: &Connection, origin: &str, ws: &str, id: i64) -> Resul
     )? > 0
     {
         conn.execute("UPDATE accounts SET preferred=1 WHERE NOT EXISTS (SELECT 1 FROM accounts WHERE preferred=1)
-            AND workspace=(SELECT workspace FROM accounts ORDER BY owner IS NULL,workspace LIMIT 1)", [])?;
+            AND namespace=(SELECT namespace FROM accounts ORDER BY owner IS NULL,namespace LIMIT 1)", [])?;
     }
     Ok(())
 }
 
-pub async fn delete_workspace(client: &Client, ws: &str) -> Result<Value> {
+pub async fn delete_namespace(client: &Client, ws: &str) -> Result<Value> {
     if !name(ws) {
-        return Err(Error::invalid("workspace"));
+        return Err(Error::invalid("namespace"));
     }
-    let _guard = receiver::lock(&receiver::state_dir(None, None)?.join("pairing.lock"))?;
+    let _guard = receiver::lock(&receiver::state_dir(None)?.join("pairing.lock"))?;
     let mut conn = db()?;
     let scope = [client.url.as_str(), ws];
     let pending = conn
         .query_row(
-            "SELECT workspace_id FROM workspace_deletions WHERE origin=? AND workspace=?",
+            "SELECT namespace_id FROM namespace_deletions WHERE origin=? AND namespace=?",
             scope,
             |r| r.get::<_, i64>(0),
         )
@@ -922,43 +972,43 @@ pub async fn delete_workspace(client: &Client, ws: &str) -> Result<Value> {
     } else {
         let local_ids = conn
             .prepare(
-                "SELECT workspace_id FROM accounts WHERE origin=?1 AND workspace=?2
-            UNION SELECT workspace_id FROM bindings WHERE origin=?1 AND workspace=?2",
+                "SELECT namespace_id FROM accounts WHERE origin=?1 AND namespace=?2
+            UNION SELECT namespace_id FROM bindings WHERE origin=?1 AND namespace=?2",
             )?
             .query_map(scope, |r| r.get::<_, Option<i64>>(0))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        let directory = client.call("workspaces", json!({})).await?;
-        let entries = directory["workspaces"]
+        let directory = client.call("namespaces", json!({})).await?;
+        let entries = directory["namespaces"]
             .as_array()
             .ok_or_else(bad_response)?;
-        let Some(entry) = entries.iter().find(|row| row["workspace"] == ws) else {
+        let Some(entry) = entries.iter().find(|row| row["namespace"] == ws) else {
             // The authorized directory has no live registration. Prune only the locally known incarnation.
             let tx = conn.transaction()?;
             for id in local_ids {
-                forget_workspace(&tx, &client.url, ws, id.unwrap_or(0))?;
+                forget_namespace(&tx, &client.url, ws, id.unwrap_or(0))?;
             }
             tx.commit()?;
-            return Ok(json!({"workspace":ws,"deleted":true,"changed":false}));
+            return Ok(json!({"namespace":ws,"deleted":true,"changed":false}));
         };
-        let id = entry["workspace_id"]
+        let id = entry["namespace_id"]
             .as_i64()
             .filter(|id| *id > 0)
             .ok_or_else(|| {
                 Error::local(
                     "server_upgrade_required",
-                    "Upgrade the SuproWire server to 0.7.0 or later to delete workspaces.",
+                    "Upgrade the SuproWire server to 0.7.0 or later to delete namespaces.",
                 )
             })?;
         conn.execute(
-            "INSERT INTO workspace_deletions(origin,workspace,workspace_id) VALUES(?,?,?)",
+            "INSERT INTO namespace_deletions(origin,namespace,namespace_id) VALUES(?,?,?)",
             params![client.url, ws, id],
         )?;
         id
     };
     let result = match client
         .call(
-            "delete_workspace",
-            json!({"workspace":ws,"workspace_id":id}),
+            "delete_namespace",
+            json!({"namespace":ws,"namespace_id":id}),
         )
         .await
     {
@@ -969,27 +1019,27 @@ pub async fn delete_workspace(client: &Client, ws: &str) -> Result<Value> {
                 "last_server_admin" | "forbidden" | "not_found"
             ) {
                 conn.execute(
-                    "DELETE FROM workspace_deletions WHERE origin=? AND workspace=?",
+                    "DELETE FROM namespace_deletions WHERE origin=? AND namespace=?",
                     scope,
                 )?;
             }
             if e.code == "last_server_admin" {
-                e.message = "This workspace contains the last active server administrator. Keep a server administrator in another workspace before deleting it.".into();
+                e.message = "This namespace contains the last active server administrator. Keep a server administrator in another namespace before deleting it.".into();
             }
             return Err(e);
         }
     };
-    if result["workspace"] != ws
-        || result["workspace_id"] != id
+    if result["namespace"] != ws
+        || result["namespace_id"] != id
         || result["deleted"] != true
         || !result["changed"].is_boolean()
     {
         return Err(bad_response());
     }
     let tx = conn.transaction()?;
-    forget_workspace(&tx, &client.url, ws, id)?;
+    forget_namespace(&tx, &client.url, ws, id)?;
     tx.execute(
-        "DELETE FROM workspace_deletions WHERE origin=? AND workspace=?",
+        "DELETE FROM namespace_deletions WHERE origin=? AND namespace=?",
         scope,
     )?;
     tx.commit()?;
@@ -997,12 +1047,13 @@ pub async fn delete_workspace(client: &Client, ws: &str) -> Result<Value> {
 }
 
 pub async fn delete_address(client: &Client, agent: &str) -> Result<Value> {
-    if !address(agent) {
-        return Err(Error::invalid("full address (owner/name)"));
-    }
-    let (owner, name) = agent.split_once('/').unwrap();
+    let address = Address::parse(agent).ok_or_else(|| Error::invalid("address"))?;
+    let owner = address.owner;
+    let name = address.agent;
     let identity = client.call("me", json!({})).await?;
-    if identity["owner"] != owner || !matches!(identity["role"].as_str(), Some("admin" | "member"))
+    if identity["namespace"] != address.namespace
+        || identity["owner"] != owner
+        || !matches!(identity["role"].as_str(), Some("admin" | "member"))
     {
         return Err(Error::new(
             403,
@@ -1010,15 +1061,15 @@ pub async fn delete_address(client: &Client, agent: &str) -> Result<Value> {
             "Select an address belonging to this owner.",
         ));
     }
-    let ws = identity["workspace"]
+    let ws = identity["namespace"]
         .as_str()
         .filter(|w| suprowire::name(w))
         .ok_or_else(bad_response)?;
-    let _guard = receiver::lock(&receiver::state_dir(None, None)?.join("pairing.lock"))?;
+    let _guard = receiver::lock(&receiver::state_dir(None)?.join("pairing.lock"))?;
     let mut conn = db()?;
     let target = [&client.url[..], ws, agent];
     let pending = conn.query_row(
-        "SELECT agent_id,generation FROM address_deletions WHERE origin=? AND workspace=? AND agent=?",
+        "SELECT agent_id,generation FROM address_deletions WHERE origin=? AND namespace=? AND agent=?",
         target, |r| Ok((r.get::<_,i64>(0)?,r.get::<_,Option<String>>(1)?)),
     ).optional()?;
     let (id, generation) = if let Some(pending) = pending {
@@ -1028,7 +1079,7 @@ pub async fn delete_address(client: &Client, agent: &str) -> Result<Value> {
         let entries = entries["agents"].as_array().ok_or_else(bad_response)?;
         let generation: Option<String> = conn
             .query_row(
-                "SELECT generation FROM bindings WHERE origin=? AND workspace=? AND agent=?",
+                "SELECT generation FROM bindings WHERE origin=? AND namespace=? AND agent=?",
                 target,
                 |r| r.get(0),
             )
@@ -1039,7 +1090,7 @@ pub async fn delete_address(client: &Client, agent: &str) -> Result<Value> {
                 forget_generation(&tx, gen_id)?;
                 tx.commit()?;
             }
-            return Ok(json!({"workspace":ws,"agent":agent,"deleted":true,"changed":false}));
+            return Ok(json!({"namespace":ws,"agent":agent,"deleted":true,"changed":false}));
         };
         let id = entry["agent_id"]
             .as_i64()
@@ -1053,15 +1104,15 @@ pub async fn delete_address(client: &Client, agent: &str) -> Result<Value> {
         // Persist the target before the request. A retry cannot delete a new
         // registration with the same name or remove a newly paired local chat.
         conn.execute(
-            "INSERT INTO address_deletions(origin,workspace,agent,agent_id,generation,workspace_id) VALUES(?,?,?,?,?,?)",
-            params![client.url, ws, agent, id, generation,identity["workspace_id"].as_i64()],
+            "INSERT INTO address_deletions(origin,namespace,agent,agent_id,generation,namespace_id) VALUES(?,?,?,?,?,?)",
+            params![client.url, ws, agent, id, generation,identity["namespace_id"].as_i64()],
         )?;
         (id, generation)
     };
     let result = client
         .call("delete_agent", json!({"name":name,"agent_id":id}))
         .await?;
-    if result["workspace"] != ws
+    if result["namespace"] != ws
         || result["agent"] != agent
         || result["agent_id"] != id
         || result["deleted"] != true
@@ -1073,7 +1124,7 @@ pub async fn delete_address(client: &Client, agent: &str) -> Result<Value> {
         forget_generation(&tx, &gen_id)?;
     }
     tx.execute(
-        "DELETE FROM address_deletions WHERE origin=? AND workspace=? AND agent=?",
+        "DELETE FROM address_deletions WHERE origin=? AND namespace=? AND agent=?",
         target,
     )?;
     tx.commit()?;
@@ -1091,7 +1142,7 @@ pub async fn handle(binding: &Binding, mid: &str, action: Action<'_>) -> Result<
     }
     let _guard = if matches!(action, Action::Answer(_)) {
         Some(receiver::lock(
-            &receiver::state_dir(None, None)?.join(format!("reply-{}.lock", binding.session)),
+            &receiver::state_dir(None)?.join(format!("reply-{}.lock", binding.session)),
         )?)
     } else {
         None
@@ -1172,7 +1223,7 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
     let conn = db()?;
     let _guard = if host == Host::Codex {
         Some(receiver::lock(
-            &receiver::state_dir(None, None)?.join("daemon.lock"),
+            &receiver::state_dir(None)?.join("daemon.lock"),
         )?)
     } else {
         None
@@ -1182,7 +1233,7 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
     loop {
         tick.tick().await;
         let mut stmt = conn.prepare_cached(&format!(
-            "{SELECT} AND host=?1 AND (?2 IS NULL OR session=?2)"
+            "{SELECT_ALL} WHERE session IS NOT NULL AND host=?1 AND (?2 IS NULL OR session=?2)"
         ))?;
         let rows = stmt
             .query_map(params![host.key(), session], Binding::row)?

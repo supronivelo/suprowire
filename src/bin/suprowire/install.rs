@@ -77,10 +77,10 @@ fn claude_plugin(dir: &Path) -> Result<()> {
         "hooks/desktop.js",
         "skills/connect/SKILL.md",
         "skills/status/SKILL.md",
-        "skills/workspace/SKILL.md",
+        "skills/namespace/SKILL.md",
         "skills/disconnect/SKILL.md",
         "skills/delete-address/SKILL.md",
-        "skills/delete-workspace/SKILL.md",
+        "skills/delete-namespace/SKILL.md",
     );
     Ok(())
 }

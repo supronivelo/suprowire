@@ -44,7 +44,7 @@ fn configured(name: &str) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-pub fn state_dir(dir: Option<&Path>, mailbox: Option<&str>) -> Result<PathBuf> {
+pub fn state_dir(dir: Option<&Path>) -> Result<PathBuf> {
     let path = if let Some(path) = dir
         .map(Path::to_owned)
         .or_else(|| configured("SUPROWIRE_STATE_DIR"))
@@ -54,13 +54,6 @@ pub fn state_dir(dir: Option<&Path>, mailbox: Option<&str>) -> Result<PathBuf> {
         let base = configured("XDG_STATE_HOME")
             .or_else(|| env::home_dir().map(|p| p.join(".local/state")))
             .ok_or_else(|| Error::local("state_dir", "Set SUPROWIRE_STATE_DIR."))?;
-        let old = configured("AGENT_RELAY_STATE_DIR").unwrap_or_else(|| base.join("agent-relay"));
-        if mailbox.is_some_and(|id| old.join(format!("{id}.db")).exists()) {
-            return Err(Error::local(
-                "state_dir",
-                "Found notification history from 0.1.0. Set SUPROWIRE_STATE_DIR to the existing directory before starting the receiver.",
-            ));
-        }
         base.join("suprowire")
     };
     files::mkdir(&path)?;
@@ -81,6 +74,55 @@ pub fn lock(path: &Path) -> Result<File> {
     Ok(f)
 }
 
+/// Move the 0.8 receiver cursor exactly once. Reused names may have multiple
+/// old files, so only import the one pinned to this pairing generation.
+pub fn upgrade_ledger(
+    url: &str,
+    old: suprowire::Address<'_>,
+    id: i64,
+    generation: &str,
+) -> Result<()> {
+    let dir = state_dir(None)?;
+    let new = dir
+        .join(fingerprint(&json!([url, id])))
+        .with_extension("db");
+    if new.try_exists()? {
+        return Ok(());
+    }
+    let short = format!("{}/{}", old.owner, old.agent);
+    for legacy in [
+        json!([url, old.namespace, short, id]),
+        json!([url, old.namespace, short]),
+    ] {
+        let path = dir.join(fingerprint(&legacy)).with_extension("db");
+        if !path.try_exists()? {
+            continue;
+        }
+        let source = Connection::open_with_flags(
+            &path,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+        )?;
+        if !source
+            .prepare("SELECT 1 FROM sqlite_schema WHERE name='destination'")?
+            .exists([])?
+            || !source
+                .prepare("SELECT 1 FROM destination WHERE generation=?")?
+                .exists([generation])?
+        {
+            continue;
+        }
+        let _lock = lock(&new.with_extension("lock"))?;
+        if new.try_exists()? {
+            return Ok(());
+        }
+        let temp = tempfile::NamedTempFile::new_in(&dir)?;
+        source.backup("main", temp.path(), None::<fn(rusqlite::backup::Progress)>)?;
+        files::publish(&temp, &new)?;
+        break;
+    }
+    Ok(())
+}
+
 struct Ledger {
     db: Connection,
     _lock: File,
@@ -89,22 +131,20 @@ struct Ledger {
 
 impl Ledger {
     fn open(url: &str, identity: &Value, dir: Option<&Path>) -> Result<Self> {
-        let ws = identity["workspace"]
+        let ws = identity["namespace"]
             .as_str()
             .filter(|s| suprowire::name(s))
             .ok_or_else(bad_response)?;
         let agent = identity["agent"]
             .as_str()
-            .filter(|s| suprowire::address(s))
+            .filter(|s| suprowire::Address::parse(s).is_some_and(|a| a.namespace == ws))
             .ok_or_else(bad_response)?;
-        let mailbox = match identity.get("inbox_instance") {
-            None => fingerprint(&json!([url, ws, agent])),
-            Some(id) if id.as_i64().is_some_and(|id| id > 0) => {
-                fingerprint(&json!([url, ws, agent, id]))
-            }
-            Some(_) => return Err(bad_response()),
-        };
-        let base = state_dir(dir, Some(&mailbox))?.join(mailbox);
+        let id = identity["agent_id"]
+            .as_i64()
+            .filter(|id| *id > 0)
+            .ok_or_else(bad_response)?;
+        let mailbox = fingerprint(&json!([url, id]));
+        let base = state_dir(dir)?.join(mailbox);
         let guard = lock(&base.with_extension("lock"))?;
         let path = base.with_extension("db");
         files::receiver_file(&path)?;
@@ -429,7 +469,7 @@ pub async fn watch(client: Client, target: Target, dir: Option<PathBuf>) -> Resu
         }
     };
     if let Target::Paired { binding, .. } = &target {
-        binding.verify(&identity)?;
+        binding.refresh(&identity)?;
     }
     let mut ledger = Ledger::open(&client.url, &identity, dir.as_deref())?;
     if let Target::Paired { binding, .. } = &target {
@@ -454,6 +494,24 @@ pub async fn watch(client: Client, target: Target, dir: Option<PathBuf>) -> Resu
         }
         if let Target::Paired { binding, .. } = &target {
             binding.state("reconnecting")?;
+            // A rename closes the old routing socket. Re-read the canonical
+            // recipient before validating mail or subscribing again.
+            match client.call("suprowire_identity", json!({})).await {
+                Ok(updated) => {
+                    if updated["agent_id"] != identity["agent_id"]
+                        || updated["namespace_id"] != identity["namespace_id"]
+                    {
+                        return Err(bad_response());
+                    }
+                    binding.refresh(&updated)?;
+                    ledger.agent = updated["agent"]
+                        .as_str()
+                        .ok_or_else(bad_response)?
+                        .to_owned();
+                }
+                Err(e) if transient(&e) => {}
+                Err(e) => return Err(e),
+            }
         }
         if let Err(e) = ledger.catch_up(&client, &target).await
             && !transient(&e)
@@ -487,11 +545,8 @@ fn codex_path() -> Result<PathBuf> {
 }
 pub async fn paired(binding: &Binding, desktop: bool) -> Result<()> {
     validate_id(&binding.session)?;
-    let _guard = lock(&state_dir(None, None)?.join(format!(
-        "{}-{}.lock",
-        binding.host.key(),
-        binding.session
-    )))?;
+    let _guard =
+        lock(&state_dir(None)?.join(format!("{}-{}.lock", binding.host.key(), binding.session)))?;
     binding.state("connecting")?;
     let output = match binding.host {
         Host::Codex => PairedOutput::Codex(codex_path()?),
@@ -516,7 +571,7 @@ pub async fn paired(binding: &Binding, desktop: bool) -> Result<()> {
 pub async fn receive(client: Client, session: String, dir: Option<PathBuf>) -> Result<()> {
     validate_id(&session)?;
     let program = codex_path()?;
-    let _guard = lock(&state_dir(dir.as_deref(), None)?.join(format!("codex-{session}.lock")))?;
+    let _guard = lock(&state_dir(dir.as_deref())?.join(format!("codex-{session}.lock")))?;
     let receiver = watch(client, Target::Codex { program, session }, dir);
     #[cfg(unix)]
     {

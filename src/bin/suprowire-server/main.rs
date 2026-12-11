@@ -22,7 +22,7 @@ use suprowire::{Error, Result};
 #[command(
     name = "suprowire-server",
     version,
-    about = "Run SuproWire or manage local workspaces."
+    about = "Run SuproWire or manage local namespaces."
 )]
 struct Cli {
     /// SQLite database path (default data/suprowire.sqlite3).
@@ -43,14 +43,14 @@ enum Command {
     },
     /// On an empty server, issue a single-use installation proof valid for 15 minutes.
     FirstKey,
-    /// Grant server administration to an existing local workspace administrator.
-    GrantAdmin { workspace: String, owner: String },
-    /// Create a workspace and print the first administrator invitation.
-    Bootstrap { workspace: String, owner: String },
+    /// Grant server administration to an existing local namespace administrator.
+    GrantAdmin { namespace: String, owner: String },
+    /// Create a namespace and print the first administrator invitation.
+    Bootstrap { namespace: String, owner: String },
     /// Revoke owner and agent keys, then print a new owner invitation.
-    Recover { workspace: String, owner: String },
+    Recover { namespace: String, owner: String },
     /// Disable an owner, pending invitations and all their agents.
-    Disable { workspace: String, owner: String },
+    Disable { namespace: String, owner: String },
     /// Write a verified snapshot to a new file.
     Backup {
         #[arg(long)]
@@ -94,31 +94,31 @@ fn run(cli: Cli) -> Result<()> {
                     println!("{key}");
                     return Ok(());
                 }
-                Command::GrantAdmin { workspace, owner } => {
+                Command::GrantAdmin { namespace, owner } => {
                     if tx.execute(
-                        "INSERT OR IGNORE INTO server_admins SELECT workspace,owner FROM owners
-                        WHERE workspace=? AND owner=? AND role='admin' AND token_hash IS NOT NULL",
-                        [&workspace, &owner],
+                        "INSERT OR IGNORE INTO server_admins SELECT namespace,owner FROM owners
+                        WHERE namespace=? AND owner=? AND role='admin' AND token_hash IS NOT NULL",
+                        [&namespace, &owner],
                     )? == 0
-                        && !administration::server_admin(&tx, &workspace, &owner)?
+                        && !administration::server_admin(&tx, &namespace, &owner)?
                     {
-                        return Err(Error::invalid("active workspace administrator"));
+                        return Err(Error::invalid("active namespace administrator"));
                     }
                     None
                 }
-                Command::Bootstrap { workspace, owner } => {
+                Command::Bootstrap { namespace, owner } => {
                     let first = !tx.prepare("SELECT 1 FROM owners LIMIT 1")?.exists([])?;
-                    let result = accounts::invite(&tx, &workspace, &owner, Mode::Bootstrap)?;
+                    let result = accounts::invite(&tx, &namespace, &owner, Mode::Bootstrap)?;
                     if first {
-                        tx.execute("INSERT INTO server_admins VALUES(?,?)", [workspace, owner])?;
+                        tx.execute("INSERT INTO server_admins VALUES(?,?)", [namespace, owner])?;
                     }
                     Some(result)
                 }
-                Command::Recover { workspace, owner } => {
-                    Some(accounts::invite(&tx, &workspace, &owner, Mode::Recover)?)
+                Command::Recover { namespace, owner } => {
+                    Some(accounts::invite(&tx, &namespace, &owner, Mode::Recover)?)
                 }
-                Command::Disable { workspace, owner } => {
-                    accounts::disable(&tx, &workspace, &owner)?;
+                Command::Disable { namespace, owner } => {
+                    accounts::disable(&tx, &namespace, &owner)?;
                     None
                 }
                 _ => unreachable!(),

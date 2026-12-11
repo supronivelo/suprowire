@@ -49,7 +49,7 @@ pub fn pair_page() -> String {
 #[wasm_bindgen]
 pub fn subscriber(sql: Function, key: &str) -> std::result::Result<String, JsValue> {
     let a = accounts::authenticate(&Connection(sql), key).map_err(failure)?;
-    Ok(format!("{}/{}", a.workspace, a.address))
+    Ok(format!("{}/{}", a.namespace, a.address))
 }
 
 #[wasm_bindgen]
@@ -77,15 +77,17 @@ pub fn request(
         .then(|| {
             format!(
                 "{}/{}",
-                result.data["workspace"].as_str().unwrap(),
+                result.data["namespace"].as_str().unwrap(),
                 result.data["agent"].as_str().unwrap()
             )
         });
-    let deleted_workspace = (action == "delete_workspace" && result.data["changed"] == true)
-        .then(|| &result.data["workspace_id"]);
+    let renamed =
+        matches!(action, "rename_namespace" | "rename_agent") && result.data["changed"] == true;
+    let deleted_namespace = (action == "delete_namespace" && result.data["changed"] == true)
+        .then(|| &result.data["namespace_id"]);
     // The transport only returns data. Hints and key digests stay in the object.
     Ok(
-        json!({"data":result.data, "notify":notify,"disconnect":disconnect,"keep":new_key,"deletedWorkspace":deleted_workspace})
+        json!({"data":result.data, "notify":notify,"disconnect":disconnect,"keep":new_key,"deletedNamespace":deleted_namespace,"renamed":renamed})
             .to_string(),
     )
 }

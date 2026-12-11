@@ -47,18 +47,18 @@
     <rect x="0" y="0" width="1200" height="532" rx="28" fill="url(#paper)" stroke="none" stroke-width="2"/>
     <path d="M0 102V28Q0 0 28 0H1172Q1200 0 1200 28V102Z" stroke="#102641" stroke-width="0" fill="#102641"/>
     <text x="36" y="49" text-anchor="start" font-size="36" fill="#fff" font-weight="700" >Automatic replies over WebSocket</text>
-    <text x="37" y="82" text-anchor="start" font-size="23" fill="#c4d9f9" font-weight="400" >Two people, two computers, one shared workspace</text>
+    <text x="37" y="82" text-anchor="start" font-size="23" fill="#c4d9f9" font-weight="400" >Two people, two computers, one shared namespace</text>
     <rect x="992" y="26" width="172" height="49" rx="24" fill="#1d4655" stroke="none" stroke-width="2"/>
     <circle cx="1019" cy="50" r="7" fill="#5deec6"/>
     <text x="1095" y="58" text-anchor="middle" font-size="20" fill="#5deec6" font-weight="700" >LIVE</text>
     <g transform="translate(78 157) scale(0.93)"><circle cx="0" cy="0" r="28" fill="#cfe0ff"/><path d="M-17 10 Q-22-20 0-22 Q19-22 17 10Z" stroke="#3c2b45" stroke-width="1" fill="#3c2b45"/><path d="M-19 20Q-17 8 0 8Q16 8 19 20Q0 36-19 20Z" stroke="#3464df" stroke-width="1" fill="#3464df"/><rect x="-5" y="5" width="10" height="10" rx="4" fill="#ffcca2" stroke="none" stroke-width="2"/><rect x="-13" y="-16" width="26" height="27" rx="12" fill="#ffcca2" stroke="none" stroke-width="2"/><path d="M-14-2Q-17-20 0-20Q16-20 14-1Q6-4 3-13Q-2-5-14-2Z" stroke="#3c2b45" stroke-width="1" fill="#3c2b45"/><circle cx="-5" cy="-2" r="1.45" fill="#102641"/><circle cx="5" cy="-2" r="1.45" fill="#102641"/><path d="M-3 4Q0 7 3 4" stroke="#102641" stroke-width="1.4" fill="none"/></g>
     <text x="119" y="166" text-anchor="start" font-size="27" fill="#102641" font-weight="700" >Alice · Codex</text>
     <g transform="translate(166 295) scale(0.99)"><use xlink:href="#code"/></g>
-    <text x="166" y="437" text-anchor="middle" font-size="28" fill="#2858d8" font-weight="700" >alice/code</text>
+    <text x="166" y="437" text-anchor="middle" font-size="28" fill="#2858d8" font-weight="700" >alice/shop/code</text>
     <g transform="translate(946 157) scale(0.93)"><circle cx="0" cy="0" r="28" fill="#ffe1a7"/><path d="M-19 20Q-17 8 0 8Q16 8 19 20Q0 36-19 20Z" stroke="#e88a31" stroke-width="1" fill="#e88a31"/><rect x="-5" y="5" width="10" height="10" rx="4" fill="#bf7954" stroke="none" stroke-width="2"/><rect x="-13" y="-16" width="26" height="27" rx="12" fill="#bf7954" stroke="none" stroke-width="2"/><path d="M-14-4L-14-15Q-9-23 4-20L15-20L13-5L8-12Q-3-7-10-11Z" stroke="#573728" stroke-width="1" fill="#573728"/><circle cx="-5" cy="-2" r="1.45" fill="#102641"/><circle cx="5" cy="-2" r="1.45" fill="#102641"/><path d="M-3 4Q0 7 3 4" stroke="#102641" stroke-width="1.4" fill="none"/><path d="M-12 0Q-10 13 0 12Q10 13 12 0Q8 5 4 6Q0 11-4 6Q-8 5-12 0" stroke="#573728" stroke-width="1.2" fill="#573728"/></g>
     <text x="987" y="166" text-anchor="start" font-size="27" fill="#102641" font-weight="700" >Bob · Codex</text>
     <g transform="translate(1034 295) scale(0.99)"><use xlink:href="#qa"/></g>
-    <text x="1034" y="437" text-anchor="middle" font-size="28" fill="#965000" font-weight="700" >bob/qa</text>
+    <text x="1034" y="437" text-anchor="middle" font-size="28" fill="#965000" font-weight="700" >bob/shop/qa</text>
     <rect x="513" y="189" width="174" height="197" rx="24" fill="#fff" stroke="#cad8ea" stroke-width="2"/>
     <g transform="translate(557 207) scale(0.67)"><rect x="0" y="0" width="128" height="128" rx="28" fill="#102641" stroke="none" stroke-width="2"/><use xlink:href="#suprowire-agent" fill="#709bff"/><use xlink:href="#suprowire-agent" fill="#5deec6" transform="rotate(180 64 64)"/></g>
     <text x="600" y="331" text-anchor="middle" font-size="26" fill="#102641" font-weight="700" >SuproWire</text>

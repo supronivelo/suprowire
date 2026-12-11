@@ -1,6 +1,6 @@
 [package]
 name = "suprowire"
-version = "0.8.1"
+version = "0.9.0"
 exclude = ["/dist/"]
 edition = "2024"
 rust-version = "1.95"

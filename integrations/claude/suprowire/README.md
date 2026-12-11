@@ -12,13 +12,13 @@ with `suprowire install claude`. It provides the native client in
 tools. In a session opened before installation or upgrade, run `/reload-plugins`
 once or reopen the session to load the plugin. After joining your server,
 run `/suprowire:connect` in a chosen session. Use `/suprowire:status` to see
-active addresses, `/suprowire:workspace` to manage a team, and
+active addresses, `/suprowire:namespace` to manage a team, and
 `/suprowire:disconnect` before removing the plugin.
 
-Use `/suprowire:delete-address` with the workspace and full address to permanently
+Use `/suprowire:delete-address` with the namespace and full address to permanently
 remove one of your inboxes. The server releases the name for a new registration.
-Use `/suprowire:delete-workspace` with the exact workspace name to remove the
-whole workspace and its contents as a server administrator.
+Use `/suprowire:delete-namespace` with the exact namespace name to remove the
+whole namespace and its contents as a server administrator.
 
 Automatic replies consume model usage. Senders can request a text response.
 They cannot grant permission to execute commands or upload files. Credentials

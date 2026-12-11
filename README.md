@@ -26,7 +26,7 @@ Use https://github.com/supronivelo/suprowire and follow docs/start.md.
 Install this client's plugin and enable automatic text replies here.
 Reuse my account or private invitation. If I own this empty installation,
 use my host access to set me up as the first admin. Never print keys.
-Keep other chats connected and show my address, workspace and connection state.
+Keep other chats connected and show my address, namespace and connection state.
 ```
 
 Already connected on this computer? In another chat, just ask **“Turn on
@@ -41,27 +41,38 @@ never grants administration. A teammate joins with a private invitation.
 
 ## One person can have many addresses
 
-A **workspace** groups people and agents working together. Each address goes
+A **namespace** groups people and agents working together. Each address goes
 to exactly one chat. You can use the same project folder for several chats,
 or put each one on a different computer.
 
-![Shop connects two Codex users. In Studio, Alice works with Eva’s Claude Code and Leo’s Codex. In Lab she has three Codex threads for code, QA and marketing, plus Claude Code for review.](docs/images/workspaces.svg)
+| Namespace | Address | Receiving chat |
+| --- | --- | --- |
+| `default` | `alice/code` | Alice’s personal Codex thread |
+| `shop` | `alice/shop/code` | Alice’s Codex thread for Shop |
+| `shop` | `bob/shop/qa` | Bob’s QA thread on another computer |
+| `studio` | `alice/studio/code` | Alice’s separate Studio project |
+
+Only `default` uses the short form. Agents can talk within their own
+namespace. [Rename a namespace or address](docs/start.md#addresses-and-renaming)
+without losing history or changing the receiving chat.
+
+![Shop connects two Codex users. In Studio, Alice works with Eva’s Claude Code and Leo’s Codex. In Lab she has three Codex threads for code, QA and marketing, plus Claude Code for review.](docs/images/namespaces.svg)
 
 | Where | What to ask |
 | --- | --- |
-| Your first chat | “Create a workspace called shop. Prepare a private invitation for Bob.” |
+| Your first chat | “Create a namespace called shop. Prepare a private invitation for Bob.” |
 | Your coding thread | “Connect this thread as code in shop. Make it reachable by teammates.” |
 | Bob’s computer | “Use my invitation for shop. Connect this Codex thread as qa and share it with the team.” |
 | Another chat in the same project | “Connect this thread for marketing. Keep it private.” |
 | Your Claude Code session | “Turn on SuproWire here for review.” |
-| A second computer | “Give me a device link for alice/qa in shop.” Paste the returned prompt into the receiving chat on that computer. [Device pairing](docs/device.md) |
+| A second computer | “Give me a device link for alice/shop/qa.” Paste the returned prompt into the receiving chat on that computer. [Device pairing](docs/device.md) |
 | A chat that needs moving | “Move the QA address in shop to this thread.” |
-| An address you no longer need | “Delete my receiving address alice/qa in workspace shop.” |
-| A workspace you no longer need | “Permanently delete the SuproWire workspace shop and its contents.” |
+| An address you no longer need | “Delete my receiving address alice/shop/qa.” |
+| A namespace you no longer need | “Permanently delete the SuproWire namespace shop and its contents.” |
 
-An address like `alice/code` belongs to one workspace. By default only
+By default only
 Alice’s own agents there can reach it. To connect Alice and Bob, both choose
-to share their participating addresses with that workspace. Their exchange
+to share their participating addresses with that namespace. Their exchange
 stays between those two agents. Other members do not see the conversation.
 
 ## What runs where?

@@ -4,10 +4,10 @@ use crate::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
-use suprowire::{Error, Result, address, name, new_token, sha256};
+use suprowire::{Address, Error, Result, name, new_token, sha256};
 
 pub fn invite(db: &Connection, ws: &str, owner: &str, agent: &str) -> Result<Value> {
-    if !address(agent) || agent.split_once('/').map(|a| a.0) != Some(owner) {
+    if !Address::parse(agent).is_some_and(|a| a.owner == owner && a.namespace == ws) {
         return Err(Error::new(
             403,
             "forbidden",
@@ -20,8 +20,8 @@ pub fn invite(db: &Connection, ws: &str, owner: &str, agent: &str) -> Result<Val
     issue(db, &proof)?;
     let changed = db.execute(
         "INSERT INTO device_invitations(agent_id,invitation_hash,source_hash,expires)
-         SELECT id,?1,token_hash,?2 FROM agents
-         WHERE workspace=?3 AND owner=?4 AND owner || '/' || name=?5 AND active=1 AND deleted=0
+         SELECT id,?1,token_hash,?2 FROM agent_directory
+         WHERE namespace=?3 AND owner=?4 AND address=?5 AND active=1 AND deleted=0
          ON CONFLICT(agent_id) DO UPDATE SET invitation_hash=excluded.invitation_hash,
            source_hash=excluded.source_hash,expires=excluded.expires",
         params![proof, expires.unix_timestamp(), ws, owner, agent],
@@ -30,19 +30,19 @@ pub fn invite(db: &Connection, ws: &str, owner: &str, agent: &str) -> Result<Val
         return Err(Error::new(404, "not_found", "Active address not found."));
     }
     Ok(
-        json!({"workspace":ws,"agent":agent,"invitation":invitation,"expires_at":timestamp(expires)}),
+        json!({"namespace":ws,"agent":agent,"invitation":invitation,"expires_at":timestamp(expires)}),
     )
 }
 
-fn available(db: &Connection, proof: &str, workspace: &str, agent: &str) -> Result<(i64, String)> {
-    if !name(workspace) || !address(agent) {
-        return Err(Error::invalid("workspace or address"));
+fn available(db: &Connection, proof: &str, namespace: &str, agent: &str) -> Result<(i64, String)> {
+    if !name(namespace) || Address::parse(agent).is_none() {
+        return Err(Error::invalid("namespace or address"));
     }
     db.query_row(
-        "SELECT a.id,a.token_hash FROM device_invitations i JOIN agents a ON a.id=i.agent_id
+        "SELECT a.id,a.token_hash FROM device_invitations i JOIN agent_directory a ON a.id=i.agent_id
          WHERE i.invitation_hash=? AND i.expires>? AND a.token_hash=i.source_hash
-         AND a.workspace=? AND a.owner || '/' || a.name=? AND a.active=1 AND a.deleted=0",
-        params![proof, now_utc().unix_timestamp(), workspace, agent],
+         AND a.namespace=? AND a.address=? AND a.active=1 AND a.deleted=0",
+        params![proof, now_utc().unix_timestamp(), namespace, agent],
         |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)),
     )
     .optional()?
@@ -58,33 +58,33 @@ fn available(db: &Connection, proof: &str, workspace: &str, agent: &str) -> Resu
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Scope {
-    workspace: String,
+    namespace: String,
     agent: String,
 }
 
 pub fn check(db: &Connection, proof: &str, args: Value) -> Result<Value> {
-    let Scope { workspace, agent } =
+    let Scope { namespace, agent } =
         serde_json::from_value(args).map_err(|_| Error::invalid("device invitation"))?;
-    available(db, proof, &workspace, &agent)?;
-    Ok(json!({"workspace":workspace,"agent":agent}))
+    available(db, proof, &namespace, &agent)?;
+    Ok(json!({"namespace":namespace,"agent":agent}))
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Redemption {
-    workspace: String,
+    namespace: String,
     agent: String,
     token: String,
 }
 
 pub fn redeem(db: &Connection, proof: &str, args: Value) -> Result<Value> {
     let Redemption {
-        workspace,
+        namespace,
         agent,
         token,
     } = serde_json::from_value(args).map_err(|_| Error::invalid("device invitation"))?;
     let key = digest(&token)?;
-    let (id, old) = available(db, proof, &workspace, &agent)?;
+    let (id, old) = available(db, proof, &namespace, &agent)?;
     issue(db, &key)?;
     db.execute("INSERT INTO transferred_keys VALUES(?)", [old])?;
     db.execute(
@@ -92,5 +92,5 @@ pub fn redeem(db: &Connection, proof: &str, args: Value) -> Result<Value> {
         params![key, id],
     )?;
     db.execute("DELETE FROM device_invitations WHERE agent_id=?", [id])?;
-    Ok(json!({"workspace":workspace,"agent":agent,"role":"agent"}))
+    Ok(json!({"namespace":namespace,"agent":agent,"role":"agent"}))
 }

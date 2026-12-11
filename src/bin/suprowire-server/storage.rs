@@ -35,16 +35,13 @@ pub fn initialize(path: &Path, create: bool) -> Result<Connection> {
     let mut db = connect(path)?;
     let id: i64 = db.query_row("PRAGMA application_id", [], |r| r.get(0))?;
     let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-    if id == 0x41524c59 && (1..=4).contains(&version) {
-        if version < 4 {
+    if id == 0x41524c59 && matches!(version, 4 | 5) {
+        if version == 4 {
             let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-            match tx.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? {
-                1 => tx.execute_batch(crate::schema::UPGRADE)?,
-                2 => tx.execute_batch(include_str!("workspaces.sql"))?,
-                _ => {}
+            if tx.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? == 4 {
+                tx.execute_batch(crate::schema::UPGRADE)?;
+                tx.execute_batch("PRAGMA user_version=5;")?;
             }
-            tx.execute_batch(include_str!("devices.sql"))?;
-            tx.execute_batch("PRAGMA user_version=4;")?;
             tx.commit()?;
         }
         return Ok(db);
@@ -63,7 +60,7 @@ pub fn initialize(path: &Path, create: bool) -> Result<Connection> {
     db.execute_batch("PRAGMA journal_mode=WAL;")?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     tx.execute_batch(crate::schema::CURRENT)?;
-    tx.execute_batch("PRAGMA application_id=0x41524C59; PRAGMA user_version=4;")?;
+    tx.execute_batch("PRAGMA application_id=0x41524C59; PRAGMA user_version=5;")?;
     tx.commit()?;
     Ok(db)
 }
@@ -126,7 +123,7 @@ impl Store {
     pub fn subscriber(&self, key: &str) -> Result<Address> {
         self.read(|db| {
             let agent = accounts::authenticate(db, key)?;
-            Ok((agent.workspace, agent.address))
+            Ok((agent.namespace, agent.address))
         })
     }
 

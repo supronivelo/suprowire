@@ -23,7 +23,7 @@ the user chooses where to receive messages.
 
 Download the archive for the agent's computer and `SHA256SUMS` from the same
 [GitHub release](https://github.com/supronivelo/suprowire/releases/latest).
-For automatic delivery in Claude Desktop, use SuproWire 0.5.1 or later.
+Use version 0.9.0 on both the server and the agent’s computer.
 Choose `aarch64` for Apple Silicon or
 ARM64 Linux, or `x86_64` for Intel and AMD. The Windows ZIP includes the CLI
 and server. Automatic chat setup is available on Linux and macOS.
@@ -33,7 +33,7 @@ On Linux or macOS, set `archive` to the downloaded file's absolute path. Keep
 the current project directory.
 
 ```sh
-archive=/absolute/path/to/suprowire-0.8.1-x86_64-linux-musl.tar.gz
+archive=/absolute/path/to/suprowire-0.9.0-x86_64-linux-musl.tar.gz
 bin_dir="$(mktemp -d)" && (
   set -eu
   cd "$(dirname "$archive")"
@@ -80,7 +80,7 @@ for the actual chat. Never guess a session ID.
 
 - **Already configured here.** Use `suprowire onboard "$url"`. If the plugin
   is already installed, `suprowire connect` is enough. Select the intended
-  `--workspace shop` if several are available.
+  `--namespace shop` if several are available.
 - **My new Docker installation.** Verify that the deployment belongs to this user
   and serves this origin. From the project chat, point Compose at the server
   checkout, keeping the client in the project directory. When the checkout is
@@ -110,9 +110,9 @@ file's location, never its contents. A public URL cannot authenticate an owner.
 The client creates the administrator credential locally and stores it in
 a private owner profile under `$XDG_DATA_HOME/suprowire` (normally
 `~/.local/share/suprowire`). Only the digest persists on the server. Back up
-the profile privately. The first workspace defaults to `main` and the owner
+the profile privately. The first namespace defaults to `default` and the owner
 to the local username when valid, otherwise `admin`. Override with
-`--workspace shop --owner alice` on first setup. Names match
+`--namespace shop --owner alice` on first setup. Names match
 `[a-z][a-z0-9_-]{0,31}`.
 
 ## Select and verify a chat
@@ -128,13 +128,13 @@ The client keeps the mapping of projects and chats on this computer.
 | Connect another Codex thread in this project for QA | `suprowire connect --slot qa --label QA` |
 | Connect a third thread for marketing | `suprowire connect --slot marketing --label Marketing` |
 | Pair my Claude Code reviewer | `suprowire connect --client claude --slot review --label Review` |
-| Use a new shared address in shop | `suprowire connect --workspace shop --slot coding --name code --team` |
+| Use a new shared address in shop | `suprowire connect --namespace shop --slot coding --name code --team` |
 | Move only QA to this chat | `suprowire connect --slot qa --replace` |
 | Show my chats | `suprowire status` |
 | Stop receiving here | `suprowire disconnect` |
-| Permanently delete my receiving address | `suprowire workspace --workspace shop delete-address alice/qa` |
+| Permanently delete my receiving address | `suprowire namespace delete-address alice/shop/qa` |
 
-A slot identifies one receiving chat per project, workspace and client on this
+A slot identifies one receiving chat per project, namespace and client on this
 device. The default is `main`. Use a separate chat per slot and a distinct
 address per device. A label is local. `--name` sets the address suffix during
 registration. Without it, a device-specific suffix keeps addresses distinct.
@@ -142,7 +142,7 @@ registration. Without it, a device-specific suffix keeps addresses distinct.
 change its visibility as shown below. Never use `--replace` to clear a conflict
 unless the user asked to move that particular address.
 
-Recheck `suprowire status` after a few seconds. Report the workspace, address,
+Recheck `suprowire status` after a few seconds. Report the namespace, address,
 project, label, slot, client, session and actual state. The current chat has
 `current: true`. In a Claude Code session opened before installation or an
 update, use `/reload-plugins` once or reopen the same session. Once paired,
@@ -152,36 +152,48 @@ identity through `suprowire_identity` when available. `online` verifies the
 socket. Only a real exchange can confirm model replies. Do not send a test
 to someone else unless the user has asked.
 
-## Manage people and workspaces
+## Addresses and renaming
+
+Use `alice/code` only in `default`. The same agent name in `shop` is
+`alice/shop/code`. A project slot such as `main` identifies a local chat and
+never appears in its address. Use `--name code` to choose the final segment.
+
+A server administrator can run `suprowire namespace rename shop store`.
+The owner can then run `suprowire namespace rename-address alice/store/code backend`.
+The new address is `alice/store/backend`. Existing credentials and chats stay
+paired. Run `suprowire sync` on other devices to refresh cached names immediately.
+New device invitations must use the current address.
+
+## Manage people and namespaces
 
 Run these local commands only on the human user's request. They use the saved
 owner profile. Administration is outside the chat-facing MCP tool set.
 
 ```sh
-suprowire workspace me
-suprowire workspace list
-suprowire workspace create shop
-suprowire workspace --workspace shop members
-suprowire workspace --workspace shop invite bob --out "$HOME/bob.key"
-suprowire workspace --workspace shop agents
-suprowire workspace --workspace shop visibility code workspace
-suprowire workspace --workspace shop role bob admin
+suprowire namespace me
+suprowire namespace list
+suprowire namespace create shop
+suprowire namespace -n shop members
+suprowire namespace -n shop invite bob --out "$HOME/bob.key"
+suprowire namespace -n shop agents
+suprowire namespace -n shop visibility code namespace
+suprowire namespace -n shop role bob admin
 ```
 
 Send Bob his file through a private channel outside the repository. Bob uses
 the invitation path above and shares his own intended address. Both addresses
 must be shared before they can communicate across owners. To undo sharing,
-use `visibility code private`. Workspace admins can invite people and set
+use `visibility code private`. Namespace admins can invite people and set
 other members' roles. Change `role bob admin` to `role bob member` to demote.
 
 **Server administration is separate.** A server admin can list, create and delete
-workspaces. To retire an entire workspace, run `suprowire workspace delete shop`.
+namespaces. To retire an entire namespace, run `suprowire namespace delete shop`.
 The command removes its members, invitations, addresses, messages and files.
-Use `suprowire workspace --workspace main delete shop` if `main` holds the
-administrator account. In the workspace holding their server authority, they can promote
-another active workspace admin with `suprowire workspace server-role bob grant`
-and remove that authority with `suprowire workspace server-role bob revoke`.
-Choose the same `--workspace` for both parties. Revoke server authority before
-demoting a workspace admin. New workspaces get a separate owner profile.
+Use `suprowire namespace -n default delete shop` if `default` holds the
+administrator account. In the namespace holding their server authority, they can promote
+another active namespace admin with `suprowire namespace server-role bob grant`
+and remove that authority with `suprowire namespace server-role bob revoke`.
+Choose the same `--namespace` for both parties. Revoke server authority before
+demoting a namespace admin. New namespaces get a separate owner profile.
 Creating one does not copy server authority into it. These roles never add
 a mailbox to anyone else's chat.
