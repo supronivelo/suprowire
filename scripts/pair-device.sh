@@ -2,7 +2,7 @@
 # Run in the selected local project chat. Only the single-use link comes from stdin.
 set -eu
 umask 077
-version=0.8.0
+version=0.8.1
 if [ -z "${CODEX_THREAD_ID:-}${CLAUDE_CODE_SESSION_ID:-}" ]; then
     echo "Open the project in local Codex or Claude Code and paste the invitation into the receiving chat." >&2
     exit 1
@@ -17,12 +17,20 @@ case "$(uname -m)" in
     aarch64|arm64) arch=aarch64 ;;
     *) echo "Unsupported CPU architecture." >&2; exit 1 ;;
 esac
-tmp=$(mktemp -d)
-trap 'rm -rf -- "$tmp"' EXIT
-trap 'exit 1' HUP INT TERM
 bundle="suprowire-$version-$arch-$platform"
 archive="$bundle.tar.gz"
 base="https://github.com/supronivelo/suprowire/releases/download/v$version"
+tmp=$(mktemp -d)
+cleanup() {
+    for file in "$archive" SHA256SUMS selected "$bundle/selected" "$bundle/SHA256SUMS" "$bundle/bin/suprowire"; do
+        if [ -f "$tmp/$file" ]; then unlink "$tmp/$file"; fi
+    done
+    for dir in "$tmp/$bundle/bin" "$tmp/$bundle" "$tmp"; do
+        if [ -d "$dir" ]; then rmdir "$dir"; fi
+    done
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
 download() {
     curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL --retry 2 "$base/$1" -o "$tmp/$1"
 }

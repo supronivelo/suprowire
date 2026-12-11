@@ -2600,6 +2600,21 @@ async fn onboarding_installs_claude_and_routes_two_sessions_in_one_checkout() {
     }
 }
 
+#[test]
+fn device_prompt_pins_the_published_installer_and_client() {
+    let guide = include_str!("../docs/device.md");
+    let installer = include_str!("../scripts/pair-device.sh");
+    let version = env!("CARGO_PKG_VERSION");
+    assert!(guide.contains(&format!("v{version}/scripts/pair-device.sh")));
+    assert!(guide.contains(&format!("checksum={}", suprowire::sha256(installer))));
+    assert!(
+        installer
+            .lines()
+            .any(|line| line == format!("version={version}"))
+    );
+    assert!(suprowire::PAIR_PAGE.contains(&format!("v{version}/docs/device.md")));
+}
+
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn device_link_installs_in_a_clean_home_and_moves_the_existing_mailbox_to_this_chat() {

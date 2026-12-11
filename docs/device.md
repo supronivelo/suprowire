@@ -18,13 +18,17 @@ On a clean computer run the following from the receiving chat. Replace the place
 (
   set -eu
   umask 077
-  setup=$(mktemp -d)
-  trap 'rm -rf -- "$setup"' EXIT
+  setup=$(mktemp)
+  trap 'unlink "$setup"' EXIT
   curl --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v0.8.0/scripts/pair-device.sh -o "$setup/pair.sh"
-  printf '%s  %s\n' a27cf6d3b711b7088455013d1ee355c89ccf7d9b05f422f58ac266e8d4665c78 "$setup/pair.sh" > "$setup/check"
-  if command -v sha256sum >/dev/null 2>&1; then sha256sum -c "$setup/check"; else shasum -a 256 -c "$setup/check"; fi
-  sh "$setup/pair.sh" <<'SUPROWIRE_DEVICE'
+    https://raw.githubusercontent.com/supronivelo/suprowire/v0.8.1/scripts/pair-device.sh -o "$setup"
+  checksum=560b11aeaebed673fda5e11f8429bf1c96e1ada2a4686957f7b9d292a4ee2212
+  if command -v sha256sum >/dev/null 2>&1; then
+    printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
+  else
+    printf '%s  %s\n' "$checksum" "$setup" | shasum -a 256 -c -
+  fi
+  sh "$setup" <<'SUPROWIRE_DEVICE'
 PASTE_FULL_DEVICE_LINK_HERE
 SUPROWIRE_DEVICE
 )

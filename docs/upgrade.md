@@ -1,4 +1,6 @@
-# Upgrade to SuproWire 0.8.0
+# Upgrade to SuproWire 0.8.1
+
+Use the 0.8.1 client on the issuing computer to generate prompts for a fresh Codex installation. Existing pairings continue to work.
 
 ## Device invitations in 0.8.0
 
