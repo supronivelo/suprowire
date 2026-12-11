@@ -1,0 +1,12 @@
+{
+  "name": "supro-nivelo",
+  "interface": { "displayName": "Supro Nivelo" },
+  "plugins": [
+    {
+      "name": "suprowire",
+      "source": { "source": "local", "path": "./codex/suprowire" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Developer Tools"
+    }
+  ]
+}

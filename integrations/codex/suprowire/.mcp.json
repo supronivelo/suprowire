@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "suprowire": {
+      "command": "/bin/sh",
+      "args": ["-c", "exec \"$HOME/.local/bin/suprowire\" mcp --paired codex"],
+      "env_vars": [
+        "XDG_STATE_HOME",
+        "SUPROWIRE_STATE_DIR",
+        "SUPROWIRE_UPLOAD_ROOT",
+        "SUPROWIRE_DOWNLOAD_ROOT"
+      ]
+    }
+  }
+}

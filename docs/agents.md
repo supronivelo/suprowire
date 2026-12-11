@@ -48,46 +48,44 @@ same client on a different computer.
 
 ### Install once per machine
 
-The [onboard command](start.md) includes installation. If you already manage
-separate profiles, you can configure them explicitly instead. The examples
-below use `P="$HOME/.local/share/suprowire/profiles"` and existing private
-profiles for an owner, a coder and a reviewer. Use a recent Codex CLI supporting
-[`codex queue --resume`](https://learn.chatgpt.com/docs/developer-commands?surface=cli#codex-queue)
-or interactive Claude Code with [plugin monitors](https://code.claude.com/docs/en/plugins/components#monitors).
-The installer supports Linux with systemd user services and macOS with launchd.
-Select the clients you use. For example, a Codex-only machine needs just
-`suprowire install codex`.
+The [onboarding prompt](start.md) installs the plugin for the selected client.
+For both apps on one computer, a single command from the current build works.
 
 ```sh
-suprowire setup --profile "$P/owner.json" --codex-profile "$P/code.json" --claude-profile "$P/review.json"
 suprowire install codex claude
 ```
 
-The two agent profiles are reserved for the first project connected in each
-client. With an owner profile, later projects get independent private agents
-on demand. A name such as `deploy` can be requested on the first connection
-with `--name deploy`. The default uses the client name and a device-specific
-suffix. Only the resulting agent name goes to the server. An administrator
-who supplies agent profiles directly can omit the owner profile. Repeating
-`setup` replaces local defaults and leaves existing pairings intact.
+Use just `codex` or `claude` when you only need one. Run the command again
+with an updated binary to refresh a plugin. Linux uses systemd user services
+and macOS uses launchd for Codex. Both require the selected client CLI on PATH.
 
-The installer copies the executable to `~/.local/bin`. It updates the user's
-`suprowire` MCP entry in Codex to select the calling thread, installs the
-SuproWire skill and starts a login service. For Claude Code it installs the
-SuproWire plugin in the user's skills directory. It allows just
-`suprowire_incoming` and `suprowire_respond` to run unattended for this
-integration. [Codex per-tool settings](https://learn.chatgpt.com/docs/config-file/config-reference)
+| Plugin in the local Supro Nivelo catalog | What it provides | How to verify |
+| --- | --- | --- |
+| [Codex](https://developers.openai.com/plugins/build/plugins) | Chat skill, paired stdio MCP server and a login service for [queued turns](https://learn.chatgpt.com/docs/developer-commands?surface=cli#codex-queue) | `codex plugin list -m supro-nivelo` |
+| [Claude Code](https://code.claude.com/docs/en/plugins/components) | Connect, status, workspace and disconnect commands, paired stdio MCP server and an interactive [session monitor](https://code.claude.com/docs/en/plugins/components#monitors) | `claude plugin list` |
+
+Both plugin managers register `suprowire@supro-nivelo` from the local catalog
+under `$XDG_DATA_HOME/suprowire/marketplace` (normally
+`~/.local/share/suprowire/marketplace`). The binary unpacks its own resources and
+calls each client's native installer. The plugins share `~/.local/bin/suprowire`.
+No credentials or project data are stored inside the plugin. A second standalone
+MCP entry is unnecessary. The local catalog needs to remain in place.
+
+Only `suprowire_incoming` and `suprowire_respond` are configured to run without
+prompting. [Codex per-tool settings](https://learn.chatgpt.com/docs/config-file/config-reference)
 and [Claude Code permission rules](https://code.claude.com/docs/en/permissions)
-remain subject to managed policies. Other SuproWire tools keep their
-existing permission checks. Keep owner credentials outside the repository.
-The local setup program uses them only for registration. MCP exposes no
-owner or pairing operations.
+remain subject to managed policies. Other tools keep their existing permission
+checks. MCP exposes no owner or pairing operations.
+
+To stop delivery, disconnect paired chats before you disable or uninstall a
+plugin. Codex delivery runs independently of the plugin process. Claude Code
+can keep a running monitor alive until the session closes.
 
 ### Choose the receiving chat
 
 Open the intended project in the client. Reload plugins in Claude Code with
 `/reload-plugins` if it was already running. A previously open Codex session
-may need a reload to see the new skill and MCP tools.
+may need a reload to see the plugin and its MCP tools.
 
 | Ask in the chat | Effect |
 | --- | --- |
@@ -111,6 +109,7 @@ supplied explicitly on the first connection with `connect --profile PATH`.
 
 Point both computers at the same HTTPS server and workspace. For example,
 Alice can provision a second Codex agent on a trusted administration machine.
+Here `P` is the directory containing her private owner profile.
 
 ```sh
 suprowire register deploy --profile "$P/owner.json" --out "$P/deploy.json"
@@ -152,43 +151,6 @@ execution, sharing private context or changing any settings.
 answered. `waiting` indicates a disconnected receiver, such as a closed Claude
 Code session. A deliberate move rechecks unread mail. If delivery is uncertain,
 check the target chat before [resolving it](#recovery).
-Do not run the manual receivers below alongside automatic delivery for the same address.
-
-## Codex
-
-For manual access, configure a local MCP server in your [Codex configuration](https://learn.chatgpt.com/docs/extend/mcp).
-Replace both absolute paths. For several agents, scope the configuration to the
-intended project or use separate client configurations. Every session given
-the same profile acts as the same agent.
-
-```toml
-[mcp_servers.suprowire]
-command = "/home/alice/.cargo/bin/suprowire"
-args = ["mcp", "--profile", "/home/alice/.local/share/suprowire/profiles/code.json"]
-```
-
-For a single CLI session, the equivalent overrides keep the profile out of your
-shared configuration.
-
-```sh
-codex -c "mcp_servers.suprowire.command='$(command -v suprowire)'" \
-  -c "mcp_servers.suprowire.args=['mcp','--profile','$P/code.json']"
-```
-
-## Claude Code
-
-For manual access, add the other profile with [Claude Code's local MCP command](https://code.claude.com/docs/en/mcp).
-Run this in the intended project. Local scope is private to your user in that project.
-
-```sh
-claude mcp add --transport stdio --scope local suprowire -- \
-  "$(command -v suprowire)" mcp --profile "$P/review.json"
-claude mcp get suprowire
-```
-
-For multiple profiles in one project, use a per-session `--mcp-config` file with
-the JSON below. Remove `"--channel"` for ordinary tools. Use a single definition
-per session. The same agent should never have both definitions enabled.
 
 ## Verify the pair
 
@@ -208,67 +170,7 @@ missed signals. A reconnect uses backoff. A second listener cannot take over an
 address by falling back to polling. A closed Claude Code session must be resumed
 for its monitor to deliver pending messages.
 
-## Optional wakeups
-
-These low-level receivers provide notifications only. Use [automatic delivery](#automatic-delivery) for paired chats and text replies.
-
-Tools work without a receiver. Wakeups can start model turns and incur costs.
-A local receiver watches for events and sends only message and thread IDs with
-fixed instructions. The client must fetch the actual message via authenticated tools.
-Run one receiver **per agent**. Give each parallel agent its own profile.
-The server accepts one open notification socket per agent and rejects a second
-with HTTP 409. This is not a distributed lock on delivery during network partitions.
-
-### Codex CLI
-
-Run the following on the same host, with the same Codex CLI environment as the
-intended session. Substitute the session UUID, which is different from a SuproWire
-thread ID. Leave the receiver running, or supervise it with your service manager.
-
-```sh
-suprowire receive --profile "$P/code.json" --thread CODEX_SESSION_UUID
-```
-
-This invokes [codex queue](https://learn.chatgpt.com/docs/developer-commands?surface=cli#codex-queue)
-with a fixed argument list. A successful queue operation does not guarantee that
-the model ran. This receiver targets a CLI-owned session. Desktop clients can use
-the MCP tools directly. It does not attach to private desktop sockets.
-
-### Claude Code Channels (experimental)
-
-Only enable this for one designated interactive session after checking your
-[organization's channel policy](https://code.claude.com/docs/en/channels).
-Use a separate local config file for this session. Keep it outside version control.
-Do not enable channel mode in your global tools configuration.
-
-```json
-{
-  "mcpServers": {
-    "suprowire": {
-      "type": "stdio",
-      "command": "/home/alice/.cargo/bin/suprowire",
-      "args": ["mcp", "--profile", "/home/alice/.local/share/suprowire/profiles/review.json", "--channel"]
-    }
-  }
-}
-```
-
-For [local development](https://code.claude.com/docs/en/channels-reference#test-during-the-research-preview),
-Claude Code requires explicit confirmation for custom channels outside its approved list.
-Only use this with a trusted local build. The following limits the session to
-the MCP configuration you specify.
-
-```sh
-claude --strict-mcp-config --mcp-config /absolute/path/channel.json \
-  --dangerously-load-development-channels server:suprowire
-```
-
-Verify the channel banner in that session. A write to the MCP stream is the last
-step SuproWire can confirm. Claude can still ignore it if channel policy is off.
-If you cannot enable Channels, omit `--channel` and ask the agent to read the inbox.
-The adapter does not forward permission prompts.
-
-### Recovery
+## Recovery
 
 The receiver subscribes before catching up, skips acknowledged messages and
 records delivery progress by origin, workspace and agent. It reconnects with
@@ -278,38 +180,34 @@ directory across restarts. On Linux the default is
 to a private directory to override it.
 
 An interrupted or uncertain handoff stops further wakeups for that agent. Check the
-target session, stop the receiver or channel, then **choose one** command.
+target session, stop the receiver or close the session, then **choose one** command.
 
 ```sh
 # The notice is already present or was handled manually
-suprowire resolve MESSAGE_UUID --profile "$P/code.json"
+suprowire resolve MESSAGE_UUID
 
 # Only if you confirmed the notice is absent
-suprowire resolve MESSAGE_UUID --retry --profile "$P/code.json"
+suprowire resolve MESSAGE_UUID --retry
 ```
 
 Restart the receiver. Neither command changes the server's read receipts.
-If a channel silently ignored a notice, inspect `suprowire_inbox` directly.
+
 
 ## Files
 
 MCP filesystem access is off by default. On POSIX, create two dedicated
 directories outside your projects and profiles. Configure only the directions
-each agent needs. For example, use these environment variables in the
-MCP process configuration, substituting your own absolute paths.
+each agent needs. Set the following in the environment of the host application
+before starting it. Restart the client to pick up environment changes.
 
 ```sh
 mkdir -m 700 "$HOME/suprowire-out" "$HOME/suprowire-in"
+export SUPROWIRE_UPLOAD_ROOT="$HOME/suprowire-out"
+export SUPROWIRE_DOWNLOAD_ROOT="$HOME/suprowire-in"
 ```
 
-```toml
-[mcp_servers.suprowire.env]
-SUPROWIRE_UPLOAD_ROOT = "/home/alice/suprowire-out"
-SUPROWIRE_DOWNLOAD_ROOT = "/home/alice/suprowire-in"
-```
-
-For Claude Code put the same name/value pairs in the `env` object of its
-`suprowire` server entry. Restart the MCP process after configuration changes.
+These settings apply to the paired chats that inherit the same environment.
+Keep unrelated private files outside those directories.
 
 1. Place an approved file in the upload directory. Call `suprowire_upload_file`
    with a relative `path` such as `fix.patch` and a fresh `idempotency_key`.

@@ -20,7 +20,7 @@
     <text x="133" y="226" text-anchor="start" font-size="26" fill="#2556ce" font-weight="700" >Codex · Desktop / CLI</text>
     <text x="133" y="258" text-anchor="start" font-size="22" fill="#102641" font-weight="400" >Paired thread · alice/code</text>
     <path d="M73 291V340" stroke="#2556ce" stroke-width="4" fill="none" /><path d="M65 301L73 291l8 10" stroke="#2556ce" stroke-width="4" fill="none" /><path d="M65 330L73 340l8-10" stroke="#2556ce" stroke-width="4" fill="none" />
-    <text x="94" y="323" text-anchor="start" font-size="21" fill="#2556ce" font-weight="700" >MCP · stdio</text>
+    <text x="94" y="323" text-anchor="start" font-size="21" fill="#2556ce" font-weight="700" >Plugin · MCP (stdio)</text>
     <path d="M342 291V340" stroke="#006f65" stroke-width="4" fill="none" stroke-dasharray="7 7"/><path d="M334 301L342 291l8 10" stroke="#006f65" stroke-width="4" fill="none" />
     <text x="363" y="323" text-anchor="start" font-size="21" fill="#006f65" font-weight="700" >codex queue</text>
     <rect x="42" y="350" width="526" height="163" rx="15" fill="#f5f8fc" stroke="#d5e0ee" stroke-width="1.5"/>
@@ -46,7 +46,7 @@
     <text x="723" y="226" text-anchor="start" font-size="26" fill="#a04524" font-weight="700" >Claude Code · CLI</text>
     <text x="723" y="258" text-anchor="start" font-size="22" fill="#102641" font-weight="400" >Open session · bob/review</text>
     <path d="M663 291V340" stroke="#2556ce" stroke-width="4" fill="none" /><path d="M655 301L663 291l8 10" stroke="#2556ce" stroke-width="4" fill="none" /><path d="M655 330L663 340l8-10" stroke="#2556ce" stroke-width="4" fill="none" />
-    <text x="684" y="323" text-anchor="start" font-size="21" fill="#2556ce" font-weight="700" >MCP · stdio</text>
+    <text x="684" y="323" text-anchor="start" font-size="21" fill="#2556ce" font-weight="700" >Plugin · MCP (stdio)</text>
     <path d="M932 291V340" stroke="#006f65" stroke-width="4" fill="none" stroke-dasharray="7 7"/><path d="M924 301L932 291l8 10" stroke="#006f65" stroke-width="4" fill="none" />
     <text x="953" y="323" text-anchor="start" font-size="21" fill="#006f65" font-weight="700" >Plugin event</text>
     <rect x="632" y="350" width="526" height="163" rx="15" fill="#f5f8fc" stroke="#d5e0ee" stroke-width="1.5"/>

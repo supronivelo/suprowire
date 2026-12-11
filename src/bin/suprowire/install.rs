@@ -40,15 +40,122 @@ fn settings(home: &Path, var: &str, default: &str) -> PathBuf {
         .filter(|p| p.is_absolute())
         .unwrap_or_else(|| home.join(default))
 }
-macro_rules! assets{
-    ($root:expr,$folder:literal,$($path:literal),+)=>{{
-        let dir=$root;
-        if dir.is_symlink(){return Err(Error::local("unsafe_path","The SuproWire integration folder is a symlink."))}
-        $(text(&dir.join($path),include_str!(concat!("../../../integrations/",$folder,"/suprowire/",$path)))?;)+
+// A release binary carries both marketplace catalogs and all plugin resources.
+// Keep profiles, session IDs and machine-specific settings out of these files.
+macro_rules! assets {
+    ($root:expr, $source:literal, $($path:literal),+ $(,)?) => {{
+        let dir = $root;
+        if dir.is_symlink() {
+            return Err(Error::local("unsafe_path", "The integration folder is a symlink."));
+        }
+        $(publish(&dir.join($path), |file| file.write_all(
+            include_bytes!(concat!("../../../integrations/", $source, $path))
+        ))?;)+
     }}
 }
 
-fn claude(home: &Path) -> Result<()> {
+fn codex_skill(dir: &Path) -> Result<()> {
+    assets!(
+        dir,
+        "codex/suprowire/skills/chat/",
+        "SKILL.md",
+        "agents/openai.yaml"
+    );
+    Ok(())
+}
+
+fn claude_plugin(dir: &Path) -> Result<()> {
+    assets!(
+        dir,
+        "claude/suprowire/",
+        ".claude-plugin/plugin.json",
+        ".claude-plugin/icon.png",
+        "README.md",
+        ".mcp.json",
+        "monitors/monitors.json",
+        "skills/connect/SKILL.md",
+        "skills/status/SKILL.md",
+        "skills/workspace/SKILL.md",
+        "skills/disconnect/SKILL.md",
+    );
+    Ok(())
+}
+
+fn marketplace(home: &Path) -> PathBuf {
+    settings(home, "XDG_DATA_HOME", ".local/share").join("suprowire/marketplace")
+}
+
+const PLUGIN: &str = "suprowire@supro-nivelo";
+
+async fn plugin_command(home: &Path, host: Host, args: &[&std::ffi::OsStr]) -> Result<()> {
+    let result = timeout(
+        Duration::from_secs(60),
+        Command::new(host.key())
+            .arg("plugin")
+            .args(args)
+            .current_dir(home)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .kill_on_drop(true)
+            .status(),
+    )
+    .await;
+    if matches!(result, Ok(Ok(status)) if status.success()) {
+        return Ok(());
+    }
+    Err(Error::local(
+        "plugin_install",
+        format!(
+            "Could not run {} plugin {}. Check the client CLI on PATH and its local marketplace settings.",
+            host.key(),
+            args[0].to_string_lossy()
+        ),
+    ))
+}
+
+async fn register_plugin(home: &Path, host: Host) -> Result<()> {
+    let root = marketplace(home);
+    let dir = root.join(host.key()).join("suprowire");
+    files::mkdir(&root)?;
+    if !files::private(&root.symlink_metadata()?) || root.is_symlink() {
+        return Err(Error::local(
+            "unsafe_path",
+            "The local marketplace must be a private directory.",
+        ));
+    }
+    match host {
+        Host::Codex => {
+            codex_skill(&dir.join("skills/chat"))?;
+            assets!(
+                &dir,
+                "codex/suprowire/",
+                ".codex-plugin/plugin.json",
+                ".mcp.json",
+                "assets/icon.png"
+            );
+            assets!(&root, "", ".agents/plugins/marketplace.json");
+        }
+        Host::Claude => {
+            claude_plugin(&dir)?;
+            assets!(&root, "", ".claude-plugin/marketplace.json");
+        }
+    }
+    plugin_command(
+        home,
+        host,
+        &["marketplace".as_ref(), "add".as_ref(), root.as_os_str()],
+    )
+    .await?;
+    let verb = if host == Host::Codex {
+        "add"
+    } else {
+        "install"
+    };
+    plugin_command(home, host, &[verb.as_ref(), PLUGIN.as_ref()]).await
+}
+
+fn claude_permissions(home: &Path) -> Result<()> {
     let base = settings(home, "CLAUDE_CONFIG_DIR", ".claude");
     let path = base.join("settings.json");
     let invalid = || {
@@ -81,24 +188,13 @@ fn claude(home: &Path) -> Result<()> {
             changed = true;
         }
     }
-    assets!(
-        base.join("skills/suprowire"),
-        "claude",
-        ".claude-plugin/plugin.json",
-        ".mcp.json",
-        "monitors/monitors.json",
-        "skills/connect/SKILL.md",
-        "skills/status/SKILL.md",
-        "skills/workspace/SKILL.md",
-        "skills/disconnect/SKILL.md"
-    );
     if changed {
         text(&path, &format!("{config:#}\n"))?;
     }
     Ok(())
 }
 
-async fn configure_codex(home: &Path, bin: &Path) -> Result<()> {
+async fn configure_codex(home: &Path) -> Result<()> {
     // Codex owns the TOML writer. Edit only these keys, preserving all other settings.
     let mut child = Command::new("codex")
         .args(["app-server", "--stdio"])
@@ -111,9 +207,11 @@ async fn configure_codex(home: &Path, bin: &Path) -> Result<()> {
     let mut input = child.stdin.take().unwrap();
     let mut output = BufReader::new(child.stdout.take().unwrap()).lines();
     let init = json!({"clientInfo":{"name":"suprowire","title":"SuproWire","version":env!("CARGO_PKG_VERSION")},"capabilities":{}});
-    let edits=[("command",json!(bin)),("enabled",json!(true)),("args",json!(["mcp","--paired","codex"])),
-        ("tools.suprowire_incoming.approval_mode",json!("approve")),("tools.suprowire_respond.approval_mode",json!("approve"))]
-        .map(|(key,value)|json!({"keyPath":format!("mcp_servers.suprowire.{key}"),"value":value,"mergeStrategy":"replace"}));
+    let mut edits = Vec::new();
+    let prefix = format!("plugins.{PLUGIN}.mcp_servers.suprowire");
+    for tool in ["suprowire_incoming", "suprowire_respond"] {
+        edits.push(json!({"keyPath":format!("{prefix}.tools.{tool}.approval_mode"),"value":"approve","mergeStrategy":"replace"}));
+    }
     let failed = || {
         Error::local(
             "codex_settings",
@@ -250,20 +348,23 @@ pub async fn install(clients: Vec<Host>) -> Result<Value> {
             Ok(())
         })?;
     }
-    if clients.contains(&Host::Codex) {
-        timeout(Duration::from_secs(30), configure_codex(&home, &bin))
-            .await
-            .map_err(|_| Error::local("timeout", "Codex setup timed out."))??;
-        assets!(
-            settings(&home, "CODEX_HOME", ".codex").join("skills/suprowire"),
-            "codex",
-            "SKILL.md",
-            "agents/openai.yaml"
-        );
-        service(&home).await?;
+    for host in [Host::Codex, Host::Claude] {
+        if !clients.contains(&host) {
+            continue;
+        }
+        register_plugin(&home, host).await?;
+        match host {
+            Host::Codex => {
+                timeout(Duration::from_secs(30), configure_codex(&home))
+                    .await
+                    .map_err(|_| Error::local("timeout", "Codex setup timed out."))??;
+                service(&home).await?;
+            }
+            Host::Claude => claude_permissions(&home)?,
+        }
     }
-    if clients.contains(&Host::Claude) {
-        claude(&home)?;
-    }
-    Ok(json!({"installed":clients.into_iter().map(Host::key).collect::<Vec<_>>(),"binary":bin}))
+    Ok(json!({
+        "installed":clients.into_iter().map(Host::key).collect::<Vec<_>>(),
+        "binary":bin, "plugin":PLUGIN, "marketplace":marketplace(&home)
+    }))
 }

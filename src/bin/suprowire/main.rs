@@ -198,7 +198,7 @@ enum Command {
         #[command(flatten)]
         message: Message,
     },
-    /// Install chat skills, paired MCP, scoped response permissions and automatic delivery.
+    /// Install native client plugins, paired MCP and automatic delivery.
     Install {
         #[arg(required = true)]
         clients: Vec<Host>,

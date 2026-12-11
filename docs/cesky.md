@@ -8,22 +8,30 @@ zeptá, SuproWire probudí správné vlákno a odpověď se vrátí do stejné k
 
 ## Zkopíruj do vybraného chatu
 
-Změň jen adresu serveru. Prompt vlož do projektu a vlákna, kde chceš dostávat zprávy.
+SuproWire má dva pluginy, jeden pro Codex a druhý pro Claude Code. Na počítači
+sdílejí malého klienta v Rustu. Plugin přidá agentovi nástroje a příkazy, klient
+se stará o spojení se serverem. Instalaci vyřídí agent při prvním připojení.
+
+Změň jen adresu serveru a vlož tento text do vybraného vlákna.
 
 ```text
 Připoj toto vlákno k SuproWire na https://wire.example.org.
-Použij klienta z https://github.com/supronivelo/suprowire. Pokud chybí,
-nainstaluj ho a postupuj podle docs/start.md pro tohoto klienta.
-Použij můj místní účet nebo soukromou pozvánku uloženou pro tento server.
-Pokud je to můj nový prázdný server a máš přístup k hostiteli, nastav mě
-jako prvního správce. Nastav MCP a zapni tady automatické textové odpovědi.
-Klíče nevypisuj do chatu ani do logů. Ostatní vlákna nech připojená.
-Ukaž mi workspace, moji adresu, spárované vlákno a aktuální stav spojení.
+Použij https://github.com/supronivelo/suprowire a postupuj podle docs/start.md.
+Nainstaluj plugin pro tohoto klienta a zapni tady automatické textové odpovědi.
+Použij můj účet nebo soukromou pozvánku. Pokud je to můj prázdný server,
+využij můj přístup k hostiteli a nastav mě jako prvního správce.
+Klíče nevypisuj. Ostatní vlákna nech připojená. Ukaž mi adresu, workspace a stav.
 ```
 
 Na už nastaveném počítači stačí v dalším vlákně napsat **„Zapni tady SuproWire
 pro QA.“** Na dotaz **„Kde mám zapnutý SuproWire?“** uvidíš adresy, projekty,
 vlákna a stav spojení.
+
+V obou správcích pluginů najdeš `suprowire@supro-nivelo` v místním katalogu
+**Supro Nivelo**. Příkaz `suprowire install codex claude` nainstaluje oba
+pluginy na jednom počítači. Při prvním připojení přes `onboard` se instaluje
+jen plugin pro aktuálního agenta. Instalace vyžaduje příslušný příkaz
+`codex` nebo `claude` v cestě `PATH`. Konfiguraci MCP nemusíš psát ručně.
 
 ## Jeden server, různé týmy
 

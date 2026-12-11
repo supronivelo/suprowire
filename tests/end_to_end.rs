@@ -1474,10 +1474,98 @@ async fn same_checkout_on_two_devices_gets_different_default_addresses() {
     assert_ne!(addresses[0], addresses[1]);
 }
 
+// The test runner never uses a real plugin manager or a user's login service.
+// Check the native commands and the actual on-disk catalogs they receive.
+#[cfg(target_os = "linux")]
+fn plugin_managers(root: &Path) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let bin = root.join("test-bin");
+    fs::create_dir(&bin).unwrap();
+    let script = r#"#!/bin/sh
+set -eu
+host=${0##*/}
+printf '%s %s\n' "$host" "$*" >> "$HOME/commands"
+if [ "$1" = app-server ]; then
+    read -r line
+    echo '{"id":1,"result":{}}'
+    read -r line
+    read -r line
+    printf '%s\n' "$line" > "$HOME/edits"
+    echo '{"id":2,"result":{"status":"ok"}}'
+    exit 0
+fi
+case "$host:$*" in
+    "systemctl:--user daemon-reload"|"systemctl:--user enable suprowire.service"|"systemctl:--user restart suprowire.service") ;;
+    "claude:plugin marketplace add "* ) test -f "$4/.claude-plugin/marketplace.json" ;;
+    "codex:plugin marketplace add "* ) test -f "$4/.agents/plugins/marketplace.json" ;;
+    "codex:plugin add suprowire@supro-nivelo"|"claude:plugin install suprowire@supro-nivelo") ;;
+    *) exit 1 ;;
+esac
+"#;
+    for name in ["claude", "codex", "systemctl"] {
+        let path = bin.join(name);
+        fs::write(&path, script).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    bin
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn codex_installs_a_real_marketplace_without_a_second_mcp_or_skill() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+    let bin = plugin_managers(root);
+    let response = value(
+        command(CLI, root)
+            .env("HOME", root)
+            .env("XDG_DATA_HOME", root.join("data here"))
+            .env("XDG_CONFIG_HOME", root.join(".config"))
+            .env("CODEX_HOME", root.join(".codex"))
+            .env("PATH", bin)
+            .args(["install", "codex"]),
+    )
+    .await;
+    assert_eq!(response["plugin"], "suprowire@supro-nivelo");
+    let market = Path::new(response["marketplace"].as_str().unwrap());
+    let json_file = |p: &Path| serde_json::from_slice::<Value>(&fs::read(p).unwrap()).unwrap();
+    let entry = json_file(&market.join(".agents/plugins/marketplace.json"));
+    let plugin = market.join(entry["plugins"][0]["source"]["path"].as_str().unwrap());
+    let manifest = json_file(&plugin.join(".codex-plugin/plugin.json"));
+    assert_eq!(manifest["name"], "suprowire");
+    let mcp = json_file(&plugin.join(manifest["mcpServers"].as_str().unwrap()));
+    assert_eq!(mcp["mcpServers"]["suprowire"]["command"], "/bin/sh");
+    let env = mcp["mcpServers"]["suprowire"]["env_vars"]
+        .as_array()
+        .unwrap();
+    assert!(env.contains(&json!("SUPROWIRE_STATE_DIR")) && env.contains(&json!("XDG_STATE_HOME")));
+    assert!(plugin.join("skills/chat/SKILL.md").is_file());
+    assert!(!root.join(".codex/skills/suprowire").exists());
+    let edits = json_file(&root.join("edits"));
+    let edits = edits["params"]["edits"].as_array().unwrap();
+    assert_eq!(edits.len(), 2);
+    for (edit, tool) in edits
+        .iter()
+        .zip(["suprowire_incoming", "suprowire_respond"])
+    {
+        assert_eq!(
+            edit["keyPath"],
+            format!(
+                "plugins.suprowire@supro-nivelo.mcp_servers.suprowire.tools.{tool}.approval_mode"
+            )
+        );
+        assert_eq!(edit["value"], "approve");
+    }
+    let log = fs::read_to_string(root.join("commands")).unwrap();
+    assert!(log.contains("codex plugin add suprowire@supro-nivelo"));
+    assert!(log.contains("systemctl --user restart suprowire.service"));
+}
+
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn claude_install_merges_only_delivery_permissions_and_is_repeatable() {
     let root = tempdir().unwrap();
+    let bin = plugin_managers(root.path());
     let dir = root.path().join(".claude");
     fs::create_dir(&dir).unwrap();
     let file = dir.join("settings.json");
@@ -1491,6 +1579,8 @@ async fn claude_install_merges_only_delivery_permissions_and_is_repeatable() {
             command(CLI, root.path())
                 .env("HOME", root.path())
                 .env("CLAUDE_CONFIG_DIR", &dir)
+                .env("XDG_DATA_HOME", root.path().join("data"))
+                .env("PATH", &bin)
                 .args(["install", "claude"]),
         )
         .await;
@@ -1501,7 +1591,18 @@ async fn claude_install_merges_only_delivery_permissions_and_is_repeatable() {
         json!({"theme":"dark","permissions":{"deny":["Other"],"allow":["Existing",
         "mcp__plugin_suprowire_suprowire__suprowire_incoming","mcp__plugin_suprowire_suprowire__suprowire_respond"]}})
     );
-    let plugin = dir.join("skills/suprowire");
+    let catalog = root.path().join("data/suprowire/marketplace");
+    assert!(!dir.join("skills/suprowire").exists());
+    let settings: Value =
+        serde_json::from_slice(&fs::read(catalog.join(".claude-plugin/marketplace.json")).unwrap())
+            .unwrap();
+    let plugin = catalog.join(settings["plugins"][0]["source"].as_str().unwrap());
+    let log = fs::read_to_string(root.path().join("commands")).unwrap();
+    assert_eq!(
+        log.matches("claude plugin install suprowire@supro-nivelo")
+            .count(),
+        2
+    );
     for path in [
         ".claude-plugin/plugin.json",
         ".mcp.json",
@@ -1900,6 +2001,7 @@ async fn onboarding_installs_claude_and_routes_two_sessions_in_one_checkout() {
     let lab = Lab::new().await;
     let guest = tempdir().unwrap();
     let root = guest.path();
+    let bin = plugin_managers(root);
     let invite = lab.cli("owner", &["invite", "bob"], b"").await;
     let join = invite["invitation"].as_str().unwrap();
     let first = Uuid::new_v4().to_string();
@@ -1907,6 +2009,7 @@ async fn onboarding_installs_claude_and_routes_two_sessions_in_one_checkout() {
     let session = |id: &str, args: &[&str]| {
         let mut cmd = session_cmd(root, "claude", id, args);
         cmd.env("HOME", root)
+            .env("PATH", &bin)
             .env("XDG_DATA_HOME", root.join("data"))
             .env("CLAUDE_CONFIG_DIR", root.join(".claude"));
         cmd
@@ -1923,7 +2026,7 @@ async fn onboarding_installs_claude_and_routes_two_sessions_in_one_checkout() {
     ];
     let result = success(execute(&mut session(&first, &args), join.as_bytes()).await);
     assert!(!String::from_utf8_lossy(&result).contains(join));
-    let plugin = root.join(".claude/skills/suprowire");
+    let plugin = root.join("data/suprowire/marketplace/claude/suprowire");
     for asset in [
         "skills/workspace/SKILL.md",
         "skills/connect/SKILL.md",

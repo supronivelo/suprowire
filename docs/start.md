@@ -3,13 +3,23 @@
 Use the [copy-and-paste prompt](../README.md#start-in-the-chat-you-want-to-connect)
 from the project and chat that should answer. The agent can handle these steps
 on Linux with a systemd user session or on macOS with launchd. It needs a recent
-Codex with `codex queue --resume` or interactive Claude Code with plugin monitors,
-access to this repository and permission to configure the current user's client.
+Codex with `codex plugin add` and `codex queue --resume`, or interactive Claude
+Code with `claude plugin install` and plugin monitors. The selected CLI must be
+on PATH. For a bundled CLI, add its trusted executable directory to PATH just
+for setup. Use the user's normal account, with access to this repository and
+permission to configure the chosen client.
 An ordinary Claude Desktop conversation cannot run the monitor.
 
 ## Install the client
 
-Use a trusted SuproWire checkout. From a matching Linux Compose host, copy the
+One Rust executable embeds both [native plugins](agents.md#install-once-per-machine).
+The command `suprowire onboard` installs the right one and pairs this chat. No
+manual marketplace registration, MCP configuration or background command is
+needed. For a machine with both apps, `suprowire install codex claude` can set
+up both in advance. Installation alone leaves every chat disconnected until
+the user chooses where to receive messages.
+
+Use the current repository build with native plugin support. From a matching Linux Compose host, copy the
 client out of the running service to a private temporary directory. Otherwise
 use Rust 1.95+, Cargo and a C compiler to build the client.
 
@@ -39,7 +49,7 @@ Use exactly one of these paths. The examples share `url`, set to the user's
 origin. If both client IDs are present, pass `--client codex` or `--client claude`
 for the actual chat. Never guess a session ID.
 
-- **Already configured here.** Use `suprowire onboard "$url"`. If the integration
+- **Already configured here.** Use `suprowire onboard "$url"`. If the plugin
   is already installed, `suprowire connect` is enough. Select the intended
   `--workspace shop` if several are available.
 - **My new Docker installation.** Verify that the deployment belongs to this user
@@ -78,7 +88,7 @@ to the local username when valid, otherwise `admin`. Override with
 
 ## Select and verify a chat
 
-`onboard` installs the integration for the current client, sets up MCP,
+`onboard` installs the plugin for the current client, sets up MCP,
 registers an agent and binds the current chat. It accepts all the destination
 options below. Use the installed `~/.local/bin/suprowire` for later changes.
 The client keeps the mapping of projects and chats on this computer.

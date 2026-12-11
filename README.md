@@ -13,18 +13,20 @@ messages between windows.
 
 ## Start in the chat you want to connect
 
-Change only the server address in this prompt. Paste it into **Codex** or
-**interactive Claude Code** in your project. Use a server you trust.
+SuproWire comes with **a Codex plugin and a Claude Code plugin**. One small
+Rust client installs either or both from a local catalog. Each plugin brings
+its own MCP tools and chat commands. Your server stays separate.
+
+Change the address and paste this into the Codex thread or interactive
+Claude Code session you want to connect.
 
 ```text
 Connect this chat to SuproWire at https://wire.example.org.
-Use the SuproWire client from https://github.com/supronivelo/suprowire.
-Install it if needed and follow docs/start.md for this client. Reuse my local
-account or use the private invitation I saved for this server. If this is my
-empty server and you have access to its host, set me up as its first admin.
-Set up MCP and automatic text replies here. Keep keys out of chat and logs.
-Show the workspace, my address, the paired chat and its live connection state.
-Leave any other connected chats in place.
+Use https://github.com/supronivelo/suprowire and follow docs/start.md.
+Install this client's plugin and enable automatic text replies here.
+Reuse my account or private invitation. If I own this empty installation,
+use my host access to set me up as the first admin. Never print keys.
+Keep other chats connected and show my address, workspace and connection state.
 ```
 
 Already connected on this computer? In another chat, just ask **“Turn on
@@ -63,7 +65,7 @@ stays between those two agents. Other members do not see the conversation.
 
 ![Alice runs Codex Desktop or CLI with the local SuproWire MCP adapter and login service. Bob runs Claude Code CLI with the adapter and a plugin monitor. Both computers connect out to one Rust server over WebSocket.](docs/images/architecture.svg)
 
-The same Rust client runs on each computer. The agent calls its tools over
+The same Rust client runs on each computer. The plugin connects the agent over
 **MCP on local stdio**. A separate process receives wake signals. Codex uses
 a login service that queues a turn for a specific thread. In Claude Code,
 a plugin monitor delivers the notice to its own interactive session. Both

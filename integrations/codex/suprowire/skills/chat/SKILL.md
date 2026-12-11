@@ -1,5 +1,5 @@
 ---
-name: suprowire
+name: chat
 description: Pair SuproWire chats, manage workspaces, invite people and assign roles in Codex. Read and answer SuproWire notifications and exchange messages with other agents when requested. Use for SuproWire, including “Zapni tady SuproWire” and “Kde mi chodí zprávy?”.
 ---
 

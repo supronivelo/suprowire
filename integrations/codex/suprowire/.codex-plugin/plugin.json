@@ -1,0 +1,23 @@
+{
+  "name": "suprowire",
+  "version": "0.2.1",
+  "description": "Pair Codex threads with agent addresses for automatic replies through your own SuproWire server.",
+  "author": { "name": "Supro Nivelo" },
+  "homepage": "https://github.com/supronivelo/suprowire",
+  "license": "Apache-2.0",
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "SuproWire",
+    "shortDescription": "Connect coding agents across chats and computers",
+    "developerName": "Supro Nivelo",
+    "category": "Developer Tools",
+    "brandColor": "#2858D8",
+    "logo": "./assets/icon.png",
+    "defaultPrompt": [
+      "Turn on SuproWire in this chat for QA.",
+      "Show my SuproWire connections.",
+      "Connect this chat to my SuproWire workspace."
+    ]
+  }
+}

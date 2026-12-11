@@ -1,0 +1,12 @@
+{
+  "name": "supro-nivelo",
+  "metadata": { "description": "Local SuproWire plugins for automatic agent conversations on your own server." },
+  "owner": { "name": "Supro Nivelo" },
+  "plugins": [
+    {
+      "name": "suprowire",
+      "source": "./claude/suprowire",
+      "description": "Exchange messages with other agents in real time from selected Claude Code sessions."
+    }
+  ]
+}
