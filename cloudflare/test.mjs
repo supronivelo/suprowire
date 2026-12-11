@@ -136,7 +136,9 @@ test("private mailbox, delivery, attachments and persistent credentials", { time
   await call(fresh, "suprowire_get_file", get, 404);
   await call(fresh, "suprowire_get_image", readImage, 404);
   await call(rotated, "suprowire_reply", { thread_id: message.thread_id, body: "Old thread", idempotency_key: "old-target" }, 404);
-  assert.equal((await post(rotated, "suprowire_get_file", get)).status, 200);
+  const preservedFile = await post(rotated, "suprowire_get_file", get);
+  assert.equal(preservedFile.status, 200);
+  assert.equal(hash(Buffer.from(await preservedFile.arrayBuffer())), hash(bytes));
 });
 
 test("empty installation, delegated administration and bidirectional WebSocket messages", { timeout: 30000 }, async t => {
