@@ -9,13 +9,12 @@ use clap::{Args, Subcommand};
 use serde_json::{Value, json};
 use std::{
     env,
-    io::{Read, Write},
+    io::Read,
     path::{Path, PathBuf},
 };
-use suprowire::{Error, Result, files, name, sha256, token};
+use suprowire::{Error, Result, name, sha256, token};
 
 #[derive(Args)]
-#[command(group(clap::ArgGroup::new("source").args(["first_stdin","first_file","invite_stdin","invite_file"])))]
 pub struct Onboard {
     /// Your SuproWire HTTPS origin (loopback HTTP is allowed).
     url: String,
@@ -24,12 +23,6 @@ pub struct Onboard {
     /// Read the installation proof from the host over a private pipe.
     #[arg(long)]
     first_stdin: bool,
-    #[arg(long)]
-    first_file: Option<PathBuf>,
-    #[arg(long)]
-    invite_stdin: bool,
-    #[arg(long)]
-    invite_file: Option<PathBuf>,
     /// First administrator's local username, overridden only at first setup.
     #[arg(long)]
     owner: Option<String>,
@@ -46,92 +39,59 @@ pub(crate) fn private_dir(url: &str) -> Result<PathBuf> {
         .ok_or_else(|| Error::invalid("home directory"))?;
     Ok(base.join("suprowire").join(&sha256(url)[..16]))
 }
-fn access_key(path: Option<&Path>) -> Result<String> {
-    if let Some(path) = path {
-        let mut value = String::new();
-        files::open(path, false)?
-            .take(256)
-            .read_to_string(&mut value)?;
-        if !token(value.trim()) {
-            return Err(Error::invalid("private setup file"));
-        }
-        Ok(value.trim().into())
-    } else {
-        crate::invitation(true)
-    }
-}
-
 pub async fn onboard(mut opts: Onboard) -> Result<Value> {
     let url = origin(&opts.url)?;
     let host = Host::detect(opts.destination.client)?;
     host.session(None)?;
-    let first = opts.first_stdin || opts.first_file.is_some();
-    let invited = opts.invite_stdin || opts.invite_file.is_some();
-    let requested = opts.destination.namespace.as_deref();
-    if requested.is_some_and(|s| !name(s))
-        || opts.destination.slot.as_deref().is_some_and(|s| !name(s))
-    {
-        return Err(Error::invalid("namespace or slot"));
-    }
+    let address = opts.destination.requested()?;
+    let requested = address
+        .map(|a| a.namespace)
+        .or(opts.destination.namespace.as_deref());
     let mut admin = None;
-    let ws = if let Some(ws) = pairing::namespace_for(&url, requested)?
-        && !invited
-        && !first
-    {
-        ws
-    } else if first || invited {
-        let key = access_key(opts.first_file.as_deref().or(opts.invite_file.as_deref()))?;
-        let root = private_dir(&url)?;
-        let (client, action, args, dir) = if first {
-            let owner = opts
-                .owner
-                .or_else(|| env::var("USER").ok().filter(|s| name(s)))
-                .unwrap_or_else(|| "admin".into());
-            if !name(&owner) {
-                return Err(Error::invalid("owner"));
-            }
-            let ws = requested.unwrap_or(suprowire::DEFAULT_NAMESPACE);
-            (
-                Client::new(&url, Some(key))?,
-                "claim",
-                json!({"namespace":ws,"owner":owner}),
-                ws.to_owned(),
-            )
-        } else {
-            let dir = format!("invite-{}", &sha256(&key)[..16]);
-            (
-                Client::new(&url, None)?,
-                "enroll",
-                json!({"invitation":key}),
-                dir,
-            )
-        };
-        let path = root.join(dir).join("owner.json");
+    let ws = if opts.first_stdin {
+        let mut input = String::new();
+        std::io::stdin().take(256).read_to_string(&mut input)?;
+        if !token(input.trim()) {
+            return Err(Error::invalid("installation proof"));
+        }
+        let owner = opts
+            .owner
+            .or_else(|| address.map(|a| a.owner.to_owned()))
+            .or_else(|| env::var("USER").ok().filter(|s| name(s)))
+            .unwrap_or_else(|| "admin".into());
+        if !name(&owner) || address.is_some_and(|a| a.owner != owner) {
+            return Err(Error::invalid("owner"));
+        }
+        let namespace = requested.unwrap_or(suprowire::DEFAULT_NAMESPACE);
+        let path = private_dir(&url)?.join(namespace).join("owner.json");
         if !path.try_exists()? {
-            profile::provision(&client, &path, action, args).await?;
+            let client = Client::new(&url, input.trim().into())?;
+            profile::provision(
+                &client,
+                &path,
+                "claim",
+                json!({"namespace":namespace,"owner":owner}),
+            )
+            .await?;
         }
         let saved = profile::load(&path)?;
         if saved.url != url {
             return Err(Error::invalid("saved server"));
         }
         let info = saved.call("me", json!({})).await?;
-        let ws = info["namespace"]
-            .as_str()
-            .filter(|s| name(s))
-            .ok_or_else(bad_response)?;
-        if requested.is_some_and(|w| w != ws) {
-            return Err(Error::invalid("invited namespace"));
-        }
-        if first && info["server_admin"] != true {
+        if info["namespace"] != namespace || info["owner"] != owner || info["server_admin"] != true
+        {
             return Err(Error::invalid("server administrator"));
         }
         pairing::remember_owner(&path, &info)?;
         admin = Some(info["server_admin"] == true);
-        ws.to_owned()
+        namespace.to_owned()
+    } else if let Some(ws) = pairing::namespace_for(&url, requested)? {
+        ws
     } else {
         return Err(Error::local(
             "setup_required",
-            "No account is configured for this server. On a new installation pipe suprowire-server first-key into onboard --first-stdin. Otherwise select --invite-file PATH or configure an existing profile.",
+            "No account is configured for this server. On a new installation pipe suprowire-server first-key into onboard --first-stdin. Otherwise pipe a membership link into suprowire join or configure an existing profile.",
         ));
     };
     opts.destination.namespace = Some(ws);
@@ -182,12 +142,8 @@ enum Management {
     Delete { name: String },
     /// List members and administrator roles for this namespace.
     Members,
-    /// Save a single-use invitation to a new private file, without printing its key.
-    Invite {
-        owner: String,
-        #[arg(long)]
-        out: PathBuf,
-    },
+    /// Create a ten-minute membership link and a copyable prompt (namespace admin).
+    Invite { owner: String },
     /// Set a member's role in this namespace.
     Role {
         owner: String,
@@ -313,23 +269,6 @@ pub async fn manage(options: Namespace, explicit: Option<&Path>) -> Result<Value
             pairing::remember_owner(&owner, &info)?;
             Ok(info)
         }
-        Management::Invite { owner, out } => {
-            if out.symlink_metadata().is_ok() {
-                return Err(Error::invalid("new invitation path"));
-            }
-            let dir = files::parent(&out);
-            files::mkdir(dir)?;
-            let mut file = tempfile::NamedTempFile::new_in(dir)?;
-            let info = client.call("invite", json!({"owner":owner})).await?;
-            let key = info["invitation"]
-                .as_str()
-                .filter(|s| token(s))
-                .ok_or_else(bad_response)?;
-            writeln!(file, "{key}")?;
-            files::publish(&file, &out)?;
-            Ok(
-                json!({"owner":owner,"namespace":info["namespace"],"expires_at":info["expires_at"],"file":out}),
-            )
-        }
+        Management::Invite { owner } => crate::invitation::invite(&client, &owner).await,
     }
 }

@@ -91,6 +91,70 @@ pub fn name(s: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-'))
 }
 
+pub fn origin(value: &str) -> Result<String> {
+    use std::net::{IpAddr, Ipv6Addr};
+    let bad = || {
+        Error::local(
+            "invalid_url",
+            "Use an HTTPS origin or an HTTP loopback origin.",
+        )
+    };
+    let value = value.strip_suffix('/').unwrap_or(value);
+    let (scheme, authority) = value.split_once("://").ok_or_else(bad)?;
+    if !matches!(scheme, "http" | "https") {
+        return Err(bad());
+    }
+    let (host, port) = if let Some(ip) = authority.strip_prefix('[') {
+        let (ip, suffix) = ip.split_once(']').ok_or_else(bad)?;
+        ip.parse::<Ipv6Addr>().map_err(|_| bad())?;
+        (
+            ip,
+            if suffix.is_empty() {
+                None
+            } else {
+                Some(suffix.strip_prefix(':').ok_or_else(bad)?)
+            },
+        )
+    } else {
+        let (host, port) = authority
+            .split_once(':')
+            .map_or((authority, None), |(h, p)| (h, Some(p)));
+        if host.is_empty()
+            || host.starts_with('.')
+            || host.contains("..")
+            || !host
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+        {
+            return Err(bad());
+        }
+        (host, port)
+    };
+    if let Some(p) = port
+        && (!p.bytes().all(|b| b.is_ascii_digit()) || p.parse::<u16>().unwrap_or(0) == 0)
+    {
+        return Err(bad());
+    }
+    if scheme == "http"
+        && !host.eq_ignore_ascii_case("localhost")
+        && !host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
+    {
+        return Err(bad());
+    }
+    Ok(value.to_ascii_lowercase())
+}
+
+/// The one-use proof stays in the URL fragment. Only a client can redeem it.
+pub fn member_link(url: &str, namespace: &str, owner: &str, proof: &str) -> Result<String> {
+    if !name(namespace) || !name(owner) || !token(proof) {
+        return Err(Error::invalid("member invitation"));
+    }
+    Ok(format!(
+        "{}/pair#join/{namespace}/{owner}/{proof}",
+        origin(url)?
+    ))
+}
+
 pub const DEFAULT_NAMESPACE: &str = "default";
 
 /// The short form always targets the default namespace, regardless of the
@@ -126,6 +190,15 @@ impl fmt::Display for Address<'_> {
             write!(f, "{}/{}/{}", self.owner, self.namespace, self.agent)
         }
     }
+}
+
+/// Slashes always denote a canonical address. A colon qualifies a name
+/// with its owner inside the sending agent's own namespace.
+pub fn recipient(s: &str) -> bool {
+    Address::parse(s).is_some()
+        || name(s)
+        || s.split_once(':')
+            .is_some_and(|(owner, agent)| name(owner) && name(agent))
 }
 
 pub fn token(s: &str) -> bool {

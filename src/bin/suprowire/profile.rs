@@ -43,7 +43,7 @@ pub fn load(path: &Path) -> Result<Client> {
     }
     Client::new(
         record["url"].as_str().unwrap(),
-        Some(record["token"].as_str().unwrap().into()),
+        record["token"].as_str().unwrap().into(),
     )
 }
 
@@ -67,11 +67,10 @@ fn confirmed(action: &str, args: &Value, result: &Value) -> Result<Value> {
         }
         Ok(json!({"namespace":ws,"agent":result["agent"],"role":"agent"}))
     } else if matches!(action, "enroll" | "claim" | "create_namespace") {
-        if action != "enroll"
-            && (args["namespace"] != ws
-                || result["role"] != "admin"
-                || (action == "claim"
-                    && (result["owner"] != args["owner"] || result["server_admin"] != true)))
+        if args["namespace"] != ws
+            || (action != "create_namespace" && args["owner"] != result["owner"])
+            || (action != "enroll" && result["role"] != "admin")
+            || (action == "claim" && result["server_admin"] != true)
         {
             return Err(bad_response());
         }
@@ -153,10 +152,10 @@ pub async fn provision(
     // A previous attempt may have committed before its response reached this device.
     // Only the private key written before that attempt can prove it succeeded.
     let response = if !created
-        && action == "redeem_device"
+        && matches!(action, "redeem_device" | "enroll")
         && matches!(&response, Err(e) if e.code == "invalid_invitation")
     {
-        let local = Client::new(&client.url, Some(record["token"].as_str().unwrap().into()))?;
+        let local = Client::new(&client.url, record["token"].as_str().unwrap().into())?;
         match local.call("me", json!({})).await {
             Err(e) if e.status == 401 => response,
             proof => proof,

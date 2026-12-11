@@ -73,7 +73,6 @@ impl Lab {
     async fn new() -> Self {
         let root = tempdir().unwrap();
         let server = || command(SERVER, root.path());
-        let invite = success(execute(server().args(["bootstrap", "team", "alice"]), b"").await);
         let mut child = server().args(["serve", "--port", "0"]).spawn().unwrap();
         let mut stderr = BufReader::new(child.stderr.take().unwrap()).lines();
         let ready = timeout(WAIT, stderr.next_line())
@@ -85,18 +84,19 @@ impl Lab {
             "http://{}",
             ready.strip_prefix("SuproWire listening on ").unwrap()
         );
+        let invite = success(
+            execute(
+                server().args(["bootstrap", "team", "alice", "--url", &url]),
+                b"",
+            )
+            .await,
+        );
         let lab = Self {
             _server: child,
             root,
             url,
         };
-        let identity = lab
-            .cli(
-                "owner",
-                &["enroll", "--url", &lab.url, "--invitation-stdin"],
-                &invite,
-            )
-            .await;
+        let identity = lab.cli("owner", &["enroll"], &invite).await;
         assert_eq!(identity["role"], "admin");
         lab.cli(
             "owner",
@@ -195,11 +195,11 @@ impl Lab {
 #[tokio::test]
 async fn two_people_four_agents_and_credentials_on_disk() {
     let lab = Lab::new().await;
-    let invite = success(execute(&mut lab.cmd("owner", &["invite", "bob", "--plain"]), b"").await);
+    let invite = lab.cli("owner", &["namespace", "invite", "bob"], b"").await;
     lab.cli(
         "bob",
-        &["enroll", "--url", &lab.url, "--invitation-stdin"],
-        &invite,
+        &["enroll"],
+        invite["link"].as_str().unwrap().as_bytes(),
     )
     .await;
     lab.cli(
@@ -328,7 +328,13 @@ async fn concurrent_retries_notify_once_and_revocation_disconnects() {
 async fn old_database_requires_explicit_selection() {
     let root = tempdir().unwrap();
     let cmd = || command(SERVER, root.path());
-    let args = ["bootstrap", "dev", "alice"];
+    let args = [
+        "bootstrap",
+        "dev",
+        "alice",
+        "--url",
+        "http://127.0.0.1:8787",
+    ];
     success(execute(cmd().args(args).args(["--db", "data/relay.sqlite3"]), b"").await);
     let rejected = execute(cmd().args(args), b"").await;
     assert!(!rejected.status.success());
@@ -479,7 +485,7 @@ async fn mcp_send_can_recover_a_lost_receipt_without_duplicate_mail() {
     suprowire::files::open(&profile, true).unwrap();
     fs::write(&profile, record.to_string()).unwrap();
 
-    let send = json!({"name":"suprowire_send","arguments":{"to":"alice/team/review","subject":"Hello","body":"Hi"}});
+    let send = json!({"name":"suprowire_send","arguments":{"to":"review","body":"Hi"}});
     let mut proxy = Mcp::new(&mut lab.cmd("proxy", &["mcp"]));
     proxy.call("initialize", json!({})).await;
     // Commit the first request, then drop the socket before the sender gets its receipt.
@@ -514,6 +520,8 @@ async fn mcp_send_can_recover_a_lost_receipt_without_duplicate_mail() {
     let mut retry = send.clone();
     retry["arguments"]["idempotency_key"] = retry_key;
     let replay = sender.call("tools/call", retry).await;
+    assert_eq!(original["recipient"], "alice/team/review");
+    assert_eq!(original["subject"], "Hi");
     assert_eq!(replay["result"]["structuredContent"]["message"], original);
     assert_eq!(replay["result"]["structuredContent"]["replayed"], true);
     let fresh = sender.call("tools/call", send).await;
@@ -1153,7 +1161,7 @@ async fn value(cmd: &mut Command) -> Value {
 async fn online(root: &Path, session: &str) {
     timeout(WAIT, async {
         loop {
-            let status = value(command(CLI, root).arg("status")).await;
+            let status = value(command(CLI, root).args(["status", "--diagnostic"])).await;
             if status["bindings"]
                 .as_array()
                 .unwrap()
@@ -1234,7 +1242,7 @@ async fn codex_to_codex_across_two_installations_and_three_projects() {
     let remote = |args: &[&str]| session_cmd(b, "codex", &right, args);
     value(&mut lab.cmd("owner", &["setup", "--codex-profile", "code"])).await;
     assert_eq!(
-        value(&mut agent(&left, &["connect", "--label", "Frontend"])).await["agent"],
+        value(&mut agent(&left, &["connect"])).await["agent"],
         "alice/team/code"
     );
     let other_agent = value(&mut agent(&extra, &["connect"])).await["agent"]
@@ -1352,7 +1360,7 @@ async fn codex_to_codex_across_two_installations_and_three_projects() {
         &["respond", next_id, "--ack-only"],
     ))
     .await;
-    let status = value(&mut agent(&replacement, &["status"])).await;
+    let status = value(&mut agent(&replacement, &["status", "--diagnostic"])).await;
     assert_eq!(status["bindings"].as_array().unwrap().len(), 2);
     assert!(!status.to_string().contains(&lab.key("owner")));
     assert_eq!(
@@ -1584,7 +1592,7 @@ async fn deleting_an_address_is_scoped_and_safe_to_retry_after_name_reuse() {
             .is_empty()
     );
     assert!(
-        value(command(CLI, root).arg("status")).await["bindings"]
+        value(command(CLI, root).args(["status", "--diagnostic"])).await["bindings"]
             .as_array()
             .unwrap()
             .is_empty()
@@ -1776,8 +1784,15 @@ async fn namespace_deletion_purges_only_one_registration_and_invalidates_its_rec
     lab.post("me", &lab.key("scratch-review"), "{}", &[], 410)
         .await;
     let enroll =
-        json!({"invitation":invitation["invitation"],"token":suprowire::new_token().unwrap()});
-    lab.post("enroll", "", &enroll.to_string(), &[], 403).await;
+        json!({"namespace":"scratch","owner":"bob","token":suprowire::new_token().unwrap()});
+    lab.post(
+        "enroll",
+        invitation["invitation"].as_str().unwrap(),
+        &enroll.to_string(),
+        &[],
+        403,
+    )
+    .await;
     for (table, field, key) in [
         ("threads", "id", &old["thread_id"]),
         ("messages", "id", &old["id"]),
@@ -1798,7 +1813,7 @@ async fn namespace_deletion_purges_only_one_registration_and_invalidates_its_rec
             .exists([])
             .unwrap()
     );
-    let status = value(command(CLI, root).arg("status")).await;
+    let status = value(command(CLI, root).args(["status", "--diagnostic"])).await;
     assert!(status["bindings"].as_array().unwrap().is_empty());
     assert_eq!(status["accounts"].as_array().unwrap().len(), 1);
     assert_eq!(
@@ -1825,7 +1840,7 @@ async fn namespace_deletion_purges_only_one_registration_and_invalidates_its_rec
         )
         .unwrap();
     assert_eq!(value(&mut admin(&delete)).await["changed"], false);
-    let status = value(command(CLI, root).arg("status")).await;
+    let status = value(command(CLI, root).args(["status", "--diagnostic"])).await;
     assert_eq!(status["bindings"][0]["session"], session);
     assert_eq!(status["accounts"].as_array().unwrap().len(), 2);
     assert_eq!(
@@ -1875,7 +1890,7 @@ async fn remote_deletion_removes_the_receiver_and_allows_explicit_pairing_again(
     elsewhere.env("SUPROWIRE_STATE_DIR", root.join("other-device"));
     assert_eq!(value(&mut elsewhere).await["changed"], true);
     timeout(WAIT, async {
-        while !value(&mut chat(&["status"])).await["bindings"]
+        while !value(&mut chat(&["status", "--diagnostic"])).await["bindings"]
             .as_array()
             .unwrap()
             .is_empty()
@@ -2164,8 +2179,6 @@ async fn empty_server_claim_roles_invitation_and_multiple_namespaces() {
         &url,
         "--namespace",
         "shop",
-        "--slot",
-        "coding",
         "--name",
         "dev",
         "--team",
@@ -2199,15 +2212,11 @@ async fn empty_server_claim_roles_invitation_and_multiple_namespaces() {
             .status
             .success()
     );
-    let invite = value(&mut alice(&[
-        "namespace",
-        "invite",
-        "bob",
-        "--out",
-        "join.key",
-    ]))
-    .await;
-    assert!(invite.get("invitation").is_none());
+    let invite = value(&mut alice(&["namespace", "invite", "bob"])).await;
+    let link = invite["link"].as_str().unwrap();
+    assert!(link.starts_with(&format!("{url}/pair#join/shop/bob/")));
+    assert!(invite["prompt"].as_str().unwrap().ends_with(link));
+    assert!(invite.get("invitation").is_none() && invite.get("file").is_none());
     let guest_dir = tempdir().unwrap();
     let id = Uuid::new_v4().to_string();
     let bob = |args: &[&str]| {
@@ -2216,23 +2225,19 @@ async fn empty_server_claim_roles_invitation_and_multiple_namespaces() {
         cmd
     };
     assert!(!execute(&mut bob(&join), &proof).await.status.success());
-    let file = root.join("join.key");
-    let file = file.to_str().unwrap();
-    let joined = value(&mut bob(&[
-        "onboard",
-        &url,
-        "--invite-file",
-        file,
-        "--slot",
-        "qa",
-        "--team",
-        "--name",
-        "review",
-        "--installed",
-    ]))
-    .await;
+    let joined: Value = serde_json::from_slice(&success(
+        execute(
+            &mut bob(&["join", "--team", "--name", "review", "--installed"]),
+            link.as_bytes(),
+        )
+        .await,
+    ))
+    .unwrap();
     assert_eq!(joined["agent"], "bob/shop/review");
-    assert_eq!(joined["server_admin"], false);
+    assert_eq!(
+        value(&mut bob(&["namespace", "me"])).await["server_admin"],
+        false
+    );
     assert_eq!(
         value(&mut alice(&["namespace", "me"])).await["server_admin"],
         true
@@ -2303,15 +2308,7 @@ async fn empty_server_claim_roles_invitation_and_multiple_namespaces() {
             root,
             "codex",
             &another,
-            &[
-                "connect",
-                "--namespace",
-                "studio",
-                "--slot",
-                "coding",
-                "--name",
-                "dev",
-            ],
+            &["connect", "--namespace", "studio", "--name", "dev"],
         )
         .env("XDG_DATA_HOME", root.join("keys")),
     )
@@ -2322,7 +2319,7 @@ async fn empty_server_claim_roles_invitation_and_multiple_namespaces() {
         value(&mut session_cmd(root, "codex", &another, &["contacts"])).await["contacts"],
         json!([])
     );
-    let status = value(&mut alice(&["status"])).await;
+    let status = value(&mut alice(&["status", "--diagnostic"])).await;
     assert_eq!(status["accounts"].as_array().unwrap().len(), 2);
     assert_eq!(
         value(&mut alice(&["namespace", "list"])).await["namespaces"]
@@ -2344,30 +2341,30 @@ async fn three_named_threads_in_the_same_project_route_independently() {
     let root = lab.root.path();
     value(&mut lab.cmd("owner", &["setup"])).await;
     let mut destinations = Vec::new();
-    for slot in ["coding", "qa", "marketing"] {
+    for role in ["coding", "qa", "marketing"] {
         let id = Uuid::new_v4().to_string();
         let data = value(&mut session_cmd(
             root,
             "codex",
             &id,
-            &["connect", "--slot", slot, "--name", slot, "--label", slot],
+            &["connect", &format!("alice/team/{role}")],
         ))
         .await;
-        assert_eq!(data["slot"], slot);
-        assert_eq!(data["agent"], format!("alice/team/{slot}"));
-        destinations.push((slot, id));
+        assert!(data.get("slot").is_none());
+        assert_eq!(data["agent"], format!("alice/team/{role}"));
+        destinations.push((role, id));
     }
     let _daemon = fake_codex(root);
     for (_, id) in &destinations {
         online(root, id).await;
     }
-    for (slot, id) in &destinations {
+    for (role, id) in &destinations {
         let sent = lab
             .cli(
                 "code",
                 &[
                     "send",
-                    &format!("alice/team/{slot}"),
+                    &format!("alice/team/{role}"),
                     "--subject",
                     "Task",
                     "--body",
@@ -2412,17 +2409,65 @@ async fn three_named_threads_in_the_same_project_route_independently() {
             1
         );
     }
+    let chat = |session: &str, args: &[&str]| session_cmd(root, "codex", session, args);
+    let qa = &destinations[1].1;
+    let original = value(&mut chat(qa, &["contacts"])).await;
+    value(&mut chat(qa, &["disconnect"])).await;
+    value(&mut chat(qa, &["connect", "alice/team/qa"])).await;
+    assert_eq!(
+        value(&mut chat(qa, &["contacts"])).await["agent_id"],
+        original["agent_id"]
+    );
+    let newcomer = Uuid::new_v4().to_string();
+    for args in [
+        &["connect", "--replace"][..],
+        &["connect", "alice/team/qa"],
+        &["connect", "bob/team/unwanted"],
+        &["connect", "alice/team/qa", "--namespace", "other"],
+    ] {
+        assert!(
+            !execute(&mut chat(&newcomer, args), b"")
+                .await
+                .status
+                .success()
+        );
+    }
+    assert!(
+        !execute(
+            &mut chat(qa, &["connect", "alice/team/coding", "--replace"]),
+            b""
+        )
+        .await
+        .status
+        .success()
+    );
+    let renamed =
+        value(command(CLI, root).args(["namespace", "rename-address", "alice/team/qa", "testing"]))
+            .await;
+    assert_eq!(renamed["agent_id"], original["agent_id"]);
+    assert_eq!(
+        value(&mut chat(qa, &["connect", "alice/team/testing"])).await["agent"],
+        "alice/team/testing"
+    );
+    assert_eq!(
+        value(&mut chat(&newcomer, &["connect", "alice/team/qa"])).await["agent"],
+        "alice/team/qa"
+    );
+    assert_ne!(
+        value(&mut chat(&newcomer, &["contacts"])).await["agent_id"],
+        original["agent_id"]
+    );
     let new = Uuid::new_v4().to_string();
     value(&mut session_cmd(
         root,
         "codex",
         &new,
-        &["connect", "--slot", "qa", "--replace"],
+        &["connect", "alice/team/testing", "--replace"],
     ))
     .await;
     assert_eq!(
         value(&mut session_cmd(root, "codex", &new, &["contacts"])).await["agent"],
-        "alice/team/qa"
+        "alice/team/testing"
     );
     assert_eq!(
         value(&mut session_cmd(
@@ -2434,6 +2479,138 @@ async fn three_named_threads_in_the_same_project_route_independently() {
         .await["agent"],
         "alice/team/coding"
     );
+    for (id, role) in [
+        (&new, "testing"),
+        (&newcomer, "qa"),
+        (&destinations[2].1, "marketing"),
+    ] {
+        online(root, id).await;
+        let to = format!("alice/team/{role}");
+        assert_eq!(value(&mut chat(id, &["contacts"])).await["agent"], to);
+        let sent = lab
+            .cli(
+                "code",
+                &["send", &to, "--subject", "After rename", "--body", "Where?"],
+                b"",
+            )
+            .await;
+        let mid = sent["message"]["id"].as_str().unwrap();
+        delivered(root, id, mid).await;
+        for other in [&new, &newcomer, &destinations[2].1, &destinations[0].1, qa] {
+            if other != id {
+                let log = fs::read_to_string(root.join(format!("{other}.log"))).unwrap_or_default();
+                assert!(!log.contains(mid));
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn moving_between_hosts_requires_explicit_consent_and_preserves_the_mailbox() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    lab.cli("owner", &["setup"], b"").await;
+    let src = Uuid::new_v4().to_string();
+    let dst = Uuid::new_v4().to_string();
+    let codex = |args: &[&str]| session_cmd(root, "codex", &src, args);
+    let other = root.join("other");
+    fs::create_dir(&other).unwrap();
+    let claude = |args: &[&str]| {
+        let mut cmd = session_cmd(root, "claude", &dst, args);
+        cmd.current_dir(&other);
+        cmd
+    };
+    let address = "alice/team/qa";
+    let args = ["connect", address];
+    let connected = value(&mut codex(&args)).await;
+    assert_eq!(connected["thread"], format!("codex://threads/{src}"));
+    assert_eq!(connected["visibility"], "private");
+    let send = lab
+        .cli("code", &["send", "qa", "--body", "Take a look"], b"")
+        .await;
+    assert_eq!(send["message"]["subject"], "Take a look");
+    let collision = execute(&mut claude(&args), b"").await;
+    assert!(!collision.status.success());
+    assert!(String::from_utf8_lossy(&collision.stderr).contains("Move it here?"));
+    let before = value(&mut codex(&["status"])).await;
+    assert!(!before.to_string().contains(root.to_str().unwrap()));
+    assert_eq!(before["bindings"][0], connected);
+    let moved = value(&mut claude(&["connect", address, "--replace"])).await;
+    assert_eq!(moved["project"], "other");
+    assert_eq!(moved["client"], "claude");
+    assert!(moved.get("session").is_none() && moved.get("thread").is_none());
+    assert!(!execute(&mut codex(&["inbox"]), b"").await.status.success());
+    assert_eq!(
+        value(&mut claude(&["inbox"])).await["messages"][0],
+        send["message"]
+    );
+    assert!(
+        value(&mut claude(&["disconnect"]))
+            .await
+            .get("session")
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn owner_overview_distinguishes_remote_receivers_from_registration_and_unreachable_servers() {
+    let mut lab = Lab::new().await;
+    lab.cli("owner", &["setup"], b"").await;
+    let root = lab.root.path();
+    let status = || async { value(command(CLI, root).arg("status")).await };
+    let before = status().await;
+    let agents = before["bindings"].as_array().unwrap();
+    assert_eq!(agents.len(), 2);
+    for row in agents {
+        assert_eq!(row["state"], "registered");
+        assert_eq!(row["client"], "unknown");
+    }
+    let mut req = lab.ws("review");
+    req.headers_mut()
+        .insert("suprowire-client", "claude".parse().unwrap());
+    let (mut socket, _) = connect_async(req).await.unwrap();
+    assert!(
+        socket
+            .next()
+            .await
+            .unwrap()
+            .unwrap()
+            .to_text()
+            .unwrap()
+            .contains("ready")
+    );
+    let live = status().await;
+    let row = &live["bindings"][1];
+    assert_eq!(row["agent"], "alice/team/review");
+    assert_eq!(row["client"], "claude");
+    assert_eq!(row["state"], "online");
+    assert_eq!(live["bindings"][0]["state"], "registered");
+    for key in ["agent_id", "server", "session", "project", "thread"] {
+        assert!(row.get(key).is_none());
+    }
+    assert!(
+        lab.post("agents", &lab.key("code"), "{}", &[], 401)
+            .await
+            .get("error")
+            .is_some()
+    );
+    socket.close(None).await.unwrap();
+    timeout(WAIT, async {
+        loop {
+            let item = &status().await["bindings"][1];
+            if item["state"] == "offline" {
+                assert_eq!(item["client"], "claude");
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(40)).await;
+        }
+    })
+    .await
+    .unwrap();
+    lab._server.kill().await.unwrap();
+    let missing = status().await;
+    assert_eq!(missing["unavailable_accounts"], 1);
+    assert_eq!(missing["bindings"], json!([]));
 }
 
 #[tokio::test]
@@ -2513,10 +2690,12 @@ async fn upgrade_preserves_unused_profiles_and_default_destination() {
         .execute("INSERT INTO destination VALUES(1,?)", [&generation])
         .unwrap();
     drop(ledger);
-    let synced = value(command(CLI, root).arg("sync")).await;
+    value(command(CLI, root).arg("status")).await;
+    let synced = value(command(CLI, root).args(["status", "--diagnostic"])).await;
     assert_eq!(synced["bindings"][0]["agent"], "alice/team/review");
     assert_eq!(synced["bindings"][0]["session"], session);
-    assert_eq!(synced["bindings"][0]["slot"], "qa");
+    assert!(synced["bindings"][0].get("label").is_none());
+    assert!(synced["bindings"][0].get("slot").is_none());
     let agent_id = lab.cli("review", &["contacts"], b"").await["agent_id"].clone();
     let new_name = suprowire::fingerprint(&json!([lab.url, agent_id]));
     let ledger = rusqlite::Connection::open(dir.join(format!("{new_name}.db"))).unwrap();
@@ -2541,9 +2720,9 @@ async fn upgrade_preserves_unused_profiles_and_default_destination() {
         value(&mut cmd(&["connect"])).await["agent"],
         "alice/team/code"
     );
-    let status = value(&mut cmd(&["status"])).await;
+    let status = value(&mut cmd(&["status", "--diagnostic"])).await;
     assert_eq!(status["accounts"][0]["namespace"], "team");
-    assert_eq!(status["bindings"][1]["slot"], "main");
+    assert_eq!(status["bindings"][1]["agent"], "alice/team/code");
     assert_eq!(
         value(&mut cmd(&["namespace", "me"])).await["owner"],
         "alice"
@@ -2568,8 +2747,8 @@ async fn onboarding_installs_claude_and_routes_two_sessions_in_one_checkout() {
     let guest = tempdir().unwrap();
     let root = guest.path();
     let bin = plugin_managers(root);
-    let invite = lab.cli("owner", &["invite", "bob"], b"").await;
-    let join = invite["invitation"].as_str().unwrap();
+    let invite = lab.cli("owner", &["namespace", "invite", "bob"], b"").await;
+    let join = invite["link"].as_str().unwrap();
     let first = Uuid::new_v4().to_string();
     let second = Uuid::new_v4().to_string();
     let session = |id: &str, args: &[&str]| {
@@ -2580,16 +2759,7 @@ async fn onboarding_installs_claude_and_routes_two_sessions_in_one_checkout() {
             .env("CLAUDE_CONFIG_DIR", root.join(".claude"));
         cmd
     };
-    let args = [
-        "onboard",
-        &lab.url,
-        "--invite-stdin",
-        "--slot",
-        "qa",
-        "--name",
-        "qa",
-        "--team",
-    ];
+    let args = ["join", "--name", "qa", "--team"];
     let result = success(execute(&mut session(&first, &args), join.as_bytes()).await);
     assert!(!String::from_utf8_lossy(&result).contains(join));
     let plugin = root.join("data/suprowire/marketplace/claude/suprowire");
@@ -2604,7 +2774,7 @@ async fn onboarding_installs_claude_and_routes_two_sessions_in_one_checkout() {
     assert!(root.join(".local/bin/suprowire").is_file());
     value(&mut session(
         &second,
-        &["connect", "--slot", "review", "--name", "review", "--team"],
+        &["connect", "--name", "review", "--team"],
     ))
     .await;
     let start = |id: &str| {
@@ -2650,18 +2820,148 @@ async fn onboarding_installs_claude_and_routes_two_sessions_in_one_checkout() {
 }
 
 #[test]
-fn device_prompt_pins_the_published_installer_and_client() {
-    let guide = include_str!("../docs/device.md");
-    let installer = include_str!("../scripts/pair-device.sh");
+fn invitation_prompt_pins_the_published_installer_and_client() {
+    let guide = include_str!("../docs/invitations.md");
+    let installer = include_str!("../scripts/pair.sh");
     let version = env!("CARGO_PKG_VERSION");
-    assert!(guide.contains(&format!("v{version}/scripts/pair-device.sh")));
+    assert!(guide.contains(&format!("v{version}/scripts/pair.sh")));
     assert!(guide.contains(&format!("checksum={}", suprowire::sha256(installer))));
     assert!(
         installer
             .lines()
             .any(|line| line == format!("version={version}"))
     );
-    assert!(suprowire::PAIR_PAGE.contains(&format!("v{version}/docs/device.md")));
+    assert!(suprowire::PAIR_PAGE.contains(&format!("v{version}/docs/invitations.md")));
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn member_link_pairs_one_new_private_chat_and_never_uses_an_invitation_file() {
+    let lab = Lab::new().await;
+    let owner = |args: &[&str]| lab.cmd("owner", args);
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let bin = plugin_managers(root);
+    let id = Uuid::new_v4().to_string();
+    let guest = |args: &[&str]| {
+        let mut cmd = session_cmd(root, "codex", &id, args);
+        cmd.env("HOME", root)
+            .env("XDG_DATA_HOME", root.join("data"))
+            .env("PATH", &bin);
+        cmd
+    };
+    let rejected = execute(
+        &mut owner(&["namespace", "invite", "bob", "--out", "join.key"]),
+        b"",
+    )
+    .await;
+    assert!(!rejected.status.success() && !lab.root.path().join("join.key").exists());
+    assert!(
+        !execute(
+            &mut guest(&["onboard", &lab.url, "--invite-file", "join.key"]),
+            b""
+        )
+        .await
+        .status
+        .success()
+    );
+    let invite = value(&mut owner(&["namespace", "invite", "bob"])).await;
+    let link = invite["link"].as_str().unwrap();
+    let proof = link.rsplit('/').next().unwrap();
+    assert!(!invite.to_string().contains(&lab.key("owner")));
+    assert!(!invite.to_string().contains(&lab.key("code")));
+    for bad in [
+        link.replace("/bob/", "/mallory/"),
+        link.replace("/team/", "/demo/"),
+        link.replace("#join/", "#v2/"),
+        format!("{link}\\n{link}"),
+        proof.to_owned(),
+    ] {
+        let failed = execute(&mut guest(&["join"]), bad.as_bytes()).await;
+        assert!(
+            !failed.status.success() && !String::from_utf8_lossy(&failed.stderr).contains(proof)
+        );
+    }
+    for args in [
+        &["join", "alice/team/qa"][..],
+        &["pair-device"],
+        &["join", "--namespace", "other"],
+    ] {
+        assert!(
+            !execute(&mut guest(args), link.as_bytes())
+                .await
+                .status
+                .success()
+        );
+    }
+    assert!(!root.join("commands").exists());
+    let mut wizard = guest(&["join", "bob/team/qa"]);
+    let (out, _daemon) = tokio::join!(execute(&mut wizard, link.as_bytes()), async {
+        timeout(WAIT, async {
+            while !fs::read_to_string(root.join("commands"))
+                .unwrap_or_default()
+                .contains("systemctl --user restart suprowire.service")
+            {
+                tokio::time::sleep(Duration::from_millis(30)).await;
+            }
+        })
+        .await
+        .unwrap();
+        fake_codex(root)
+    });
+    let bytes = success(out);
+    assert!(!String::from_utf8_lossy(&bytes).contains(proof));
+    let state: Value = serde_json::from_slice(&bytes).unwrap();
+    assert!(state.get("session").is_none());
+    assert_eq!(state["thread"], format!("codex://threads/{id}"));
+    assert_eq!(state["agent"], "bob/team/qa");
+    assert_eq!(state["state"], "online");
+    assert_eq!(
+        value(&mut guest(&["contacts"])).await["visibility"],
+        "private"
+    );
+    let owner_info = value(&mut guest(&["namespace", "me"])).await;
+    assert_eq!(owner_info["role"], "member");
+    assert_eq!(owner_info["server_admin"], false);
+    assert!(
+        !execute(&mut guest(&["join"]), link.as_bytes())
+            .await
+            .status
+            .success()
+    );
+    assert!(
+        !execute(&mut lab.cmd("replay", &["enroll"]), link.as_bytes())
+            .await
+            .status
+            .success()
+    );
+    assert!(!lab.root.path().join("replay").exists());
+}
+
+#[tokio::test]
+async fn only_the_locally_saved_owner_key_can_recover_an_interrupted_enrollment() {
+    let lab = Lab::new().await;
+    let invite = lab.cli("owner", &["namespace", "invite", "bob"], b"").await;
+    let link = invite["link"].as_str().unwrap();
+    let proof = link.rsplit('/').next().unwrap();
+    let args = json!({"namespace":"team","owner":"bob"});
+    lab.cli("bob", &["enroll"], link.as_bytes()).await;
+    let token = lab.key("bob");
+    let pending = json!({"url":lab.url,"token":token,"pending":suprowire::fingerprint(&json!([lab.url,proof,"enroll",args]))});
+    let target = lab.root.path().join("bob");
+    let temp = target.with_extension("pending");
+    fs::rename(&target, &temp).unwrap();
+    fs::write(&temp, pending.to_string()).unwrap();
+    let info = lab.cli("bob", &["enroll"], link.as_bytes()).await;
+    assert_eq!(info["owner"], "bob");
+    assert_eq!(lab.key("bob"), token);
+    assert!(!temp.exists());
+    assert!(
+        !execute(&mut lab.cmd("replay", &["enroll"]), link.as_bytes())
+            .await
+            .status
+            .success()
+    );
 }
 
 #[cfg(target_os = "linux")]
@@ -2698,7 +2998,7 @@ async fn device_link_installs_in_a_clean_home_and_moves_the_existing_mailbox_to_
     let incorrect = link.replace("/alice/team/", "/alice/other/");
     let invalid = execute(&mut remote(&["pair-device"]), incorrect.as_bytes()).await;
     assert!(!invalid.status.success());
-    assert!(String::from_utf8_lossy(&invalid.stderr).contains("invalid_invitation"));
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("invalid, expired or already used"));
     assert!(!b.join("commands").exists());
     assert!(!b.join(".local/bin/suprowire").exists());
     // Simulate the login manager by starting the real receiver when install requests the service.
@@ -2718,7 +3018,8 @@ async fn device_link_installs_in_a_clean_home_and_moves_the_existing_mailbox_to_
     });
     let paired: Value = serde_json::from_slice(&success(paired)).unwrap();
     assert_eq!(paired["state"], "online");
-    assert_eq!(paired["session"], id);
+    assert!(paired.get("session").is_none());
+    assert_eq!(paired["thread"], format!("codex://threads/{id}"));
     assert_eq!(paired["agent"], "alice/team/review");
     assert_eq!(paired["namespace"], "team");
     let commands = fs::read(b.join("commands")).unwrap();
@@ -2732,7 +3033,7 @@ async fn device_link_installs_in_a_clean_home_and_moves_the_existing_mailbox_to_
     );
     assert!(b.join(".local/bin/suprowire").is_file());
     assert!(
-        value(&mut remote(&["status"])).await["accounts"]
+        value(&mut remote(&["status", "--diagnostic"])).await["accounts"]
             .as_array()
             .unwrap()
             .is_empty()
@@ -2819,7 +3120,7 @@ async fn renames_preserve_paired_chats_receipts_and_history() {
         ))
         .await;
     }
-    let status = |session: &str| session_cmd(root, "codex", session, &["status"]);
+    let status = |session: &str| session_cmd(root, "codex", session, &["status", "--diagnostic"]);
     let before = value(&mut status(&first)).await;
     let mail = lab.send("Are you there?").await;
     let original = lab.cli("review", &["contacts"], b"").await;
@@ -2860,7 +3161,7 @@ async fn renames_preserve_paired_chats_receipts_and_history() {
     assert_eq!(after["accounts"][0]["namespace"], "shop");
     for i in [0, 1] {
         let binding = &after["bindings"][i];
-        for field in ["project", "session", "client", "slot", "current", "label"] {
+        for field in ["project", "session", "client", "current"] {
             assert_eq!(binding[field], before["bindings"][i][field]);
         }
         assert_eq!(binding["namespace"], "shop");
@@ -2895,7 +3196,7 @@ async fn renames_preserve_paired_chats_receipts_and_history() {
         root,
         "codex",
         &Uuid::new_v4().to_string(),
-        &["connect", "--namespace", "default", "--name", "qa"],
+        &["connect", "alice/qa"],
     ))
     .await;
     assert_eq!(qa["agent"], "alice/qa");

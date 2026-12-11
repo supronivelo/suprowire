@@ -64,7 +64,13 @@ test("private mailbox, delivery, attachments and persistent credentials", { time
   assert.deepEqual((await call(a, "suprowire_identity")).contacts, [{ agent: "alice/private/two" }]);
   const invite = await call(owner, "invite", { owner: "bob" });
   const bob = token();
-  assert.equal((await call(null, "enroll", { invitation: invite.invitation, token: bob })).role, "member");
+  const membership = {namespace: "private", owner: "bob", token: bob};
+  await call(null, "enroll", { invitation: invite.invitation, token: bob }, 401);
+  await call(invite.invitation, "enroll", { ...membership, owner: "eve" }, 403);
+  await call(invite.invitation, "enroll", { ...membership, namespace: "other" }, 403);
+  assert.equal((await call(invite.invitation, "enroll", membership)).role, "member");
+  await call(invite.invitation, "enroll", membership, 403);
+  await call(invite.invitation, "enroll", { ...membership, token: token() }, 403);
   await call(bob, "invite", { owner: "charlie" }, 403);
   const image = {
     filename: "image.png", mime_type: "image/png", idempotency_key: "test-png",
@@ -191,7 +197,7 @@ test("empty installation, delegated administration and bidirectional WebSocket m
   assert.equal((await call(proof, "claim", args)).server_admin, true);
   await call(proof, "claim", { ...args, token: token() }, 401);
   const invite = await call(owner, "invite", { owner: "bob" });
-  await call(null, "enroll", { invitation: invite.invitation, token: user });
+  await call(invite.invitation, "enroll", { namespace: "shop", owner: "bob", token: user });
   await call(user, "members", {}, 403);
   await call(owner, "set_role", { owner: "bob", role: "admin" });
   assert.equal((await call(user, "members")).members.length, 2);
@@ -259,11 +265,16 @@ test("device invitation moves one existing address and its socket", { timeout: 3
   assert.match(await page.text(), /Copy prompt/);
   await call(owner, "register", { name: "review", token: previous });
   await call(owner, "register", { name: "code", token: peer });
-  const sent = await call(peer, "suprowire_send", { to: "alice/private/review", subject: "QA", body: "Ready?", idempotency_key: "device-test-01" });
-  const socket = await worker.dispatchFetch(base + "events", { headers: { ...auth(previous), upgrade: "websocket" } });
+  const review = async () => (await call(owner, "agents")).agents.find(a => a.agent === "alice/private/review");
+  assert.equal((await review()).state, "registered");
+  const sent = await call(peer, "suprowire_send", { to: "review", body: "Ready?", idempotency_key: "device-test-01" });
+  assert.equal(sent.message.subject, "Ready?");
+  const socket = await worker.dispatchFetch(base + "events", { headers: { ...auth(previous), upgrade: "websocket", "suprowire-client": "codex" } });
   assert.equal(socket.status, 101);
   socket.webSocket.accept();
   const closed = new Promise(resolve => socket.webSocket.addEventListener("close", resolve, { once: true }));
+  assert.equal((await review()).state, "online");
+  assert.equal((await review()).client, "codex");
   const { invitation } = await call(owner, "invite_device", { agent: "alice/private/review" });
   const scope = { namespace: "private", agent: "alice/private/review" };
   assert.deepEqual(await call(invitation, "check_device", scope), scope);
@@ -280,6 +291,8 @@ test("device invitation moves one existing address and its socket", { timeout: 3
   await call(invitation, "check_device", scope, 403);
   const active = claims.find(c => c.status === 200).key;
   await closed;
+  assert.equal((await review()).state, "registered");
+  assert.equal((await review()).client, null);
   assert.equal((await call(previous, "me", {}, 410)).error.code, "agent_transferred");
   assert.equal((await call(active, "suprowire_inbox")).messages[0].id, sent.message.id);
   await call(active, "suprowire_reply", { thread_id: sent.message.thread_id, body: "OK", idempotency_key: "device-test-02" });

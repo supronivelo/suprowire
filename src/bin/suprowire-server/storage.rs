@@ -35,13 +35,16 @@ pub fn initialize(path: &Path, create: bool) -> Result<Connection> {
     let mut db = connect(path)?;
     let id: i64 = db.query_row("PRAGMA application_id", [], |r| r.get(0))?;
     let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-    if id == 0x41524c59 && matches!(version, 4 | 5) {
-        if version == 4 {
+    if id == 0x41524c59 && matches!(version, 4..=6) {
+        if version != 6 {
             let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-            if tx.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? == 4 {
-                tx.execute_batch(crate::schema::UPGRADE)?;
-                tx.execute_batch("PRAGMA user_version=5;")?;
+            match tx.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? {
+                4 => tx.execute_batch(crate::schema::UPGRADE)?,
+                5 => tx.execute_batch(include_str!("receivers.sql"))?,
+                6 => {}
+                _ => return Err(Error::invalid("schema version")),
             }
+            tx.execute_batch("PRAGMA user_version=6;")?;
             tx.commit()?;
         }
         return Ok(db);
@@ -60,7 +63,7 @@ pub fn initialize(path: &Path, create: bool) -> Result<Connection> {
     db.execute_batch("PRAGMA journal_mode=WAL;")?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     tx.execute_batch(crate::schema::CURRENT)?;
-    tx.execute_batch("PRAGMA application_id=0x41524C59; PRAGMA user_version=5;")?;
+    tx.execute_batch("PRAGMA application_id=0x41524C59; PRAGMA user_version=6;")?;
     tx.commit()?;
     Ok(db)
 }
@@ -118,6 +121,10 @@ impl Store {
             pool.push(db);
         }
         res
+    }
+
+    pub fn observe(&self, key: &str, client: &str) -> Result<()> {
+        accounts::observe(&self.writer.lock().unwrap(), key, client)
     }
 
     pub fn subscriber(&self, key: &str) -> Result<Address> {

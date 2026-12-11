@@ -117,9 +117,9 @@ pub fn invite(db: &Connection, namespace: &str, owner: &str, mode: Mode) -> Resu
             if db
                 .prepare(
                     "SELECT 1 FROM owners WHERE namespace=? AND owner=?
-                AND (claimed OR invitation_hash IS NULL OR expires>? OR role!='member')",
+                AND (claimed OR invitation_hash IS NULL OR role!='member')",
                 )?
-                .exists(params![namespace, owner, now.unix_timestamp()])?
+                .exists(params![namespace, owner])?
             {
                 return Err(Error::new(
                     409,
@@ -131,18 +131,14 @@ pub fn invite(db: &Connection, namespace: &str, owner: &str, mode: Mode) -> Resu
         }
     };
     let raw = new_token()?;
-    let expires = now + time::Duration::days(1);
+    let expires = now + time::Duration::minutes(10);
+    let proof = sha256(&raw);
+    issue(db, &proof)?;
     db.execute(
         "INSERT INTO owners(namespace,owner,role,invitation_hash,expires)
                 VALUES (?,?,?,?,?) ON CONFLICT(namespace,owner) DO UPDATE SET
                 invitation_hash=excluded.invitation_hash,expires=excluded.expires",
-        params![
-            namespace,
-            owner,
-            role,
-            sha256(&raw),
-            expires.unix_timestamp()
-        ],
+        params![namespace, owner, role, proof, expires.unix_timestamp()],
     )?;
     Ok(
         json!({"namespace":namespace,"owner":owner,"invitation":raw,"expires_at":timestamp(expires)}),
@@ -152,20 +148,27 @@ pub fn invite(db: &Connection, namespace: &str, owner: &str, mode: Mode) -> Resu
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Enrollment {
-    invitation: String,
+    namespace: String,
+    owner: String,
     token: String,
 }
 
-pub fn enroll(db: &Connection, args: Value) -> Result<Value> {
-    let args: Enrollment = serde_json::from_value(args).map_err(|_| Error::invalid("request"))?;
-    let invitation = digest(&args.invitation)?;
-    let key = digest(&args.token)?;
-    let (identity, claimed) = db
+pub fn enroll(db: &Connection, proof: &str, args: Value) -> Result<Value> {
+    let Enrollment {
+        namespace,
+        owner,
+        token,
+    } = serde_json::from_value(args).map_err(|_| Error::invalid("request"))?;
+    valid_name(&namespace)?;
+    valid_name(&owner)?;
+    let key = digest(&token)?;
+    let identity = db
         .query_row(
-            "SELECT namespace,owner,role,token_hash IS NOT NULL FROM owners WHERE invitation_hash=?
-         AND (token_hash=? OR (token_hash IS NULL AND expires>?))",
-            params![invitation, key, now_utc().unix_timestamp()],
-            |r| Ok((owner_info(r)?, r.get::<_, bool>(3)?)),
+            "SELECT namespace,owner,role FROM owners WHERE namespace=? AND owner=?
+         AND invitation_hash=? AND token_hash IS NULL AND expires>?
+         AND EXISTS (SELECT 1 FROM issued_keys WHERE digest=invitation_hash)",
+            params![namespace, owner, proof, now_utc().unix_timestamp()],
+            owner_info,
         )
         .optional()?
         .ok_or_else(|| {
@@ -175,16 +178,13 @@ pub fn enroll(db: &Connection, args: Value) -> Result<Value> {
                 "Invitation unavailable or expired.",
             )
         })?;
-    if key == invitation {
-        return Err(reused());
-    }
-    if !claimed {
-        issue(db, &key)?;
-        db.execute(
-            "UPDATE owners SET token_hash=?,claimed=1 WHERE invitation_hash=?",
-            [&key, &invitation],
-        )?;
-    }
+    // The entire exchange runs in one transaction. Only the new local key
+    // can confirm success after a lost response.
+    issue(db, &key)?;
+    db.execute(
+        "UPDATE owners SET token_hash=?,claimed=1,invitation_hash=NULL,expires=0 WHERE invitation_hash=?",
+        [&key, proof],
+    )?;
     Ok(identity)
 }
 
@@ -247,6 +247,21 @@ fn find_agent(db: &Connection, key: &str) -> Result<Option<Agent>> {
         ));
     }
     Ok(result.map(|(agent, _)| agent))
+}
+
+pub fn observe(db: &Connection, key: &str, client: &str) -> Result<()> {
+    let kind = match client {
+        "codex" | "claude" => client,
+        _ => "unknown",
+    };
+    db.execute(
+        "INSERT INTO receiver_clients(agent_id,credential,client)
+         SELECT id,token_hash,?2 FROM agents WHERE token_hash=?1 AND active=1 AND deleted=0
+         ON CONFLICT(agent_id) DO UPDATE SET credential=excluded.credential,client=excluded.client
+         WHERE credential<>excluded.credential OR client<>excluded.client",
+        [key, kind],
+    )?;
+    Ok(())
 }
 
 pub fn authenticate(db: &Connection, key: &str) -> Result<Agent> {
@@ -385,18 +400,22 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
         }
         Manage::Agents {} => {
             let mut query = db.prepare(
-                "SELECT address, visibility, active, id FROM agent_directory
-                                 WHERE namespace=? AND owner=? AND deleted=0 ORDER BY name",
+                "SELECT address, visibility, active, id, r.client FROM agent_directory a
+                 LEFT JOIN receiver_clients r ON r.agent_id=a.id AND r.credential=a.token_hash
+                 WHERE namespace=? AND owner=? AND deleted=0 ORDER BY name",
             )?;
             let agents = query
                 .query_map([ws, user], |r| {
                     let address: String = r.get(0)?;
                     let visibility: String = r.get(1)?;
                     let active: bool = r.get(2)?;
-                    Ok(json!({"agent":address,"visibility":visibility,"active":active,"agent_id":r.get::<_,i64>(3)?}))
+                    let client:Option<String> = r.get(4)?;
+                    let state = if !active { "disabled" } else if client.is_some() { "offline" } else { "registered" };
+                    Ok(json!({"agent":address,"visibility":visibility,"active":active,"agent_id":r.get::<_,i64>(3)?,
+                        "client":client,"state":state}))
                 })?
                 .collect::<db::Result<Vec<_>>>()?;
-            return Ok(json!({"agents":agents}));
+            return Ok(json!({"namespace":ws,"agents":agents}));
         }
         Manage::InviteDevice { agent } => return crate::devices::invite(db, ws, user, agent),
         Manage::Invite { owner } => {

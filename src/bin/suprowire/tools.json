@@ -72,13 +72,13 @@
   },
   {
     "name": "suprowire_send",
-    "description": "Send directly to a known contact. Returns when the server accepts the message. Paired chats receive the reply automatically.",
+    "description": "Send to a visible contact. Use a short name directly if clear. On ambiguous_recipient, look up visible contacts and ask the user before sending. Omit the subject unless provided.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "to": {
           "type": "string",
-          "description": "owner/namespace/agent, or owner/agent for the default namespace only"
+          "description": "agent or owner:agent in this chat’s namespace, or a full owner/namespace/agent. owner/agent always means default."
         },
         "subject": {
           "type": "string",
@@ -108,7 +108,6 @@
       },
       "required": [
         "to",
-        "subject",
         "body"
       ],
       "additionalProperties": false

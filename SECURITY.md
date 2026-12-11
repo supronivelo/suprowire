@@ -14,14 +14,15 @@ out of issues, logs and reports.
 - Restrict the backend port. Use TLS on a dedicated origin, request limits
   and monitoring for disk usage. The first owner must prove control of an empty installation with a
   short-lived setup key. Never print it in chat or hand it to an unverified origin.
-  Further members join by invitation. Server administration and namespace
+  Further members join via a single-use link for one namespace and username.
+  It expires after ten minutes. Keep it private until redeemed. Server administration and namespace
   administration are separate. Grant each explicitly and keep the first
   owner's private profile backed up. Rate limiting
   and abuse prevention for a public signup service are outside this release.
 - A mailbox owner can issue a ten-minute device link for one existing address.
   Anyone with the unused link can take over delivery and read that mailbox's history.
   Issuing another link replaces it. Opening the page leaves the invitation unused.
-  The target generates a fresh agent key locally; redemption retires the previous key.
+  The target generates a fresh agent key locally. Redemption retires the previous key.
 - Profiles contain plaintext bearer credentials protected by local file permissions.
   Keep them out of source control and sync folders. On POSIX use mode 0600 for
   files and 0700 for parent directories. On other platforms configure equivalent ACLs.
@@ -45,6 +46,11 @@ without prompting. Connecting a chat opts into text replies to all contacts
 allowed by that agent's mailbox. Connect a dedicated thread with an appropriate
 permission policy. A model can still misunderstand untrusted input. Pair only
 addresses whose contacts you trust with this level of automation.
+
+An owner can see which of their addresses have a live receiver and the last
+client type reported for the current credential. This is a self-reported hint.
+It grants no authority. Session IDs, project names and local paths stay on
+the receiver's computer.
 
 The local registry stores profile paths, a credential fingerprint, project and
 session identifiers, and delivery metadata. Never synchronize this registry or

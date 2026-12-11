@@ -53,6 +53,11 @@ pub fn subscriber(sql: Function, key: &str) -> std::result::Result<String, JsVal
 }
 
 #[wasm_bindgen]
+pub fn observe(sql: Function, key: &str, client: &str) -> std::result::Result<(), JsValue> {
+    accounts::observe(&Connection(sql), key, client).map_err(failure)
+}
+
+#[wasm_bindgen]
 pub fn request(
     sql: Function,
     key: &str,

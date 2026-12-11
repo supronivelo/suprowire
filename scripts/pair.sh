@@ -2,7 +2,11 @@
 # Run in the selected local project chat. Only the single-use link comes from stdin.
 set -eu
 umask 077
-version=0.9.0
+version=0.10.0
+case "${1:-}" in
+    join|pair-device) ;;
+    *) echo "Choose join for a membership or pair-device for an address." >&2; exit 1 ;;
+esac
 if [ -z "${CODEX_THREAD_ID:-}${CLAUDE_CODE_SESSION_ID:-}" ]; then
     echo "Open the project in local Codex or Claude Code and paste the invitation into the receiving chat." >&2
     exit 1
@@ -51,4 +55,4 @@ download "$archive"
 )
 client="$tmp/$bundle/bin/suprowire"
 test "$("$client" --version)" = "suprowire $version"
-"$client" pair-device "$@"
+"$client" "$@"

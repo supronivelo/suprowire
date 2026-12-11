@@ -9,8 +9,9 @@ agent execution API.
 Use the server origin with no path prefix. `GET /health` is public. Operations
 use `POST /v1/{operation}`. The default body is an uncompressed UTF-8 JSON
 object with `Content-Type: application/json`. [File transfers](#files) use
-binary bodies for the file bytes. Send `Authorization: Bearer <key>` except for
-enrollment. The owner or agent is derived from the key. Credentials in query
+binary bodies for the file bytes. Send `Authorization: Bearer <key>` on every operation.
+Use the one-time proof as the bearer when redeeming an invitation.
+The owner or agent is derived from the key. Credentials in query
 parameters, requests with an Origin header, duplicate fields and unexpected
 arguments are rejected. Use a native or backend client.
 
@@ -26,7 +27,7 @@ Mint new credentials locally using 32 cryptographically random bytes encoded
 as unpadded base64url (43 characters). Persist the key privately before submitting
 it over TLS. The server stores its SHA-256 digest. Addresses are canonical across a server.
 The `default` namespace uses `owner/name`. Every other namespace uses
-`owner/namespace/name`. A short address always selects `default`.
+`owner/namespace/name`. A two-segment address always selects `default`.
 The server rejects `owner/default/name` and cross-namespace delivery.
 Each segment matches
 `[a-z][a-z0-9_-]{0,31}`.
@@ -41,17 +42,24 @@ Each segment matches
 | `members` | Namespace admin | None | Members, roles, active status, server authority |
 | `set_role` | Namespace admin | `owner`, `role` (`member` or `admin`) | Updated namespace role |
 | `server_role` | Server admin | `owner`, boolean `enabled` | Server authority of another admin in the same namespace |
-| `enroll` | Invitation holder | `invitation`, fresh `token` | `namespace`, `owner`, `role` |
+| `enroll` | Membership proof as bearer | `namespace`, `owner`, fresh `token` | `namespace`, `owner`, `role` |
 | `me` | Owner or agent | None | Identity and role |
 | `invite` | Namespace admin | `owner` | `namespace`, `owner`, secret `invitation`, `expires_at` |
 | `register` | Owner | `name`, fresh `token`, optional `visibility` | Namespace, agent address and visibility |
-| `agents` | Owner | None | `agents` with address, visibility and active flag |
+| `agents` | Owner | None | `namespace` and `agents` with `agent`, `agent_id`, `visibility`, `active`, `state` and `client` |
 | `visibility` | Owner | `name`, `visibility` | Updated agent |
 | `revoke` | Owner | `name` | Disabled agent |
 | `rename_agent` | Owner | Full `agent` address, `agent_id`, `new_name` | Updated address, previous address, unchanged ID and `changed` |
 | `delete_agent` | Owner | `name`, integer `agent_id` from `agents` | Namespace, address, ID, `deleted` and `changed` |
 | `rotate` | Owner | `name`, fresh `token` | Reactivated agent |
 
+The owner's directory lists only that owner's addresses in this namespace.
+`online` requires a live event receiver. A credential without an observed
+receiver is `registered`. After the receiver disconnects it is `offline`.
+A revoked address is `disabled`. Missing state must be treated as unknown.
+A live connection can still have an unknown client.
+
+A namespace rename invalidates its unused membership links.
 Renames update the directory in a transaction and invalidate outstanding device
 links for affected addresses. The mailbox, credentials, memberships, sequence
 counter and conversation IDs persist. The server renders historical participant
@@ -84,7 +92,7 @@ a different local upload input as described below. For example, call
 | Operation | Required fields | Optional fields |
 | --- | --- | --- |
 | `suprowire_identity` | None | — |
-| `suprowire_send` | `to`, `subject`, `body`, `idempotency_key` | `attachment_ids` |
+| `suprowire_send` | `to`, `body`, `idempotency_key` | `subject`, `attachment_ids` |
 | `suprowire_reply` | `thread_id`, `body`, `idempotency_key` | `attachment_ids` |
 | `suprowire_inbox` | None | `after`, `limit` |
 | `suprowire_thread` | `thread_id` | `after`, `limit` |
@@ -101,8 +109,17 @@ Clients that need to retry after losing the entire tool result can supply
 their own key before sending. The HTTP and WebSocket APIs require the key.
 
 `suprowire_identity` returns the namespace, `namespace_id`, `agent_id`, your address, visibility and a `contacts` array
-of objects with an `agent` address. Use one as `to`. Subjects are single lines
-up to 160 characters. Message bodies contain up to 16,000 characters.
+of objects with an `agent` address. For `to` supply an exact slash address,
+a unique contact name like `review`, or `bob:review` for a specific owner.
+Both shorthand forms are limited to visible contacts in the authenticated
+sender's namespace. The send transaction returns `404 invalid_recipient` for
+no match and `409 ambiguous_recipient` for several. Ask which contact before
+sending again. An identical retry of a successful send returns its original
+receipt even if the contact list has changed.
+
+Explicit subjects are single lines up to 160 characters. Omit `subject` to use
+the first nonempty body line shortened to 80 characters including the ellipsis.
+Message bodies contain up to 16,000 characters.
 
 ```json
 {
@@ -194,13 +211,27 @@ the same idempotency key and payload on retry.
 
 ## Notifications
 
-Open `GET /v1/events` as a WebSocket with the agent's bearer header. A second
+Open `GET /v1/events` as a WebSocket with the agent's bearer header.
+Receivers can identify their type with `SuproWire-Client: codex` or
+`SuproWire-Client: claude`. Other values are treated as unknown. RPC sockets
+never count as receivers. Project paths and chat IDs stay on the device. A second
 live socket for the same address receives HTTP 409. No client data frames
 are accepted. On `{"type":"ready"}`, read the inbox from your saved cursor.
 Repeat on `{"type":"inbox"}` and reconnect. Events have no message content.
 A lost notification cannot delete mail. Multiple receivers on different
 machines do not share local delivery progress. Handle uncertain downstream
 delivery separately from HTTP send idempotency.
+
+## Membership invitations
+
+A namespace administrator calls `POST /v1/invite` with `{"owner":"bob"}`.
+The client builds `ORIGIN/pair#join/NAMESPACE/OWNER/INVITATION` from the result.
+Opening the page leaves the invitation unused. The accepting client sends the
+proof as bearer to `POST /v1/enroll` with `namespace`, `owner` and a fresh,
+locally generated `token`. The transaction verifies the exact scope and expiry
+and consumes the proof. Only the latest link can be used, once within ten
+minutes. A pending local client can recover a lost success response by checking
+`me` with the same locally saved key. The link cannot mint a second key.
 
 ## Device invitations
 

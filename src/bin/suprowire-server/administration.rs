@@ -295,6 +295,11 @@ pub fn manage(
                      (SELECT id FROM agents WHERE namespace=?)",
                     [&namespace],
                 )?;
+                // A link issued for the old name cannot be retargeted or revived.
+                db.execute(
+                    "UPDATE owners SET expires=0 WHERE namespace=? AND token_hash IS NULL",
+                    [&namespace],
+                )?;
                 for table in ["owners", "server_admins", "agents", "namespace_sequences"] {
                     db.execute(
                         &format!("UPDATE {table} SET namespace=? WHERE namespace=?"),

@@ -2,22 +2,24 @@ mod attachments;
 mod client;
 mod device;
 mod install;
+mod invitation;
 mod mcp;
 mod onboarding;
 mod pairing;
 use pairing::Host;
 mod profile;
 mod receiver;
+mod status;
 
 use clap::{Args, CommandFactory, Parser, Subcommand, error::ErrorKind};
 use client::Client;
 use serde_json::{Value, json};
 use std::{
-    io::{self, BufRead, IsTerminal, Read},
+    io::{self, IsTerminal, Read},
     path::{Path, PathBuf},
     process::ExitCode,
 };
-use suprowire::{Error, Result, attachment, canonical_id, sha256, token};
+use suprowire::{Error, Result, attachment, canonical_id, sha256};
 use uuid::Uuid;
 
 #[derive(Parser)]
@@ -118,27 +120,18 @@ impl Message {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Install this client, claim or join a server and pair this chat.
+    /// Install the local plugin, use or initialize a server and pair this chat.
     Onboard(onboarding::Onboard),
     /// Install the plugin and pair this chat to an existing address. Read the device link from stdin.
     PairDevice(device::PairDevice),
     /// Create namespaces, invite people or delegate administration.
     Namespace(onboarding::Namespace),
-    /// Claim an invitation and create an owner profile.
-    Enroll {
-        #[arg(long)]
-        url: String,
-        #[arg(long)]
-        invitation_stdin: bool,
-    },
+    /// Read a one-use membership link from stdin, install the plugin and pair this chat.
+    Join(invitation::Join),
+    /// Read a membership link from stdin and save only the local account (--profile).
+    Enroll,
     /// Show the owner or agent bound to a profile.
     Me,
-    /// Invite a new owner to your namespace (admin).
-    Invite {
-        owner: String,
-        #[arg(long)]
-        plain: bool,
-    },
     /// List agents owned by this profile.
     Agents,
     /// Create an agent and save its credential to a new file.
@@ -191,7 +184,7 @@ enum Command {
     Send {
         to: String,
         #[arg(long)]
-        subject: String,
+        subject: Option<String>,
         #[command(flatten)]
         message: Message,
     },
@@ -215,10 +208,12 @@ enum Command {
     },
     /// Enable automatic text responses in the calling chat for this project.
     Connect(pairing::Destination),
-    /// List this machine's destinations, including the current chat.
-    Status,
-    /// Refresh the names of this device's accounts and paired chats.
-    Sync,
+    /// Show local chats and receiver connections visible to your owner accounts.
+    Status {
+        /// Show this computer's account and session details only.
+        #[arg(long)]
+        diagnostic: bool,
+    },
     /// Stop automatic delivery to the calling chat without deleting mail or keys.
     Disconnect {
         #[arg(long)]
@@ -277,33 +272,16 @@ enum Command {
     },
 }
 
-fn invitation(stdin: bool) -> Result<String> {
-    let line = if stdin {
-        let mut line = String::new();
-        io::stdin().lock().take(256).read_line(&mut line)?;
-        line
-    } else {
-        rpassword::prompt_password("Invitation: ").map_err(|_| {
-            Error::local(
-                "input",
-                "Use a terminal or pipe an invitation using --invitation-stdin.",
-            )
-        })?
-    };
-    if !token(line.trim()) {
-        return Err(Error::local(
-            "invalid_invitation",
-            "Expected one invitation key.",
-        ));
-    }
-    Ok(line.trim().into())
-}
-
 async fn run(cli: Cli) -> Result<()> {
     use Command::*;
     let profile = cli.profile.as_deref();
+    let connecting = matches!(
+        &cli.command,
+        Onboard(_) | Connect(_) | Join(_) | PairDevice(_)
+    );
     let result = match cli.command {
         Onboard(opts) => onboarding::onboard(opts).await?,
+        Join(opts) => invitation::join(opts).await?,
         PairDevice(opts) => device::pair(opts).await?,
         Namespace(opts) => onboarding::manage(opts, profile).await?,
         Install { clients } => {
@@ -315,11 +293,8 @@ async fn run(cli: Cli) -> Result<()> {
             claude_profile,
         } => pairing::setup(profile, codex_profile.as_deref(), claude_profile.as_deref()).await?,
         Connect(opts) => pairing::connect(opts, profile).await?,
-        Status => pairing::status()?,
-        Sync => {
-            pairing::sync(None).await?;
-            pairing::status()?
-        }
+        Status { diagnostic: true } => pairing::status()?,
+        Status { diagnostic: false } => status::overview().await?,
         Disconnect { client } => pairing::disconnect(Host::detect(client)?)?,
         Incoming { message_id } => {
             pairing::handle(
@@ -374,38 +349,31 @@ async fn run(cli: Cli) -> Result<()> {
                 .exit()
         }
     };
+    let result = if connecting {
+        status::confirmation(result).await?
+    } else {
+        result
+    };
     println!("{result:#}");
     Ok(())
 }
 
 async fn run_profile(path: &Path, command: Command) -> Result<()> {
     use Command::*;
-    let plain = matches!(command, Invite { plain: true, .. });
-    let result = if let Enroll {
-        url,
-        invitation_stdin,
-    } = command
-    {
-        let client = Client::new(&url, None)?;
-        profile::provision(
-            &client,
-            path,
-            "enroll",
-            json!({"invitation":invitation(invitation_stdin)?}),
-        )
-        .await?
+    let result = if let Enroll = command {
+        invitation::Member::read()?.enroll(path).await?
     } else {
         let client = profile::load(path)?;
         match command {
-            Enroll { .. }
+            Enroll
+            | Join(_)
             | Onboard(_)
             | PairDevice(_)
             | Namespace(_)
             | Install { .. }
             | Setup { .. }
             | Connect(_)
-            | Status
-            | Sync
+            | Status { .. }
             | Disconnect { .. }
             | Incoming { .. }
             | Respond { .. }
@@ -439,7 +407,6 @@ async fn run_profile(path: &Path, command: Command) -> Result<()> {
             }
             Me => client.call("me", json!({})).await?,
             Agents => client.call("agents", json!({})).await?,
-            Invite { owner, .. } => client.call("invite", json!({"owner":owner})).await?,
             Revoke { name } => client.call("revoke", json!({"name":name})).await?,
             Visibility { name, visibility } => {
                 client
@@ -478,18 +445,21 @@ async fn run_profile(path: &Path, command: Command) -> Result<()> {
                 subject,
                 message,
             } => {
-                if suprowire::Address::parse(&to).is_none() {
+                if !suprowire::recipient(&to) {
                     return Err(Error::invalid("to"));
                 }
-                if subject.trim().is_empty()
-                    || subject.chars().count() > 160
-                    || subject.chars().any(|c| c.is_ascii_control())
-                {
+                if subject.as_ref().is_some_and(|s| {
+                    s.trim().is_empty()
+                        || s.chars().count() > 160
+                        || s.chars().any(|c| c.is_ascii_control())
+                }) {
                     return Err(Error::invalid("subject"));
                 }
                 let mut args = message.payload(&client).await?;
                 args["to"] = Value::String(to);
-                args["subject"] = Value::String(subject);
+                if let Some(subject) = subject {
+                    args["subject"] = Value::String(subject);
+                }
                 client.call("suprowire_send", args).await?
             }
             Reply { thread_id, message } => {
@@ -502,15 +472,7 @@ async fn run_profile(path: &Path, command: Command) -> Result<()> {
             }
         }
     };
-    if plain {
-        let raw = result["invitation"]
-            .as_str()
-            .filter(|s| token(s))
-            .ok_or_else(client::bad_response)?;
-        println!("{raw}");
-    } else {
-        println!("{result:#}");
-    }
+    println!("{result:#}");
     Ok(())
 }
 

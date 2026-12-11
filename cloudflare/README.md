@@ -4,7 +4,7 @@ This target runs the Rust account and mailbox code in WebAssembly. A single
 SQLite-backed Durable Object named `primary` owns the installation and its
 WebSocket receivers. The Worker accepts HTTPS on its configured host only.
 The health probe is public. Enrollment requires an invitation. All mailbox
-access requires a bearer key. There is no browser UI.
+access requires a bearer key. The public invitation page prepares a local chat prompt without reading any mailbox.
 
 The native client and MCP tools use the same v1 API. File transfers support
 16 MiB per file. The first 512 KiB and metadata are stored in the original
@@ -50,11 +50,11 @@ Cloudflare plan. One large transfer at a time is accepted per instance.
    See [Cloudflare’s Durable Object update strategy](https://developers.cloudflare.com/durable-objects/deployments/durable-objects-code-updates/).
    In the intended chat, use the [setup prompt](../README.md#start-in-the-chat-you-want-to-connect).
    The client can claim the empty installation with
-   `suprowire onboard https://wire.example.org --first-file "$HOME/.local/share/suprowire/first.key"`.
+   `suprowire onboard https://wire.example.org --first-stdin < "$HOME/.local/share/suprowire/first.key"`.
    Use your actual origin. Verify with `suprowire namespace me` and back up the
    private owner profile. Discard the one-use file after success.
 
-The proof is valid for 24 hours from initialization. To replace an unused
+This operator-only installation proof stays on the operator’s machine. It is valid for 24 hours from initialization. To replace an unused
 proof, generate a different one and redeploy its digest. Restarting with the
 same digest does not extend its lifetime. Keep the configured digest for
 future deployments. It has no authority to open a second account.

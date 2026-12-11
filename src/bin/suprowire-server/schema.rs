@@ -4,7 +4,8 @@ macro_rules! schema {
             include_str!("schema.sql"),
             include_str!("administration.sql"),
             include_str!("namespaces.sql"),
-            include_str!("devices.sql")
+            include_str!("devices.sql"),
+            include_str!("receivers.sql")
         )
     };
 }

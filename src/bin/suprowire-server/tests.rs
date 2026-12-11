@@ -34,9 +34,9 @@ impl Team {
             review: new_token().unwrap(),
         };
         t.ok(
-            "",
+            invite["invitation"].as_str().unwrap(),
             "enroll",
-            json!({"invitation":invite["invitation"],"token":t.owner}),
+            json!({"namespace":"team","owner":"alice","token":t.owner}),
         );
         t.code = t.register(&t.owner, "code", "namespace");
         t.review = t.register(&t.owner, "review", "private");
@@ -66,10 +66,10 @@ impl Team {
     fn member(&self) -> String {
         let invitation = self.ok(&self.owner, "invite", json!({"owner":"bob"}));
         let key = new_token().unwrap();
-        let args = json!({"invitation":invitation["invitation"],"token":key});
-        let info = self.ok("", "enroll", args.clone());
-        assert_eq!(info["role"], "member");
-        assert_eq!(self.ok("", "enroll", args), info);
+        let args = json!({"namespace":"team","owner":"bob","token":key});
+        let proof = invitation["invitation"].as_str().unwrap();
+        assert_eq!(self.ok(proof, "enroll", args.clone())["role"], "member");
+        self.denied(proof, "enroll", args, 403);
         key
     }
     fn send_args(&self) -> Value {
@@ -85,34 +85,97 @@ impl Team {
 }
 
 #[test]
-fn invitations_expire_but_successful_retries_survive() {
+fn short_recipients_use_only_visible_contacts_and_retries_keep_the_original_target() {
+    let t = Team::new();
+    let bob = t.member();
+    t.register(&bob, "review", "private");
+    let send = |to: &str| json!({"to":to,"body":"\n  Zkontroluj prosím API 🧪  \nDetail","idempotency_key":new_token().unwrap()});
+    let request = send("review");
+    let sent = t.ok(&t.code, "send", request.clone());
+    assert_eq!(sent["message"]["recipient"], "alice/team/review");
+    assert_eq!(sent["message"]["subject"], "Zkontroluj prosím API 🧪");
+    t.denied(&t.code, "send", send("bob:review"), 404);
+    t.ok(
+        &bob,
+        "visibility",
+        json!({"name":"review","visibility":"namespace"}),
+    );
+    let err = t.denied(&t.code, "send", send("review"), 409);
+    assert_eq!(err.code, "ambiguous_recipient");
+    t.denied(&t.code, "send", send("bob/review"), 404);
+    t.denied(&t.code, "send", send("bob/else/review"), 404);
+    t.denied(&t.review, "send", send("bob:review"), 404);
+    let replay = t.ok(&t.code, "send", request);
+    assert_eq!(replay["replayed"], true);
+    assert_eq!(replay["message"], sent["message"]);
+    assert_eq!(
+        t.db()
+            .query_row("SELECT count(*) FROM messages", [], |r| r.get::<_, i64>(0))
+            .unwrap(),
+        1
+    );
+    for to in ["bob:review", "bob/team/review"] {
+        let mut letter = send(to);
+        letter["body"] = json!("ř".repeat(90));
+        let result = t.ok(&t.code, "send", letter);
+        assert_eq!(result["message"]["recipient"], "bob/team/review");
+        assert_eq!(result["message"]["subject"], format!("{}…", "ř".repeat(79)));
+    }
+}
+
+#[test]
+fn membership_links_are_scoped_single_use_expiring_and_replaceable() {
     let t = Team::new();
     let db = t.db();
     assert!(accounts::invite(&db, "team", "another", Mode::Bootstrap).is_err());
     let bob = t.member();
     t.denied(&bob, "invite", json!({"owner":"eve"}), 403);
     t.denied(&t.owner, "invite", json!({"owner":"bob"}), 409);
-    let expired = t.ok(&t.owner, "invite", json!({"owner":"eve"}));
+    let invite = || {
+        t.ok(&t.owner, "invite", json!({"owner":"eve"}))["invitation"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let claim = json!({"namespace":"team","owner":"eve","token":new_token().unwrap()});
+    // A pre-upgrade file proof was never issued as a link.
+    let old = new_token().unwrap();
+    db.execute("INSERT INTO owners(namespace,owner,role,invitation_hash,expires) VALUES('team','eve','member',?,unixepoch()+86400)", [sha256(&old)]).unwrap();
+    t.denied(&old, "enroll", claim.clone(), 403);
+    let superseded = invite();
+    let expired = invite();
+    t.denied(&superseded, "enroll", claim.clone(), 403);
+    let remaining: i64 = db
+        .query_row(
+            "SELECT expires-unixepoch() FROM owners WHERE owner='eve'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!((590..=600).contains(&remaining));
+    db.execute("UPDATE owners SET expires=0", []).unwrap();
+    t.denied(&expired, "enroll", claim.clone(), 403);
+    let fresh = invite();
+    for (field, value) in [("namespace", "other"), ("owner", "alice")] {
+        let mut tampered = claim.clone();
+        tampered[field] = json!(value);
+        t.denied(&fresh, "enroll", tampered, 403);
+    }
+    t.denied(
+        &fresh,
+        "enroll",
+        json!({"namespace":"team","owner":"eve","token":fresh}),
+        409,
+    );
+    assert_eq!(t.ok(&fresh, "enroll", claim.clone())["role"], "member");
+    t.denied(&fresh, "enroll", claim, 403);
+    t.denied(
+        &fresh,
+        "enroll",
+        json!({"namespace":"team","owner":"eve","token":new_token().unwrap()}),
+        403,
+    );
     t.denied(&t.owner, "invite", json!({"owner":"eve"}), 409);
-    db.execute("UPDATE owners SET expires=0", []).unwrap();
-    t.denied(
-        "",
-        "enroll",
-        json!({"invitation":expired["invitation"],"token":new_token().unwrap()}),
-        403,
-    );
-    let fresh = t.ok(&t.owner, "invite", json!({"owner":"eve"}));
-    assert_ne!(fresh["invitation"], expired["invitation"]);
-    let claim = json!({"invitation":fresh["invitation"],"token":new_token().unwrap()});
-    let info = t.ok("", "enroll", claim.clone());
-    db.execute("UPDATE owners SET expires=0", []).unwrap();
-    assert_eq!(t.ok("", "enroll", claim), info);
-    t.denied(
-        "",
-        "enroll",
-        json!({"invitation":fresh["invitation"],"token":new_token().unwrap()}),
-        403,
-    );
     accounts::invite(&db, "team", "bob", Mode::Recover).unwrap();
     db.execute("UPDATE owners SET expires=0", []).unwrap();
     t.denied(&t.owner, "invite", json!({"owner":"bob"}), 409);
@@ -168,9 +231,9 @@ fn disable_recover_and_preserve_history() {
     let invite = accounts::invite(&db, "team", "alice", Mode::Recover).unwrap();
     let owner = new_token().unwrap();
     let user = t.ok(
-        "",
+        invite["invitation"].as_str().unwrap(),
         "enroll",
-        json!({"invitation":invite["invitation"],"token":owner}),
+        json!({"namespace":"team","owner":"alice","token":owner}),
     );
     assert_eq!(user["role"], "admin");
     let agents = t.ok(&owner, "agents", json!({}));
@@ -238,9 +301,9 @@ fn four_agents_and_namespace_cursors_are_isolated() {
     let i = accounts::invite(&t.db(), "another", "alice", Mode::Bootstrap).unwrap();
     let owner = new_token().unwrap();
     t.ok(
-        "",
+        i["invitation"].as_str().unwrap(),
         "enroll",
-        json!({"invitation":i["invitation"],"token":owner}),
+        json!({"namespace":"another","owner":"alice","token":owner}),
     );
     let code = t.register(&owner, "code", "namespace");
     let review = t.register(&owner, "review", "namespace");
@@ -501,7 +564,7 @@ fn snapshot_includes_live_wal_and_never_clobbers() {
         snapshot
             .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
             .unwrap(),
-        5
+        6
     );
     let bytes = std::fs::read(copy).unwrap();
     for key in [&t.owner, &t.code, &t.review] {

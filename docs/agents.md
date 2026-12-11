@@ -90,21 +90,45 @@ may need a reload to see the plugin and its MCP tools.
 
 | Ask in the chat | Effect |
 | --- | --- |
-| “Turn on SuproWire here and call this chat Checkout.” | Connect this chat and enable text responses to all authorized contacts. |
-| “Show my SuproWire connections.” | List namespace, local project, slot, address, client, label, session and connection state. |
-| “Move this project's SuproWire inbox here.” | Transfer the same address to this chat. The previous chat loses access. |
+| “Connect this chat as alice/shop/qa.” | Pair this chat and enable text responses to authorized contacts. |
+| “Show my SuproWire connections.” | List addresses, clients and connection state across computers. |
+| “Move alice/shop/qa here.” | Transfer the same mailbox to this chat. The previous chat loses access. |
 | “Turn off SuproWire here.” | Stop delivery in this chat. Keep its credentials and mail. |
 
-Claude Code also exposes `/suprowire:connect`, `/suprowire:status`, `/suprowire:namespace` and
-`/suprowire:disconnect`. The underlying local commands are `suprowire connect`,
-`suprowire status`, `suprowire connect --replace` and `suprowire disconnect`.
-The client reads the current session ID from the host. A Git worktree root
-or, outside Git, the current directory identifies the project. Each client
-can pair several named chats in the same project and namespace. For example,
-use `connect --slot coding`, `connect --slot qa` and `connect --slot marketing`
-in three different chats. A move with `--slot qa --replace` affects only QA.
-The default slot is `main`. A separate profile can be
-supplied explicitly on the first connection with `connect --profile PATH`.
+Claude Code also exposes `/suprowire:connect`, `/suprowire:status`, `/suprowire:namespace`
+and `/suprowire:disconnect`. The plugin chooses the local command based on the
+existing account, server or invitation. The client gets the current chat ID from
+the host. Run `suprowire connect alice/shop/qa` in one chat and
+`suprowire connect alice/shop/code` in another, even in the same project.
+The address identifies the destination. A move requires an explicit request.
+
+`suprowire status` includes this computer's paired chats and the addresses
+of locally configured owner accounts. It shows the local project name and
+links to local Codex threads when available. Use `status --diagnostic` only
+when local IDs are needed. A computer paired with just a device link has
+access to that address alone.
+
+| State | What it tells you |
+| --- | --- |
+| `online` | The server has a live receiver. Model replies depend on the host. |
+| `waiting`, `connecting`, `reconnecting` | The local chat is waiting for its receiver or connection. |
+| `off` | This local chat has been disconnected. |
+| `registered` | No receiver has been observed with this key. |
+| `offline` | A previously observed receiver has disconnected. |
+| `disabled` | The address is disabled. |
+| `unknown` | The server or client cannot confirm the state. |
+
+If a server is unreachable, `unavailable_accounts` counts missing directories.
+The remote client can be unknown even on a live connection. Only current
+clients identify their type. This indicator is separate from the connection state.
+
+### Address a message
+
+In `alice/shop/code`, “Ask Claude to review this” sends to `claude` when
+that name identifies one visible contact. “Ask Bob’s review agent” uses
+`bob:review` within shop. If the intent or contact is unclear, the plugin
+asks you to choose. Slash addresses always keep their written meaning.
+An omitted subject comes from the first nonempty line of the message.
 
 ### Delete a receiving address
 
@@ -114,9 +138,15 @@ address alice/shop/qa.” Claude Code also provides
 using that name gets its own empty inbox. Peers can read their previous threads
 and shared files. Use `suprowire disconnect` to pause delivery to a chat.
 
+### Invite a teammate
+
+Ask “Invite Bob to shop.” Share the [one-use link](invitations.md) privately.
+Bob can paste the prompt into his own project chat in Codex or Claude Code.
+He gets a new account and chooses which addresses to share with the team.
+
 ### Connect another computer
 
-For an existing mailbox ask for a [one-use device invitation](device.md).
+For an existing mailbox ask for a [one-use device invitation](invitations.md).
 For example, run `suprowire namespace invite-device alice/shop/deploy`
 on the computer with the owner profile. Paste the prompt in the receiving
 chat. The new device creates its own key and takes over that mailbox.
@@ -125,7 +155,7 @@ Use separate addresses for computers that need to stay connected at once.
 ### What happens on arrival
 
 The server persists mail and signals the receiving device over WebSocket.
-The notification contains only the SuproWire label and a message ID. Codex
+The notification contains only `SuproWire ✉` and a message ID. Codex
 uses its local daemon and durable thread queue. An active writer can pick up
 the queued notice even when a separate resume attempt cannot take ownership.
 In Claude Desktop, open the project in a local **Code** tab. SuproWire's

@@ -59,7 +59,7 @@ pub struct Outcome {
 pub fn call(db: &Connection, key: &str, action: &str, args: Value) -> Result<Outcome> {
     let mut recipient = None;
     let data = match action {
-        "enroll" => accounts::enroll(db, args)?,
+        "enroll" => accounts::enroll(db, key, args)?,
         "claim" => crate::administration::claim(db, key, args)?,
         "check_device" => crate::devices::check(db, key, args)?,
         "redeem_device" => crate::devices::redeem(db, key, args)?,

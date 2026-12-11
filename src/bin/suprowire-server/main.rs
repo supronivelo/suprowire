@@ -46,9 +46,21 @@ enum Command {
     /// Grant server administration to an existing local namespace administrator.
     GrantAdmin { namespace: String, owner: String },
     /// Create a namespace and print the first administrator invitation.
-    Bootstrap { namespace: String, owner: String },
+    Bootstrap {
+        namespace: String,
+        owner: String,
+        /// Client-facing HTTPS origin (loopback HTTP for local use).
+        #[arg(long, value_parser = suprowire::origin)]
+        url: String,
+    },
     /// Revoke owner and agent keys, then print a new owner invitation.
-    Recover { namespace: String, owner: String },
+    Recover {
+        namespace: String,
+        owner: String,
+        /// Client-facing HTTPS origin (loopback HTTP for local use).
+        #[arg(long, value_parser = suprowire::origin)]
+        url: String,
+    },
     /// Disable an owner, pending invitations and all their agents.
     Disable { namespace: String, owner: String },
     /// Write a verified snapshot to a new file.
@@ -106,26 +118,45 @@ fn run(cli: Cli) -> Result<()> {
                     }
                     None
                 }
-                Command::Bootstrap { namespace, owner } => {
+                Command::Bootstrap {
+                    namespace,
+                    owner,
+                    url,
+                } => {
                     let first = !tx.prepare("SELECT 1 FROM owners LIMIT 1")?.exists([])?;
                     let result = accounts::invite(&tx, &namespace, &owner, Mode::Bootstrap)?;
                     if first {
                         tx.execute("INSERT INTO server_admins VALUES(?,?)", [namespace, owner])?;
                     }
-                    Some(result)
+                    Some((url, result))
                 }
-                Command::Recover { namespace, owner } => {
-                    Some(accounts::invite(&tx, &namespace, &owner, Mode::Recover)?)
-                }
+                Command::Recover {
+                    namespace,
+                    owner,
+                    url,
+                } => Some((
+                    url,
+                    accounts::invite(&tx, &namespace, &owner, Mode::Recover)?,
+                )),
                 Command::Disable { namespace, owner } => {
                     accounts::disable(&tx, &namespace, &owner)?;
                     None
                 }
                 _ => unreachable!(),
             };
+            let link = invitation
+                .map(|(url, data)| {
+                    suprowire::member_link(
+                        &url,
+                        data["namespace"].as_str().unwrap(),
+                        data["owner"].as_str().unwrap(),
+                        data["invitation"].as_str().unwrap(),
+                    )
+                })
+                .transpose()?;
             tx.commit()?;
-            if let Some(data) = invitation {
-                println!("{}", data["invitation"].as_str().unwrap());
+            if let Some(link) = link {
+                println!("{link}");
             }
             Ok(())
         }

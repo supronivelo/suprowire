@@ -1,6 +1,6 @@
 [package]
 name = "suprowire"
-version = "0.9.0"
+version = "0.10.0"
 exclude = ["/dist/"]
 edition = "2024"
 rust-version = "1.95"
@@ -29,7 +29,6 @@ http-body-util = "0.1"
 hyper = { version = "1", features = ["client", "http1"] }
 hyper-rustls = { version = "0.27", default-features = false, features = ["http1", "native-tokio", "ring", "tls12"] }
 hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio"] }
-rpassword = "7"
 rusqlite = { version = "0.44", features = ["bundled", "backup"] }
 tempfile = "3"
 time = { version = "0.3", features = ["formatting"] }

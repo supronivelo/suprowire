@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { initSync, version, pair_page, schema, request, rpc, subscriber, upload, download } from "./pkg/core.js";
+import { initSync, version, pair_page, schema, request, rpc, subscriber, observe, upload, download } from "./pkg/core.js";
 import compiled from "./pkg/core_bg.wasm";
 
 initSync({ module: compiled });
@@ -34,7 +34,7 @@ export default {
     if (req.method !== (health || url.pathname === "/v1/events" || url.pathname === "/v1/rpc" ? "GET" : "POST")) {
       return failure(405, "http_error", "Method Not Allowed");
     }
-    if (!health && url.pathname !== "/v1/enroll" &&
+    if (!health &&
         !/^Bearer [A-Za-z0-9_-]{43}$/.test(req.headers.get("authorization") ?? "")) {
       return wrongKey();
     }
@@ -121,7 +121,7 @@ export class Mailbox extends DurableObject {
           revision: this.env.REVISION }, { headers });
       }
       const route = path.slice("/v1/".length);
-      const key = route === "enroll" ? "" : await digest(req.headers.get("authorization").slice(7));
+      const key = await digest(req.headers.get("authorization").slice(7));
       if (route === "events" || route === "rpc") return this.subscribe(req, key, route);
       const isUpload = route === "suprowire_upload_file";
       const isDownload = route === "suprowire_get_file";
@@ -147,6 +147,17 @@ export class Mailbox extends DurableObject {
             "content-type": binary, "content-disposition": "attachment" } });
         }
         const result = JSON.parse(tx(() => request(this.query, key, route, body)));
+        if (route === "agents") {
+          for (const agent of result.data.agents) {
+            const tag = result.data.namespace + "/" + agent.agent;
+            const connected = this.ctx.getWebSockets(tag).some(ws => {
+              if (ws.readyState !== WebSocket.OPEN) return false;
+              try { return subscriber(this.query, ws.deserializeAttachment()) === tag; }
+              catch { return false; }
+            });
+            if (connected && agent.active) agent.state = "online";
+          }
+        }
         this.hints(result);
         return Response.json(result.data, { headers });
       } finally {
@@ -180,6 +191,7 @@ export class Mailbox extends DurableObject {
       return failure(409, "already_connected", "An active receiver owns this address.");
     }
     const [client, server] = Object.values(new WebSocketPair());
+    observe(this.query, key, req.headers.get("suprowire-client") ?? "unknown");
     this.ctx.acceptWebSocket(server, [tag]);
     server.serializeAttachment(key);
     server.send('{"type":"ready"}');

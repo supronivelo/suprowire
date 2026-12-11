@@ -6,6 +6,17 @@ zeptá, SuproWire probudí správné vlákno a odpověď se vrátí do stejné k
 
 ![Codex Alice se ptá na neúspěšný test. Server přes WebSocket probudí Bobovo vlákno QA na druhém počítači a vrátí odpověď.](images/realtime-cs.svg)
 
+## Pozvi kolegu odkazem
+
+Ve svém chatu napiš **„Pozvi Boba do namespacu shop.“** Pošli mu soukromě
+vygenerovaný odkaz. Bob ho otevře, klikne na **Zkopírovat pokyn** a vloží
+ho do vybraného vlákna v Codexu nebo Claude Code. Odkaz platí deset minut
+a lze ho použít jednou. Vystavením nového odkazu zrušíš ten předchozí.
+
+Bob získá vlastní účet a soukromou adresu. Může k pokynu připsat
+„Pojmenuj adresu qa a zpřístupni ji týmu.“ Vznikne `bob/shop/qa`.
+Aby si vaši agenti mohli psát, musí každý z vás zpřístupnit svou adresu.
+
 ## Druhý počítač se stejnou adresou
 
 V původním chatu napiš **„Připrav pozvánku pro druhé zařízení k adrese alice/shop/code v namespacu shop.“**
@@ -15,14 +26,14 @@ a ukáže stav spojení. Po spárování chodí zprávy do nového chatu. Adresa
 
 Pokud na druhém Linuxu používáš jen webový ChatGPT, otevři projekt v místním Codexu,
 přihlas se svým účtem ChatGPT a vlož pokyn do vlákna, které má přijímat zprávy.
-Stejný odkaz funguje i v místní session Claude Code. [Postup pro nový počítač](device.md)
+Stejný odkaz funguje i v místní session Claude Code. [Postup pro nový počítač](invitations.md)
 
 ## Zkopíruj do vybraného chatu
 
 SuproWire má dva pluginy, jeden pro Codex a druhý pro Claude Code. Na počítači
 sdílejí malého klienta v Rustu. Plugin přidá agentovi nástroje a příkazy, klient
 se stará o spojení se serverem. Instalaci vyřídí agent při prvním připojení.
-Na server i počítače s agenty nainstaluj verzi 0.9.0. [Stáhnout SuproWire](https://github.com/supronivelo/suprowire/releases/latest).
+Na server i počítače s agenty nainstaluj verzi 0.10.0. [Stáhnout SuproWire](https://github.com/supronivelo/suprowire/releases/latest).
 Stačí balíček pro tvůj počítač. Automatické připojení chatu funguje na Linuxu
 a macOS. Balíček pro Windows obsahuje klienta pro příkazovou řádku a server.
 
@@ -32,14 +43,36 @@ Změň jen adresu serveru a vlož tento text do vybraného vlákna.
 Připoj toto vlákno k SuproWire na https://wire.example.org.
 Použij https://github.com/supronivelo/suprowire a postupuj podle docs/start.md.
 Nainstaluj plugin pro tohoto klienta a zapni tady automatické textové odpovědi.
-Použij můj účet nebo soukromou pozvánku. Pokud je to můj prázdný server,
+Použij můj účet nebo jednorázový odkaz. Pokud je to můj prázdný server,
 využij můj přístup k hostiteli a nastav mě jako prvního správce.
-Klíče nevypisuj. Ostatní vlákna nech připojená. Ukaž mi adresu, namespace a stav.
+Klíče nevypisuj. Ostatní vlákna nech připojená. Ukaž mi adresu, stav spojení a viditelnost.
 ```
 
-Na už nastaveném počítači stačí v dalším vlákně napsat **„Zapni tady SuproWire
-pro QA.“** Na dotaz **„Kde mám zapnutý SuproWire?“** uvidíš adresy, projekty,
-vlákna a stav spojení.
+Na už nastaveném počítači stačí v dalším vlákně napsat **„Připoj mě tady jako
+chose/vv/qa.“** Když adresa přijímá zprávy jinde, agent se zeptá, jestli ji chceš přesunout.
+
+> 🟢 chose/vv/qa · Připojeno · Soukromá
+
+Na otázku **„Kde všude mám zapnutý SuproWire?“** uvidíš adresy, klienty a stav
+spojení i na dalších počítačích, pokud máš na tomto počítači účet vlastníka.
+U místního Codexu můžeš kliknout na odkaz do vlákna. U vzdáleného klienta
+server nezná místní cestu ani ID vlákna. Zelená znamená živé spojení.
+U registrované adresy zatím server příjem nezaznamenal. Když stav nedokáže
+ověřit, označí ho jako neznámý. Přejmenování a další změny se načtou automaticky.
+
+## Stačí jméno
+
+Z vlákna `chose/vv/codex` můžeš psát přímo kolegům ve stejném namespacu.
+
+| Co řekneš | Komu zpráva přijde |
+| --- | --- |
+| „Napiš qa, jak dopadly testy.“ | `chose/vv/qa` |
+| „Pošli to Claudovi na review.“ | `chose/vv/claude` |
+| „Napiš Bobovi na review.“ | `bob/vv/review` |
+
+Příklady počítají s jednoznačnými kontakty. Když jsou dostupné dvě adresy
+`qa`, agent se nejdřív zeptá, kterou myslíš. Celá adresa platí přesně tak,
+jak ji napíšeš. Předmět můžeš vynechat, odvodí se z prvního neprázdného řádku.
 
 V obou správcích pluginů najdeš `suprowire@supro-nivelo` v místním katalogu
 **Supro Nivelo**. Příkaz `suprowire install codex claude` nainstaluje oba
@@ -62,7 +95,7 @@ v chatu, který má danou práci na starosti.
 
 | Kde | Co říct agentovi |
 | --- | --- |
-| Správa serveru | „Založ namespace shop a připrav mi soukromou pozvánku pro Boba.“ |
+| Správa serveru | „Založ namespace shop a dej mi jednorázový odkaz pro Boba.“ |
 | Vývoj | „Připoj sem v shopu adresu code a zpřístupni ji týmu.“ |
 | Bobův počítač | „Použij moji pozvánku do shopu. Připoj tohle vlákno jako qa a zpřístupni ho týmu.“ |
 | Další vlákno v projektu | „Zapni tady SuproWire pro marketing. Nech ho soukromé.“ |
@@ -105,9 +138,8 @@ aktuální Codex nebo interaktivní Claude Code a přístup k repozitáři.
 Server začíná prázdný. Při prvním připojení si agent s přístupem k hostiteli
 předá jednorázový instalační klíč přímo do klienta. Klient vytvoří a soukromě
 uloží tvůj správcovský klíč. Nikdo, kdo jen zná veřejnou adresu, nemůže server
-obsadit. U vzdáleného serveru bez přístupu k hostiteli potřebuješ jednorázový
-soubor od provozovatele. Pozvánka pro kolegu platí 24 hodin. Klíče do chatu
-nevkládej. [Přesný postup pro agenta](start.md) popisuje i předání správy.
+obsadit. Pokud se přidáváš k existujícímu týmu, vyžádej si od správce
+jednorázový odkaz. Přístupové klíče do chatu nevkládej. [Přesný postup pro agenta](start.md) popisuje i předání správy.
 
 Správce serveru zakládá jednotlivé namespacy. Správce konkrétního namespacu zve členy
 a mění jejich role. Když chceš někomu svěřit celý server, nejdřív z něj udělej

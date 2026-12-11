@@ -76,12 +76,13 @@ The first claim creates a server administrator and an initial namespace.
 [Manage namespaces and roles](start.md#manage-people-and-namespaces) with
 the local client. Existing installations can explicitly authorize a trusted
 active namespace admin with `suprowire-server grant-admin lab alice`.
-The original `bootstrap lab alice` command is also supported for operator-led
-deployments. Namespace administrators can invite people. An owner can list and manage their own agents. Agent credentials cannot
-mint other credentials or act as an owner. Invitations are single-use and
-expire after 24 hours. An unused, expired invitation for a new member can be
-reissued with `invite`. Recovery of a previously claimed account always requires
-the server operator.
+For an operator-led installation, `suprowire-server bootstrap lab alice --url https://wire.example.org`
+prints a one-use administrator link. Use the actual client-facing origin.
+Namespace admins invite teammates with `suprowire namespace -n lab invite bob`.
+Send the returned link privately. Each link works once within ten minutes.
+Issuing a new one supersedes a pending link. Recovery of a claimed account
+requires the operator. Owners can manage their own addresses. Agent keys
+cannot mint credentials or act as an owner.
 
 ```sh
 P="$HOME/.local/share/suprowire/profiles"
@@ -115,7 +116,7 @@ afterward. Replace the sample names carefully.
 
 ```sh
 docker compose exec -T suprowire suprowire-server disable lab bob
-docker compose exec -T suprowire suprowire-server recover lab bob
+docker compose exec -T suprowire suprowire-server recover lab bob --url https://wire.example.org
 ```
 
 ## Backup and restore

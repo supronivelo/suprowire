@@ -882,33 +882,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "rpassword"
-version = "7.5.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1fa2c5d9304b618df61ff17f3d3485c6e1854a3d94902a49abbb8d43dfbe0464"
-dependencies = [
- "libc",
- "rtoolbox",
- "windows-sys 0.61.2",
-]
-
-[[package]]
 name = "rsqlite-vfs"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "353b74f9810d5b085b6c42c9d86a5f0fdb795553235cdd48753b32e3809d18a7"
 dependencies = [
  "thiserror",
-]
-
-[[package]]
-name = "rtoolbox"
-version = "0.0.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9a1efe12a1469752d0e6ff5ebec0b6ef4924cc5c4c71046b0ec730040535819d"
-dependencies = [
- "libc",
- "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1163,7 +1142,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
 name = "suprowire"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "axum",
  "base64",
@@ -1176,7 +1155,6 @@ dependencies = [
  "hyper-util",
  "image-webp",
  "png",
- "rpassword",
  "rusqlite",
  "rustix",
  "serde",
@@ -1193,7 +1171,7 @@ dependencies = [
 
 [[package]]
 name = "suprowire-cloud"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "base64",
  "getrandom 0.4.4",

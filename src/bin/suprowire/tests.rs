@@ -92,7 +92,7 @@ async fn uncertain_provision_reuses_key_and_publishes_only_confirmed_fields() {
             Json(json!({"agent":agent,"namespace":"dev","visibility":"private","untrusted_echo":args["token"]}))
         }
     }));
-    let c = Client::new(&server(app).await, Some(new_token().unwrap())).unwrap();
+    let c = Client::new(&server(app).await, new_token().unwrap()).unwrap();
     let args = json!({"name":"code","visibility":"private"});
     let err = profile::provision(&c, &profile, "register", args.clone())
         .await
@@ -117,10 +117,7 @@ async fn uncertain_provision_reuses_key_and_publishes_only_confirmed_fields() {
             .is_err()
     );
     assert!(!pending.exists());
-    assert_eq!(
-        profile::load(&profile).unwrap().token.unwrap(),
-        record["token"]
-    );
+    assert_eq!(profile::load(&profile).unwrap().token, record["token"]);
     let log = seen.lock().unwrap();
     assert_eq!(log.len(), 2);
     assert_eq!(log[0], log[1]);
@@ -130,21 +127,21 @@ async fn uncertain_provision_reuses_key_and_publishes_only_confirmed_fields() {
 async fn definitive_failure_discards_only_new_pending_key_and_redacts_response() {
     let app = Router::new().route(
         "/v1/enroll",
-        post(|Json(args): Json<Value>| async move {
+        post(|headers: axum::http::HeaderMap| async move {
             (
                 StatusCode::FORBIDDEN,
-                Json(json!({"error":{"code":"invalid_invitation","message":args["invitation"]}})),
+                Json(json!({"error":{"code":"invalid_invitation","message":headers["authorization"].to_str().unwrap()}})),
             )
         }),
     );
-    let client = Client::new(&server(app).await, None).unwrap();
-    let root = tempdir().unwrap();
     let raw = new_token().unwrap();
+    let client = Client::new(&server(app).await, raw.clone()).unwrap();
+    let root = tempdir().unwrap();
     let error = profile::provision(
         &client,
         &root.path().join("profile"),
         "enroll",
-        json!({"invitation":raw}),
+        json!({"namespace":"team","owner":"bob"}),
     )
     .await
     .unwrap_err();
@@ -156,9 +153,9 @@ async fn definitive_failure_discards_only_new_pending_key_and_redacts_response()
 #[tokio::test]
 async fn never_follow_http_or_event_redirects() {
     let app = Router::new().fallback(|| async { Redirect::temporary("/elsewhere") });
-    let c = Client::new(&server(app).await, Some(new_token().unwrap())).unwrap();
+    let c = Client::new(&server(app).await, new_token().unwrap()).unwrap();
     assert_eq!(c.call("me", json!({})).await.unwrap_err().code, "redirect");
-    assert_eq!(c.events().await.unwrap_err().code, "redirect");
+    assert_eq!(c.events("codex").await.unwrap_err().code, "redirect");
 }
 
 #[cfg(unix)]
@@ -232,7 +229,7 @@ async fn never_publish_corrupt_or_misdirected_downloads() {
                 )
             }),
         );
-        let c = Client::new(&server(app).await, Some(new_token().unwrap())).unwrap();
+        let c = Client::new(&server(app).await, new_token().unwrap()).unwrap();
         let dest = attachments::Destination::Path(output.clone());
         assert!(attachments::download(&c, id.clone(), dest).await.is_err());
         assert_eq!(root.path().read_dir().unwrap().count(), 0);

@@ -35,8 +35,8 @@ jobs:
       - name: Bootstrap an isolated mailbox and check persistence
         run: |
           set -euo pipefail
-          docker compose exec -T suprowire suprowire-server bootstrap ci tester |
-            docker compose exec -T suprowire suprowire enroll --url http://127.0.0.1:8787 --profile /data/ci-owner --invitation-stdin
+          docker compose exec -T suprowire suprowire-server bootstrap ci tester --url http://127.0.0.1:8787 |
+            docker compose exec -T suprowire suprowire enroll --profile /data/ci-owner
           docker compose exec -T suprowire suprowire register code --profile /data/ci-owner --out /data/code
           docker compose exec -T suprowire suprowire register review --profile /data/ci-owner --out /data/review
           docker compose exec -T suprowire suprowire send tester/ci/review --subject CI --body persistence --profile /data/code

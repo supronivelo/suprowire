@@ -181,6 +181,21 @@ struct Letter {
     key: String,
 }
 
+fn subject_from_body(body: &str) -> String {
+    let line = body
+        .lines()
+        .map(str::trim)
+        .find(|s| !s.is_empty())
+        .unwrap_or("Message");
+    let mut chars = line.chars().map(|c| if c.is_control() { ' ' } else { c });
+    let mut subject: String = chars.by_ref().take(80).collect();
+    if chars.next().is_some() {
+        subject.pop();
+        subject.push('…');
+    }
+    subject
+}
+
 fn send(db: &Connection, a: &Agent, letter: Letter) -> Result<Value> {
     let Letter {
         to,
@@ -206,7 +221,7 @@ fn send(db: &Connection, a: &Agent, letter: Letter) -> Result<Value> {
         if s.chars().any(|c| c.is_ascii_control()) {
             return Err(Error::invalid("subject"));
         }
-        if Address::parse(&to).is_none() {
+        if !suprowire::recipient(&to) {
             return Err(Error::invalid("to"));
         }
         normalized["to"] = json!(to);
@@ -233,26 +248,55 @@ fn send(db: &Connection, a: &Agent, letter: Letter) -> Result<Value> {
         }
         mid
     } else {
-        let recipient: i64 = db
-            .prepare_cached(&format!(
-                "{CONTACTS} AND address=?5 AND
-                 (?6 OR EXISTS (SELECT 1 FROM threads WHERE id=?7
-                   AND agent_directory.id IN (first_id,second_id)))"
-            ))?
-            .query_row(
+        // Resolve inside the same transaction as the send, after checking the
+        // original receipt. A retry never changes recipient as contacts change.
+        let short = suprowire::name(&to);
+        let exact = match to.split_once(':') {
+            Some((owner, agent)) => Address {
+                owner,
+                namespace: &a.namespace,
+                agent,
+            }
+            .to_string(),
+            None => to.clone(),
+        };
+        let mut query = db.prepare_cached(&format!(
+            "{CONTACTS} AND (address=?5 OR (?6 AND name=?5)) AND
+              (?7 OR EXISTS (SELECT 1 FROM threads WHERE id=?8
+                AND agent_directory.id IN (first_id,second_id))) LIMIT 2"
+        ))?;
+        let matches = query
+            .query_map(
                 params![
                     a.namespace,
                     a.id,
                     a.owner,
                     a.visibility,
-                    to,
+                    exact,
+                    short,
                     subject.is_some(),
                     thread_id
                 ],
-                |r| r.get(0),
-            )
-            .optional()?
-            .ok_or_else(|| Error::new(404, "invalid_recipient", "Select an available contact."))?;
+                |r| r.get::<_, i64>(0),
+            )?
+            .collect::<db::Result<Vec<_>>>()?;
+        let recipient = match matches.as_slice() {
+            [id] => *id,
+            [] => {
+                return Err(Error::new(
+                    404,
+                    "invalid_recipient",
+                    "Select an available contact.",
+                ));
+            }
+            _ => {
+                return Err(Error::new(
+                    409,
+                    "ambiguous_recipient",
+                    "Choose one of the matching contacts.",
+                ));
+            }
+        };
         for file_id in &ids {
             if !db
                 .prepare_cached("SELECT 1 FROM images WHERE id=? AND agent_id=?")?
@@ -489,7 +533,7 @@ enum Request {
     },
     Send {
         to: String,
-        subject: String,
+        subject: Option<String>,
         body: String,
         idempotency_key: String,
         #[serde(default)]
@@ -549,7 +593,7 @@ pub fn dispatch(db: &Connection, a: &Agent, action: &str, args: Value) -> Result
             a,
             Letter {
                 to,
-                subject: Some(subject),
+                subject: Some(subject.unwrap_or_else(|| subject_from_body(&body))),
                 thread_id: id(),
                 body,
                 ids: attachment_ids,

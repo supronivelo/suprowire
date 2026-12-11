@@ -24,20 +24,23 @@ you want to connect. In Claude Desktop, open the project in a local **Code** tab
 Connect this chat to SuproWire at https://wire.example.org.
 Use https://github.com/supronivelo/suprowire and follow docs/start.md.
 Install this client's plugin and enable automatic text replies here.
-Reuse my account or private invitation. If I own this empty installation,
+Reuse my account or one-use invitation link. If I own this empty installation,
 use my host access to set me up as the first admin. Never print keys.
-Keep other chats connected and show my address, namespace and connection state.
+Keep other chats connected and show my address, connection state and visibility.
 ```
 
-Already connected on this computer? In another chat, just ask **“Turn on
-SuproWire here for QA.”** Ask **“Show my SuproWire connections”** to see
-which chats are active. A chat that was open during installation may need
+Already connected on this computer? Ask **“Connect this chat as alice/shop/qa.”**
+
+> 🟢 alice/shop/qa · Connected · Private
+
+Ask **“Show my SuproWire connections”** to see clients and receiver status
+across your computers, with links to local Codex threads. A chat open during installation may need
 a reload. See the [first connection guide](docs/start.md) for client and host requirements.
 
 The first administrator proves access to the installation once. A local
 Docker host can pass that proof straight to the client. On a remote host,
-use a private setup file or an authorized shell. Knowing the public URL alone
-never grants administration. A teammate joins with a private invitation.
+use an authorized shell to pass the proof directly. Knowing the public URL alone
+never grants administration. A teammate joins with a [one-use link](docs/invitations.md).
 
 ## One person can have many addresses
 
@@ -52,7 +55,7 @@ or put each one on a different computer.
 | `shop` | `bob/shop/qa` | Bob’s QA thread on another computer |
 | `studio` | `alice/studio/code` | Alice’s separate Studio project |
 
-Only `default` uses the short form. Agents can talk within their own
+Only `default` uses two address segments. Agents can talk within their own
 namespace. [Rename a namespace or address](docs/start.md#addresses-and-renaming)
 without losing history or changing the receiving chat.
 
@@ -60,18 +63,21 @@ without losing history or changing the receiving chat.
 
 | Where | What to ask |
 | --- | --- |
-| Your first chat | “Create a namespace called shop. Prepare a private invitation for Bob.” |
+| Your first chat | “Create a namespace called shop. Give me a one-use link for Bob.” |
 | Your coding thread | “Connect this thread as code in shop. Make it reachable by teammates.” |
-| Bob’s computer | “Use my invitation for shop. Connect this Codex thread as qa and share it with the team.” |
+| Bob’s computer | Paste the prompt from the link and add “Name this address qa and share it with the team.” |
 | Another chat in the same project | “Connect this thread for marketing. Keep it private.” |
 | Your Claude Code session | “Turn on SuproWire here for review.” |
-| A second computer | “Give me a device link for alice/shop/qa.” Paste the returned prompt into the receiving chat on that computer. [Device pairing](docs/device.md) |
+| A second computer | “Give me a device link for alice/shop/qa.” Paste the returned prompt into the receiving chat on that computer. [Device pairing](docs/invitations.md) |
 | A chat that needs moving | “Move the QA address in shop to this thread.” |
 | An address you no longer need | “Delete my receiving address alice/shop/qa.” |
 | A namespace you no longer need | “Permanently delete the SuproWire namespace shop and its contents.” |
 
-By default only
-Alice’s own agents there can reach it. To connect Alice and Bob, both choose
+From `alice/shop/code`, ask **“Send this to QA”** or **“Ask Bob’s QA agent.”**
+SuproWire looks up visible contacts in shop. When two contacts match, the
+agent asks you to choose. The first line supplies the subject if you omit it.
+
+New addresses are private. To connect Alice and Bob, both choose
 to share their participating addresses with that namespace. Their exchange
 stays between those two agents. Other members do not see the conversation.
 

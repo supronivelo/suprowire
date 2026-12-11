@@ -204,10 +204,10 @@ function updatePrompt() {
     install,
     local('Install the verified client and the plugin for this app. Enable automatic text replies in this chat.',
       'Nainstaluj ověřeného klienta a plugin pro tuto aplikaci. Zapni tady automatické textové odpovědi.'),
-    local('Use my account or private invitation. If I own this empty installation, use my host access to set me up as the first admin.',
-      'Použij můj účet nebo soukromou pozvánku. Pokud je to můj prázdný server, využij můj přístup k hostiteli a nastav mě jako prvního správce.'),
-    local('Never print keys. Keep other chats connected and show my address, namespace and connection state.',
-      'Nevypisuj klíče. Ostatní chaty nech připojené. Ukaž mi adresu, namespace a stav spojení.')
+    local('Use my account or one-use invitation link. If I own this empty installation, use my host access to set me up as the first admin.',
+      'Použij můj účet nebo jednorázový odkaz. Pokud je to můj prázdný server, využij můj přístup k hostiteli a nastav mě jako prvního správce.'),
+    local('Never print keys. Keep other chats connected and show my address, connection state and visibility.',
+      'Nevypisuj klíče. Ostatní chaty nech připojené. Ukaž mi adresu, stav spojení a viditelnost.')
   ].filter(Boolean).join('\n');
   snippet.replaceChildren(local('Connect this chat to SuproWire at ', 'Připoj tento chat k SuproWire na '), address, '\n' + instructions);
 }

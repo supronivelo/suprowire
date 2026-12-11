@@ -13,7 +13,6 @@ use hyper_util::{
 };
 use serde_json::{Value, json};
 use std::{
-    net::{IpAddr, Ipv6Addr},
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -28,57 +27,7 @@ const MAX_RESPONSE: usize = 8 * 1024 * 1024;
 const TRANSFER_TIMEOUT: Duration = Duration::from_secs(150);
 pub type Events = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
-pub fn origin(value: &str) -> Result<String> {
-    let bad = || {
-        Error::local(
-            "invalid_url",
-            "Use an HTTPS origin or an HTTP loopback origin.",
-        )
-    };
-    let value = value.strip_suffix('/').unwrap_or(value);
-    let (scheme, authority) = value.split_once("://").ok_or_else(bad)?;
-    if !matches!(scheme, "http" | "https") {
-        return Err(bad());
-    }
-    let (host, port) = if let Some(ip) = authority.strip_prefix('[') {
-        let (ip, suffix) = ip.split_once(']').ok_or_else(bad)?;
-        ip.parse::<Ipv6Addr>().map_err(|_| bad())?;
-        (
-            ip,
-            if suffix.is_empty() {
-                None
-            } else {
-                Some(suffix.strip_prefix(':').ok_or_else(bad)?)
-            },
-        )
-    } else {
-        let (host, port) = authority
-            .split_once(':')
-            .map_or((authority, None), |(h, p)| (h, Some(p)));
-        if host.is_empty()
-            || host.starts_with('.')
-            || host.contains("..")
-            || !host
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
-        {
-            return Err(bad());
-        }
-        (host, port)
-    };
-    if let Some(p) = port
-        && (!p.bytes().all(|b| b.is_ascii_digit()) || p.parse::<u16>().unwrap_or(0) == 0)
-    {
-        return Err(bad());
-    }
-    if scheme == "http"
-        && !host.eq_ignore_ascii_case("localhost")
-        && !host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
-    {
-        return Err(bad());
-    }
-    Ok(value.to_ascii_lowercase())
-}
+pub use suprowire::origin;
 
 #[derive(Clone)]
 enum Transport {
@@ -89,7 +38,7 @@ enum Transport {
 #[derive(Clone)]
 pub struct Client {
     pub url: String,
-    pub token: Option<String>,
+    pub token: String,
     http: Arc<Transport>,
     rpc: Arc<tokio::sync::Mutex<Option<(Events, Instant)>>>,
 }
@@ -102,9 +51,9 @@ pub fn bad_response() -> Error {
 }
 
 impl Client {
-    pub fn new(url: &str, key: Option<String>) -> Result<Self> {
+    pub fn new(url: &str, key: String) -> Result<Self> {
         let url = origin(url)?;
-        if key.as_ref().is_some_and(|s| !token(s)) {
+        if !token(&key) {
             return Err(Error::local(
                 "invalid_profile",
                 "Invalid profile credential.",
@@ -133,10 +82,7 @@ impl Client {
     }
 
     fn authorization(&self) -> Result<header::HeaderValue> {
-        let key = self
-            .token
-            .as_ref()
-            .ok_or_else(|| Error::local("unauthorized", "Select a profile for this action."))?;
+        let key = &self.token;
         let mut header =
             header::HeaderValue::from_str(&format!("Bearer {key}")).map_err(|_| bad_response())?;
         header.set_sensitive(true);
@@ -230,9 +176,7 @@ impl Client {
         } else {
             request.header(header::CONTENT_TYPE, "application/json")
         };
-        if action != "enroll" {
-            request = request.header(header::AUTHORIZATION, self.authorization()?);
-        }
+        request = request.header(header::AUTHORIZATION, self.authorization()?);
         let req = request
             .body(Full::new(Bytes::from(body)))
             .map_err(|_| network())?;
@@ -268,7 +212,7 @@ impl Client {
         {
             socket
         } else {
-            match self.socket("rpc", MAX_RESPONSE).await {
+            match self.socket("rpc", MAX_RESPONSE, None).await {
                 Ok(ws) => ws,
                 // Older servers support authenticated HTTP and only the events socket.
                 // A new edge Worker forwarding an upgrade to an older Durable
@@ -304,14 +248,20 @@ impl Client {
             .ok_or_else(bad_response)? as u16;
         Err(rejection(status, &response))
     }
-    pub async fn events(&self) -> Result<Events> {
-        self.socket("events", 4096).await
+    pub async fn events(&self, client: &str) -> Result<Events> {
+        self.socket("events", 4096, Some(client)).await
     }
-    async fn socket(&self, route: &str, limit: usize) -> Result<Events> {
+    async fn socket(&self, route: &str, limit: usize, client: Option<&str>) -> Result<Events> {
         let url = format!("{}/v1/{route}", self.url.replacen("http", "ws", 1));
         let mut req = url.into_client_request().map_err(|_| network())?;
         req.headers_mut()
             .insert(header::AUTHORIZATION, self.authorization()?);
+        if let Some(kind) = client {
+            req.headers_mut().insert(
+                "suprowire-client",
+                kind.parse().map_err(|_| Error::invalid("client"))?,
+            );
+        }
         let config = WebSocketConfig::default()
             .max_message_size(Some(limit))
             .max_frame_size(Some(limit));
@@ -350,11 +300,15 @@ fn rejection(status: u16, error: &Value) -> Error {
             (1..=40).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
         })
         .unwrap_or("request_failed");
-    Error::new(
-        status,
-        code,
-        format!("SuproWire rejected the request ({status}, {code})."),
-    )
+    let detail = match code {
+        "ambiguous_recipient" => {
+            "Several contacts match. Check contacts and ask which address to use.".to_owned()
+        }
+        "invalid_recipient" => "No available contact matches this address.".to_owned(),
+        "invalid_invitation" => "The link is invalid, expired or already used.".to_owned(),
+        _ => format!("SuproWire rejected the request ({status}, {code})."),
+    };
+    Error::new(status, code, detail)
 }
 
 async fn read_bounded(res: Response<Incoming>, limit: usize) -> Result<Vec<u8>> {

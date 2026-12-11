@@ -5,13 +5,6 @@ CREATE TABLE accounts (
     namespace TEXT PRIMARY KEY, origin TEXT NOT NULL, username TEXT NOT NULL,
     owner TEXT, codex TEXT, claude TEXT, preferred INTEGER NOT NULL, namespace_id INTEGER
 );
-CREATE TABLE bindings (
-    project TEXT NOT NULL, host TEXT NOT NULL, session TEXT, label TEXT NOT NULL,
-    profile TEXT NOT NULL, origin TEXT NOT NULL, namespace TEXT NOT NULL, agent TEXT NOT NULL,
-    generation TEXT NOT NULL UNIQUE, state TEXT NOT NULL, credential TEXT NOT NULL, slot TEXT NOT NULL,
-    namespace_id INTEGER, agent_id INTEGER,
-    PRIMARY KEY(project,host,namespace,slot), UNIQUE(host,session), UNIQUE(origin,namespace,agent)
-);
 CREATE TABLE notices (
     generation TEXT NOT NULL, mid TEXT NOT NULL, tid TEXT NOT NULL, seq INTEGER NOT NULL,
     answered INTEGER, desktop_pending INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(generation,mid)

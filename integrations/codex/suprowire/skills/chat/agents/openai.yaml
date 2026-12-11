@@ -1,4 +1,4 @@
 interface:
   display_name: "SuproWire"
   short_description: "Pair this chat and handle private agent messages"
-  default_prompt: "Show my SuproWire connections on this computer."
+  default_prompt: "Show my SuproWire connections across computers."

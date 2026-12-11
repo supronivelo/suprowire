@@ -1,13 +1,13 @@
 //! Move one mailbox to this chat. The link proves a single redemption; the device creates its own key.
 use crate::{
-    client::{Client, bad_response, origin},
-    install, onboarding,
+    client::{Client, bad_response},
+    install, invitation, onboarding,
     pairing::{self, Destination, Host, Source},
     profile,
 };
 use clap::Args;
 use serde_json::{Value, json};
-use std::{io::Read, path::PathBuf, time::Duration};
+use std::path::PathBuf;
 use suprowire::{Address, Error, Result, fingerprint, name, token};
 
 pub struct Link {
@@ -17,21 +17,6 @@ pub struct Link {
 }
 
 impl Link {
-    fn parse(input: &str) -> Result<Self> {
-        let invalid = || Error::invalid("SuproWire device link");
-        let (url, scope) = input.trim().split_once("/pair#v2/").ok_or_else(invalid)?;
-        let (agent, proof) = scope.rsplit_once('/').ok_or_else(invalid)?;
-        let address = Address::parse(agent).ok_or_else(invalid)?;
-        if !token(proof) || url.ends_with('/') {
-            return Err(invalid());
-        }
-        Ok(Self {
-            client: Client::new(&origin(url)?, Some(proof.into()))?,
-            namespace: address.namespace.into(),
-            agent: agent.into(),
-        })
-    }
-
     pub async fn redeem(&self, host: Host, session: &str, prior: Option<&str>) -> Result<PathBuf> {
         let args = json!({"namespace":self.namespace,"agent":self.agent});
         // A crash or a lost response can resume only in the same local chat.
@@ -82,11 +67,7 @@ pub async fn invite(client: &Client, agent: &str) -> Result<Value> {
         return Err(bad_response());
     }
     let link = format!("{}/pair#v2/{agent}/{proof}", client.url);
-    let guide = concat!(
-        "https://github.com/supronivelo/suprowire/blob/v",
-        env!("CARGO_PKG_VERSION"),
-        "/docs/device.md"
-    );
+    let guide = invitation::GUIDE;
     let prompt = format!(
         "Pair this local project chat with {agent} using this single-use SuproWire link. Follow {guide} to install the verified client and plugin. Show the connection state.\n{link}"
     );
@@ -104,42 +85,20 @@ pub struct PairDevice {
 
 pub async fn pair(opts: PairDevice) -> Result<Value> {
     let host = Host::detect(opts.client)?;
-    let session = host.session(None)?;
-    let mut input = String::new();
-    std::io::stdin().take(2049).read_to_string(&mut input)?;
-    if input.len() > 2048 {
-        return Err(Error::invalid("device link length"));
-    }
-    let link = Link::parse(&input)?;
+    let (client, agent) = invitation::read("v2")?;
+    let namespace = Address::parse(&agent)
+        .ok_or_else(|| Error::invalid("device address"))?
+        .namespace
+        .to_owned();
+    let link = Link {
+        client,
+        namespace,
+        agent,
+    };
     let dest = Destination {
         client: Some(host),
         namespace: Some(link.namespace.clone()),
         ..Default::default()
     };
-    pairing::connect_from(dest, Source::Device(&link)).await?;
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
-    loop {
-        let bindings = pairing::status()?;
-        let here = bindings["bindings"]
-            .as_array()
-            .and_then(|b| {
-                b.iter().find(|r| {
-                    r["session"] == session
-                        && r["client"] == host.key()
-                        && r["server"] == link.client.url
-                        && r["namespace"] == link.namespace
-                        && r["agent"] == link.agent
-                })
-            })
-            .ok_or_else(|| Error::local("not_paired", "The chat pairing changed during setup."))?;
-        if tokio::time::Instant::now() >= deadline
-            || !matches!(
-                here["state"].as_str(),
-                Some("waiting" | "connecting" | "reconnecting")
-            )
-        {
-            return Ok(here.clone());
-        }
-        tokio::time::sleep(Duration::from_millis(200)).await;
-    }
+    pairing::connect_from(dest, Source::Device(&link)).await
 }

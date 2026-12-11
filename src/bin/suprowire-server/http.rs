@@ -34,6 +34,7 @@ const MAX_UPLOAD: usize = 7 * 1024 * 1024;
 
 struct Listener {
     key: String,
+    ready: bool,
     wake: mpsc::Sender<()>,
 }
 struct Service {
@@ -198,11 +199,7 @@ async fn transfer(state: &Service, key: String, upload: bool, req: Request) -> R
 
 async fn action(state: &Service, route: String, req: Request) -> Result<Response> {
     let action = operation(&route);
-    let key = if action == "enroll" {
-        String::new()
-    } else {
-        bearer(req.headers())?
-    };
+    let key = bearer(req.headers())?;
     match route.as_str() {
         "suprowire_upload_file" => return transfer(state, key, true, req).await,
         "suprowire_get_file" => return transfer(state, key, false, req).await,
@@ -226,7 +223,7 @@ async fn action(state: &Service, route: String, req: Request) -> Result<Response
     let bytes = read_body(req, "application/json", limit).await?;
     let store = state.store.clone();
     let op = action.to_owned();
-    let (result, new_key) = spawn_blocking(move || {
+    let (mut result, new_key) = spawn_blocking(move || {
         let Arguments(args) = serde_json::from_slice(&bytes).map_err(|_| {
             Error::new(
                 400,
@@ -240,6 +237,27 @@ async fn action(state: &Service, route: String, req: Request) -> Result<Response
     .await??;
     // A disconnected receiver must never turn a committed send into an error.
     // Hints may coalesce because each one triggers a full cursor catch-up.
+    if action == "agents" {
+        let ns = result.data["namespace"]
+            .as_str()
+            .ok_or_else(|| Error::invalid("namespace"))?
+            .to_owned();
+        let listeners = state.listeners.lock().unwrap();
+        if let Some(agents) = result.data["agents"].as_array_mut() {
+            for agent in agents {
+                let Some(address) = agent["agent"].as_str() else {
+                    continue;
+                };
+                if agent["state"] == "offline"
+                    && listeners
+                        .get(&(ns.clone(), address.to_owned()))
+                        .is_some_and(|l| l.ready && !l.wake.is_closed())
+                {
+                    agent["state"] = json!("online");
+                }
+            }
+        }
+    }
     notify(state, &result, action, new_key);
     Ok(Json(result.data).into_response())
 }
@@ -375,10 +393,29 @@ impl Reservation {
             .await
             .is_ok_and(|a| a == self.address)
     }
-    async fn run(mut self, mut ws: WebSocket) {
+    async fn run(mut self, mut ws: WebSocket, client: String) {
         if !self.valid().await {
             close(&mut ws, 1008).await;
             return;
+        }
+        let store = self.state.store.clone();
+        let key = self.key.clone();
+        if !matches!(
+            spawn_blocking(move || store.observe(&key, &client)).await,
+            Ok(Ok(()))
+        ) {
+            close(&mut ws, 1011).await;
+            return;
+        }
+        {
+            let mut listeners = self.state.listeners.lock().unwrap();
+            let Some(listener) = listeners
+                .get_mut(&self.address)
+                .filter(|l| l.key == self.key)
+            else {
+                return;
+            };
+            listener.ready = true;
         }
         if !write(&mut ws, Message::Text(r#"{"type":"ready"}"#.into())).await {
             return;
@@ -461,11 +498,17 @@ async fn events(
         map.insert(
             address.clone(),
             Listener {
+                ready: false,
                 key: key.clone(),
                 wake,
             },
         );
     }
+    let client = headers
+        .get("suprowire-client")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("unknown")
+        .to_owned();
     let reserved = Reservation {
         state,
         address,
@@ -474,7 +517,7 @@ async fn events(
     };
     ws.max_message_size(1024)
         .max_frame_size(1024)
-        .on_upgrade(move |socket| reserved.run(socket))
+        .on_upgrade(move |socket| reserved.run(socket, client))
 }
 
 async fn post_action(
@@ -496,7 +539,7 @@ fn router(state: Arc<Service>) -> Router {
         )
         .route(
             "/health",
-            get(|| async { Json(json!({"service": "suprowire", "status": "ok", "api": 1})) }),
+            get(|| async { Json(json!({"service": "suprowire", "status": "ok", "api": 1, "version":suprowire::VERSION})) }),
         )
         .route("/v1/events", get(events))
         .route("/v1/rpc", get(rpc))

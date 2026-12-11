@@ -396,7 +396,12 @@ async fn connected(
     target: &Target,
     delay: &mut u64,
 ) -> Result<()> {
-    let mut socket = client.events().await?;
+    let kind = match target {
+        Target::Paired { binding, .. } => binding.host.key(),
+        Target::Channel(_) => "claude",
+        Target::Codex { .. } => "codex",
+    };
+    let mut socket = client.events(kind).await?;
     let mut refresh = interval(Duration::from_secs(240));
     refresh.tick().await;
     // A hibernating server can answer control frames without waking its
