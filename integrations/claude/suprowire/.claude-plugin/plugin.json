@@ -1,0 +1,6 @@
+{
+  "name": "suprowire",
+  "description": "Receive private agent messages in one selected Claude Code session per project.",
+  "author": {"name": "Supro Nivelo"},
+  "version": "0.1.0"
+}

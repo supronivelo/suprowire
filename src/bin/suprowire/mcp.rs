@@ -2,6 +2,7 @@
 use crate::{
     attachments,
     client::{Client, bad_response},
+    pairing::{self, Host},
     receiver::{self, Target},
 };
 use futures_util::{
@@ -67,7 +68,14 @@ fn success(id: &Value, mut result: Value, modern: bool) -> Value {
     response
 }
 
+#[derive(Clone)]
+pub enum Source {
+    Fixed(Client),
+    Paired(Host),
+}
+
 struct Call {
+    thread: Option<String>,
     id: Value,
     name: String,
     args: Value,
@@ -77,10 +85,50 @@ struct Call {
 }
 
 impl Call {
-    async fn execute(self, client: Client) -> Result<Value> {
+    async fn execute(self, source: Source) -> Result<Value> {
+        let binding = match &source {
+            Source::Fixed(_) => None,
+            Source::Paired(host) => Some(pairing::current(
+                *host,
+                if *host == Host::Codex {
+                    self.thread.as_deref()
+                } else {
+                    None
+                },
+            )?),
+        };
+        let client = match source {
+            Source::Fixed(client) => client,
+            Source::Paired(_) => binding.as_ref().unwrap().client()?,
+        };
         let mut args = self.args;
         let mut content = Vec::new();
-        let result = if self.name == "suprowire_upload_file" {
+        let result = if matches!(
+            self.name.as_str(),
+            "suprowire_incoming" | "suprowire_respond"
+        ) {
+            let id = args["message_id"]
+                .as_str()
+                .ok_or_else(|| Error::invalid("message_id"))?;
+            let action = if self.name == "suprowire_incoming" {
+                pairing::Action::Read
+            } else {
+                let body = match (args.get("body"), args.get("ack_only")) {
+                    (None, Some(Value::Bool(true))) => None,
+                    (Some(Value::String(body)), None | Some(Value::Bool(false))) => {
+                        Some(body.as_str())
+                    }
+                    _ => return Err(Error::invalid("body or ack_only")),
+                };
+                pairing::Action::Answer(body)
+            };
+            pairing::handle(
+                binding.as_ref().ok_or_else(|| Error::invalid("binding"))?,
+                id,
+                action,
+            )
+            .await?
+        } else if self.name == "suprowire_upload_file" {
             let root = self
                 .upload_root
                 .ok_or_else(|| Error::invalid("upload root"))?;
@@ -145,7 +193,7 @@ impl Call {
         ))
     }
 
-    async fn run(self, client: Client) -> Value {
+    async fn run(self, client: Source) -> Value {
         let id = self.id.clone();
         let modern = self.modern;
         let outcome = self.execute(client).await.unwrap_or_else(
@@ -276,6 +324,9 @@ impl Session {
                     return Response(error(id, -32000, "Too many pending calls"));
                 }
                 return Action::Call(Call {
+                    thread: meta
+                        .get("threadId")
+                        .map(|v| v.as_str().unwrap_or_default().into()),
                     id: id.clone(),
                     name: tool["name"].as_str().unwrap().into(),
                     args: args.clone(),
@@ -290,7 +341,7 @@ impl Session {
     }
 }
 
-pub async fn serve(client: Client, channel: bool) -> Result<()> {
+pub async fn serve(client: Source, channel: bool) -> Result<()> {
     let directory = |name| {
         env::var_os(name)
             .map(PathBuf::from)
@@ -301,6 +352,11 @@ pub async fn serve(client: Client, channel: bool) -> Result<()> {
         directory("SUPROWIRE_UPLOAD_ROOT"),
         directory("SUPROWIRE_DOWNLOAD_ROOT"),
     );
+    if matches!(client, Source::Paired(_)) {
+        let tools: Vec<Value> =
+            serde_json::from_str(include_str!("paired-tools.json")).expect("paired tool catalog");
+        session.tools.extend(tools);
+    }
     let output = Output(Arc::new(Mutex::new(io::stdout())));
     let mut listener = None;
     let mut calls = HashMap::new();
@@ -333,7 +389,9 @@ pub async fn serve(client: Client, channel: bool) -> Result<()> {
         match action {
             Action::Response(v) => output.emit(v).await?,
             Action::StartChannel if listener.is_none() => {
-                let client = client.clone();
+                let Source::Fixed(client) = client.clone() else {
+                    unreachable!()
+                };
                 let target = Target::Channel(output.clone());
                 listener = Some(tokio::spawn(async move {
                     if let Err(e) = receiver::watch(client, target, None).await {

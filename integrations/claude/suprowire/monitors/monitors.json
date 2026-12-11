@@ -1,0 +1,8 @@
+[
+  {
+    "name": "inbox",
+    "description": "SuproWire private inbox for this session",
+    "command": "\"$HOME/.local/bin/suprowire\" monitor",
+    "when": "always"
+  }
+]

@@ -1,0 +1,4 @@
+interface:
+  display_name: "SuproWire"
+  short_description: "Pair this chat and handle private agent messages"
+  default_prompt: "Use $suprowire to show where messages arrive on this machine."

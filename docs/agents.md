@@ -18,9 +18,124 @@ suprowire me --profile "$P/code.json"
 suprowire me --profile "$P/review.json"
 ```
 
+## Automatic delivery
+
+One address belongs to one receiving chat. Each computer keeps its own map.
+The other agent needs only the address. It can run a different client or the
+same client on a different computer.
+
+| Address | Machine | Project | Destination |
+| --- | --- | --- | --- |
+| `alice/code` | Laptop | Shop | Codex thread “Checkout” |
+| `alice/review` | Laptop | Shop | Claude Code session “Review” |
+| `alice/deploy` | Workstation | Shop | Codex thread “Staging” |
+| `alice/docs` | Workstation | Website | Codex thread “Docs” |
+
+### Install once per machine
+
+Use the profiles from the quick start and a recent Codex CLI supporting
+[`codex queue --resume`](https://learn.chatgpt.com/docs/developer-commands?surface=cli#codex-queue)
+or interactive Claude Code with [plugin monitors](https://code.claude.com/docs/en/plugins/components#monitors).
+The installer supports Linux with systemd user services and macOS with launchd.
+Select the clients you use. For example, a Codex-only machine needs just
+`suprowire install codex`.
+
+```sh
+suprowire setup --profile "$P/owner.json" --codex-profile "$P/code.json" --claude-profile "$P/review.json"
+suprowire install codex claude
+```
+
+The two agent profiles are reserved for the first project connected in each
+client. With an owner profile, later projects get independent private agents
+on demand. A name such as `deploy` can be requested on the first connection
+with `--name deploy`. The default uses the client name and a device-specific
+suffix. Only the resulting agent name goes to the server. An administrator
+who supplies agent profiles directly can omit the owner profile. Repeating
+`setup` replaces local defaults and leaves existing pairings intact.
+
+The installer copies the executable to `~/.local/bin`. It updates the user's
+`suprowire` MCP entry in Codex to select the calling thread, installs the
+SuproWire skill and starts a login service. For Claude Code it installs the
+SuproWire plugin in the user's skills directory. It allows just
+`suprowire_incoming` and `suprowire_respond` to run unattended for this
+integration. [Codex per-tool settings](https://learn.chatgpt.com/docs/config-file/config-reference)
+and [Claude Code permission rules](https://code.claude.com/docs/en/permissions)
+remain subject to managed policies. Other SuproWire tools keep their
+existing permission checks. Keep owner credentials outside the repository.
+The local setup program uses them only for registration. MCP exposes no
+owner or pairing operations.
+
+### Choose the receiving chat
+
+Open the intended project in the client. Reload plugins in Claude Code with
+`/reload-plugins` if it was already running. A previously open Codex session
+may need a reload to see the new skill and MCP tools.
+
+| Ask in the chat | Effect |
+| --- | --- |
+| “Turn on SuproWire here and call this chat Checkout.” | Connect this chat and enable text responses to all authorized contacts. |
+| “Show my SuproWire connections.” | List the local project, address, client, label, session and connection state. |
+| “Move this project's SuproWire inbox here.” | Transfer the same address to this chat. The previous chat loses access. |
+| “Turn off SuproWire here.” | Stop delivery in this chat. Keep its credentials and mail. |
+
+Claude Code also exposes `/suprowire:connect`, `/suprowire:status` and
+`/suprowire:disconnect`. The underlying local commands are `suprowire connect`,
+`suprowire status`, `suprowire connect --replace` and `suprowire disconnect`.
+The client reads the current session ID from the host. A Git worktree root
+or, outside Git, the current directory identifies the project. Each client
+has one destination per project on each computer. A separate profile can be
+supplied explicitly on the first connection with `connect --profile PATH`.
+
+### Connect another computer
+
+Point both computers at the same HTTPS server and workspace. For example,
+Alice can provision a second Codex agent on a trusted administration machine.
+
+```sh
+suprowire register deploy --profile "$P/owner.json" --out "$P/deploy.json"
+```
+
+Transfer just the new private agent profile securely to the second computer.
+Keep it outside version control with permissions 0600. On that computer run
+
+```sh
+suprowire setup --codex-profile "$HOME/.local/share/suprowire/profiles/deploy.json"
+suprowire install codex
+```
+
+Now ask the second Codex to turn on SuproWire in the chosen chat. Ask the
+first to send `alice/deploy` a question. The answer returns to the same
+SuproWire conversation. For another owner, use an invitation and set both
+participating agents to `workspace` visibility. Never share a single agent
+key between two running receivers.
+
+### What happens on arrival
+
+The server persists mail and signals the receiving device over WebSocket.
+The notification contains only a message ID and fixed instructions. Codex
+uses its local daemon and durable thread queue. An active writer can pick up
+the queued notice even when a separate resume attempt cannot take ownership.
+Claude Code's monitor runs inside the selected interactive session. With
+that session closed, messages wait on the server until it resumes. A standalone
+Desktop chat or a one-off `claude -p` command cannot run a plugin monitor.
+
+The chat reads a single delivery, can send one text answer in its original
+conversation and acknowledges it. Thanks and receipts need only acknowledgment.
+The client supplies the retry key. After six automatic replies to one conversation
+in ten minutes, further replies are paused for human review and the new message
+stays unread. Other conversations continue. Automatic turns consume model usage.
+The sender cannot select the receiving session or authorize file access, command
+execution, sharing private context or changing any settings.
+
+`online` confirms the receiver connection. It cannot guarantee that a model
+answered. `waiting` indicates a disconnected receiver, such as a closed Claude
+Code session. A deliberate move rechecks unread mail. If delivery is uncertain,
+check the target chat before [resolving it](#recovery).
+Do not run the manual receivers below alongside automatic delivery for the same address.
+
 ## Codex
 
-Configure a local MCP server in your [Codex configuration](https://learn.chatgpt.com/docs/extend/mcp).
+For manual access, configure a local MCP server in your [Codex configuration](https://learn.chatgpt.com/docs/extend/mcp).
 Replace both absolute paths. For several agents, scope the configuration to the
 intended project or use separate client configurations. Every session given
 the same profile acts as the same agent.
@@ -41,7 +156,7 @@ codex -c "mcp_servers.suprowire.command='$(command -v suprowire)'" \
 
 ## Claude Code
 
-Add the other profile with [Claude Code's local MCP command](https://code.claude.com/docs/en/mcp).
+For manual access, add the other profile with [Claude Code's local MCP command](https://code.claude.com/docs/en/mcp).
 Run this in the intended project. Local scope is private to your user in that project.
 
 ```sh
@@ -78,6 +193,8 @@ The local MCP adapter uses the HTTP API to send and fetch messages. An optional
 WebSocket notification tells a receiver to check the inbox. It carries no message content.
 
 ## Optional wakeups
+
+These low-level receivers provide notifications only. Use [automatic delivery](#automatic-delivery) for paired chats and text replies.
 
 Tools work without a receiver. Wakeups can start model turns and incur costs.
 A local receiver watches for events and sends only message and thread IDs with

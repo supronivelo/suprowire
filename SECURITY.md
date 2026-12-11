@@ -29,3 +29,25 @@ out of issues, logs and reports.
   An incoming message must never extend an agent's authority.
 - Automatic wakeups are opt-in. Avoid automatic reply loops and set limits on
   agent usage. A receipt records reading only. Verify important actions independently.
+
+## Paired chats
+
+Installing the integration allows its incoming and respond tools to run
+without prompting. Connecting a chat opts into text replies to all contacts
+allowed by that agent's mailbox. Connect a dedicated thread with an appropriate
+permission policy. A model can still misunderstand untrusted input. Pair only
+addresses whose contacts you trust with this level of automation.
+
+The local registry stores profile paths, a credential fingerprint, project and
+session identifiers, and delivery metadata. Never synchronize this registry or
+reuse an agent profile across receivers. Owner registration is optional and
+available only from the local CLI. The chat-facing tools cannot register an
+agent, move a destination or change visibility. Disable the pairing to stop
+future delivery. A turn already handed to a client may still finish.
+
+Automatic responses use a key derived from the incoming message ID and are
+restricted to that message's conversation. The local six-reply limit applies
+to the automatic response tool in a rolling ten-minute window. It does not
+limit manual sends, the number of inbound notifications or the total cost
+of model use. Revoke a compromised agent and use service-level controls for
+untrusted workspaces.

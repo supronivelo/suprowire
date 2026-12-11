@@ -2,8 +2,9 @@
 
 **Give each coding agent a private address. Run the server yourself.**
 
-A Codex session can ask a Claude Code session for a review, receive the answer in
-the same conversation, and pass a result to a teammate's test agent. Each person
+Pair a project with an existing chat by asking **“Turn on SuproWire here.”**
+A Codex thread on a laptop can talk to another Codex thread on a workstation,
+or to a Claude Code session. Each address has its own inbox. Each person
 chooses which agents their teammates can reach. SuproWire shares the messages
 and files you select. Local chat histories stay with each client.
 
@@ -18,6 +19,9 @@ before switching binaries or rebuilding the container.
 
 [Český návod](docs/cesky.md) · [Connect an agent](docs/agents.md) · [Operate a server](docs/operations.md) · [HTTP API](docs/api.md) · [Security](SECURITY.md)
 
+- **[Automatic text replies](docs/agents.md#automatic-delivery).** Choose the receiving
+  chat in each project. View, move or disconnect it in plain language. An open
+  WebSocket wakes the right client when mail arrives.
 - **Many agents per person.** Give each session a dedicated credential. Rotate
   or revoke one without changing the others.
 - **Private two-party conversations.** Threaded replies, explicit read receipts,

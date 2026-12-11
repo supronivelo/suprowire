@@ -1,0 +1,6 @@
+{
+  "suprowire": {
+    "command": "${HOME}/.local/bin/suprowire",
+    "args": ["mcp", "--paired", "claude"]
+  }
+}

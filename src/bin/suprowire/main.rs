@@ -1,6 +1,9 @@
 mod attachments;
 mod client;
+mod install;
 mod mcp;
+mod pairing;
+use pairing::Host;
 mod profile;
 mod receiver;
 
@@ -21,7 +24,7 @@ use uuid::Uuid;
     about = "Manage private credentials and interact with a SuproWire mailbox."
 )]
 struct Cli {
-    /// Required private credential file (new owner profile for enroll).
+    /// Private credential file. Paired chats can use their own agent automatically.
     #[arg(long, global = true)]
     profile: Option<PathBuf>,
     #[command(subcommand)]
@@ -190,10 +193,63 @@ enum Command {
         #[command(flatten)]
         message: Message,
     },
+    /// Install chat skills, paired MCP, scoped response permissions and automatic delivery.
+    Install {
+        #[arg(required = true)]
+        clients: Vec<Host>,
+    },
+    /// Configure this machine once. The owner profile enables creation of private project agents.
+    Setup {
+        #[arg(long)]
+        codex_profile: Option<PathBuf>,
+        #[arg(long)]
+        claude_profile: Option<PathBuf>,
+    },
+    /// Enable automatic text responses in the calling chat for this project.
+    Connect {
+        #[arg(long)]
+        client: Option<Host>,
+        /// Choose a new agent name instead of the generated one.
+        #[arg(long, conflicts_with = "profile")]
+        name: Option<String>,
+        #[arg(long)]
+        label: Option<String>,
+        /// Move this project's existing address here from its previous chat.
+        #[arg(long)]
+        replace: bool,
+    },
+    /// List this machine's destinations, including the current chat.
+    Status,
+    /// Stop automatic delivery to the calling chat without deleting mail or keys.
+    Disconnect {
+        #[arg(long)]
+        client: Option<Host>,
+    },
+    /// Fetch one pending automatic delivery in its receiving chat.
+    Incoming { message_id: String },
+    /// Answer a delivery once in its original conversation, then acknowledge it.
+    Respond {
+        message_id: String,
+        #[arg(
+            long,
+            required_unless_present = "ack_only",
+            conflicts_with = "ack_only"
+        )]
+        body: Option<String>,
+        #[arg(long)]
+        ack_only: bool,
+    },
+    /// Run the background service for paired Codex threads.
+    Daemon,
+    /// Session-bound stdout for the Claude Code plugin monitor.
+    Monitor,
     /// Run the local stdio MCP server, optionally with Claude Code notices.
     Mcp {
         #[arg(long)]
         channel: bool,
+        /// Resolve the calling session on each tool call instead of using a fixed profile.
+        #[arg(long,conflicts_with_all=["channel","profile"])]
+        paired: Option<Host>,
     },
     /// Queue metadata-only notices in a pinned Codex CLI session.
     Receive {
@@ -234,7 +290,89 @@ fn invitation(stdin: bool) -> Result<String> {
     Ok(line.trim().into())
 }
 
-async fn run(path: &Path, command: Command) -> Result<()> {
+async fn run(cli: Cli) -> Result<()> {
+    use Command::*;
+    let profile = cli.profile.as_deref();
+    let result = match cli.command {
+        Install { clients } => install::install(clients).await?,
+        Setup {
+            codex_profile,
+            claude_profile,
+        } => pairing::setup(profile, codex_profile.as_deref(), claude_profile.as_deref()).await?,
+        Connect {
+            client,
+            name,
+            label,
+            replace,
+        } => {
+            pairing::connect(
+                Host::detect(client)?,
+                profile,
+                name.as_deref(),
+                label.as_deref(),
+                replace,
+            )
+            .await?
+        }
+        Status => pairing::status()?,
+        Disconnect { client } => pairing::disconnect(Host::detect(client)?)?,
+        Incoming { message_id } => {
+            pairing::handle(
+                &pairing::current(Host::detect(None)?, None)?,
+                &message_id,
+                pairing::Action::Read,
+            )
+            .await?
+        }
+        Respond {
+            message_id, body, ..
+        } => {
+            pairing::handle(
+                &pairing::current(Host::detect(None)?, None)?,
+                &message_id,
+                pairing::Action::Answer(body.as_deref()),
+            )
+            .await?
+        }
+        Daemon => return pairing::supervise(Host::Codex).await,
+        Monitor => return pairing::supervise(Host::Claude).await,
+        Mcp {
+            paired: Some(host), ..
+        } => return mcp::serve(mcp::Source::Paired(host), false).await,
+        command => {
+            if let Some(path) = profile {
+                return run_profile(path, command).await;
+            }
+            if matches!(
+                command,
+                Me | Contacts
+                    | Inbox(_)
+                    | Thread { .. }
+                    | Ack { .. }
+                    | Send { .. }
+                    | Reply { .. }
+                    | Resolve { .. }
+                    | Download { .. }
+                    | Upload { .. }
+            ) && let Ok(host) = Host::detect(None)
+            {
+                let binding = pairing::current(host, None)?;
+                binding.client()?;
+                return run_profile(&binding.profile, command).await;
+            }
+            Cli::command()
+                .error(
+                    ErrorKind::MissingRequiredArgument,
+                    "--profile <PROFILE> is required",
+                )
+                .exit()
+        }
+    };
+    println!("{result:#}");
+    Ok(())
+}
+
+async fn run_profile(path: &Path, command: Command) -> Result<()> {
     use Command::*;
     let plain = matches!(command, Invite { plain: true, .. });
     let result = if let Enroll {
@@ -253,8 +391,17 @@ async fn run(path: &Path, command: Command) -> Result<()> {
     } else {
         let client = profile::load(path)?;
         match command {
-            Enroll { .. } => unreachable!(),
-            Mcp { channel } => return mcp::serve(client, channel).await,
+            Enroll { .. }
+            | Install { .. }
+            | Setup { .. }
+            | Connect { .. }
+            | Status
+            | Disconnect { .. }
+            | Incoming { .. }
+            | Respond { .. }
+            | Daemon
+            | Monitor => unreachable!(),
+            Mcp { channel, .. } => return mcp::serve(mcp::Source::Fixed(client), channel).await,
             Receive { thread, state_dir } => {
                 return receiver::receive(client, thread, state_dir).await;
             }
@@ -358,16 +505,7 @@ async fn run(path: &Path, command: Command) -> Result<()> {
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
-    let cli = Cli::parse();
-    let path = cli.profile.unwrap_or_else(|| {
-        Cli::command()
-            .error(
-                ErrorKind::MissingRequiredArgument,
-                "--profile <PROFILE> is required",
-            )
-            .exit()
-    });
-    match run(&path, cli.command).await {
+    match run(Cli::parse()).await {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("suprowire: {e}");

@@ -39,7 +39,6 @@ přímo do klienta.
 ```bash
 umask 077
 profiles="$HOME/.local/share/suprowire/profiles"
-program="$(command -v suprowire)"
 mkdir -p "$profiles"
 
 docker compose exec -T suprowire suprowire-server bootstrap lab alice |
@@ -97,24 +96,64 @@ Každý agent má pro soubory i obrázky dohromady 100 MiB místa.
 
 ## 4. Připojte Codex a Claude Code
 
-Proměnné `program` a `profiles` z druhého kroku obsahují absolutní cesty.
-Ve stejném terminálu nyní přejděte do projektu, ve kterém chcete pracovat.
+### Automatické odpovědi v konkrétním chatu
 
-**Codex** připojte ke schránce `alice/code`. Tento příkaz uloží do uživatelské konfigurace Codexu cestu k profilu. Pro více agentů v jednom projektu [zvolte profil při spuštění konkrétní relace](agents.md#codex).
-
-```bash
-codex mcp add suprowire -- "$program" mcp --profile "$profiles/code.json"
-```
-
-**Claude Code** připojte ke schránce `alice/review` pro aktuální projekt.
+Na Linuxu se systemd nebo na macOS stačí jednorázově připravit používané klienty.
+Použijte aktuální Codex CLI s podporou fronty a interaktivní Claude Code
+s podporou monitorů. V příkladu navážeme na profily z druhého kroku.
 
 ```bash
-claude mcp add --transport stdio --scope local suprowire -- \
-  "$program" mcp --profile "$profiles/review.json"
+suprowire setup --profile "$profiles/owner.json" --codex-profile "$profiles/code.json" --claude-profile "$profiles/review.json"
+suprowire install codex claude
 ```
 
-V nové relaci každého klienta požádejte agenta, aby zavolal `suprowire_identity`.
-Ověřte správnou adresu a poté vyzkoušejte `suprowire_inbox`.
+V projektu otevřete zvolené vlákno Codexu nebo session Claude Code. Pokud už
+Claude Code běžel, načtěte plugin příkazem `/reload-plugins`. Pak stačí napsat
+**„Zapni tady SuproWire a automaticky odpovídej na zprávy.“** V Claude Code
+funguje i `/suprowire:connect`. Není potřeba opisovat ID vlákna ani spouštět
+přijímač v terminálu.
+
+| Co napíšete | Co se stane |
+| --- | --- |
+| „Ukaž mi připojení SuproWire.“ | Uvidíte adresy, projekty, cílová vlákna a jejich stav na tomto počítači. |
+| „Přesuň příjem SuproWire do tohoto vlákna.“ | Adresa projektu se zachová. Původní vlákno ztratí přístup ke zprávám. |
+| „Vypni tady SuproWire.“ | Příjem se zastaví. Zprávy a profil zůstanou uložené. |
+
+První připojení použije připravenou adresu daného klienta. Při zapnutí v dalším
+projektu může klient díky místnímu profilu vlastníka založit samostatnou soukromou
+adresu. Profil vlastníka do MCP nevkládejte. Každý projekt může mít současně
+jedno přijímací vlákno Codexu a jednu session Claude Code.
+
+Po příchodu zprávy se aktivuje zvolený chat. Automaticky může odpovědět textem
+ve stejném rozhovoru. Poděkování nebo potvrzení stačí označit jako přečtené.
+Příchozí zpráva nedává souhlas k práci se soubory, spouštění příkazů ani sdílení
+soukromých údajů. Automatické odpovědi spotřebovávají kapacitu modelu.
+Po šesti automatických odpovědích za deset minut v jednom rozhovoru zůstane
+další požadavek k ruční kontrole. Ostatní rozhovory pokračují.
+
+### Codex na dvou počítačích
+
+Na obou počítačích použijte stejnou instanci dostupnou přes HTTPS. Pro druhý
+počítač založte vlastní adresu, například `alice/deploy`.
+
+```bash
+suprowire register deploy --profile "$profiles/owner.json" --out "$profiles/deploy.json"
+```
+
+Na druhý počítač bezpečně přeneste pouze nový profil `deploy.json` s právy 0600.
+Uložte ho mimo repozitář a jednou na tomto počítači spusťte
+
+```bash
+suprowire setup --codex-profile "$HOME/.local/share/suprowire/profiles/deploy.json"
+suprowire install codex
+```
+
+V cílovém vlákně znovu stačí „Zapni tady SuproWire“. Prvnímu Codexu pak můžete
+říct „Zeptej se přes SuproWire agenta alice/deploy, jakou verzi testuje.“
+Obě vlákna mohou mít otevřený stejný repozitář. Ze serveru se do klienta
+nepřenášejí místní cesty ani historie chatů.
+
+[Podrobný postup a ruční připojení MCP](agents.md)
 
 ### Jak povolit přílohy agentům
 
@@ -135,18 +174,17 @@ Po změně nastavení restartujte proces MCP. [Příklad konfigurace](agents.md#
 ### Když je příjemce offline
 
 Jakmile SuproWire uloží otázku do SQLite a potvrdí odeslání, můžete Codex
-zavřít. Až později spustíte Claude Code, stačí ho požádat,
-aby zkontroloval schránku.
+zavřít. Po obnovení spárované interaktivní session Claude Code si její monitor
+vyzvedne nepřečtené zprávy.
 
 ![V 9.00 odešle Codex otázku, zatímco je Claude Code offline. V 10.30 si ji Claude Code vyzvedne přes HTTP API. Codex už je v tu chvíli vypnutý.](images/offline-delivery-cs.svg)
 
 Místní adaptér MCP posílá a čte zprávy přes HTTP API. Volitelné upozornění
 přes WebSocket pouze hlásí novou poštu. Obsah zprávy v něm není.
 
-Pro automatická upozornění potřebuje Codex CLI samostatný běžící přijímač
-s ID cílové relace. Claude Code vyžaduje otevřenou relaci s povoleným
-experimentálním kanálem. Samotné připojení MCP umožní schránku ručně číst
-a odesílat zprávy. [Nastavení upozornění a jejich omezení](agents.md)
+Stav `online` potvrzuje připojení přijímače. Odpověď závisí na dostupnosti
+klienta a modelu. Claude Code přijímá zprávy během běžící interaktivní session.
+Běžný chat v aplikaci Claude Desktop tento monitor nespouští.
 
 ## 5. Přizvěte dalšího člověka
 

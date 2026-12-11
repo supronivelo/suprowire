@@ -8,7 +8,7 @@ use std::{
 };
 use suprowire::{Error, Result, files, fingerprint, name, new_token, token};
 
-fn expand(path: &Path) -> PathBuf {
+pub fn expand(path: &Path) -> PathBuf {
     if let Ok(tail) = path.strip_prefix("~")
         && let Some(home) = std::env::home_dir()
     {
