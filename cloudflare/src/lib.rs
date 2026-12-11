@@ -6,6 +6,8 @@ mod administration;
 #[path = "../../src/bin/suprowire-server/schema.rs"]
 mod database_schema;
 mod db;
+#[path = "../../src/bin/suprowire-server/devices.rs"]
+mod devices;
 #[path = "../../src/bin/suprowire-server/mailbox.rs"]
 mod mailbox;
 #[path = "../../src/bin/suprowire-server/protocol.rs"]
@@ -40,6 +42,11 @@ pub fn version() -> String {
 }
 
 #[wasm_bindgen]
+pub fn pair_page() -> String {
+    suprowire::PAIR_PAGE.into()
+}
+
+#[wasm_bindgen]
 pub fn subscriber(sql: Function, key: &str) -> std::result::Result<String, JsValue> {
     let a = accounts::authenticate(&Connection(sql), key).map_err(failure)?;
     Ok(format!("{}/{}", a.workspace, a.address))
@@ -65,7 +72,7 @@ pub fn request(
     let notify = result
         .recipient
         .map(|(ws, address)| format!("{ws}/{address}"));
-    let disconnect = (matches!(action, "rotate" | "revoke")
+    let disconnect = (matches!(action, "rotate" | "revoke" | "redeem_device")
         || (action == "delete_agent" && result.data["changed"] == true))
         .then(|| {
             format!(

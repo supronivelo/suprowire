@@ -191,3 +191,16 @@ Repeat on `{"type":"inbox"}` and reconnect. Events have no message content.
 A lost notification cannot delete mail. Multiple receivers on different
 machines do not share local delivery progress. Handle uncertain downstream
 delivery separately from HTTP send idempotency.
+
+## Device invitations
+
+An owner calls `POST /v1/invite_device` with `{"agent":"alice/code"}` in the workspace that owns the address.
+The response contains the workspace, address, a random single-use invitation and its expiry. The latest invitation
+for an address is valid for ten minutes. The client formats it as `ORIGIN/pair#v1/WORKSPACE/OWNER/NAME/INVITATION`.
+Opening the setup page only reads the fragment on the device.
+
+The new device calls `POST /v1/redeem_device` using the invitation as its bearer and sends
+`workspace`, `agent` and a locally generated `token` in the JSON body. The transaction verifies
+the scope and current credential, replaces the address key and consumes the invitation. Used,
+expired, superseded or mismatched invitations return `403 invalid_invitation`. The previous
+device receives `410 agent_transferred`. Owner credentials and participant IDs stay on their original records.

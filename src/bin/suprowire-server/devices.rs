@@ -1,0 +1,79 @@
+use crate::{
+    accounts::{digest, issue, now_utc, timestamp},
+    db::{Connection, OptionalExtension, params},
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use suprowire::{Error, Result, address, name, new_token, sha256};
+
+pub fn invite(db: &Connection, ws: &str, owner: &str, agent: &str) -> Result<Value> {
+    if !address(agent) || agent.split_once('/').map(|a| a.0) != Some(owner) {
+        return Err(Error::new(
+            403,
+            "forbidden",
+            "Choose one of your own addresses.",
+        ));
+    }
+    let invitation = new_token()?;
+    let proof = sha256(&invitation);
+    let expires = now_utc() + time::Duration::minutes(10);
+    issue(db, &proof)?;
+    let changed = db.execute(
+        "INSERT INTO device_invitations(agent_id,invitation_hash,source_hash,expires)
+         SELECT id,?1,token_hash,?2 FROM agents
+         WHERE workspace=?3 AND owner=?4 AND owner || '/' || name=?5 AND active=1 AND deleted=0
+         ON CONFLICT(agent_id) DO UPDATE SET invitation_hash=excluded.invitation_hash,
+           source_hash=excluded.source_hash,expires=excluded.expires",
+        params![proof, expires.unix_timestamp(), ws, owner, agent],
+    )?;
+    if changed == 0 {
+        return Err(Error::new(404, "not_found", "Active address not found."));
+    }
+    Ok(
+        json!({"workspace":ws,"agent":agent,"invitation":invitation,"expires_at":timestamp(expires)}),
+    )
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Redemption {
+    workspace: String,
+    agent: String,
+    token: String,
+}
+
+pub fn redeem(db: &Connection, proof: &str, args: Value) -> Result<Value> {
+    let Redemption {
+        workspace,
+        agent,
+        token,
+    } = serde_json::from_value(args).map_err(|_| Error::invalid("device invitation"))?;
+    if !name(&workspace) || !address(&agent) {
+        return Err(Error::invalid("workspace or address"));
+    }
+    let key = digest(&token)?;
+    let (id, old) = db
+        .query_row(
+            "SELECT a.id,a.token_hash FROM device_invitations i JOIN agents a ON a.id=i.agent_id
+         WHERE i.invitation_hash=? AND i.expires>? AND a.token_hash=i.source_hash
+         AND a.workspace=? AND a.owner || '/' || a.name=? AND a.active=1 AND a.deleted=0",
+            params![proof, now_utc().unix_timestamp(), workspace, agent],
+            |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)),
+        )
+        .optional()?
+        .ok_or_else(|| {
+            Error::new(
+                403,
+                "invalid_invitation",
+                "Device invitation unavailable or expired.",
+            )
+        })?;
+    issue(db, &key)?;
+    db.execute("INSERT INTO transferred_keys VALUES(?)", [old])?;
+    db.execute(
+        "UPDATE agents SET token_hash=? WHERE id=?",
+        params![key, id],
+    )?;
+    db.execute("DELETE FROM device_invitations WHERE agent_id=?", [id])?;
+    Ok(json!({"workspace":workspace,"agent":agent,"role":"agent"}))
+}

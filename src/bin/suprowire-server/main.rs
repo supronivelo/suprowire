@@ -1,5 +1,6 @@
 mod accounts;
 mod administration;
+mod devices;
 mod http;
 mod mailbox;
 mod protocol;

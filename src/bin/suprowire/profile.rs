@@ -60,7 +60,13 @@ fn confirmed(action: &str, args: &Value, result: &Value) -> Result<Value> {
         .as_str()
         .filter(|s| name(s))
         .ok_or_else(bad_response)?;
-    if matches!(action, "enroll" | "claim" | "create_workspace") {
+    if action == "redeem_device" {
+        if args["workspace"] != ws || result["agent"] != args["agent"] || result["role"] != "agent"
+        {
+            return Err(bad_response());
+        }
+        Ok(json!({"workspace":ws,"agent":result["agent"],"role":"agent"}))
+    } else if matches!(action, "enroll" | "claim" | "create_workspace") {
         if action != "enroll"
             && (args["workspace"] != ws
                 || result["role"] != "admin"
@@ -143,10 +149,22 @@ pub async fn provision(
         Err(e) => return Err(e.into()),
     };
     args["token"] = record["token"].clone();
-    let result = client
-        .call(action, args.clone())
-        .await
-        .and_then(|v| confirmed(action, &args, &v));
+    let response = client.call(action, args.clone()).await;
+    // A previous attempt may have committed before its response reached this device.
+    // Only the private key written before that attempt can prove it succeeded.
+    let response = if !created
+        && action == "redeem_device"
+        && matches!(&response, Err(e) if e.code == "invalid_invitation")
+    {
+        let local = Client::new(&client.url, Some(record["token"].as_str().unwrap().into()))?;
+        match local.call("me", json!({})).await {
+            Err(e) if e.status == 401 => response,
+            proof => proof,
+        }
+    } else {
+        response
+    };
+    let result = response.and_then(|v| confirmed(action, &args, &v));
     let safe = match result {
         Ok(v) => v,
         Err(mut e) => {

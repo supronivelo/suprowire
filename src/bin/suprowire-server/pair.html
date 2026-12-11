@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Pair a device · SuproWire</title>
+<style>
+  :root { color-scheme: light dark; font-family: Inter, system-ui, sans-serif }
+  main { max-width: 37rem; margin: 12vh auto; padding: 1.5rem; line-height: 1.55 }
+  h1 { font-size: clamp(1.7rem, 5vw, 2.4rem); line-height: 1.12; overflow-wrap: anywhere }
+  textarea, button { box-sizing: border-box; font: inherit }
+  textarea { width: 100%; min-height: 8em; padding: .8rem; border-radius: .5rem }
+  button { padding: .55rem 1rem; margin: .4rem 0; cursor: pointer }
+</style>
+<main>
+<h1 id="title">Pair a SuproWire address</h1>
+<p id="intro">On the receiving computer, open the project in local Codex or Claude Code. Paste the invitation into the chat that should receive messages.</p>
+<section id="invitation" hidden>
+<textarea id="prompt" readonly aria-label="Pairing prompt"></textarea>
+<button id="copy" type="button">Copy prompt</button>
+<span id="feedback" role="status"></span>
+</section>
+<p id="details">The link works once for ten minutes. Pairing moves delivery to this chat and keeps the address and its message history.</p>
+<p><a id="guide" href="https://github.com/supronivelo/suprowire/blob/v0.8.0/docs/device.md">Setup guide for a new computer</a></p>
+</main>
+<script>
+  const cs = navigator.language.startsWith("cs");
+  const el = id => document.getElementById(id);
+  if (cs) {
+    document.documentElement.lang = "cs";
+    el("title").textContent = "Spárovat adresu SuproWire";
+    el("intro").textContent = "Na cílovém počítači otevři projekt v místním Codexu nebo Claude Code. Vlož pozvánku do chatu, který má přijímat zprávy.";
+    el("details").textContent = "Odkaz platí deset minut a lze ho použít jednou. Příjem se přesune do vybraného chatu, adresa i historie zpráv zůstanou zachované.";
+    el("guide").textContent = "Návod pro nový počítač";
+    el("copy").textContent = "Zkopírovat pokyn";
+    el("prompt").setAttribute("aria-label", "Pokyn pro spárování");
+  }
+  const scope = /^#v1\/([a-z][a-z0-9_-]{0,31})\/([a-z][a-z0-9_-]{0,31}\/[a-z][a-z0-9_-]{0,31})\/[A-Za-z0-9_-]{43}$/.exec(location.hash);
+  if (scope) {
+    const [, workspace, agent] = scope;
+    el("title").textContent = agent + " · " + workspace;
+    const guide = el("guide").href;
+    el("prompt").value = (cs
+      ? "Připoj tento místní chat ve workspace " + workspace + " jako " + agent + ". Podle " + guide + " nainstaluj ověřený klient a plugin a ukaž stav spojení."
+      : "Pair this local chat with " + agent + " in " + workspace + ". Follow " + guide + " to install the verified client and plugin and show the connection state.") + "\n" + location.href;
+    el("invitation").hidden = false;
+    el("copy").onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(el("prompt").value);
+        el("feedback").textContent = cs ? "Zkopírováno." : "Copied.";
+      } catch {
+        el("prompt").select();
+        el("feedback").textContent = cs ? "Zkopíruj označený text." : "Copy the selected text.";
+      }
+    };
+  }
+</script>
+</html>

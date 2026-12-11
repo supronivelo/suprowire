@@ -269,9 +269,25 @@ async fn configure_codex(home: &Path) -> Result<()> {
 #[cfg(target_os = "linux")]
 async fn service(home: &Path) -> Result<()> {
     let unit = settings(home, "XDG_CONFIG_HOME", ".config").join("systemd/user/suprowire.service");
+    // User services can have a smaller search path than the chat that installed Codex.
+    let path = env::join_paths(
+        env::split_paths(&env::var_os("PATH").unwrap_or_default()).filter(|p| p.is_absolute()),
+    )
+    .map_err(|_| Error::invalid("client search path"))?;
+    let path = path
+        .to_str()
+        .filter(|s| !s.is_empty() && !s.chars().any(char::is_control))
+        .ok_or_else(|| Error::invalid("client search path"))?
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('%', "%%");
+    let template = include_str!("../../../integrations/systemd/suprowire.service");
     text(
         &unit,
-        include_str!("../../../integrations/systemd/suprowire.service"),
+        &template.replace(
+            "[Service]\n",
+            &format!("[Service]\nEnvironment=\"PATH={path}\"\n"),
+        ),
     )?;
     for args in [
         &["daemon-reload"][..],

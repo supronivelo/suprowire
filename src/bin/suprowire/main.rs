@@ -1,5 +1,6 @@
 mod attachments;
 mod client;
+mod device;
 mod install;
 mod mcp;
 mod onboarding;
@@ -119,6 +120,8 @@ impl Message {
 enum Command {
     /// Install this client, claim or join a server and pair this chat.
     Onboard(onboarding::Onboard),
+    /// Install the plugin and pair this chat to an existing address. Read the device link from stdin.
+    PairDevice(device::PairDevice),
     /// Create workspaces, invite people or delegate administration.
     Workspace(onboarding::Workspace),
     /// Claim an invitation and create an owner profile.
@@ -299,6 +302,7 @@ async fn run(cli: Cli) -> Result<()> {
     let profile = cli.profile.as_deref();
     let result = match cli.command {
         Onboard(opts) => onboarding::onboard(opts).await?,
+        PairDevice(opts) => device::pair(opts).await?,
         Workspace(opts) => onboarding::manage(opts, profile).await?,
         Install { clients } => install::install(clients).await?,
         Setup {
@@ -386,6 +390,7 @@ async fn run_profile(path: &Path, command: Command) -> Result<()> {
         match command {
             Enroll { .. }
             | Onboard(_)
+            | PairDevice(_)
             | Workspace(_)
             | Install { .. }
             | Setup { .. }

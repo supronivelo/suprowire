@@ -495,7 +495,7 @@ fn snapshot_includes_live_wal_and_never_clobbers() {
         snapshot
             .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
             .unwrap(),
-        3
+        4
     );
     let bytes = std::fs::read(copy).unwrap();
     for key in [&t.owner, &t.code, &t.review] {
@@ -756,4 +756,67 @@ fn file_validation_limits_and_shared_quota_apply_even_to_empty_files() {
         t.store.upload_file(&code, &meta, b"").unwrap_err().code,
         "quota_exceeded"
     );
+}
+
+#[test]
+fn device_invitations_are_single_use_owned_scoped_and_expiring() {
+    let t = Team::new();
+    let bob = t.member();
+    let scope = json!({"agent":"alice/review"});
+    let args = json!({"workspace":"team","agent":"alice/review","token":new_token().unwrap()});
+    t.denied(&bob, "invite_device", scope.clone(), 403);
+    t.denied(&t.review, "invite_device", scope.clone(), 401);
+    t.denied(
+        &t.owner,
+        "invite_device",
+        json!({"agent":"alice/missing"}),
+        404,
+    );
+    let issue = || {
+        t.ok(&t.owner, "invite_device", scope.clone())["invitation"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let expired = issue();
+    t.db()
+        .execute("UPDATE device_invitations SET expires=unixepoch()-1", [])
+        .unwrap();
+    assert_eq!(
+        t.denied(&expired, "redeem_device", args.clone(), 403).code,
+        "invalid_invitation"
+    );
+    let superseded = issue();
+    let proof = issue();
+    t.denied(&superseded, "redeem_device", args.clone(), 403);
+    for (field, value) in [("workspace", "other"), ("agent", "alice/code")] {
+        let mut wrong = args.clone();
+        wrong[field] = json!(value);
+        t.denied(&proof, "redeem_device", wrong, 403);
+    }
+    for key in [&t.owner, &t.review, &proof] {
+        let mut reused = args.clone();
+        reused["token"] = json!(key);
+        t.denied(&proof, "redeem_device", reused, 409);
+    }
+    assert_eq!(
+        t.ok(&proof, "redeem_device", args.clone())["agent"],
+        scope["agent"]
+    );
+    t.denied(&proof, "redeem_device", args.clone(), 403);
+    assert_eq!(
+        t.denied(&t.review, "me", json!({}), 410).code,
+        "agent_transferred"
+    );
+    assert_eq!(
+        t.ok(args["token"].as_str().unwrap(), "me", json!({}))["role"],
+        "agent"
+    );
+    let invalidated = issue();
+    t.ok(
+        &t.owner,
+        "rotate",
+        json!({"name":"review","token":new_token().unwrap()}),
+    );
+    t.denied(&invalidated, "redeem_device", args, 403);
 }

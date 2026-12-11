@@ -38,7 +38,8 @@ pub fn operation(route: &str) -> &str {
     match route {
         "claim" | "workspaces" | "create_workspace" | "delete_workspace" | "members"
         | "set_role" | "server_role" | "me" | "enroll" | "agents" | "register" | "rotate"
-        | "revoke" | "visibility" | "invite" | "delete_agent" => route,
+        | "revoke" | "visibility" | "invite" | "delete_agent" | "invite_device"
+        | "redeem_device" => route,
         _ => match route
             .strip_prefix("suprowire_")
             .or_else(|| route.strip_prefix("relay_"))
@@ -63,6 +64,7 @@ pub fn call(db: &Connection, key: &str, action: &str, args: Value) -> Result<Out
     let data = match action {
         "enroll" => accounts::enroll(db, args)?,
         "claim" => crate::administration::claim(db, key, args)?,
+        "redeem_device" => crate::devices::redeem(db, key, args)?,
         "delete_workspace" => crate::administration::delete_workspace(db, key, args)?,
         "identity" | "send" | "reply" | "inbox" | "thread" | "acknowledge" | "upload_image"
         | "get_image" => {

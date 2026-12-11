@@ -235,6 +235,17 @@ fn find_agent(db: &Connection, key: &str) -> Result<Option<Agent>> {
             "This receiving address was deleted.",
         ));
     }
+    if result.is_none()
+        && db
+            .prepare("SELECT 1 FROM transferred_keys WHERE token_hash=?")?
+            .exists([key])?
+    {
+        return Err(Error::new(
+            410,
+            "agent_transferred",
+            "This address was paired on another device.",
+        ));
+    }
     Ok(result.map(|(agent, _)| agent))
 }
 
@@ -249,6 +260,9 @@ enum Manage {
     Agents {},
     Invite {
         owner: String,
+    },
+    InviteDevice {
+        agent: String,
     },
     Register {
         name: String,
@@ -337,6 +351,7 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
         action,
         "me" | "agents"
             | "invite"
+            | "invite_device"
             | "register"
             | "rotate"
             | "revoke"
@@ -372,6 +387,7 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
                 .collect::<db::Result<Vec<_>>>()?;
             return Ok(json!({"agents":agents}));
         }
+        Manage::InviteDevice { agent } => return crate::devices::invite(db, ws, user, agent),
         Manage::Invite { owner } => {
             if identity["role"] != "admin" {
                 return Err(Error::new(

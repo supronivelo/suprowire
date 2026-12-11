@@ -1,4 +1,8 @@
-# Upgrade to SuproWire 0.7.0
+# Upgrade to SuproWire 0.8.0
+
+## Device invitations in 0.8.0
+
+Upgrade the server to schema 4 and install the new client on the issuing computer. Existing addresses and plugin pairings carry over. A new computer can install the published client and plugin directly from its [device invitation](device.md).
 
 ## Workspace deletion in 0.7.0
 

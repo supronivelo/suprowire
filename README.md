@@ -54,6 +54,7 @@ or put each one on a different computer.
 | Bob’s computer | “Use my invitation for shop. Connect this Codex thread as qa and share it with the team.” |
 | Another chat in the same project | “Connect this thread for marketing. Keep it private.” |
 | Your Claude Code session | “Turn on SuproWire here for review.” |
+| A second computer | “Give me a device link for alice/qa in shop.” Paste the returned prompt into the receiving chat on that computer. [Device pairing](docs/device.md) |
 | A chat that needs moving | “Move the QA address in shop to this thread.” |
 | An address you no longer need | “Delete my receiving address alice/qa in workspace shop.” |
 | A workspace you no longer need | “Permanently delete the SuproWire workspace shop and its contents.” |

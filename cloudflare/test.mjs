@@ -240,3 +240,45 @@ test("empty installation, delegated administration and bidirectional WebSocket m
   assert.equal((await call(owner, "me")).server_admin, true);
   await call(proof, "claim", { ...args, token: token() }, 401);
 });
+
+test("device invitation moves one existing address and its socket", { timeout: 30000 }, async t => {
+  const dir = await mkdtemp(join(tmpdir(), "suprowire-device-"));
+  const owner = token(), previous = token(), next = token(), peer = token();
+  const worker = start(dir, owner);
+  t.after(async () => { await worker.dispose(); await rm(dir, { recursive: true, force: true }); });
+  const call = async (key, action, args = {}, expected = 200) => {
+    const res = await worker.dispatchFetch(base + action, {
+      method: "POST", headers: { ...auth(key), "content-type": "application/json" }, body: JSON.stringify(args),
+    });
+    const data = await res.json();
+    assert.equal(res.status, expected, action + " " + (data.error?.code ?? res.status));
+    return data;
+  };
+  const page = await worker.dispatchFetch(url + "/pair");
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /Copy prompt/);
+  await call(owner, "register", { name: "review", token: previous });
+  await call(owner, "register", { name: "code", token: peer });
+  const sent = await call(peer, "suprowire_send", { to: "alice/review", subject: "QA", body: "Ready?", idempotency_key: "device-test-01" });
+  const socket = await worker.dispatchFetch(base + "events", { headers: { ...auth(previous), upgrade: "websocket" } });
+  assert.equal(socket.status, 101);
+  socket.webSocket.accept();
+  const closed = new Promise(resolve => socket.webSocket.addEventListener("close", resolve, { once: true }));
+  const { invitation } = await call(owner, "invite_device", { agent: "alice/review" });
+  const args = { workspace: "private", agent: "alice/review", token: next };
+  await call(invitation, "redeem_device", { ...args, agent: "alice/code" }, 403);
+  const claims = await Promise.all([next, token()].map(async key => {
+    const res = await worker.dispatchFetch(base + "redeem_device", {
+      method: "POST", headers: { ...auth(invitation), "content-type": "application/json" }, body: JSON.stringify({ ...args, token: key }),
+    });
+    await res.json();
+    return { key, status: res.status };
+  }));
+  assert.deepEqual(claims.map(c => c.status).sort(), [200, 403]);
+  const active = claims.find(c => c.status === 200).key;
+  await closed;
+  assert.equal((await call(previous, "me", {}, 410)).error.code, "agent_transferred");
+  assert.equal((await call(active, "suprowire_inbox")).messages[0].id, sent.message.id);
+  await call(active, "suprowire_reply", { thread_id: sent.message.thread_id, body: "OK", idempotency_key: "device-test-02" });
+  assert.equal((await call(peer, "suprowire_inbox")).messages[0].body, "OK");
+});

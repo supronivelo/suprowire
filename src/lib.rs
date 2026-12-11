@@ -14,6 +14,7 @@ use std::{
 };
 use uuid::Uuid;
 
+pub const PAIR_PAGE: &str = include_str!("bin/suprowire-server/pair.html");
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub type Result<T> = std::result::Result<T, Error>;

@@ -10,6 +10,8 @@ on PATH. For a bundled CLI, add its trusted executable directory to PATH just
 for setup. Use the user's normal account, with access to this repository and
 permission to configure the chosen client.
 
+Already own the receiving address on another machine? Use the [one-paste device invitation](device.md).
+
 ## Install the client
 
 One Rust executable embeds both [native plugins](agents.md#install-once-per-machine).
@@ -31,7 +33,7 @@ On Linux or macOS, set `archive` to the downloaded file's absolute path. Keep
 the current project directory.
 
 ```sh
-archive=/absolute/path/to/suprowire-0.7.0-x86_64-linux-musl.tar.gz
+archive=/absolute/path/to/suprowire-0.8.0-x86_64-linux-musl.tar.gz
 bin_dir="$(mktemp -d)" && (
   set -eu
   cd "$(dirname "$archive")"

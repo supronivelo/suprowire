@@ -38,7 +38,7 @@ pub struct Onboard {
     installed: bool,
 }
 
-fn private_dir(url: &str) -> Result<PathBuf> {
+pub(crate) fn private_dir(url: &str) -> Result<PathBuf> {
     let base = env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
@@ -165,6 +165,8 @@ enum Management {
     Agents,
     /// Permanently delete one of your receiving addresses (OWNER/NAME).
     DeleteAddress { address: String },
+    /// Give a second computer a single-use link to take over one of your existing addresses.
+    InviteDevice { address: String },
     /// Set which of your agents teammates can contact.
     Visibility {
         name: String,
@@ -212,6 +214,7 @@ pub async fn manage(options: Workspace, explicit: Option<&Path>) -> Result<Value
         Management::Me => client.call("me", json!({})).await,
         Management::Agents => client.call("agents", json!({})).await,
         Management::DeleteAddress { address } => pairing::delete_address(&client, &address).await,
+        Management::InviteDevice { address } => crate::device::invite(&client, &address).await,
         Management::Delete { name } => pairing::delete_workspace(&client, &name).await,
         Management::Visibility { name, visibility } => {
             client

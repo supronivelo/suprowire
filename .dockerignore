@@ -5,6 +5,7 @@
 !src/
 !src/**/*.rs
 !src/**/*.sql
+!src/bin/suprowire-server/pair.html
 !src/bin/suprowire/tools.json
 !src/bin/suprowire/paired-tools.json
 !integrations/

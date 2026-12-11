@@ -8,3 +8,5 @@ Change an active teammate's workspace role with `role OWNER admin|member`. Only 
 For an explicit request to delete an owned receiving address, use `workspace --workspace WORKSPACE delete-address OWNER/NAME`. Ask for the intended address if ambiguous. A later registration of the same name starts with an empty inbox.
 
 For an explicit local request to delete an entire workspace, use `workspace delete NAME` with a server administrator's profile. Resolve the exact server and name first. Deletion includes all members, addresses, messages and attachments. A workspace holding the last active server administrator is protected.
+
+For a local request to pair another device to an existing address, run `workspace --workspace WORKSPACE invite-device OWNER/NAME`. Give the user the returned copyable prompt and ten-minute expiry. The link can move this address and its existing mail to the receiving chat once.

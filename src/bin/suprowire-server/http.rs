@@ -264,7 +264,7 @@ fn notify(
         }
     }
     let deleted = action == "delete_agent" && result.data["changed"] == true;
-    if deleted || matches!(action, "rotate" | "revoke") {
+    if deleted || matches!(action, "rotate" | "revoke" | "redeem_device") {
         let target = (
             result.data["workspace"].as_str().unwrap().into(),
             result.data["agent"].as_str().unwrap().into(),
@@ -481,6 +481,10 @@ async fn post_action(
 
 fn router(state: Arc<Service>) -> Router {
     Router::new()
+        .route(
+            "/pair",
+            get(|| async { axum::response::Html(suprowire::PAIR_PAGE) }),
+        )
         .route(
             "/health",
             get(|| async { Json(json!({"service": "suprowire", "status": "ok", "api": 1})) }),

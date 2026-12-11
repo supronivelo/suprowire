@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { initSync, version, schema, request, rpc, subscriber, upload, download } from "./pkg/core.js";
+import { initSync, version, pair_page, schema, request, rpc, subscriber, upload, download } from "./pkg/core.js";
 import compiled from "./pkg/core_bg.wasm";
 
 initSync({ module: compiled });
@@ -25,6 +25,9 @@ export default {
       return failure(403, "forbidden", "Use the configured HTTPS host without Origin or query parameters.");
     }
     const health = url.pathname === "/health";
+    if (url.pathname === "/pair" && req.method === "GET") {
+      return new Response(pair_page(), { headers: { ...headers, "content-type": "text/html; charset=utf-8" } });
+    }
     if (!health && !/^\/v1\/[a-z_]+$/.test(url.pathname)) {
       return failure(404, "http_error", "Not Found");
     }

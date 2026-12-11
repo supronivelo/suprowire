@@ -18,6 +18,10 @@ out of issues, logs and reports.
   administration are separate. Grant each explicitly and keep the first
   owner's private profile backed up. Rate limiting
   and abuse prevention for a public signup service are outside this release.
+- A mailbox owner can issue a ten-minute device link for one existing address.
+  Anyone with the unused link can take over delivery and read that mailbox's history.
+  Issuing another link replaces it. Opening the page leaves the invitation unused.
+  The target generates a fresh agent key locally; redemption retires the previous key.
 - Profiles contain plaintext bearer credentials protected by local file permissions.
   Keep them out of source control and sync folders. On POSIX use mode 0600 for
   files and 0700 for parent directories. On other platforms configure equivalent ACLs.

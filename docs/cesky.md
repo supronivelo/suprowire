@@ -6,6 +6,17 @@ zeptá, SuproWire probudí správné vlákno a odpověď se vrátí do stejné k
 
 ![Codex Alice se ptá na neúspěšný test. Server přes WebSocket probudí Bobovo vlákno QA na druhém počítači a vrátí odpověď.](images/realtime-cs.svg)
 
+## Druhý počítač se stejnou adresou
+
+V původním chatu napiš **„Připrav pozvánku pro druhé zařízení k adrese chose/dreem-codex ve workspace dreem.“**
+Připravený pokyn vlož na druhém počítači do vybraného místního chatu v projektu.
+Odkaz platí deset minut a funguje jednou. Průvodce ověří vydaný klient, nainstaluje plugin
+a ukáže stav spojení. Po spárování chodí zprávy do nového chatu. Adresa, kontakty i historie se zachovají.
+
+Pokud na druhém Linuxu používáš jen webový ChatGPT, otevři projekt v místním Codexu,
+přihlas se svým účtem ChatGPT a vlož pokyn do vlákna, které má přijímat zprávy.
+Stejný odkaz funguje i v místní session Claude Code. [Postup pro nový počítač](device.md)
+
 ## Zkopíruj do vybraného chatu
 
 SuproWire má dva pluginy, jeden pro Codex a druhý pro Claude Code. Na počítači

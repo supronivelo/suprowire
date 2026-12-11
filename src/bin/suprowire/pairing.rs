@@ -625,6 +625,17 @@ pub struct Destination {
 }
 
 pub async fn connect(opts: Destination, provided: Option<&Path>) -> Result<Value> {
+    connect_from(opts, provided.map_or(Source::Account, Source::Profile)).await
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Source<'a> {
+    Account,
+    Profile(&'a Path),
+    Device(&'a crate::device::Link),
+}
+
+pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Result<Value> {
     let host = Host::detect(opts.client)?;
     let custom = opts.name.as_deref();
     let label = opts.label.as_deref();
@@ -636,7 +647,7 @@ pub async fn connect(opts: Destination, provided: Option<&Path>) -> Result<Value
         return Err(Error::invalid("label"));
     }
     let _guard = receiver::lock(&receiver::state_dir(None, None)?.join("pairing.lock"))?;
-    if provided.is_none() {
+    if matches!(source, Source::Account) {
         restore_defaults().await?;
     }
     let mut conn = db()?;
@@ -651,6 +662,10 @@ pub async fn connect(opts: Destination, provided: Option<&Path>) -> Result<Value
         .slot
         .as_deref()
         .or_else(|| here.as_ref().map(|p| p.1.as_str()))
+        .or_else(|| match source {
+            Source::Device(link) => link.agent.split_once('/').map(|(_, n)| n),
+            _ => None,
+        })
         .unwrap_or("main");
     if !name(slot) || opts.workspace.as_deref().is_some_and(|s| !name(s)) {
         return Err(Error::invalid("workspace or slot"));
@@ -658,7 +673,7 @@ pub async fn connect(opts: Destination, provided: Option<&Path>) -> Result<Value
     let mut selected = opts
         .workspace
         .or_else(|| here.as_ref().map(|p| p.0.clone()));
-    if selected.is_none() && provided.is_none() {
+    if selected.is_none() && matches!(source, Source::Account) {
         selected = conn
             .query_row(
                 "SELECT workspace FROM accounts WHERE preferred=1",
@@ -668,7 +683,7 @@ pub async fn connect(opts: Destination, provided: Option<&Path>) -> Result<Value
             .optional()?;
     }
     if selected.is_none()
-        && let Some(path) = provided
+        && let Source::Profile(path) = source
     {
         let id = profile::load(path)?
             .call("suprowire_identity", json!({}))
@@ -745,20 +760,48 @@ pub async fn connect(opts: Destination, provided: Option<&Path>) -> Result<Value
             "This inbox already has a chat. Choose another --slot or request --replace to move this inbox here.",
         ));
     }
-    let path = if let Some(path) = provided {
-        private_path(path)?
-    } else if let Some(p) = &prior {
-        p.path.clone()
-    } else {
-        allocate(
-            host,
-            root,
-            selected.as_deref(),
-            slot,
-            custom.or(retired_name.as_deref()),
-            opts.team,
-        )
-        .await?
+    let check_destination = |origin: &str, workspace: &str, agent: &str| -> Result<()> {
+        if prior
+            .as_ref()
+            .is_some_and(|p| p.agent != agent || p.origin != origin || p.workspace != workspace)
+            || selected.as_deref().is_some_and(|s| s != workspace)
+            || custom.is_some_and(|s| agent.split_once('/').map(|(_, n)| n) != Some(s))
+        {
+            return Err(wrong_identity());
+        }
+        if conn
+            .prepare(
+                "SELECT 1 FROM bindings WHERE origin=? AND workspace=? AND agent=?
+            AND (project<>? OR host<>? OR slot<>?)",
+            )?
+            .exists(params![origin, workspace, agent, root, host.key(), slot])?
+        {
+            return Err(Error::local(
+                "address_taken",
+                "This address belongs to another destination. Use a distinct agent for each endpoint.",
+            ));
+        }
+        Ok(())
+    };
+    let path = match (source, prior.as_ref()) {
+        (Source::Profile(path), _) => private_path(path)?,
+        (Source::Device(link), _) => {
+            // While holding the pairing lock, reject any collision before rotating the remote key.
+            check_destination(&link.client.url, &link.workspace, &link.agent)?;
+            private_path(&link.redeem(host, &session).await?)?
+        }
+        (Source::Account, Some(p)) => p.path.clone(),
+        (Source::Account, None) => {
+            allocate(
+                host,
+                root,
+                selected.as_deref(),
+                slot,
+                custom.or(retired_name.as_deref()),
+                opts.team,
+            )
+            .await?
+        }
     };
     let client = profile::load(Path::new(&path))?;
     let identity = client.call("suprowire_identity", json!({})).await?;
@@ -770,32 +813,11 @@ pub async fn connect(opts: Destination, provided: Option<&Path>) -> Result<Value
         .as_str()
         .filter(|s| address(s))
         .ok_or_else(bad_response)?;
-    if prior
-        .as_ref()
-        .is_some_and(|p| p.agent != agent || p.origin != client.url || p.workspace != workspace)
-        || selected.as_deref().is_some_and(|s| s != workspace)
-        || custom.is_some_and(|s| agent.split_once('/').map(|(_, n)| n) != Some(s))
+    check_destination(&client.url, workspace, agent)?;
+    if let Source::Device(link) = source
+        && (link.workspace != workspace || link.agent != agent)
     {
         return Err(wrong_identity());
-    }
-    if conn
-        .prepare(
-            "SELECT 1 FROM bindings WHERE origin=? AND workspace=? AND agent=?
-        AND (project<>? OR host<>? OR slot<>?)",
-        )?
-        .exists(params![
-            client.url,
-            workspace,
-            agent,
-            root,
-            host.key(),
-            slot
-        ])?
-    {
-        return Err(Error::local(
-            "address_taken",
-            "This address belongs to another destination. Use a distinct agent for each endpoint.",
-        ));
     }
     if opts.team && identity["visibility"] == "private" {
         return Err(Error::local(
@@ -1176,7 +1198,7 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
             tasks.entry(binding.generation.clone()).or_insert_with(|| {
                 tokio::spawn(async move {
                     if let Err(e) = receiver::paired(&binding, desktop).await {
-                        if e.status == 410 && retire_deleted_binding(&binding, &e).await.is_ok() {
+                        if e.status == 410 && retire_binding(&binding, &e).await.is_ok() {
                             return;
                         }
                         if e.code != "in_use" {
@@ -1197,11 +1219,12 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
     }
 }
 
-async fn retire_deleted_binding(binding: &Binding, error: &Error) -> Result<()> {
+async fn retire_binding(binding: &Binding, error: &Error) -> Result<()> {
     // A proxy can return an HTTP 410 on a WebSocket handshake. Confirm the
     // SuproWire error with the same credential before removing any local state.
-    if error.code != "agent_deleted"
-        && !matches!(binding.client()?.call("me",json!({})).await, Err(e) if e.code=="agent_deleted")
+    let retired = |e: &Error| matches!(e.code.as_str(), "agent_deleted" | "agent_transferred");
+    if !retired(error)
+        && !matches!(binding.client()?.call("me",json!({})).await, Err(e) if retired(&e))
     {
         return Err(bad_response());
     }

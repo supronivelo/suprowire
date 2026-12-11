@@ -2064,6 +2064,11 @@ async fn codex_installs_a_real_marketplace_without_a_second_mcp_or_skill() {
     let log = fs::read_to_string(root.join("commands")).unwrap();
     assert!(log.contains("codex plugin add suprowire@supro-nivelo"));
     assert!(log.contains("systemctl --user restart suprowire.service"));
+    let unit = fs::read_to_string(root.join(".config/systemd/user/suprowire.service")).unwrap();
+    assert!(unit.contains(&format!(
+        "Environment=\"PATH={}\"",
+        root.join("test-bin").display()
+    )));
 }
 
 #[cfg(target_os = "linux")]
@@ -2593,4 +2598,132 @@ async fn onboarding_installs_claude_and_routes_two_sessions_in_one_checkout() {
                 .is_err()
         );
     }
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn device_link_installs_in_a_clean_home_and_moves_the_existing_mailbox_to_this_chat() {
+    let lab = Lab::new().await;
+    let history = lab.send("Before the move").await;
+    lab.cli("review", &["ack", history["id"].as_str().unwrap()], b"")
+        .await;
+    let (mut old_socket, _) = connect_async(lab.ws("review")).await.unwrap();
+    let owner = |args: &[&str]| lab.cmd("owner", args);
+    let scope = ["workspace", "invite-device", "alice/review"];
+    let invitation = value(&mut owner(&scope)).await;
+    let link = invitation["link"].as_str().unwrap();
+    assert!(link.starts_with(&format!("{}/pair#v1/team/alice/review/", lab.url)));
+    let proof = link.rsplit('/').next().unwrap();
+    for key in [&lab.key("owner"), &lab.key("review")] {
+        assert!(!invitation.to_string().contains(key));
+    }
+    let fresh = tempdir().unwrap();
+    let b = fresh.path();
+    let bin = plugin_managers(b);
+    let id = Uuid::new_v4().to_string();
+    let remote = |args: &[&str]| {
+        let mut c = session_cmd(b, "codex", &id, args);
+        c.env("HOME", b)
+            .env("XDG_CONFIG_HOME", b.join(".config"))
+            .env("XDG_DATA_HOME", b.join("data"))
+            .env("CODEX_HOME", b.join(".codex"))
+            .env("PATH", &bin);
+        c
+    };
+    assert!(!b.join(".local/bin/suprowire").exists());
+    // Simulate the login manager by starting the real receiver when install requests the service.
+    let mut wizard = remote(&["pair-device", "--client", "codex"]);
+    let (paired, _daemon) = tokio::join!(execute(&mut wizard, link.as_bytes()), async {
+        timeout(WAIT, async {
+            while !fs::read_to_string(b.join("commands"))
+                .unwrap_or_default()
+                .contains("systemctl --user restart suprowire.service")
+            {
+                tokio::time::sleep(Duration::from_millis(30)).await;
+            }
+        })
+        .await
+        .unwrap();
+        fake_codex(b)
+    });
+    let paired: Value = serde_json::from_slice(&success(paired)).unwrap();
+    assert_eq!(paired["state"], "online");
+    assert_eq!(paired["session"], id);
+    assert_eq!(paired["agent"], "alice/review");
+    assert_eq!(paired["workspace"], "team");
+    assert!(
+        b.join("data/suprowire/marketplace/codex/suprowire/.codex-plugin/plugin.json")
+            .is_file()
+    );
+    assert!(b.join(".local/bin/suprowire").is_file());
+    assert!(
+        value(&mut remote(&["status"])).await["accounts"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    let tid = history["thread_id"].as_str().unwrap();
+    assert_eq!(
+        value(&mut remote(&["thread", tid])).await["messages"][0]["id"],
+        history["id"]
+    );
+    let msg = lab.send("Reply OK").await;
+    let mid = msg["id"].as_str().unwrap();
+    delivered(b, &id, mid).await;
+    assert_eq!(
+        value(&mut remote(&["incoming", mid])).await["message"]["body"],
+        "Reply OK"
+    );
+    assert_eq!(
+        value(&mut remote(&["respond", mid, "--body", "OK"])).await["replied"],
+        true
+    );
+    let replies = lab.cli("code", &["inbox"], b"").await;
+    assert_eq!(replies["messages"][0]["body"], "OK");
+    assert_eq!(replies["messages"][0]["thread_id"], msg["thread_id"]);
+    assert_eq!(
+        lab.post("me", &lab.key("review"), "{}", &[], 410).await["error"]["code"],
+        "agent_transferred"
+    );
+    timeout(WAIT, async {
+        while let Some(Ok(frame)) = old_socket.next().await {
+            if frame.is_close() {
+                break;
+            }
+        }
+    })
+    .await
+    .unwrap();
+    let retry =
+        json!({"workspace":"team","agent":"alice/review","token":suprowire::new_token().unwrap()})
+            .to_string();
+    assert_eq!(
+        lab.post("redeem_device", proof, &retry, &[], 403).await["error"]["code"],
+        "invalid_invitation"
+    );
+    // Reproduce a dropped redemption response. Only the original device's pending
+    // key can finish this installation; the bearer alone is already spent.
+    let path: String = rusqlite::Connection::open(b.join("state/bindings.db"))
+        .unwrap()
+        .query_row("SELECT profile FROM bindings WHERE session=?", [&id], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    let mut record: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let args = json!({"workspace":"team","agent":"alice/review"});
+    record["pending"] = json!(suprowire::fingerprint(&json!([
+        lab.url,
+        proof,
+        "redeem_device",
+        args
+    ])));
+    let pending = format!("{path}.pending");
+    fs::rename(&path, &pending).unwrap();
+    fs::write(&pending, record.to_string()).unwrap();
+    let recovered: Value = serde_json::from_slice(&success(
+        execute(&mut remote(&["pair-device"]), link.as_bytes()).await,
+    ))
+    .unwrap();
+    assert_eq!(recovered["state"], "online");
+    assert!(Path::new(&path).exists() && !Path::new(&pending).exists());
 }
