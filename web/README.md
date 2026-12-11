@@ -14,32 +14,33 @@ see Czech and other browsers see English. No build or external runtime is needed
 
 ## Deployment
 
-The [website workflow](../.github/workflows/website.yml) publishes
-[www.suprowire.dev](https://www.suprowire.dev/) through GitHub Pages on every push to
-`main` and after the Release workflow succeeds. To republish the current site,
-run the website workflow manually on `main`.
-The workflow copies only the entry page, stylesheet, script and assets. It
-updates the version badge in the published copy from the latest GitHub release.
+The [website workflow](../.github/workflows/website.yml) deploys
+[www.suprowire.dev](https://www.suprowire.dev/) to the Cloudflare Pages
+Direct Upload project `suprowire`. It runs on every push to `main` and after
+a successful Release workflow. To republish, run it manually on `main`.
+The workflow stages only `index.html`, `404.html`, the stylesheet, the script
+and assets. It updates the version link from the latest published GitHub
+release and checks the deployed files and redirects.
 
-The `github-pages` environment accepts deployments from `main`. Keep the Pages
-custom domain empty so [the origin](https://supronivelo.github.io/suprowire/)
-serves the files directly. Setting a custom domain there would cause a redirect
-back to the public site. The workflow only uses GitHub's built-in credentials.
+The GitHub environment `suprowire-website` only allows the `main` branch.
+It holds the variable `CLOUDFLARE_ACCOUNT_ID` and the encrypted secret
+`CLOUDFLARE_API_TOKEN`. To rotate the token, create a replacement with
+only `Pages Write` on the Supro Nivelo account, update the environment secret,
+verify a manual run and revoke the previous token. This permission covers
+all Pages projects on that account. The private mailbox has its own environment.
 
 ## Public domains
 
-The separate Cloudflare Worker [suprowire-website](edge.mjs) handles HTTPS
-for both public hostnames. It redirects the apex and plain HTTP to
-`https://www.suprowire.dev` with a single 301, preserving the path and query.
-It fetches public files from GitHub Pages over HTTPS. The browser handles
-`?lang=cs` and `?lang=en` locally. Cloudflare manages both DNS records and
-certificates through the [custom domains](wrangler.toml).
+Cloudflare manages HTTPS and the following settings independently of the workflow.
 
-Site content updates automatically through the website workflow, which also
-checks the public URL and redirects. For changes to the routing code itself,
-run `wrangler deploy --config web/wrangler.toml` from the repository root
-with the website's Cloudflare account selected. The Worker has no bindings
-to the private instance.
+- `www.suprowire.dev` is a Pages custom domain with a proxied CNAME to
+  `suprowire.pages.dev`.
+- `suprowire.dev` uses a proxied AAAA record pointing to `100::` for redirects only.
+- The Single Redirect rule **SuproWire — canonical HTTPS www** matches
+  `(http.host eq "suprowire.dev") or (http.host eq "www.suprowire.dev" and not ssl)`.
+  It sends a 301 to `concat("https://www.suprowire.dev", http.request.uri.path)`
+  with **Preserve query string** enabled. This keeps links such as `/?lang=cs`
+  working and leaves `sn.suprowire.dev` untouched.
 
 ## Preview checks
 

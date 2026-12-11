@@ -56,25 +56,4 @@ jobs:
           wranglerVersion: '4.173.1'
           command: pages deploy _site --project-name=suprowire --branch=main --commit-hash=${{ github.sha }}
       - name: Verify the deployment and public redirects
-        run: |
-          set -euo pipefail
-          site=https://www.suprowire.dev
-          for origin in https://suprowire.pages.dev "$site"; do
-            for attempt in {1..12}; do
-              if curl --max-time 10 -fsS "$origin/" -o "$RUNNER_TEMP/index.html" &&
-                 cmp -s _site/index.html "$RUNNER_TEMP/index.html"; then
-                break
-              fi
-              if (( attempt == 12 )); then
-                echo "::error::$origin did not serve the published index.html"
-                exit 1
-              fi
-              echo "Waiting for $origin to serve the new release ($attempt/12)"
-              sleep 5
-            done
-          done
-          for base in https://suprowire.dev http://suprowire.dev http://www.suprowire.dev; do
-            path='/assets/suprowire.svg?lang=cs'
-            result=$(curl --retry 3 --max-time 15 -sSI -o /dev/null -w '%{http_code} %{redirect_url}' "$base$path")
-            test "$result" = "301 $site$path"
-          done
+        run: bash web/verify.sh _site
