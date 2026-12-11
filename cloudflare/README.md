@@ -46,6 +46,8 @@ Cloudflare plan. One large transfer at a time is accepted per instance.
 
 4. Run `gh workflow run cloudflare.yml --ref main`. The workflow builds and
    tests the module, uploads it and verifies the revision and access control.
+   The check allows six minutes for the active object to switch revisions.
+   See [Cloudflare’s Durable Object update strategy](https://developers.cloudflare.com/durable-objects/deployments/durable-objects-code-updates/).
    In the intended chat, use the [setup prompt](../README.md#start-in-the-chat-you-want-to-connect).
    The client can claim the empty installation with
    `suprowire onboard https://wire.example.org --first-file "$HOME/.local/share/suprowire/first.key"`.

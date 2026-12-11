@@ -717,7 +717,23 @@ async fn disconnected_websocket_falls_back_to_http_but_a_duplicate_never_polls()
     fs::write(&path, profile.to_string()).unwrap();
     let reads = Arc::new(AtomicUsize::new(0));
     let count = reads.clone();
+    let upgrades = Arc::new(AtomicUsize::new(0));
+    let attempt = upgrades.clone();
     let app = Router::new()
+        .route(
+            "/v1/rpc",
+            get(move || {
+                // Cover both an older server and a staged edge/DO rollout.
+                let first = attempt.fetch_add(1, Ordering::SeqCst) == 0;
+                async move {
+                    if first {
+                        StatusCode::NOT_FOUND
+                    } else {
+                        StatusCode::UNSUPPORTED_MEDIA_TYPE
+                    }
+                }
+            }),
+        )
         .route(
             "/v1/suprowire_identity",
             post(|| async { Json(json!({"workspace":"test","agent":"a/b"})) }),
@@ -774,6 +790,7 @@ async fn disconnected_websocket_falls_back_to_http_but_a_duplicate_never_polls()
     })
     .await
     .unwrap();
+    assert!(upgrades.load(Ordering::SeqCst) >= 2);
     assert_eq!(reads.load(Ordering::SeqCst), 1);
     drop(child.stdin.take());
     assert!(

@@ -271,7 +271,9 @@ impl Client {
             match self.socket("rpc", MAX_RESPONSE).await {
                 Ok(ws) => ws,
                 // Older servers support authenticated HTTP and only the events socket.
-                Err(e) if e.code == "handshake" && matches!(e.status, 404 | 405 | 426) => {
+                // A new edge Worker forwarding an upgrade to an older Durable
+                // Object can receive 415 until that object has switched versions.
+                Err(e) if e.code == "handshake" && matches!(e.status, 404 | 405 | 415 | 426) => {
                     return Ok(None);
                 }
                 Err(e) => return Err(e),

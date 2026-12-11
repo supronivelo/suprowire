@@ -52,7 +52,10 @@ if (!response.ok || !result.success) {
 }
 console.log("Worker uploaded. Waiting for the new revision on the configured host.");
 const origin = "https://" + host;
-for (let i = 0; i < 15; i++) {
+// An active Durable Object may keep the previous version for five minutes.
+// Space probes out so they do not keep an otherwise idle object awake.
+const deadline = Date.now() + 6 * 60_000;
+while (Date.now() < deadline) {
   try {
     const health = await fetch(origin + "/health", { redirect: "error", signal: AbortSignal.timeout(6000) });
     const data = await health.json();
@@ -61,12 +64,16 @@ for (let i = 0; i < 15; i++) {
         method: "POST", headers: { "content-type": "application/json" }, body: "{}",
         redirect: "error", signal: AbortSignal.timeout(6000),
       });
-      if (probe.status === 401 && (await probe.json()).error?.code === "unauthorized") {
+      const rpc = await fetch(origin + "/v1/rpc", {
+        redirect: "error", signal: AbortSignal.timeout(6000),
+      });
+      if (probe.status === 401 && (await probe.json()).error?.code === "unauthorized" &&
+          rpc.status === 401 && (await rpc.json()).error?.code === "unauthorized") {
         console.log("Verified revision " + version + " and anonymous access rejection.");
         process.exit(0);
       }
     }
   } catch { /* Wait for propagation. */ }
-  await sleep(4000);
+  await sleep(15_000);
 }
 throw new Error("The new revision did not pass its HTTPS checks.");

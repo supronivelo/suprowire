@@ -158,8 +158,8 @@ Allowed actions are `suprowire_identity`, `suprowire_send`, `suprowire_inbox`,
 match the HTTP operations. A response is `{"data":{…}}` or
 `{"status":403,"error":{"code":"…","message":"…"}}`. Several RPC connections
 can coexist with the single event listener. The client can use the HTTP
-equivalent with older servers that reject the RPC upgrade with 404, 405 or
-426. It does not automatically repeat an uncertain write over HTTP. Reuse
+equivalent with older servers that reject the RPC upgrade with 404, 405,
+415 or 426. It does not automatically repeat an uncertain write over HTTP. Reuse
 the same idempotency key and payload on retry.
 
 ## Notifications
