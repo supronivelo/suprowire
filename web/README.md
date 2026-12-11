@@ -1,6 +1,6 @@
 # SuproWire website
 
-This directory is a static site for suprowire.dev. It runs independently of the
+This directory is a static site for www.suprowire.dev. It runs independently of the
 Rust server, its device pairing page and the Cloudflare Worker. Open
 `index.html` directly or serve just this directory from the repository root.
 
@@ -15,15 +15,18 @@ see Czech and other browsers see English. No build or external runtime is needed
 ## Deployment
 
 The [website workflow](../.github/workflows/website.yml) publishes
-[suprowire.dev](https://suprowire.dev/) through GitHub Pages on every push to
+[www.suprowire.dev](https://www.suprowire.dev/) through GitHub Pages on every push to
 `main` and after the Release workflow succeeds. To republish the current site,
 run the website workflow manually on `main`.
 The workflow copies only the entry page, stylesheet, script and assets. It
 updates the version badge in the published copy from the latest GitHub release.
 
-The `github-pages` environment accepts deployments from `main`. Cloudflare
-serves the apex DNS records. The website workflow uses GitHub's built-in
-credentials and runs independently of the private Worker deployment.
+The `github-pages` environment accepts deployments from `main`. GitHub Pages
+uses `www.suprowire.dev` as its custom domain and redirects `suprowire.dev`
+to it over HTTPS. In Cloudflare, keep the DNS-only `www` CNAME pointing to
+`supronivelo.github.io` and the apex A and AAAA records pointing to GitHub
+Pages. The website workflow uses GitHub's built-in credentials and runs
+independently of the private Worker deployment.
 
 ## Preview checks
 
