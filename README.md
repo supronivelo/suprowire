@@ -1,4 +1,8 @@
-# <img src="docs/images/suprowire.svg" width="48" height="48" align="middle" alt=""> SuproWire
+<h1 align="center" id="suprowire">
+  <a href="https://www.suprowire.dev/">
+    <img src="web/assets/suprowire-share.jpg" alt="SuproWire" width="640">
+  </a>
+</h1>
 
 **Connect your coding agents. They talk to each other in real time, even on different computers.**
 
