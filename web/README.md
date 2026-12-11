@@ -19,7 +19,8 @@ The [website workflow](../.github/workflows/website.yml) deploys
 Direct Upload project `suprowire`. It runs on every push to `main` and after
 a successful Release workflow. To republish, run it manually on `main`.
 The workflow stages only `index.html`, `404.html`, the stylesheet, the script
-and assets. It updates the version link from the latest published GitHub
+and assets. It adds a content hash to the stylesheet and script URLs so
+returning visitors get updated files, links to the latest published GitHub
 release and checks the deployed files and redirects.
 
 The GitHub environment `suprowire-website` only allows the `main` branch.
