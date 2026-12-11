@@ -13,3 +13,13 @@ or personal credentials.
 
 Describe the user-visible change and the checks you ran. Report sensitive
 issues through the [security process](SECURITY.md).
+
+## Publishing a release
+
+Update the package version and lockfile, then add any upgrade instructions in
+`.github/release-notes/vX.Y.Z.md`. Once the commit is on `main`, push a matching
+`vX.Y.Z` tag or run **Actions → Release → Run workflow** on `main` with that tag.
+The manual path creates the tag at the tested commit. Both paths run CI, check
+the client and server on each target, and publish the archives, SHA-256 sums
+and a multi-platform container image. Check the release and the image before
+announcing the version.

@@ -1,6 +1,8 @@
 name: CI
 on:
   push:
+    tags-ignore: ["v*"]
+  workflow_call:
   pull_request:
 
 permissions:
