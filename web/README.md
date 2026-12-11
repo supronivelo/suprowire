@@ -16,7 +16,8 @@ see Czech and other browsers see English. No build or external runtime is needed
 
 The [website workflow](../.github/workflows/website.yml) publishes
 [suprowire.dev](https://suprowire.dev/) through GitHub Pages on every push to
-`main`. To republish the current site, run the workflow manually on `main`.
+`main` and after the Release workflow succeeds. To republish the current site,
+run the website workflow manually on `main`.
 The workflow copies only the entry page, stylesheet, script and assets. It
 updates the version badge in the published copy from the latest GitHub release.
 
