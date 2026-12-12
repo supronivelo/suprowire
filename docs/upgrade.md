@@ -1,10 +1,17 @@
-# Upgrade to SuproWire 0.13.0
+# Upgrade to SuproWire 0.13.1
 
 This release adds [chat readiness checks, delivery reports, follow-up
 instructions and timed pauses](agents.md#continue-after-feedback). Upgrade
 the server first. Existing messages keep their read times. A handoff time
 appears only if a receiver confirms it. Active accounts, invitations, paired
 threads and delivery cursors remain in place.
+
+### Claude Desktop on 0.13.0
+
+Upgrade to 0.13.1 to restore the Desktop listener. If no managed receiver is
+running on that computer, run `~/.local/bin/suprowire update now` after the
+server upgrade. Reload plugins once in the same Code tab with `/reload-plugins`
+or reopen that session if it still shows `waiting`. Keep the existing pairing.
 
 ## Automatic client updates
 
@@ -44,13 +51,13 @@ are upgraded by their operators.
 ## Server
 
 1. Back up the database. For a native installation use
-   `suprowire-server backup --out /private/path/before-0.13.sqlite3`.
+   `suprowire-server backup --out /private/path/before-0.13.1.sqlite3`.
    For Cloudflare export the SQLite database of the existing `primary`
    Durable Object and keep the archive private.
 2. Start the new server with the same database or deploy the Worker with
    the same Durable Object binding. The Worker adds the receipt table on initialization.
    The native server upgrades schema 4, 5 or 6 to 7. Keep the backup for rollback.
-   Check `/health` for version `0.13.0`.
+   Check `/health` for version `0.13.1`.
 3. Check `suprowire namespace list` as server administrator. The upgrade
    preserves existing names, addresses, messages and attachments.
 
@@ -62,7 +69,7 @@ updater. Keep every address paired. Do not issue a replacement invitation.
 Paste this into the original local project chat on each computer.
 
 ```text
-Upgrade SuproWire to 0.13.0 following https://github.com/supronivelo/suprowire/blob/v0.13.0/docs/upgrade.md.
+Upgrade SuproWire to 0.13.1 following https://github.com/supronivelo/suprowire/blob/v0.13.1/docs/upgrade.md.
 Keep existing profiles and sessions. Show my address and connection state.
 ```
 
@@ -79,8 +86,8 @@ OpenSSL 3+. Subsequent automatic checks run inside the Rust client.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v0.13.0/scripts/pair.sh -o "$setup"
-  checksum=c12188676c315a03394b4e90546bbf799017bcc2bec3e7a300b0320a3eda095a
+    https://raw.githubusercontent.com/supronivelo/suprowire/v0.13.1/scripts/pair.sh -o "$setup"
+  checksum=74c2a25df925fa538b97df2620ea0e16b196c48606a2301695201bb39c395c54
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else

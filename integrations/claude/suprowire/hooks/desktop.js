@@ -16,13 +16,13 @@ async function drain($, receiver) {
     while (active === receiver && receiver.signalled) {
       receiver.signalled = false
       if (await $.session.id() !== receiver.id || active !== receiver) return
-      const ready = typeof $.prompt?.submit === 'function'
+      // Claude permits direct host API calls only. The session round trip
+      // verifies the hook without submitting a synthetic prompt.
       const read = await $.process.run(
-        [receiver.bin, 'desktop-next', ...(ready ? [...receiver.receipt, '--ready'] : ['--blocked'])],
+        [receiver.bin, 'desktop-next', ...receiver.receipt, '--ready'],
         { env: receiver.env },
       )
       if (read.exitCode !== 0) throw new Error('SuproWire queue read failed')
-      if (!ready) return
       receiver.receipt = []
       const notice = JSON.parse(read.stdout)
       if (!notice || active !== receiver) continue

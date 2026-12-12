@@ -110,9 +110,9 @@ test('Desktop verifies the session without a prompt and never confirms altered o
     signals.write({ stream: 'stdout', data: 'inbox\n' })
     await setImmediate()
     assert.equal(submitted, ['empty', 'missing'].includes(mode) ? 0 : 1)
-    assert.deepEqual(calls[0], ['desktop-next', mode === 'missing' ? '--blocked' : '--ready'])
+    assert.deepEqual(calls[0], ['desktop-next', '--ready'])
     assert.equal(calls.some(([, flag]) => flag === '--accepted'), false)
-    if (mode === 'changed') assert.equal(calls[1][1], '--blocked')
+    if (mode === 'changed' || mode === 'missing') assert.equal(calls[1][1], '--blocked')
     await fire('session.end')
     signals.end()
   }

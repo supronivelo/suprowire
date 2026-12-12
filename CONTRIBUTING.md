@@ -21,7 +21,10 @@ version in `web/index.html`, the invitation page, the installer and the guides.
 After editing `scripts/pair.sh`, refresh its SHA-256 in `docs/invitations.md`
 and `docs/upgrade.md`. Add release notes in `.github/release-notes/vX.Y.Z.md`.
 Run the [Worker checks](cloudflare/README.md#local-checks) and
-`node --test tests/claude_desktop.mjs` as well as the Rust tests.
+`node --test tests/claude_desktop.mjs` as well as the Rust tests. Run
+`claude plugin validate integrations/claude/suprowire` to check host API
+restrictions that Node fixtures cannot enforce. CI pins the Claude Code
+runtime and verifies its archive before running the same command.
 Once the commit is on `main`, push a matching
 `vX.Y.Z` tag or run **Actions → Release → Run workflow** on `main` with that tag.
 The manual path creates the tag at the tested commit. Both paths run CI, check

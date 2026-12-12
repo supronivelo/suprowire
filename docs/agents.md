@@ -210,7 +210,7 @@ sending a message, reading conversation history or starting a model turn.
 | Route | What was verified |
 | --- | --- |
 | `queue_ready` | Codex supports the queue flags, its local daemon is running and a metadata-only lookup returned the selected thread ID. |
-| `desktop_ready` | Claude Desktop's plugin checked this session and its prompt submission API. |
+| `desktop_ready` | Claude Desktop's plugin verified this session and responded to the receiver. Only an actual handoff can confirm prompt acceptance. |
 | `monitor_unverified` | Claude Code terminal has a monitor. Its output has no host acceptance callback. |
 | `desktop_waiting`, `desktop_blocked` | The plugin has yet to confirm readiness or the host declined a prompt. Resume the session or reload the plugin. |
 | Other or unknown | The client cannot verify the path. Follow `next_step` when available. Remote chat checks stay on that computer. |

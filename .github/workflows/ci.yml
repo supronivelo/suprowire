@@ -22,6 +22,15 @@ jobs:
       - run: cargo +stable clippy --locked --all-targets -- -D warnings
       - run: cargo +stable test --locked
       - run: node --test tests/claude_desktop.mjs
+      - name: Validate hooks with the Claude Code runtime
+        run: |
+          set -euo pipefail
+          version=2.1.341
+          package="$RUNNER_TEMP/claude-$version.tgz"
+          curl -q -fsSL --retry 3 "https://registry.npmjs.org/@anthropic-ai/claude-code-linux-x64/-/claude-code-linux-x64-$version.tgz" -o "$package"
+          echo "e2fe8660f0e4724317fb08cfd66c90de8c6fd1b1885710ec43e11b308b210365  $package" | sha256sum -c -
+          tar -xzf "$package" -C "$RUNNER_TEMP" package/claude
+          CLAUDE_CONFIG_DIR="$RUNNER_TEMP/claude-config" "$RUNNER_TEMP/package/claude" plugin validate integrations/claude/suprowire
       - run: cargo +stable build --release --locked --bins
 
   container:
