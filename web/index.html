@@ -47,8 +47,7 @@
     <symbol id="server-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 7.5h1M7 17.5h1"/></symbol>
     <symbol id="people-icon" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 20v-1a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v1M16 4a4 4 0 0 1 0 8m2 3a4 4 0 0 1 4 4v1"/></symbol>
     <symbol id="letter" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="m3 7 9 6 9-6"/></symbol>
-    <symbol id="pin" viewBox="0 0 24 24"><path d="m14 3 7 7-2 2-1-1-5 5v4l-9-9h4l5-5-1-1zM8.5 15.5 3 21"/></symbol>
-    <symbol id="lens" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></symbol>
+    <symbol id="apollo" viewBox="0 0 24 24"><path d="M7 13C10 6 16 3 21 3c0 5-3 11-10 14zM10 8l-5 1-3 4h5m9 1-1 5-4 3v-5M7 17l-3 3"/><circle cx="15.5" cy="8.5" r="1.5"/></symbol>
     <symbol id="spark" viewBox="0 0 32 32"><path fill="currentColor" d="M14 0h4v8h3v3h3v3h8v4h-8v3h-3v3h-3v8h-4v-8h-3v-3H8v-3H0v-4h8v-3h3V8h3Z"/></symbol>
   </svg>
 
@@ -263,6 +262,7 @@
     </div>
     <section class="workflow" aria-labelledby="workflow-title">
       <div class="wrap" id="handoff">
+        <p class="use-case">{{handoff.example}}</p>
         <h2 id="workflow-title"><span>{{handoff.title}}</span> <em>iPhone</em></h2>
         <p>
           <span class="daily-os"><a href="https://omarchy.org/">Omarchy Linux</a> {{handoff.favorite}}</span>
@@ -273,9 +273,10 @@
         <div class="chapters" hidden>
           <button type="button" data-start="0">{{handoff.feature}}</button>
           <button type="button" data-start="6">{{handoff.transfer}}</button>
-          <button type="button" data-start="11" class="on-mac">iOS<span> {{handoff.tests}}</span></button>
-          <button type="button" data-start="22">{{handoff.deploy}}</button>
-          <button type="button" data-start="30" class="on-mac">{{handoff.release}}</button>
+          <button type="button" data-start="11" class="on-mac">iOS<span> · {{handoff.alert}}</span></button>
+          <button type="button" data-start="20" id="tap-alert" class="on-mac">{{handoff.test}}<span> {{handoff.tap}}</span></button>
+          <button type="button" data-start="28">{{handoff.deploy}}</button>
+          <button type="button" data-start="36" class="on-mac">{{handoff.release}}</button>
           <button type="button" id="run-handoff">
             <svg class="icon" aria-hidden="true"><use href="#pause"/></svg>
             <span>{{ui.pause}}</span>
@@ -288,9 +289,9 @@
             <div class="relay">
               <strong><img src="/assets/suprowire.svg" width="28" height="28" alt="SuproWire"><span aria-hidden="true">SuproWire</span></strong>
               <span class="packet" aria-hidden="true" data-at="9" data-until="11" hidden><svg class="icon"><use href="#letter"/></svg></span>
-              <span class="packet back" aria-hidden="true" data-at="20" data-until="22" hidden><svg class="icon"><use href="#letter"/></svg></span>
-              <span class="packet" aria-hidden="true" data-at="28" data-until="30" hidden><svg class="icon"><use href="#letter"/></svg></span>
-              <span class="packet back" aria-hidden="true" data-at="35" data-until="37" hidden><svg class="icon"><use href="#letter"/></svg></span>
+              <span class="packet back" aria-hidden="true" data-at="26" data-until="28" hidden><svg class="icon"><use href="#letter"/></svg></span>
+              <span class="packet" aria-hidden="true" data-at="34" data-until="36" hidden><svg class="icon"><use href="#letter"/></svg></span>
+              <span class="packet back" aria-hidden="true" data-at="41" data-until="43" hidden><svg class="icon"><use href="#letter"/></svg></span>
             </div>
             <strong><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 11 5 5h14l3 6"/><rect x="2" y="10" width="20" height="9" rx="2.5"/><path d="M6 14.5h2m2 0h2m6 0h.01"/></svg>Mac mini<span>· macOS</span></strong>
           </div>
@@ -298,88 +299,106 @@
           <div class="terminals">
             <div class="session linux">
               <h3><img src="/assets/marks/claude-color.svg" width="22" height="22" alt="">Claude Code <code>alice/dev</code></h3>
-              <p class="instruction" data-until="22" hidden><span data-type="2.5">{{handoff.prompt}}</span></p>
-              <p class="operation" data-at="2.7" data-until="22" hidden>PATCH /projects/:id <span>{ pinned: true }</span></p>
-              <p class="success" data-at="3.8" data-until="22" hidden>{{handoff.implemented}}</p>
-              <p class="operation" data-at="4.6" data-until="22" hidden>git push origin <b>feat/pins</b></p>
-              <div data-at="6" data-until="27" hidden>
+              <p class="instruction" data-until="28" hidden><span data-type="2.5">{{handoff.prompt}}</span></p>
+              <p class="operation" data-at="2.7" data-until="28" hidden>task_assigned <span>·</span> task_overdue</p>
+              <p class="success" data-at="3.8" data-until="28" hidden>{{handoff.prepared}}</p>
+              <p class="operation" data-at="4.6" data-until="28" hidden>git push origin <b>feat/alerts</b></p>
+              <div data-at="6" data-until="33" hidden>
                 <p class="operation">suprowire_send <span>→ alice/ios</span></p>
                 <p class="mail" data-at="6.3">{{handoff.request}}</p>
               </div>
-              <p class="mail response" data-at="22"><strong>← alice/ios</strong><span>{{handoff.ready}}</span></p>
-              <p class="operation" data-at="24">./deploy backend <span>--production</span></p>
-              <p class="success" data-at="26">{{handoff.deployed}}</p>
-              <div data-at="27">
+              <p class="mail response" data-at="28"><strong>← alice/ios</strong><span>{{handoff.ready}}</span></p>
+              <p class="operation" data-at="30">./deploy backend <span>--production</span></p>
+              <p class="success" data-at="32">{{handoff.deployed}}</p>
+              <div data-at="33">
                 <p class="operation">suprowire_send <span>→ alice/ios</span></p>
                 <p class="mail">{{handoff.go}}</p>
               </div>
-              <p class="mail response" data-at="37"><strong>← alice/ios</strong><span>{{handoff.live}}</span></p>
+              <p class="mail response" data-at="43"><strong>← alice/ios</strong><span>{{handoff.live}}</span></p>
             </div>
 
             <div class="session mac">
               <h3><img src="/assets/marks/codex-color.svg" width="22" height="22" alt="">Codex <code>alice/ios</code></h3>
               <p class="waiting" data-until="11" hidden><svg class="icon" aria-hidden="true"><use href="#letter"/></svg><span>{{handoff.waiting}}</span></p>
               <div data-at="11">
-                <p class="operation" data-until="16" hidden>suprowire_incoming</p>
+                <p class="operation" data-until="15" hidden>suprowire_incoming</p>
                 <p class="mail"><strong>← alice/dev</strong><span>{{handoff.incoming}}</span></p>
               </div>
-              <p class="approval" data-at="11.6" data-until="16" hidden>{{handoff.approved}}</p>
-              <p class="operation" data-at="12.5" data-until="16" hidden>git switch feat/pins</p>
-              <div data-at="13.5" data-until="30" hidden>
-                <p class="operation">ProjectsView.swift</p>
-                <div class="diff">+ .swipeActions {<br>+ &nbsp; <b>Button</b>("Pin") { pin(id) }<br>+ }</div>
+              <p class="approval" data-at="11.6" data-until="15" hidden>{{handoff.approved}}</p>
+              <p class="operation" data-at="12.5" data-until="15" hidden>git switch feat/alerts</p>
+              <div data-at="13.5" data-until="36" hidden>
+                <p class="operation">NotificationRouter.swift</p>
+                <div class="diff">+ <b>case</b> .taskAssigned(let id),<br>+ &nbsp; &nbsp; &nbsp;.taskOverdue(let id):<br>+ &nbsp; openTask(id)</div>
               </div>
-              <div class="preview" data-at="16" data-until="30" hidden>
-                <p class="operation" data-until="19" hidden>xcodebuild test</p>
-                <p class="success" data-at="19">✓ testPinProject</p>
-                <p class="awaiting-deploy" data-at="19.5">{{handoff.waitingForBackend}}</p>
-                <p class="operation" data-at="20">suprowire_respond <span>→ alice/dev</span></p>
+              <div class="preview" data-at="15" data-until="36" hidden>
+                <p class="operation" data-until="17" hidden>xcodebuild test <span>· CRMAlerts</span></p>
+                <p class="success" data-at="17">{{handoff.textPassed}}</p>
+                <p class="success" data-at="25">{{handoff.tapPassed}}</p>
+                <p class="operation" data-at="26">suprowire_respond <span>→ alice/dev</span></p>
               </div>
-              <p class="success" data-at="30">✓ testPinProject</p>
-              <p class="mail" data-at="30"><strong>← alice/dev</strong><span>{{handoff.go}}</span></p>
-              <p class="approval" data-at="31.5">{{handoff.approvedRelease}}</p>
-              <p class="operation" data-at="32.5">fastlane ios release</p>
-              <div class="preview" data-at="34">
+              <p class="success" data-at="36">{{handoff.tapPassed}}</p>
+              <p class="mail" data-at="36"><strong>← alice/dev</strong><span>{{handoff.go}}</span></p>
+              <p class="approval" data-at="37.5">{{handoff.approvedRelease}}</p>
+              <p class="operation" data-at="38.5">fastlane ios release</p>
+              <div class="preview" data-at="40">
                 <p class="success">{{handoff.published}}</p>
-                <p class="operation" data-at="35">suprowire_respond <span>→ alice/dev</span></p>
+                <p class="operation" data-at="41">suprowire_respond <span>→ alice/dev</span></p>
               </div>
             </div>
 
-            <div class="simulator" aria-hidden="true">
+            <div class="simulator">
               <div class="phone">
-                <div class="status-bar">9:41<svg viewBox="0 0 32 10"><path d="M1 9V6h2v3zm3 0V4h2v5zm3 0V2h2v7zm3 0V0h2v9zM17 1h12v8H17zm13 2h1v4h-1z"/></svg></div>
-                <div class="project-title"><strong>{{handoff.projects}}</strong><svg class="icon" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></div>
-                <div class="search"><svg class="icon"><use href="#lens"/></svg><span>{{handoff.search}}</span></div>
-                <div class="projects">
-                  <div class="project">
-                    <div class="project-line">
-                      <svg class="icon" viewBox="0 0 24 24"><path d="m2 8 10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>
-                      <div>Studio<small>{{handoff.studio}}</small></div>
-                    </div>
-                  </div>
-                  <div class="project">
-                    <div class="project-line">
-                      <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M5 11C-5 21 9 18 17 13s6-7 1-6"/></svg>
-                      <div>Orbit<small>{{handoff.orbit}}</small></div>
-                    </div>
-                  </div>
-                  <div class="project apollo">
-                    <div class="pin-action" data-at="16.5" data-until="18.5" hidden><svg class="icon"><use href="#pin"/></svg><span>{{handoff.pin}}</span></div>
-                    <div class="project-line">
-                      <svg class="icon" viewBox="0 0 24 24"><path d="M7 13C10 6 16 3 21 3c0 5-3 11-10 14zM10 8l-5 1-3 4h5m9 1-1 5-4 3v-5M7 17l-3 3"/><circle cx="15.5" cy="8.5" r="1.5"/></svg>
-                      <div>Apollo<small>{{handoff.apollo}}</small></div>
-                      <svg class="icon pinned" data-at="18.5"><use href="#pin"/></svg>
-                    </div>
-                  </div>
-                  <div class="project">
-                    <div class="project-line">
-                      <svg class="icon" viewBox="0 0 24 24"><path d="M6 18C-2 2 16 9 21 3c0 13-6 19-15 15zm-3 3 12-10"/></svg>
-                      <div>Oasis<small>{{handoff.oasis}}</small></div>
-                    </div>
+                <div class="status-bar" aria-hidden="true">9:41<svg viewBox="0 0 32 10"><path d="M1 9V6h2v3zm3 0V4h2v5zm3 0V2h2v7zm3 0V0h2v9zM17 1h12v8H17zm13 2h1v4h-1z"/></svg></div>
+                <div class="lock-screen" hidden>
+                  <svg class="peaks" aria-hidden="true" viewBox="0 0 160 200" preserveAspectRatio="none">
+                    <path fill="#8983d1" d="M0 54 35 33 60 43 114 6 160 27V200H0Z"/>
+                    <path fill="#5862bf" d="M0 31 58 64 101 50 126 58 160 43V200H0Z"/>
+                    <path fill="#3346a0" d="M0 69 84 89 117 64 160 54V200H0Z"/>
+                    <path fill="#1e3076" d="M0 77 39 85 77 107 130 87 160 68V200H0Z"/>
+                    <path fill="#102457" d="M0 84 28 99 72 110 110 140 160 123V200H0Z"/>
+                  </svg>
+                  <div class="lock-time" aria-hidden="true">{{handoff.day}}<strong>9:41</strong></div>
+                  <div class="alerts">
+                    <button type="button" class="task-alert" data-at="15.5" data-until="20" hidden>
+                      <svg class="icon app-icon" aria-hidden="true"><use href="#apollo"/></svg>
+                      <span>
+                        <small>Apollo CRM <span>{{handoff.now}}</span></small>
+                        <strong>{{handoff.assigned}} #42</strong>
+                        {{handoff.task}}
+                      </span>
+                      <i data-at="19.3" aria-hidden="true" hidden></i>
+                    </button>
+                    <button type="button" class="task-alert overdue" data-at="16.5" data-until="24.5" hidden>
+                      <svg class="icon app-icon" aria-hidden="true"><use href="#apollo"/></svg>
+                      <span>
+                        <small>Apollo CRM <span>{{handoff.now}}</span></small>
+                        <strong>{{handoff.overdue}} #37</strong>
+                        {{handoff.lateTask}}
+                      </span>
+                      <i data-at="23.8" aria-hidden="true" hidden></i>
+                    </button>
                   </div>
                 </div>
-                <div class="phone-note" data-at="18.5" data-until="34" hidden>{{handoff.pinned}}</div>
-                <div class="phone-note live-version" data-at="34">{{handoff.released}}</div>
+                <div class="task-detail">
+                  <div class="task-app"><svg class="icon app-icon" aria-hidden="true"><use href="#apollo"/></svg>Apollo CRM</div>
+                  <div class="task-card" data-at="20" data-until="22.5" hidden>
+                    <span>{{handoff.taskLabel}} #42</span>
+                    <strong>{{handoff.task}}</strong>
+                    <span class="task-state">{{handoff.open}}</span>
+                    <div class="task-field">{{handoff.client}}<b>Studio Vega</b></div>
+                    <div class="task-field">{{handoff.owner}}<img src="/assets/alice.svg" alt="" width="20" height="20"><b>Alice</b></div>
+                    <div class="task-field">{{handoff.due}}<b>14:00</b></div>
+                  </div>
+                  <div class="task-card overdue" data-at="24.5">
+                    <span>{{handoff.taskLabel}} #37</span>
+                    <strong>{{handoff.lateTask}}</strong>
+                    <span class="task-state">{{handoff.overdue}}</span>
+                    <div class="task-field">{{handoff.client}}<b>Orion</b></div>
+                    <div class="task-field">{{handoff.owner}}<img src="/assets/alice.svg" alt="" width="20" height="20"><b>Alice</b></div>
+                    <div class="task-field">{{handoff.due}}<b>9:40</b></div>
+                  </div>
+                  <div class="phone-note" data-at="40">{{handoff.released}}</div>
+                </div>
               </div>
             </div>
           </div>
@@ -387,12 +406,15 @@
         <div class="narration" aria-live="polite">
           <p data-until="6" hidden>{{handoff.captions.0}}</p>
           <p data-at="6" data-until="11" hidden>{{handoff.captions.1}}</p>
-          <p data-at="11" data-until="16" hidden>{{handoff.captions.2}}</p>
-          <p data-at="16" data-until="22" hidden>{{handoff.captions.3}}</p>
-          <p data-at="22" data-until="27" hidden>{{handoff.captions.4}}</p>
-          <p data-at="27" data-until="30" hidden>{{handoff.captions.5}}</p>
-          <p data-at="30" data-until="37" hidden>{{handoff.captions.6}}</p>
-          <p data-at="37">{{handoff.captions.7}}</p>
+          <p data-at="11" data-until="15.5" hidden>{{handoff.captions.2}}</p>
+          <p data-at="15.5" data-until="20" hidden>{{handoff.captions.3}}</p>
+          <p data-at="20" data-until="22.5" hidden>{{handoff.captions.4}}</p>
+          <p data-at="22.5" data-until="24.5" hidden>{{handoff.captions.5}}</p>
+          <p data-at="24.5" data-until="28" hidden>{{handoff.captions.6}}</p>
+          <p data-at="28" data-until="33" hidden>{{handoff.captions.7}}</p>
+          <p data-at="33" data-until="36" hidden>{{handoff.captions.8}}</p>
+          <p data-at="36" data-until="43" hidden>{{handoff.captions.9}}</p>
+          <p data-at="43">{{handoff.captions.10}}</p>
         </div>
       </div>
     </section>

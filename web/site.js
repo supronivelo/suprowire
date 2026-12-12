@@ -90,9 +90,12 @@ function animateHandoff() {
   const stage = document.querySelector('#handoff');
   const controls = stage.querySelector('.chapters');
   const toggle = stage.querySelector('#run-handoff');
+  const lockScreen = stage.querySelector('.lock-screen');
+  const taskDetail = stage.querySelector('.task-detail');
+  const tap = stage.querySelector('#tap-alert');
   const chapters = [...controls.querySelectorAll('[data-start]')];
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const end = 40;
+  const end = 46;
   const cues = [...stage.querySelectorAll('[data-at], [data-until]')].map(element => ({
     element, start: Number(element.dataset.at || 0), stop: Number(element.dataset.until || Infinity)
   }));
@@ -108,9 +111,14 @@ function animateHandoff() {
   let previous;
 
   function draw() {
+    const alertFocused = lockScreen.contains(document.activeElement);
     for (const { element, start, stop } of cues) {
       element.toggleAttribute('hidden', time < start || time >= stop);
     }
+    const taskOpen = taskDetail.querySelector('.task-card:not([hidden])') !== null;
+    lockScreen.toggleAttribute('hidden', taskOpen);
+    taskDetail.toggleAttribute('hidden', !taskOpen);
+    if (alertFocused && taskOpen) tap.focus({ preventScroll: true });
     for (const { element, text, duration, start } of prompts) {
       const progress = Math.max(0, Math.min(1, (time - start) / duration));
       const count = Math.floor(text.length * progress);
@@ -164,6 +172,14 @@ function animateHandoff() {
     draw();
     playback();
   }));
+  // Each alert ends at the instant its own task opens in the simulation.
+  for (const alert of lockScreen.querySelectorAll('.task-alert')) {
+    alert.addEventListener('click', () => {
+      time = Number(alert.dataset.until);
+      draw();
+      playback();
+    });
+  }
   toggle.addEventListener('click', () => {
     if (time === end) return restart();
     paused = !paused;

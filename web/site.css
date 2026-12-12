@@ -379,6 +379,12 @@ em { color: var(--blue); font-style: normal }
 }
 #handoff { scroll-margin-top: clamp(12px, 50svh - 400px, 98px) }
 #handoff [hidden] { display: none }
+.use-case {
+  display: flex; align-items: center; justify-content: center; gap: 12px;
+  margin-bottom: 12px; color: var(--blue); font-size: 13px; font-weight: 630;
+  letter-spacing: .08em; text-transform: uppercase;
+}
+.use-case::before, .use-case::after { content: ''; width: 28px; height: 1px; background: #99b4ff }
 .workflow h2, .workflow h2 + p, .narration { text-align: center; text-wrap: balance }
 .workflow h2 + p { max-width: 830px; margin: 18px auto 28px; color: var(--text); font-size: 18px; line-height: 1.6; letter-spacing: -.01em }
 .daily-os { display: block; margin-bottom: 4px; color: var(--ink) }
@@ -444,7 +450,6 @@ em { color: var(--blue); font-style: normal }
 .operation span, .waiting { color: #a9bcdb }
 .waiting { display: flex; align-items: center; gap: 10px }
 .approval { color: #b6c8e5; font-size: .91em }
-.awaiting-deploy { color: #ffda92 }
 .diff { margin-top: 7px; padding: 5px 12px; background: #11363e; color: #aff2d5; border-radius: 4px }
 .diff b { color: #95c7ff; font-weight: 500 }
 .operation b { color: #6cf1cc; font-weight: 550 }
@@ -459,60 +464,77 @@ em { color: var(--blue); font-style: normal }
   from { opacity: 0; transform: translateY(6px) }
   to { opacity: 1; transform: none }
 }
-#handoff.stopped .packet, #handoff.stopped .project-line, #handoff.stopped .pin-action::after { animation-play-state: paused }
+#handoff.stopped .packet { animation-play-state: paused }
 
-/* The iOS test swipes Apollo and pins it above the other projects. */
+/* The iPhone simulator goes from a lock-screen alert to the assigned task. */
 .simulator { display: grid; place-items: center; padding-right: var(--pad); background: radial-gradient(ellipse at 45% 60%, #284d83, transparent 71%) }
 .phone {
-  width: 100%; max-width: 200px; aspect-ratio: 1 / 2.04; position: relative;
-  border-radius: 2.45em; padding: 0 .95em; color: var(--ink); background: #f3f6fc;
-  border: .42em solid #060a11; box-shadow: 0 0 0 2px #a6b0bd, 0 0 0 3px #57637a, 0 14px 32px #0006, inset 0 0 0 1px white;
+  width: 100%; max-width: 200px; aspect-ratio: 1 / 2.04; position: relative; overflow: hidden;
+  border-radius: 2.45em; color: var(--ink); background: #f3f6fc;
+  border: .42em solid #060a11; box-shadow: 0 0 0 2px #a6b0bd, 0 0 0 3px #57637a, 0 14px 32px #0006;
   font: 510 clamp(11.5px, 1vw, 14px)/1.35 Geist, sans-serif; letter-spacing: -.02em;
 }
-.phone::before, .phone::after { content: ''; position: absolute; left: 50%; transform: translateX(-50%); background: #070a12; border-radius: 20px }
+.phone::before, .phone::after { content: ''; position: absolute; z-index: 1; left: 50%; transform: translateX(-50%); background: #070a12; border-radius: 20px }
 .phone::before { top: .48em; width: 29%; height: 1.05em }
 .phone::after { bottom: .45em; width: 36%; height: .26em }
-.status-bar { display: flex; justify-content: space-between; align-items: center; height: 2.8em; padding: 0 .65em; font-weight: 690; font-size: .73em }
+.status-bar { position: relative; z-index: 1; display: flex; justify-content: space-between; align-items: center; height: 2.8em; padding: 0 1.65em; font-weight: 690; font-size: .73em }
 .status-bar svg { width: 2.6em; fill: currentColor }
-.project-title, .search, .project-line { display: flex; align-items: center }
-.project-title { justify-content: space-between; margin: 1.08em 0 .65em }
-.project-title strong { font-size: 1.6em; letter-spacing: -.05em; font-weight: 710 }
-.project-title svg { width: 1.55em; height: 1.55em; background: var(--blue); border-radius: 50%; padding: .18em; color: white }
-.search { background: #e5eaf2; border-radius: .65em; color: #61728b; font-size: .9em; gap: .45em; padding: .47em .7em }
-.projects { margin-top: .9em; border-radius: .96em; background: white; box-shadow: 0 2px 6px #243a5a0b; overflow: hidden }
-.project { position: relative; overflow: hidden; transition: transform .48s cubic-bezier(.2,.8,.2,1) }
-.project-line { position: relative; gap: .6em; padding: 0 .7em; background: white; height: 3.9em; font-weight: 620; box-shadow: inset 0 -1px #e8edf5 }
-.project-line > .icon:first-child { width: 2.1em; height: 2.1em; padding: .38em; border-radius: .63em; color: white; background: linear-gradient(140deg, #ba8dfc, #774ae4) }
-.project:nth-child(2) .project-line > .icon { background: linear-gradient(140deg, #ffbb62, #ff7347) }
-.apollo .project-line > .icon:first-child { background: linear-gradient(140deg, #6ea8ff, #2255fc) }
-.project:last-child .project-line > .icon { background: linear-gradient(140deg, #66debe, #00a882) }
-.project-line small { display: block; font-size: .8em; color: #65728a; font-weight: 450 }
-.pin-action {
-  position: absolute; inset: 0 0 0 auto; display: grid; justify-items: center; align-content: center;
-  width: 40%; font-size: .79em; font-weight: 580; gap: .3em; color: white; background: var(--blue);
+.phone:has(.lock-screen:not([hidden])) .status-bar { color: transparent }
+.phone:has(.lock-screen:not([hidden])) .status-bar svg { fill: white }
+.phone:has(.lock-screen:not([hidden]))::after { background: white }
+.lock-screen {
+  position: absolute; inset: 0; color: white;
+  background: radial-gradient(circle at 73% 47%, #fff4b1 0 3.5%, transparent 3.9%),
+              radial-gradient(ellipse at 73% 57%, #fff2aa 5%, transparent 32%),
+              linear-gradient(170deg, #182f77, #6c8fff 22%, #b598ee 37%, #ffb595 53%, #15235b 80%);
 }
-.pin-action svg { width: 1.6em; height: 1.6em }
-.pin-action:not([hidden]) + .project-line { animation: swipe-pin 2s ease-in-out both }
-.pin-action::after {
-  content: ''; position: absolute; width: 2.6em; height: 2.6em; top: .8em;
-  background: #ffffff59; border: 2px solid #fff; border-radius: 50%;
-  animation: tap-pin .55s 1s ease-out both;
+.peaks { position: absolute; bottom: 0; width: 100%; height: 54% }
+.lock-time { position: relative; margin-top: 3.6em; text-align: center; font-size: .91em; font-weight: 580 }
+.lock-time strong { display: block; font-size: 4.65em; font-weight: 580; line-height: 1; letter-spacing: -.065em }
+.app-icon {
+  width: 2.55em; height: 2.55em; padding: .38em; border-radius: .7em; color: white;
+  background: linear-gradient(145deg, #71b6ff, #2e60ff 70%); box-shadow: inset 0 1px 2px #ffffff57;
 }
-@keyframes swipe-pin {
-  0%, 100% { transform: none }
-  28%, 75% { transform: translateX(-40%) }
+.alerts { position: absolute; bottom: 10%; inset-inline: 4%; display: grid; gap: .42em }
+.task-alert {
+  position: relative; display: flex; align-items: center; gap: .61em; width: 100%;
+  text-align: left; padding: .85em .7em; color: var(--ink); background: #f1f5fff0; font-size: .9em;
+  border: 1px solid #fff9; border-radius: 1.35em; box-shadow: 0 6px 18px #091c5d40;
+  animation: alert-in .42s cubic-bezier(.15,.83,.3,1.15);
 }
-@keyframes tap-pin {
-  from { transform: scale(.2); opacity: 0 }
-  30% { opacity: 1 }
-  to { transform: scale(1.35); opacity: 0 }
+.task-alert:hover { background: white }
+.task-alert:focus-visible { outline: 2px solid white; outline-offset: 2px }
+.task-alert > span { flex: 1 }
+.task-alert small { display: flex; justify-content: space-between; color: #43516c; font-weight: 540 }
+.task-alert strong { display: block; margin-block: .16em .08em; font-weight: 700 }
+.task-alert i {
+  position: absolute; right: 12%; width: 3.2em; aspect-ratio: 1; border-radius: 50%;
+  border: 2px solid #306aff; background: #6ea2ff59; animation: tap-alert .7s ease-out both;
 }
-.apollo:has(.pinned:not([hidden])) { transform: translateY(-200%); z-index: 1 }
-.project:has(~ .apollo .pinned:not([hidden])) { transform: translateY(100%) }
-.apollo:has(.pinned:not([hidden])) .project-line { background: #e5efff; color: #194dcf }
-.pinned { margin-left: auto; color: var(--blue); fill: currentColor }
-.phone-note { width: fit-content; margin: 1.1em auto 0; font-size: .85em; font-weight: 600; color: #2251ce }
-.live-version { color: #08755b }
+#handoff.stopped .task-alert i { display: none }
+@keyframes alert-in { from { opacity: 0; transform: translateY(3em) scale(.91) } }
+@keyframes tap-alert {
+  from { opacity: 0; transform: scale(.2) }
+  35% { opacity: 1; transform: scale(.7) }
+  to { opacity: 0; transform: scale(1.35) }
+}
+.task-detail { padding: .8em .75em; animation: open-task .36s ease-out }
+@keyframes open-task { from { opacity: 0; transform: translateY(3em) scale(.83) } }
+.task-app { display: flex; align-items: center; gap: .5em; margin: 0 .2em .85em; font-size: 1.2em; font-weight: 660 }
+.task-app .app-icon { width: 1.9em; height: 1.9em; padding: .32em; border-radius: .52em }
+.task-card { background: white; border-radius: 1.1em; padding: 1.05em .9em .2em; box-shadow: 0 2px 6px #243a5a10 }
+.task-card > span:first-child { font-size: .9em; font-weight: 630; color: #2958d6 }
+.task-card strong { display: block; margin-block: .3em .54em; line-height: 1.17; font-size: 1.4em; letter-spacing: -.04em }
+.task-state { display: inline-flex; align-items: center; gap: .4em; margin-bottom: 1.3em; padding: .28em .62em; border-radius: 2em; color: #794600; background: #ffefd0; font-size: .84em }
+.task-state::before { content: ''; width: .56em; height: .56em; border-radius: 50%; background: #eb970d }
+.overdue .task-state { color: #aa2636; background: #ffe8ec }
+.overdue .task-state::before { background: #ea4259 }
+.task-alert.overdue strong, .overdue .task-field:last-child b { color: #ac2438 }
+.task-field { display: flex; align-items: center; gap: .35em; color: var(--text); font-size: .9em; border-top: 1px solid var(--line); min-height: 3.2em }
+.task-field > :first-child { margin-left: auto }
+.task-field img { width: 1.6em; height: 1.6em }
+.task-field b { font-weight: 590; color: var(--ink) }
+.phone-note { width: fit-content; margin: 1.1em auto 0; font-size: .85em; font-weight: 600; color: #08755b }
 
 /* Interactive walkthrough */
 .split { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.25fr); gap: 8%; padding-block: clamp(88px, 8vw, 124px); align-items: center }
@@ -847,6 +869,7 @@ footer noscript .wrap { border-top: 1px solid var(--line) }
   .actions .github { padding-inline: 3px }
 }
 @media (max-width: 960px) {
+  .chapters [data-start] span { display: none }
   #menu { display: grid; align-content: center; gap: 6px; justify-items: center; width: 38px; height: 40px; margin-right: -7px }
   #menu span { width: 21px; height: 2px; background: var(--ink); transition: transform .18s }
   #menu[aria-expanded=true] span:first-child { transform: translateY(4px) rotate(45deg) }
@@ -922,8 +945,10 @@ footer noscript .wrap { border-top: 1px solid var(--line) }
   .tech ul { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-evenly; gap: 13px 15px; padding-block: 24px }
   .tech li { justify-content: center }
   .tech li img { height: 28px }
-  .workflow h2 + p { font-size: 16px; margin: 14px auto 20px }
-  .chapters { margin-bottom: 16px }
+  #handoff { scroll-margin-top: 12px }
+  .use-case { margin-bottom: 8px }
+  .workflow h2 + p { font-size: 16px; margin: 12px auto; line-height: 1.48 }
+  .chapters { margin-bottom: 12px }
   .chapters button, .narration { font-size: 14px }
   .narration { margin-top: 20px; min-height: 4.5em }
   .route > strong:last-child span, .relay strong span { display: none }
@@ -952,17 +977,17 @@ footer noscript .wrap { border-top: 1px solid var(--line) }
   .favorite { width: 11px }
   .relay { --packet: 20px }
   .chapters { gap: 0; justify-content: space-between }
-  .chapters [data-start] span { display: none }
+  .chapters button { font-size: clamp(11.5px, 3.55vw, 14px) }
   #run-handoff { width: 32px; padding-left: 9px }
   #run-handoff span { position: absolute; width: 1px; height: 1px; overflow: hidden }
-  .terminals { display: block; position: relative; min-height: 34em }
+  .terminals { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; min-height: 35em }
   .session h3 { font-size: 16px }
   .session code { font-size: 12px }
-  .simulator { position: absolute; inset: auto 0 -21px; padding: 0; display: none }
+  .simulator { display: none; padding: 8px 0 16px }
   .phone { width: 154px; font-size: 11px }
-  .project-title { margin-top: .5em }
-  .project-line { height: 3.65em }
   .chapters:has(.on-mac[aria-current]) + .workspace:has(.preview:not([hidden])) .simulator { display: grid }
+  .mac:has(.preview:not([hidden])) { padding-block: 14px 0 }
+  .mac:has(.preview:not([hidden])) h3 { margin-bottom: .65em }
   .chapters:not([hidden]) + .workspace .mac:has(.preview:not([hidden])) > :not(h3, .preview) { display: none }
   .preview > * + * { margin-top: 6px }
 }
@@ -1039,7 +1064,6 @@ footer noscript .wrap { border-top: 1px solid var(--line) }
   .workspace { --pad: 14px }
   .route { gap: 5px }
   .relay strong { padding: 0 2px }
-  .chapters button { font-size: 13px }
   .terminals { min-height: 36em }
   .diff { font-size: 12px; padding-inline: 8px }
   .diagram { grid-template-columns: 73px 1fr 73px 1fr 73px }

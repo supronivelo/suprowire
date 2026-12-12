@@ -127,10 +127,12 @@ account under Web Analytics to view visits, page views and performance.
 - Use **Play demo** in each language to watch the
   [Omarchy to iPhone handoff](http://127.0.0.1:4317/#handoff).
   Pause the outgoing envelope, resume and confirm that the Mac gets the
-  branch name. Watch Codex add project pinning and test the swipe that
-  moves Apollo to the top. The Mac should report readiness and wait
-  for the backend. Only after deployment should Claude Code request
-  the iOS release and get confirmation. Try replay and all five steps.
+  branch name. Check that Apollo CRM notifies Alice about a new task
+  (#42, Studio Vega) and an overdue task (#37, Orion). Tap either alert
+  or let the demo open both automatically. Check that the title, client
+  and task number match on each detail screen. The Mac should
+  report both checks and wait for the backend. Only after deployment should
+  Claude Code request the iOS release. Try replay and all six steps.
   At phone widths the view follows the receiving chat. With reduced motion,
   select steps manually. Without JavaScript, check the finished exchange.
   The messages, terminal output, simulator, deployment and release are fictional.

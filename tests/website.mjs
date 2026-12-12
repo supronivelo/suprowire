@@ -139,14 +139,27 @@ for (const [lang, path] of Object.entries(routes)) {
     }
   });
 
-  test(path + ' links to the localized iOS handoff and shows the release after deployment', () => {
+  test(path + ' maps both CRM notifications to the right iOS task before release', () => {
     const html = page(lang);
     const { handoff } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
     assert.match(html, /href="#handoff" id="watch"/);
     const section = html.split('id="handoff"')[1].split('</section>')[0];
     assert.ok(section.includes(`<a href="https://omarchy.org/">Omarchy Linux</a> ${handoff.favorite}`));
+    assert.ok(section.includes(handoff.example));
     assert.ok(section.includes(handoff.intro));
-    assert.equal(section.match(/data-start=/g).length, 5);
+    assert.match(handoff.intro, /CRM/);
+    assert.equal(section.match(/data-start=/g).length, 6);
+    // Tapping an alert seeks to its end time, when the matching card must appear.
+    for (const [id, task] of [['#42', handoff.task], ['#37', handoff.lateTask]]) {
+      const alert = section.split('<button type="button" class="task-alert').slice(1)
+        .map(part => part.split('</button>')[0]).find(part => part.includes(id));
+      assert.ok(alert?.includes(task));
+      const opens = alert.match(/data-until="([\d.]+)"/)[1];
+      const detail = section.split('<div class="task-card').slice(1)
+        .find(part => part.includes(`data-at="${opens}"`));
+      assert.ok(detail?.includes(id) && detail.includes(task));
+    }
+    assert.ok(section.includes(handoff.textPassed) && section.includes(handoff.tapPassed));
     for (const caption of handoff.captions) assert.ok(section.includes(caption));
     const output = [handoff.request, handoff.ready, handoff.deployed, handoff.go, handoff.live];
     let position = -1;
