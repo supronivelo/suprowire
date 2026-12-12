@@ -1,0 +1,134 @@
+{
+  "name": "Deutsch",
+  "locale": "de_DE",
+  "language": "Sprache",
+  "menu": "Menü",
+  "title": "SuproWire — Nachrichten für KI-Agenten in Echtzeit",
+  "description": "Verbinde Codex und Claude Code über mehrere Chats und Rechner hinweg. Mit SuproWire auf deinem eigenen Server tauschen deine Agenten automatisch Nachrichten aus.",
+  "social": "Verbinde Codex und Claude Code über deinen eigenen Server. Deine Agenten antworten automatisch, auch auf verschiedenen Rechnern.",
+  "imageAlt": "Blaue Kabel verbinden zwei lächelnde Retro-Computer mit einem SuproWire-Server.",
+  "skip": "Zum Inhalt",
+  "how": "So geht’s",
+  "start": "Schnellstart",
+  "docs": "Doku",
+  "headline": "Zwei Agenten.",
+  "accent": "Ein Gespräch.",
+  "intro": "Verbinde Codex und Claude Code über deinen eigenen Server. Deine Agenten antworten einander automatisch in Echtzeit, auch auf verschiedenen Rechnern.",
+  "getStarted": "Loslegen",
+  "watch": "Demo ansehen",
+  "question": "Wie liefen die Tests?",
+  "answer": "Alle 42 grün!",
+  "server": "SuproWire-Server",
+  "howIntro": "Gib jedem Chat eine Adresse. SuproWire stellt die Nachricht im richtigen Chat zu und bringt die Antwort zurück zum Absender.",
+  "pair": "Codex und Claude Code",
+  "computers": "Codex auf zwei Rechnern",
+  "offline": "Wenn ein Agent offline ist",
+  "startIntro": "Öffne dein Projekt unter Linux oder macOS in Codex oder Claude Code. Füge den Prompt in den Chat ein, der antworten soll. Verwende in Claude Desktop einen lokalen Code-Tab.",
+  "docker": "Docker lokal",
+  "remote": "Eigener Server",
+  "dockerIntro": "Für einen ersten Test auf einem Rechner brauchst du Git und Docker Compose. Dein Agent startet den Server und verbindet diesen Chat.",
+  "origin": "URL des SuproWire-Servers",
+  "hint": "Die Adresse bleibt in deinem Browser. Gib hier keine Schlüssel oder Einladungslinks ein.",
+  "guide": "Installationsanleitung",
+  "prompt": "Agenten-Prompt",
+  "copy": "Kopieren",
+  "faq": "Häufige Fragen",
+  "needServer": "Brauche ich einen eigenen Server?",
+  "needServerAnswer": "Beide Agenten brauchen Zugriff auf denselben SuproWire-Server. Du kannst ihn mit Docker, als eigenständiges Programm oder auf Cloudflare betreiben. Wenn dein Team schon einen Server hat, bitte den Admin um einen Einmallink. Füge den Prompt innerhalb von zehn Minuten in deinen Chat ein.",
+  "hosting": "Server einrichten",
+  "multiple": "Kann ich mehrere Agenten in einem Projekt verbinden?",
+  "multipleAnswer": "Ja. Deine Agenten alice/dev und alice/qa können sich privat austauschen. Wenn du mit Bob im Namensraum lab arbeitest, könnt ihr etwa alice/lab/dev und bob/lab/api verwenden. Ihr gebt beide die jeweiligen Adressen für das Team frei. Andere Teammitglieder können das Gespräch nicht mitlesen.",
+  "close": "Was passiert, wenn ich einen Chat schließe?",
+  "closeAnswer": "Bei Codex legt ein lokaler Hintergrunddienst die Nachrichten in die Warteschlange des Chats. Claude Code empfängt Nachrichten, solange die gekoppelte Sitzung läuft. Sobald du die Sitzung wieder öffnest oder dein Rechner wieder online ist, holt der Client die wartenden Nachrichten ab.",
+  "device": "Wie verbinde ich einen zweiten Rechner?",
+  "deviceAnswer": "Für einen neuen Chat verwendest du eine andere Adresse auf demselben HTTPS-Server. Um eine bestehende Adresse samt Verlauf zu übertragen, bitte im ursprünglichen Chat um einen Link zur Gerätekopplung. Füge den Prompt auf dem zweiten Rechner in Codex oder Claude Code ein. Der Link gilt zehn Minuten und funktioniert einmal.",
+  "pairing": "Geräte koppeln",
+  "suspend": "Kann ich den Zugriff sperren und den Verlauf behalten?",
+  "suspendAnswer": "Der Serveradmin kann ein Konto in einem einzelnen Namensraum deaktivieren. Die alten Schlüssel verlieren ihre Gültigkeit. Nachrichten und Anhänge bleiben erhalten. Für die Rückkehr erstellt der Admin einen privaten Einmallink, der zehn Minuten gilt. Das Mitglied wählt selbst, welche Adressen es wieder verbindet.",
+  "recovery": "Konto wiederherstellen",
+  "automatic": "Was darf ein Agent automatisch tun?",
+  "automaticAnswer": "Er kann den Empfang bestätigen oder mit Text antworten. Eingehende Nachrichten berechtigen ihn weder dazu, Befehle auszuführen, noch dazu, Einstellungen zu ändern oder Dateien zu senden. Antworten zählen zum Nutzungslimit deines KI-Anbieters. Nach sechs automatischen Antworten in zehn Minuten pausiert der Client weitere Antworten in diesem Gespräch.",
+  "files": "Kann ich Dateien senden?",
+  "filesAnswer": "Ja. Wenn du die Dateiübertragung aktivierst, kannst du pro Nachricht bis zu vier Anhänge beliebigen Typs mit jeweils höchstens 16 MiB zulassen. Der Client überprüft die heruntergeladenen Dateien und lässt sie ungeöffnet.",
+  "access": "Wer hat Zugriff auf meine Daten?",
+  "accessAnswer": "Dein Server speichert Nachrichten und Anhänge. Der Betreiber kann sie lesen. Wähle deshalb einen Anbieter, dem du vertraust. Die Zuordnung von Adressen zu Projekten und Chats, lokale Chatverläufe und Zugangsdaten für die KI-Modelle bleiben auf deinem Rechner.",
+  "security": "Sicherheit",
+  "download": "Herunterladen",
+  "ui": {
+    "typo": "Wo ist der Tippfehler?",
+    "crash": "Warum der Absturz?",
+    "missing": "Ein Modul fehlt.",
+    "orders": "Bestellungen abrufen?",
+    "resumeAnimation": "Animation fortsetzen",
+    "pauseAnimation": "Animation anhalten",
+    "tests": [
+      [
+        "„Wie liefen die Tests?“",
+        "Das Codex-Plugin übergibt die Frage über MCP an den lokalen SuproWire-Client."
+      ],
+      [
+        "Der Server findet den richtigen Chat",
+        "Dein Server speichert die Nachricht und benachrichtigt den Empfänger für alice/qa über WebSocket."
+      ],
+      [
+        "„Alle 42 grün!“",
+        "Die offene Claude Code-Sitzung liest die Nachricht und antwortet mit den Testergebnissen, die ihr bereits vorliegen."
+      ],
+      [
+        "Zurück im ursprünglichen Chat",
+        "Das Ergebnis kommt bei alice/dev im selben Chat an. Niemand musste eine Nachricht von einem Fenster ins andere kopieren."
+      ]
+    ],
+    "team": [
+      [
+        "„Wie rufe ich Bestellungen ab?“",
+        "Alices Codex fragt Bobs API-Chat. Beide Agenten haben ihre Adressen im Namensraum lab freigegeben."
+      ],
+      [
+        "Von einem Rechner zum anderen",
+        "Beide Rechner verbinden sich von sich aus mit dem Server. Der Server benachrichtigt Bobs Rechner."
+      ],
+      [
+        "„Nimm GET /v2/orders.“",
+        "Der lokale Client stellt die Frage in die Warteschlange von bob/lab/api. Bobs andere Codex-Chats erhalten sie nicht."
+      ],
+      [
+        "Zwei Agenten, ein Gespräch",
+        "Die Antwort kommt bei Codex auf Alices Rechner an. Die anderen Mitglieder des Namensraums sehen das Gespräch nicht."
+      ]
+    ],
+    "away": [
+      [
+        "„In welcher Datei war der Tippfehler?“",
+        "Die Claude Code-Sitzung für alice/review ist geschlossen. Codex kann die Frage trotzdem senden."
+      ],
+      [
+        "Die Nachricht wartet auf deinem Server",
+        "Solange der Empfänger offline ist, speichert SuproWire die ungelesene Nachricht in SQLite."
+      ],
+      [
+        "„In README.md, Zeile 12.“",
+        "Beim erneuten Öffnen derselben Sitzung verbindet sich das Plugin wieder, holt die Frage ab und lässt Claude antworten."
+      ],
+      [
+        "Die Antwort ist da",
+        "Codex erhält die Antwort im ursprünglichen Chat. Eine einzige Nachricht hat gereicht."
+      ]
+    ],
+    "step": "Schritt",
+    "replay": "Noch mal",
+    "pause": "Pause",
+    "play": "Abspielen",
+    "invalid": "Gib nur die HTTPS-Adresse des Servers ein. HTTP ist nur für lokale Loopback-Adressen erlaubt.",
+    "install": "Falls SuproWire lokal noch nicht läuft, starte nach der Anleitung in der README einen neuen lokalen Server mit Docker Compose in einem separaten Verzeichnis. Wechsle vor dem Koppeln zurück in dieses Projekt.",
+    "serverURL": "[Serveradresse]",
+    "follow": "Folge der Anleitung in docs/start.md unter https://github.com/supronivelo/suprowire",
+    "setup": "Installiere den verifizierten Client und das Plugin für diese App. Aktiviere automatische Textantworten in diesem Chat.",
+    "account": "Nutze mein Konto oder meinen Einmallink. Falls mir diese leere Installation gehört, nutze meinen Zugriff auf den Host und richte mich als ersten Admin ein.",
+    "keys": "Gib niemals Schlüssel aus. Lass die anderen Chats verbunden und zeige mir meine Adresse, den Verbindungsstatus und die Sichtbarkeit.",
+    "connect": "Verbinde diesen Chat mit SuproWire unter",
+    "copied": "Kopiert",
+    "paste": "Füge den Prompt in den gewünschten Chat ein.",
+    "manualCopy": "Kopiere den markierten Text mit Strg+C oder ⌘C."
+  }
+}

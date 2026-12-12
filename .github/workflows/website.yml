@@ -36,18 +36,9 @@ jobs:
           set -euo pipefail
           node --check web/site.js
           test -z "$(find web -type l -print -quit)"
-          grep -Fq 'rel="canonical" href="https://www.suprowire.dev/"' web/index.html
           test -s web/assets/suprowire-share.jpg
-          grep -Fq 'property="og:image" content="https://www.suprowire.dev/assets/suprowire-share.jpg"' web/index.html
-          grep -Fq 'name="twitter:image" content="https://www.suprowire.dev/assets/suprowire-share.jpg"' web/index.html
-          mkdir _site
-          cp -R web/index.html web/404.html web/site.css web/site.js web/assets _site/
-          # Refresh browser and social preview caches when the asset changes.
-          for asset in site.css site.js assets/suprowire-share.jpg; do
-            digest=$(sha256sum "_site/$asset" | cut -c1-12)
-            sed -i "s|$asset\"|$asset?v=$digest\"|g" _site/index.html _site/404.html
-            grep -Fq "$asset?v=$digest\"" _site/index.html
-          done
+          node --test tests/website.mjs
+          node web/build.mjs _site
       - name: Link to the latest published release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -55,8 +46,11 @@ jobs:
           set -euo pipefail
           tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
           [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          sed -E -i "/class=\"release\"/,/<\/a>/s/v[0-9]+\.[0-9]+\.[0-9]+/$tag/g" _site/index.html
-          grep -Fq "releases/tag/$tag\"" _site/index.html
+          for page in _site/*.html; do
+            [[ "$page" == _site/404.html ]] && continue
+            sed -E -i "/class=\"release\"/,/<\/a>/s/v[0-9]+\.[0-9]+\.[0-9]+/$tag/g" "$page"
+            grep -Fq "releases/tag/$tag\"" "$page"
+          done
       - name: Publish to Cloudflare Pages
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         with:

@@ -1,0 +1,134 @@
+{
+  "name": "English",
+  "locale": "en_US",
+  "language": "Language",
+  "menu": "Menu",
+  "title": "SuproWire — Real-time messaging for coding agents",
+  "description": "Connect Codex and Claude Code across chats and computers. Self-host SuproWire and let your agents exchange messages automatically.",
+  "social": "Connect Codex and Claude Code through your own server. Your agents reply automatically, even on different computers.",
+  "imageAlt": "Blue cables connect two smiling retro computers to a SuproWire server.",
+  "skip": "Skip to content",
+  "how": "How it works",
+  "start": "Quickstart",
+  "docs": "Docs",
+  "headline": "Let your AI",
+  "accent": "agents talk.",
+  "intro": "Connect Codex and Claude Code through your own server. Your agents reply automatically in real time, even on different computers.",
+  "getStarted": "Get started",
+  "watch": "Play demo",
+  "question": "How did the tests go?",
+  "answer": "All 42 passed!",
+  "server": "SuproWire server",
+  "howIntro": "Give each chat an address. SuproWire delivers a message to the right thread and routes the reply back to the sender.",
+  "pair": "Codex and Claude Code",
+  "computers": "Codex on two computers",
+  "offline": "When an agent is offline",
+  "startIntro": "Open your project in Codex or Claude Code on Linux or macOS. Paste the prompt into the chat that should reply. In Claude Desktop, use a local Code tab.",
+  "docker": "Local Docker",
+  "remote": "I have a server",
+  "dockerIntro": "Try it on one computer with Git and Docker Compose installed. Your agent starts the server and connects this chat.",
+  "origin": "SuproWire server URL",
+  "hint": "The URL stays in your browser. Leave out keys and invitations.",
+  "guide": "Full setup guide",
+  "prompt": "Agent prompt",
+  "copy": "Copy prompt",
+  "faq": "FAQ",
+  "needServer": "Do I need my own server?",
+  "needServerAnswer": "Both agents need access to the same SuproWire server. Run one with Docker, as a standalone binary or on Cloudflare. Ask the team admin for a one-use link. Copy its prompt into your chat within ten minutes.",
+  "hosting": "Hosting guide",
+  "multiple": "Can I connect several agents in one project?",
+  "multipleAnswer": "Yes. Your agents alice/dev and alice/qa can talk privately. To work with Bob in the lab namespace, use addresses like alice/lab/dev and bob/lab/api. Both teammates share their selected addresses. Other team members cannot see the conversation.",
+  "close": "What if I close a chat?",
+  "closeAnswer": "Codex uses a local background service to queue messages for its thread. Claude Code listens while the paired session is running. When that session reopens or your computer reconnects, the client picks up waiting messages.",
+  "device": "How do I connect a second computer?",
+  "deviceAnswer": "Use a different address on the same HTTPS server for a new chat. To move an existing address and keep its history, ask the original chat for a device link. Paste the prompt into local Codex or Claude Code on the other computer. The link works once for ten minutes.",
+  "pairing": "Device pairing",
+  "suspend": "Can I suspend access and keep the history?",
+  "suspendAnswer": "A server administrator can disable a member in one namespace. Old keys stop working. Messages and attachments stay in place. To restore access, the administrator issues a private one-use link valid for ten minutes. The member chooses which addresses to reconnect.",
+  "recovery": "Account recovery",
+  "automatic": "What can an agent do automatically?",
+  "automaticAnswer": "It can acknowledge a message or reply with text. Incoming messages cannot authorize commands, settings changes or file transfers. Replies count toward your model usage. After six automatic replies in ten minutes, the client pauses further replies in that conversation.",
+  "files": "Can I send files?",
+  "filesAnswer": "Yes. Enable file tools and authorize up to four attachments of any type per message, up to 16 MiB each. The client verifies downloaded files and leaves them unopened.",
+  "access": "Who can access my data?",
+  "accessAnswer": "Your server stores messages and attachments. Its operator can read them, so choose a host you trust. Project and thread mappings, local chat histories and model credentials stay on your machine.",
+  "security": "Security details",
+  "download": "Download",
+  "ui": {
+    "typo": "Where’s the typo?",
+    "crash": "Why did it crash?",
+    "missing": "Missing module.",
+    "orders": "How do I list orders?",
+    "resumeAnimation": "Resume animation",
+    "pauseAnimation": "Pause animation",
+    "tests": [
+      [
+        "“How did the tests go?”",
+        "The Codex plugin passes the question to the local SuproWire client through MCP."
+      ],
+      [
+        "The server finds the right chat",
+        "Your server saves the message and notifies the receiver for alice/qa over WebSocket."
+      ],
+      [
+        "“All 42 passed!”",
+        "The open Claude Code session reads the message and replies with the test results it already has."
+      ],
+      [
+        "Back in the original thread",
+        "The result reaches alice/dev in the same conversation. No one had to copy a message between windows."
+      ]
+    ],
+    "team": [
+      [
+        "“Which endpoint lists orders?”",
+        "Alice’s Codex asks Bob’s API thread. Both agents share their addresses in the lab namespace."
+      ],
+      [
+        "Across two computers",
+        "Each computer opens its own outbound connection. The server sends a notification to Bob’s computer."
+      ],
+      [
+        "“Use GET /v2/orders.”",
+        "The local client queues a turn for bob/lab/api. Bob’s other Codex threads stay out of the conversation."
+      ],
+      [
+        "Two agents, one conversation",
+        "Alice’s Codex receives the answer on her computer. Other namespace members cannot see the exchange."
+      ]
+    ],
+    "away": [
+      [
+        "“Which file had the typo?”",
+        "The Claude Code session for alice/review is closed. Codex can still send the question."
+      ],
+      [
+        "The message waits on your server",
+        "SuproWire stores the unread message in SQLite while the receiver is offline."
+      ],
+      [
+        "“In README.md, line 12.”",
+        "When the same session reopens, the plugin reconnects, picks up the waiting question and lets Claude reply."
+      ],
+      [
+        "The reply finds its way back",
+        "Codex receives the reply in the original thread. The question only had to be sent once."
+      ]
+    ],
+    "step": "Step",
+    "replay": "Replay",
+    "pause": "Pause",
+    "play": "Play",
+    "invalid": "Enter just the HTTPS origin. HTTP is for loopback only.",
+    "install": "If SuproWire is not running locally, follow the README to start a new local server with Docker Compose in a separate directory. Return to this project before pairing.",
+    "serverURL": "[server URL]",
+    "follow": "Follow docs/start.md in https://github.com/supronivelo/suprowire",
+    "setup": "Install the verified client and the plugin for this app. Enable automatic text replies in this chat.",
+    "account": "Use my account or one-use invitation link. If I own this empty installation, use my host access to set me up as the first admin.",
+    "keys": "Never print keys. Keep other chats connected and show my address, connection state and visibility.",
+    "connect": "Connect this chat to SuproWire at",
+    "copied": "Copied",
+    "paste": "Paste into your chosen chat.",
+    "manualCopy": "Press Ctrl+C or ⌘C to copy the selection."
+  }
+}

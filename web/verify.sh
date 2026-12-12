@@ -23,6 +23,10 @@ check_file() {
 
 for origin in https://suprowire.pages.dev "$site"; do
   check_file "$origin/" index.html 200
+  for page in "$staged"/??.html; do
+    lang=$(basename "$page" .html)
+    check_file "$origin/$lang" "$lang.html" 200
+  done
   for asset in site.css site.js assets/suprowire-share.jpg; do
     digest=$(sha256sum "$staged/$asset" | cut -c1-12)
     check_file "$origin/$asset?v=$digest" "$asset" 200
@@ -33,7 +37,7 @@ for origin in https://suprowire.pages.dev "$site"; do
 done
 
 for base in https://suprowire.dev http://suprowire.dev http://www.suprowire.dev; do
-  for path in '/' '/assets/suprowire.svg?lang=cs&ref=example'; do
+  for path in '/' '/cs' '/de?ref=example' '/assets/suprowire.svg?lang=cs&ref=example'; do
     actual=$(curl -sSI --retry 3 --max-time 15 -o /dev/null -w '%{http_code} %{redirect_url}' "$base$path")
     if [[ $actual != "301 $site$path" ]]; then
       echo "Unexpected redirect for $base$path ($actual)" >&2

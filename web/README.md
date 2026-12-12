@@ -1,16 +1,38 @@
 # SuproWire website
 
 This directory contains the static site for www.suprowire.dev. It runs independently
-of the Rust server, its device pairing page and the private mailbox Worker. Open
-`index.html` directly or serve just this directory from the repository root.
+of the Rust server, its device pairing page and the private mailbox Worker.
+From the repository root, build with Node.js and serve the output with
+Wrangler to get the same extensionless paths as on Cloudflare Pages.
 
 ```sh
-python3 -m http.server 4317 --directory web --bind 127.0.0.1
+node --test tests/website.mjs
+node web/build.mjs
+wrangler pages dev dist --port 4317
 ```
 
-Open [Czech](http://127.0.0.1:4317/?lang=cs) or
-[English](http://127.0.0.1:4317/?lang=en). Without an override, Czech browsers
-see Czech and other browsers see English. No build or external runtime is needed.
+Run `node web/build.mjs` again after editing the source. The build uses
+only Node.js built-ins.
+
+## Languages
+
+The [homepage](http://127.0.0.1:4317/) serves English HTML. Before the
+first paint, it checks for a saved menu choice, then takes the first
+supported browser language. If none matches, it stays in English.
+[Czech](http://127.0.0.1:4317/cs) and [German](http://127.0.0.1:4317/de)
+always open in the linked language, even without JavaScript.
+
+The selector remembers an explicit choice in local storage. Direct links
+do not overwrite it. Old homepage links with `?lang=cs`, `?lang=de` or
+`?lang=en` take priority over the saved choice on that visit. Switching
+languages preserves other parameters and the page fragment.
+
+To add a language, translate a copy of [en.json](locales/en.json) under
+`locales/<code>.json` using a two-letter language code. Include the
+interactive demo, prompts and social preview text. The build checks
+translation keys and generates the pages, language menu and alternate
+links. Add a recovery link in `404.html` and cover the new path in
+`tests/website.mjs` and `verify.sh`.
 
 ## Deployment
 
@@ -18,10 +40,10 @@ The [website workflow](../.github/workflows/website.yml) deploys
 [www.suprowire.dev](https://www.suprowire.dev/) to the Cloudflare Pages
 Direct Upload project `suprowire`. It runs on every push to `main` and after
 a successful Release workflow. To republish, run it manually on `main`.
-The workflow stages only `index.html`, `404.html`, the stylesheet, the script
-and assets. It adds a content hash to the stylesheet, script and social
-preview URLs, links to the latest published GitHub release and checks the
-deployed files and redirects.
+The workflow publishes the localized HTML pages, `404.html`, the stylesheet,
+the script and assets. It adds a content hash to the stylesheet, script and
+social preview URLs, updates the release link in every language and checks
+the deployed files and redirects.
 
 The GitHub environment `suprowire-website` only allows the `main` branch.
 It holds the variable `CLOUDFLARE_ACCOUNT_ID` and the encrypted secret
@@ -40,20 +62,21 @@ Cloudflare manages HTTPS and the following settings independently of the workflo
 - The Single Redirect rule **SuproWire — canonical HTTPS www** matches
   `(http.host eq "suprowire.dev") or (http.host eq "www.suprowire.dev" and not ssl)`.
   It sends a 301 to `concat("https://www.suprowire.dev", http.request.uri.path)`
-  with **Preserve query string** enabled. This keeps links such as `/?lang=cs`
+  with **Preserve query string** enabled. This keeps links such as `/cs?ref=github`
   working and leaves `sn.suprowire.dev` untouched.
 
 ## Web Analytics
 
-The homepage loads the Cloudflare Web Analytics beacon only on
+Each language page loads the Cloudflare Web Analytics beacon only on
 `https://www.suprowire.dev`. The token in `site.js` is the public site
 identifier from the Cloudflare snippet. Keep automatic injection off to
-avoid double counting. Select `www.suprowire.dev` in the Supro Nivelo
+avoid double counting. The homepage skips the beacon when redirecting to
+another language. Select `www.suprowire.dev` in the Supro Nivelo
 account under Web Analytics to view visits, page views and performance.
 
 ## Preview checks
 
-- Watch the four opening exchanges in both languages. In the second one
+- Watch the four opening exchanges in each language. In the second one
   Claude Code sleeps, the envelope waits on the server, then delivery
   resumes when Claude Code comes online. Check that the lights follow both
   cables into their sockets. Pause and resume, then scroll away and back.
@@ -66,9 +89,9 @@ account under Web Analytics to view visits, page views and performance.
 - Try both setup modes. Only the local Docker mode suggests starting a server.
   Server addresses stay in the page, and the browser never contacts them.
   An address containing credentials, a path or a query must block copying.
-- Check keyboard navigation, the phone menu and FAQ in both languages.
-- When updating the local preview version in `index.html`, compare both setup prompts in
-  `site.js` with [the first connection guide](../docs/start.md).
+- Check keyboard navigation, the phone menu and FAQ in each language.
+- When updating the local preview version in `index.html`, compare the setup prompts in
+  `locales/` with [the first connection guide](../docs/start.md).
 
 ## Assets
 

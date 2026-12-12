@@ -78,7 +78,7 @@ nav a:hover, .locale:hover { color: var(--blue) }
 .release .icon, .primary .icon { transition: transform .2s }
 .release:hover .icon, .primary:hover .icon { transform: translateX(3px) }
 h1 { margin: 27px 0 24px -.047em; font-size: clamp(62px, 6.45vw, 94px); font-weight: 660; line-height: 1.055; letter-spacing: -.048em }
-:lang(cs) h1 { font-size: clamp(54px, 5.65vw, 82px) }
+:is(:lang(cs), :lang(de)) h1 { font-size: clamp(54px, 5.65vw, 82px) }
 em { color: var(--blue); font-style: normal }
 .intro p { width: 95%; font-size: clamp(18px, 1.42vw, 21px); letter-spacing: -.012em; line-height: 1.55; color: var(--text); text-wrap: pretty; max-width: 23.8em }
 .buttons { display: flex; gap: 14px; margin-top: 35px }
@@ -497,7 +497,7 @@ footer a:not(.brand) { font-weight: 500; font-size: 15px; color: var(--text) }
   .btn { font-size: 15px; padding-inline: 17px; min-height: 48px }
   .buttons { gap: 10px; margin-top: 28px }
   h1 { font-size: 6.7vw }
-  :lang(cs) h1 { font-size: 6vw }
+  :is(:lang(cs), :lang(de)) h1 { font-size: 6vw }
   .intro p { font-size: 16px }
   .art { margin: 0 -3% 0 1%; padding-top: 22% }
   .motion { bottom: -10px }
@@ -524,7 +524,7 @@ footer a:not(.brand) { font-weight: 500; font-size: 15px; color: var(--text) }
   .hero-inner { grid-template-columns: minmax(0,1fr); justify-items: center; padding-block: 52px 44px }
   .intro { width: 100%; text-align: center }
   h1 { margin: 22px 0 18px; font-size: clamp(50px, 12.5vw, 78px) }
-  :lang(cs) h1 { font-size: clamp(42px, 12.15vw, 71px) }
+  :is(:lang(cs), :lang(de)) h1 { font-size: clamp(42px, 12.15vw, 71px) }
   .intro p { width: 100%; max-width: 455px; margin-inline: auto; font-size: 17px; text-wrap: balance }
   .buttons { margin-top: 26px; justify-content: center }
   .art { width: min(96%, 516px); padding-top: min(21%, 114px); margin: 50px 0 0 }
@@ -590,7 +590,7 @@ footer a:not(.brand) { font-weight: 500; font-size: 15px; color: var(--text) }
   .ask { left: 0 }
   .btn { font-size: 14px; padding-inline: 13px; gap: 7px }
   .btn.primary { gap: 10px }
-  :lang(cs) h1 { font-size: 12.5vw }
+  :is(:lang(cs), :lang(de)) h1 { font-size: 12.5vw }
   .tech li { font-size: 12px }
   .tech li:nth-child(2) { font-size: 14px }
   .tech li img { width: 18px }
