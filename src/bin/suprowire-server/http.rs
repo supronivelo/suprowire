@@ -1,3 +1,5 @@
+mod write_timeout;
+
 use crate::{
     accounts,
     protocol::{Address, Arguments, operation},
@@ -18,13 +20,13 @@ use axum::{
 };
 use serde_json::json;
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{Arc, Mutex},
     time::Duration,
 };
 use suprowire::{Error, Result, attachment, sha256, token};
 use tokio::{
-    sync::{OwnedSemaphorePermit, Semaphore, mpsc},
+    sync::{Semaphore, mpsc},
     task::spawn_blocking,
     time::{interval, timeout},
 };
@@ -40,11 +42,60 @@ struct Listener {
 struct Service {
     store: Arc<Store>,
     listeners: Mutex<HashMap<Address, Listener>>,
-    slots: Semaphore,
-    transfers: Arc<Semaphore>,
+    slots: Arc<Semaphore>,
+    readers: Semaphore,
+    reserved_readers: Semaphore,
+    transfers: Arc<Mutex<HashSet<Address>>>,
 }
 
 impl Service {
+    fn new(store: Store) -> Self {
+        Self {
+            store: Arc::new(store),
+            listeners: Mutex::default(),
+            slots: Arc::new(Semaphore::new(32)),
+            readers: Semaphore::new(32),
+            reserved_readers: Semaphore::new(8),
+            transfers: Arc::default(),
+        }
+    }
+
+    // Bound buffering separately from operations. At capacity, leave room
+    // for clients whose existing credentials can be checked without a body.
+    async fn read_json(&self, key: &str, req: Request) -> Result<Bytes> {
+        let _reader = match self.readers.try_acquire() {
+            Ok(slot) => slot,
+            Err(_) => {
+                let store = self.store.clone();
+                let key = key.to_owned();
+                let slot = self.reserved_readers.try_acquire().map_err(|_| busy())?;
+                // One-use enrollment proofs cannot call "me". If verification
+                // is unavailable, report capacity rather than rejecting a
+                // potentially valid proof for a different operation.
+                spawn_blocking(move || store.call(&key, "me", json!({})))
+                    .await?
+                    .map_err(|_| busy())?;
+                slot
+            }
+        };
+        read_body(req, "application/json", MAX_REQUEST).await
+    }
+
+    async fn transfer(&self, key: &str) -> Result<Transfer> {
+        let address = {
+            let _slot = self.slots.try_acquire().map_err(|_| busy())?;
+            self.subscriber(key).await?
+        };
+        let mut active = self.transfers.lock().unwrap();
+        if active.len() >= 2 || !active.insert(address.clone()) {
+            return Err(busy());
+        }
+        Ok(Transfer {
+            active: self.transfers.clone(),
+            address,
+        })
+    }
+
     async fn subscriber(&self, key: &str) -> Result<Address> {
         let store = self.store.clone();
         let key = key.to_owned();
@@ -128,10 +179,22 @@ async fn read_body(req: Request, expected: &str, limit: usize) -> Result<Bytes> 
     .map_err(|_| too_large())
 }
 
+// Limit each authenticated address to one of the two transfer slots.
+struct Transfer {
+    active: Arc<Mutex<HashSet<Address>>>,
+    address: Address,
+}
+
+impl Drop for Transfer {
+    fn drop(&mut self) {
+        self.active.lock().unwrap().remove(&self.address);
+    }
+}
+
 // A slow reader occupies a transfer slot until Hyper drops the last body bytes.
 struct Download {
     bytes: Vec<u8>,
-    _permit: OwnedSemaphorePermit,
+    _permit: Transfer,
 }
 impl AsRef<[u8]> for Download {
     fn as_ref(&self) -> &[u8] {
@@ -140,13 +203,8 @@ impl AsRef<[u8]> for Download {
 }
 
 async fn transfer(state: &Service, key: String, upload: bool, req: Request) -> Result<Response> {
-    let permit = state
-        .transfers
-        .clone()
-        .try_acquire_owned()
-        .map_err(|_| busy())?;
+    let permit = state.transfer(&key).await?;
     let store = state.store.clone();
-    state.subscriber(&key).await?;
     if upload {
         let mut headers = req.headers().get_all(attachment::HEADER).iter();
         let value = headers
@@ -197,7 +255,7 @@ async fn transfer(state: &Service, key: String, upload: bool, req: Request) -> R
     }
 }
 
-async fn action(state: &Service, route: String, req: Request) -> Result<Response> {
+async fn action(state: &Arc<Service>, route: String, req: Request) -> Result<Response> {
     let action = operation(&route);
     let key = bearer(req.headers())?;
     match route.as_str() {
@@ -205,25 +263,29 @@ async fn action(state: &Service, route: String, req: Request) -> Result<Response
         "suprowire_get_file" => return transfer(state, key, false, req).await,
         _ => {}
     }
-    let image = matches!(action, "upload_image" | "get_image");
-    let slots = if image {
-        state.transfers.as_ref()
+    let (bytes, transfer) = if matches!(action, "upload_image" | "get_image") {
+        let permit = state.transfer(&key).await?;
+        let limit = if action == "upload_image" {
+            MAX_UPLOAD
+        } else {
+            MAX_REQUEST
+        };
+        (
+            read_body(req, "application/json", limit).await?,
+            Some(permit),
+        )
     } else {
-        &state.slots
+        (state.read_json(&key, req).await?, None)
     };
-    let _slot = slots.try_acquire().map_err(|_| busy())?;
-    if image {
-        state.subscriber(&key).await?;
-    }
-    let limit = if action == "upload_image" {
-        MAX_UPLOAD
-    } else {
-        MAX_REQUEST
-    };
-    let bytes = read_body(req, "application/json", limit).await?;
-    let store = state.store.clone();
+    let slot = state
+        .slots
+        .clone()
+        .try_acquire_owned()
+        .map_err(|_| busy())?;
+    let service = state.clone();
     let op = action.to_owned();
-    let (mut result, new_key) = spawn_blocking(move || {
+    let (mut result, transfer) = spawn_blocking(move || {
+        let _slot = slot;
         let Arguments(args) = serde_json::from_slice(&bytes).map_err(|_| {
             Error::new(
                 400,
@@ -232,11 +294,21 @@ async fn action(state: &Service, route: String, req: Request) -> Result<Response
             )
         })?;
         let new_key = args["token"].as_str().map(sha256);
-        store.call(&key, &op, args).map(|result| (result, new_key))
+        let result = service.store.call(&key, &op, args)?;
+        // Once committed, send the hint even if the HTTP caller has gone away.
+        notify(&service, &result, &op, new_key);
+        Ok::<_, Error>((result, transfer))
     })
     .await??;
-    // A disconnected receiver must never turn a committed send into an error.
-    // Hints may coalesce because each one triggers a full cursor catch-up.
+    if let Some(permit) = transfer {
+        let bytes = serde_json::to_vec(&result.data)
+            .map_err(|_| Error::local("json", "Invalid response."))?;
+        let body = Bytes::from_owner(Download {
+            bytes,
+            _permit: permit,
+        });
+        return Ok(([(header::CONTENT_TYPE, "application/json")], body).into_response());
+    }
     if action == "agents" {
         let ns = result.data["namespace"]
             .as_str()
@@ -258,7 +330,6 @@ async fn action(state: &Service, route: String, req: Request) -> Result<Response
             }
         }
     }
-    notify(state, &result, action, new_key);
     Ok(Json(result.data).into_response())
 }
 
@@ -575,16 +646,108 @@ async fn shutdown(state: Arc<Service>) {
 }
 
 pub async fn serve(store: Store, host: String, port: u16) -> Result<()> {
-    let state = Arc::new(Service {
-        store: Arc::new(store),
-        listeners: Mutex::default(),
-        slots: Semaphore::new(32),
-        transfers: Arc::new(Semaphore::new(2)),
-    });
+    let state = Arc::new(Service::new(store));
     let listener = tokio::net::TcpListener::bind((host.as_str(), port)).await?;
     eprintln!("SuproWire listening on {}", listener.local_addr()?);
-    axum::serve(listener, router(state.clone()))
+    axum::serve(write_timeout::TimedWrites(listener), router(state.clone()))
         .with_graceful_shutdown(shutdown(state))
         .await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::Body;
+
+    #[tokio::test]
+    async fn pending_reads_leave_operation_slots_and_authenticated_capacity_available() {
+        let (_dir, store, code, _) = crate::tests::http_fixture();
+        let state = Arc::new(Service::new(store));
+        let request = |body| {
+            Request::post("/v1/me")
+                .header(header::AUTHORIZATION, format!("Bearer {code}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(body)
+                .unwrap()
+        };
+        let pending = Body::from_stream(futures_util::stream::pending::<std::io::Result<Bytes>>());
+        let readers = state.readers.try_acquire_many(31).unwrap();
+        let stalled = action(&state, "me".into(), request(pending));
+        tokio::pin!(stalled);
+        assert!(futures_util::poll!(&mut stalled).is_pending());
+        assert_eq!(state.readers.available_permits(), 0);
+        assert_eq!(state.slots.available_permits(), 32);
+        let proof = suprowire::new_token().unwrap();
+        let err = state
+            .read_json(&sha256(proof), request(Body::from("{}")))
+            .await
+            .unwrap_err();
+        assert_eq!((err.status, err.code.as_str()), (503, "busy"));
+        assert_eq!(
+            action(&state, "me".into(), request(Body::from("{}")))
+                .await
+                .unwrap()
+                .status(),
+            200
+        );
+        drop(readers);
+    }
+
+    #[tokio::test]
+    async fn committed_send_wakes_the_listener_after_the_request_is_dropped() {
+        let (dir, store, code, _) = crate::tests::http_fixture();
+        let state = Arc::new(Service::new(store));
+        let (wake, mut inbox) = mpsc::channel(1);
+        state.listeners.lock().unwrap().insert(
+            ("team".into(), "alice/team/review".into()),
+            Listener {
+                key: String::new(),
+                ready: true,
+                wake,
+            },
+        );
+        let writer = rusqlite::Connection::open(dir.path().join("live.sqlite")).unwrap();
+        writer.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let req = Request::post("/v1/suprowire_send")
+            .header(header::AUTHORIZATION, format!("Bearer {code}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                json!({"to":"review","body":"hello","idempotency_key":"cancelled-request"})
+                    .to_string(),
+            ))
+            .unwrap();
+        {
+            let handler = action(&state, "suprowire_send".into(), req);
+            tokio::pin!(handler);
+            assert!(futures_util::poll!(&mut handler).is_pending());
+            assert_eq!(state.slots.available_permits(), 31);
+        }
+        writer.execute_batch("COMMIT").unwrap();
+        assert_eq!(
+            timeout(Duration::from_secs(5), inbox.recv()).await.unwrap(),
+            Some(())
+        );
+        assert_eq!(
+            writer
+                .query_row("SELECT count(*) FROM messages", [], |row| row
+                    .get::<_, i64>(0))
+                .unwrap(),
+            1
+        );
+    }
+
+    #[tokio::test]
+    async fn a_transfer_permit_is_exclusive_to_one_address_and_released_on_drop() {
+        let (_dir, store, code, review) = crate::tests::http_fixture();
+        let state = Service::new(store);
+        let first = state.transfer(&sha256(&code)).await.unwrap();
+        assert_eq!(
+            state.transfer(&sha256(&code)).await.err().unwrap().code,
+            "busy"
+        );
+        let _second = state.transfer(&sha256(review)).await.unwrap();
+        drop(first);
+        assert!(state.transfer(&sha256(code)).await.is_ok());
+    }
 }

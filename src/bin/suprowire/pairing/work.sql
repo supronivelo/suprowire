@@ -13,6 +13,14 @@ CREATE TABLE IF NOT EXISTS work_files (
     generation TEXT NOT NULL, host TEXT NOT NULL, session TEXT NOT NULL, id TEXT NOT NULL,
     PRIMARY KEY(generation,host,session,id)
 );
+-- Received IDs allow downloads only, never reattachment as the uploader.
+CREATE TABLE IF NOT EXISTS work_received (
+    generation TEXT NOT NULL, tid TEXT NOT NULL, id TEXT NOT NULL,
+    PRIMARY KEY(generation,tid,id)
+);
+CREATE TRIGGER IF NOT EXISTS clear_received AFTER DELETE ON work_routes BEGIN
+    DELETE FROM work_received WHERE generation=old.generation AND tid=old.tid;
+END;
 CREATE TRIGGER IF NOT EXISTS clear_moved_routes AFTER UPDATE OF generation ON bindings
 WHEN old.generation<>new.generation BEGIN
     DELETE FROM work_sent WHERE generation=old.generation;
@@ -24,6 +32,9 @@ CREATE TRIGGER IF NOT EXISTS clear_deleted_routes AFTER DELETE ON bindings BEGIN
     DELETE FROM work_routes WHERE generation=old.generation;
     DELETE FROM work_files WHERE generation=old.generation;
 END;
+-- desktop_pending is 1 while queued for a host, 2 for an unconfirmed
+-- Codex work handoff (including process interruption), and 0 once handled.
+CREATE INDEX IF NOT EXISTS uncertain_work_notices ON notices(generation,seq) WHERE desktop_pending=2;
 CREATE VIEW IF NOT EXISTS notice_targets AS
     SELECT n.generation,n.mid,n.tid,n.seq,n.desktop_pending,
            coalesce(w.host,b.host) AS host,coalesce(w.session,b.session) AS session,

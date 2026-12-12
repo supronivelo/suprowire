@@ -109,7 +109,12 @@ pub async fn overview() -> Result<Value> {
     let _ = timeout(budget, pairing::sync(None)).await;
     let local = pairing::status()?;
     let mut rows = local["bindings"].as_array().unwrap().clone();
-    let accounts = local["accounts"].as_array().unwrap();
+    let accounts: Vec<_> = local["accounts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|account| account["has_owner_profile"] == true)
+        .collect();
     let directories = join_all(
         accounts
             .iter()

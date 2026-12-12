@@ -78,6 +78,61 @@ test('Desktop starts one listener and keeps dropped prompts for the next eligibl
 })
 
 
+test('Desktop resumes when a turn completes during the blocked report', async () => {
+  const hooks = new Map()
+  register((name, handler) => hooks.set(name, handler))
+  const signals = new PassThrough({ objectMode: true })
+  const blocked = Promise.withResolvers()
+  const calls = []
+  let attempts = 0
+  const host = {
+    env: { get: key => key === 'HOME' ? '/local' : 'claude-desktop' },
+    session: { id: () => 'current' },
+    process: {
+      spawn: () => signals[Symbol.asyncIterator](),
+      run([, , flag]) {
+        calls.push(flag)
+        if (flag === '--blocked') return blocked.promise
+        const notice = { prompt: 'SuproWire ✉ test', generation: 'gen', message_id: 'test' }
+        return { exitCode: 0, stdout: JSON.stringify(flag === '--accepted' ? null : notice) }
+      },
+    },
+    prompt: { submit: ({ text }) => ++attempts === 1 ? undefined : { text } },
+  }
+  const fire = name => hooks.get(name)(host, {}, e => e)
+  await fire('session.start')
+  signals.write({ stream: 'stdout' })
+  await setImmediate()
+  assert.deepEqual(calls, ['--ready', '--blocked'])
+  await fire('turn.complete')
+  blocked.resolve({ exitCode: 0 })
+  await setImmediate()
+  assert.deepEqual(calls, ['--ready', '--blocked', '--ready', '--accepted'])
+  await fire('session.end')
+  signals.end()
+})
+
+test('Desktop warns once and backs off when the monitor cannot start', async t => {
+  const warning = t.mock.method(console, 'warn', () => {})
+  const hooks = new Map()
+  register((name, handler) => hooks.set(name, handler))
+  const waits = []
+  const host = {
+    env: { get: key => key === 'HOME' ? '/local' : 'claude-desktop' },
+    session: { id: () => 'current' },
+    process: { spawn() { throw new Error('Missing CLI') } },
+    clock: { sleep(ms) {
+      waits.push(ms)
+      if (waits.length === 7) hooks.get('session.end')(host, {}, e => e)
+    } },
+  }
+  await hooks.get('session.start')(host, {}, e => e)
+  await setImmediate()
+  assert.deepEqual(waits, [2000, 4000, 8000, 16000, 32000, 60000, 60000])
+  assert.equal(warning.mock.callCount(), 1)
+  assert.match(warning.mock.calls[0].arguments[0], /SuproWire monitor unavailable/)
+})
+
 test('Desktop verifies the session without a prompt and never confirms altered or misrouted text', async () => {
   for (const mode of ['empty', 'changed', 'switched', 'missing']) {
     const hooks = new Map()

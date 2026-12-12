@@ -339,7 +339,16 @@ async fn run(cli: Cli) -> Result<()> {
         PairDevice(opts) => device::pair(opts).await?,
         Namespace(opts) => onboarding::manage(opts, profile).await?,
         Install { clients } => {
-            pairing::sync(None).await?;
+            // Refresh old addresses when possible. A retired or offline account
+            // must not prevent a local client upgrade.
+            if !matches!(
+                tokio::time::timeout(std::time::Duration::from_secs(4), pairing::sync(None)).await,
+                Ok(Ok(()))
+            ) {
+                eprintln!(
+                    "Some SuproWire accounts could not be refreshed. Check 'suprowire status' after installation."
+                );
+            }
             install::install(clients).await?
         }
         #[cfg(unix)]
@@ -435,6 +444,14 @@ async fn run(cli: Cli) -> Result<()> {
                         "suprowire_delivery"
                     }
                     Upload { .. } => "suprowire_upload_file",
+                    Resolve { message_id, .. } => {
+                        args["message_id"] = json!(message_id);
+                        "resolve"
+                    }
+                    Download { attachment_id, .. } => {
+                        args["attachment_id"] = json!(attachment_id);
+                        "suprowire_get_file"
+                    }
                     _ => "paired_only",
                 };
                 let sender = pairing::work::resolve(host, None, tool, &mut args)?;

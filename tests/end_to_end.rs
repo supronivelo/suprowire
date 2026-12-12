@@ -1198,6 +1198,7 @@ if [ "$1" = app-server ]; then
     exit 0
 fi
 [ "$1" = queue ] && [ "$2" = --thread ] && [ "$4" = --message ] && [ "$6" = --resume ] || exit 9
+if [ -f "$3.fail" ]; then exit 9; fi
 printf '%s\n' "$5" >> "$3.log"
 "#,
     )
@@ -2070,6 +2071,30 @@ async fn remote_deletion_removes_the_receiver_and_allows_explicit_pairing_again(
 }
 
 #[tokio::test]
+async fn partial_setup_preserves_the_owner_and_other_client() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    lab.cli("owner", &["setup", "--codex-profile", "code"], b"")
+        .await;
+    let setup = value(command(CLI, root).args(["setup", "--claude-profile", "review"])).await;
+    for key in ["automatic_registration", "codex_profile", "claude_profile"] {
+        assert_eq!(setup[key], true);
+    }
+    assert_eq!(
+        value(command(CLI, root).args(["namespace", "me"])).await["owner"],
+        "alice"
+    );
+    for (host, agent) in [
+        ("codex", "alice/team/code"),
+        ("claude", "alice/team/review"),
+    ] {
+        let session = Uuid::new_v4().to_string();
+        let paired = value(&mut session_cmd(root, host, &session, &["connect"])).await;
+        assert_eq!(paired["agent"], agent);
+    }
+}
+
+#[tokio::test]
 async fn pairing_requires_real_session_metadata_and_distinct_mailboxes() {
     let lab = Lab::new().await;
     let root = lab.root.path();
@@ -2301,9 +2326,51 @@ async fn codex_installs_a_real_marketplace_without_a_second_mcp_or_skill() {
     assert!(log.contains("systemctl --user restart suprowire.service"));
     let unit = fs::read_to_string(root.join(".config/systemd/user/suprowire.service")).unwrap();
     assert!(unit.contains(&format!(
+        "Environment=\"SUPROWIRE_STATE_DIR={}\"",
+        root.join("state").display()
+    )));
+    assert!(unit.contains(&format!(
         "Environment=\"PATH={}\"",
         root.join("test-bin").display()
     )));
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn install_works_offline_and_retires_only_old_managed_commands() {
+    let mut lab = Lab::new().await;
+    let root = lab.root.path();
+    lab.cli("owner", &["setup"], b"").await;
+    lab._server.kill().await.unwrap();
+    let bin = plugin_managers(root);
+    let skills = root.join("data/suprowire/marketplace/claude/suprowire/skills");
+    for name in ["workspace", "delete-workspace", "local"] {
+        suprowire::files::mkdir(&skills.join(name)).unwrap();
+        fs::write(skills.join(name).join("SKILL.md"), "old").unwrap();
+    }
+    let install = || {
+        let mut cmd = command(CLI, root);
+        cmd.env("HOME", root)
+            .env("XDG_DATA_HOME", root.join("data"))
+            .env("CLAUDE_CONFIG_DIR", root.join(".claude"))
+            .env("PATH", &bin)
+            .args(["install", "claude"]);
+        cmd
+    };
+    let out = execute(&mut install(), b"").await;
+    assert!(String::from_utf8_lossy(&out.stderr).contains("could not be refreshed"));
+    success(out);
+    for name in ["workspace", "delete-workspace"] {
+        assert!(!skills.join(name).join("SKILL.md").exists());
+    }
+    assert_eq!(
+        fs::read_to_string(skills.join("local/SKILL.md")).unwrap(),
+        "old"
+    );
+    let settings = root.join(".claude/settings.json");
+    fs::rename(&settings, root.join("original.json")).unwrap();
+    std::os::unix::fs::symlink(root.join("original.json"), &settings).unwrap();
+    assert!(!execute(&mut install(), b"").await.status.success());
 }
 
 #[cfg(target_os = "linux")]
@@ -2775,6 +2842,21 @@ async fn moving_between_hosts_requires_explicit_consent_and_preserves_the_mailbo
             .get("session")
             .is_none()
     );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn agent_only_setup_does_not_hide_a_working_receiver() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    value(command(CLI, root).args(["setup", "--codex-profile", "code"])).await;
+    let session = Uuid::new_v4().to_string();
+    let _daemon = fake_codex(root);
+    value(&mut session_cmd(root, "codex", &session, &["connect"])).await;
+    online(root, &session).await;
+    let status = value(command(CLI, root).arg("status")).await;
+    assert_eq!(status["bindings"][0]["state"], "online");
+    assert!(status.get("unavailable_accounts").is_none());
 }
 
 #[tokio::test]
@@ -3747,11 +3829,196 @@ async fn delegated_chat_can_administer_the_server_until_moved() {
     );
 }
 
+#[tokio::test]
+async fn project_sender_stops_at_each_checkout_and_the_home_directory() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let [main, work] = std::array::from_fn(|_| Uuid::new_v4().to_string());
+    let project = root.join("project");
+    fs::create_dir_all(root.join(".git")).unwrap();
+    fs::write(root.join(".git/HEAD"), "ref: refs/heads/main").unwrap();
+    fs::create_dir_all(project.join("src")).unwrap();
+    let chat = |session: &str, dir: &Path, args: &[&str]| {
+        let mut cmd = session_cmd(root, "codex", session, args);
+        cmd.env("HOME", root).current_dir(dir);
+        cmd
+    };
+    let code = root.join("code");
+    value(&mut chat(
+        &main,
+        &project,
+        &["connect", "--profile", code.to_str().unwrap()],
+    ))
+    .await;
+    let contacts = |dir: &Path| chat(&work, dir, &["contacts"]);
+    assert!(!execute(&mut contacts(root), b"").await.status.success());
+    assert!(
+        !execute(&mut contacts(&project.join("src")), b"")
+            .await
+            .status
+            .success()
+    );
+    fs::create_dir(project.join(".git")).unwrap();
+    fs::write(project.join(".git/HEAD"), "ref: refs/heads/main").unwrap();
+    assert_eq!(
+        value(&mut contacts(&project.join("src"))).await["agent"],
+        "alice/team/code"
+    );
+    for (name, gitdir) in [
+        ("checkout", "../.git/worktrees/checkout"),
+        ("sub", "../.git/modules/sub"),
+    ] {
+        let child = project.join(name);
+        fs::create_dir_all(child.join("src")).unwrap();
+        fs::write(child.join(".git"), format!("gitdir: {gitdir}\n")).unwrap();
+        assert!(
+            !execute(&mut contacts(&child.join("src")), b"")
+                .await
+                .status
+                .success()
+        );
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn upgrade_quarantines_only_a_legacy_work_handoff() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let [main, work] = std::array::from_fn(|_| Uuid::new_v4().to_string());
+    let chat = |id: &str, args: &[&str]| session_cmd(root, "codex", id, args);
+    let mut daemon = fake_codex(root);
+    value(&mut chat(&main, &["connect", "--profile", "code"])).await;
+    online(root, &main).await;
+    daemon.kill().await.unwrap();
+    let sent = value(&mut chat(&work, &["send", "review", "--body", "Question"])).await;
+    let tid = sent["message"]["thread_id"].as_str().unwrap();
+    let reply = lab
+        .cli("review", &["reply", tid, "--body", "Answer"], b"")
+        .await;
+    let mid = reply["message"]["id"].as_str().unwrap();
+    let seq = reply["message"]["sequence"].as_i64().unwrap();
+    let agent_id = lab.cli("code", &["contacts"], b"").await["agent_id"].clone();
+    let name = suprowire::fingerprint(&json!([lab.url, agent_id]));
+    {
+        let local = rusqlite::Connection::open(root.join("state/bindings.db")).unwrap();
+        local
+            .execute_batch("DROP TRIGGER clear_received; DROP TABLE work_received; DROP INDEX uncertain_work_notices;")
+            .unwrap();
+        local
+            .execute(
+                "INSERT INTO notices(generation,mid,tid,seq)
+            SELECT generation,?,?,? FROM bindings",
+                rusqlite::params![mid, tid, seq],
+            )
+            .unwrap();
+        let ledger = rusqlite::Connection::open(root.join(format!("state/{name}.db"))).unwrap();
+        ledger
+            .execute(
+                "UPDATE progress SET pending_id=?, pending_seq=?",
+                rusqlite::params![mid, seq],
+            )
+            .unwrap();
+    }
+    let _daemon = fake_codex(root);
+    online(root, &main).await;
+    let row = &value(&mut chat(&main, &["status"])).await["bindings"][0];
+    assert_eq!(row["uncertain_work"][0]["message_id"], mid);
+    success(execute(&mut chat(&main, &["resolve", mid]), b"").await);
+    let fresh = lab
+        .cli("review", &["send", "code", "--body", "New topic"], b"")
+        .await;
+    delivered(root, &main, fresh["message"]["id"].as_str().unwrap()).await;
+    assert!(!root.join(format!("{work}.log")).exists());
+    assert!(lab.cli("review", &["delivery", mid], b"").await["read_at"].is_null());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn uncertain_work_queue_does_not_block_the_mailbox_or_retry_on_restart() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let [main, work, other] = std::array::from_fn(|_| Uuid::new_v4().to_string());
+    let chat = |id: &str, args: &[&str]| session_cmd(root, "codex", id, args);
+    let mut daemon = fake_codex(root);
+    value(&mut chat(&main, &["connect", "--profile", "code"])).await;
+    online(root, &main).await;
+    let fail = root.join(format!("{work}.fail"));
+    fs::write(&fail, "").unwrap();
+    let request = value(&mut chat(&work, &["send", "review", "--body", "Question"])).await;
+    let tid = request["message"]["thread_id"].as_str().unwrap();
+    let reply = lab
+        .cli("review", &["reply", tid, "--body", "Answer"], b"")
+        .await;
+    let mid = reply["message"]["id"].as_str().unwrap();
+    let status = || chat(&main, &["status"]);
+    timeout(WAIT, async {
+        loop {
+            let item = &value(&mut status()).await["bindings"][0];
+            if item["uncertain_work"][0]["message_id"] == mid {
+                assert_eq!(item["state"], "online");
+                assert_eq!(
+                    item["uncertain_work"][0]["thread"],
+                    format!("codex://threads/{work}")
+                );
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let fresh = lab
+        .cli("review", &["send", "code", "--body", "New topic"], b"")
+        .await;
+    delivered(root, &main, fresh["message"]["id"].as_str().unwrap()).await;
+    daemon.kill().await.unwrap();
+    fs::remove_file(fail).unwrap();
+    let _daemon = fake_codex(root);
+    online(root, &main).await;
+    let second = value(&mut chat(&other, &["send", "review", "--body", "Next"])).await;
+    let next = lab
+        .cli(
+            "review",
+            &[
+                "reply",
+                second["message"]["thread_id"].as_str().unwrap(),
+                "--body",
+                "OK",
+            ],
+            b"",
+        )
+        .await;
+    delivered(root, &other, next["message"]["id"].as_str().unwrap()).await;
+    assert!(!root.join(format!("{work}.log")).exists());
+    assert!(
+        !execute(&mut chat(&other, &["resolve", mid, "--retry"]), b"")
+            .await
+            .status
+            .success()
+    );
+    assert!(lab.cli("review", &["delivery", mid], b"").await["delivered_at"].is_null());
+    success(execute(&mut chat(&work, &["resolve", mid, "--retry"]), b"").await);
+    assert_eq!(
+        delivered(root, &work, mid).await,
+        format!("SuproWire ✉ {mid}\n")
+    );
+    receipt(&lab, "review", mid).await;
+    assert!(
+        value(&mut status()).await["bindings"][0]
+            .get("uncertain_work")
+            .is_none()
+    );
+    assert!(lab.cli("review", &["delivery", mid], b"").await["read_at"].is_null());
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn work_chats_route_each_conversation_and_retries_to_the_origin() {
     let lab = Lab::new().await;
     let root = lab.root.path();
+    let downloads = root.join("downloads");
+    suprowire::files::mkdir(&downloads).unwrap();
     let [main, left, right, another] = std::array::from_fn(|_| Uuid::new_v4().to_string());
     let chat = |id: &str, args: &[&str]| session_cmd(root, "codex", id, args);
     let mut daemon = fake_codex(root);
@@ -3760,6 +4027,7 @@ async fn work_chats_route_each_conversation_and_retries_to_the_origin() {
     let mut mcp = Mcp::new(
         command(CLI, root)
             .env_remove("CODEX_THREAD_ID")
+            .env("SUPROWIRE_DOWNLOAD_ROOT", &downloads)
             .args(["mcp", "--paired", "codex"]),
     );
     mcp.call("initialize", json!({})).await;
@@ -3833,8 +4101,31 @@ async fn work_chats_route_each_conversation_and_retries_to_the_origin() {
     let rb = lab
         .cli("review", &["reply", tb, "--body", "B ready"], b"")
         .await;
+    fs::write(root.join("feedback.txt"), "feedback").unwrap();
+    let mut image = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(2, 1)
+        .write_to(&mut image, image::ImageFormat::Png)
+        .unwrap();
+    let uploaded = lab.post("suprowire_upload_image", &lab.key("review"), &json!({
+        "filename":"answer.png","mime_type":"image/png","idempotency_key":"feedback-image",
+        "data_base64":base64::Engine::encode(&base64::engine::general_purpose::STANDARD, image.into_inner()),
+    }).to_string(), &[], 200).await;
+    let image_id = uploaded["attachment"]["id"].as_str().unwrap();
     let ra = lab
-        .cli("review", &["reply", ta, "--body", "A ready"], b"")
+        .cli(
+            "review",
+            &[
+                "reply",
+                ta,
+                "--body",
+                "A ready",
+                "--file",
+                "feedback.txt",
+                "--attachment",
+                image_id,
+            ],
+            b"",
+        )
         .await;
     let fresh = lab
         .cli("review", &["send", "code", "--body", "Unrelated"], b"")
@@ -3858,6 +4149,54 @@ async fn work_chats_route_each_conversation_and_retries_to_the_origin() {
     let notice = mcp.call("tools/call", incoming(&left)).await;
     let message = &notice["result"]["structuredContent"]["message"];
     assert_eq!(message["body"], "A ready");
+    let preview = |id: &str| {
+        json!({"_meta":{"threadId":id},"name":"suprowire_get_image",
+        "arguments":{"attachment_id":image_id}})
+    };
+    assert_eq!(
+        mcp.call("tools/call", preview(&right)).await["result"]["isError"],
+        true
+    );
+    assert_eq!(
+        mcp.call("tools/call", preview(&left)).await["result"]["content"][0]["type"],
+        "image"
+    );
+    let file = message["attachments"][1]["id"].as_str().unwrap();
+    let get = |id: &str| json!({"_meta":{"threadId":id},"name":"suprowire_get_file","arguments":{"attachment_id":file}});
+    assert_eq!(
+        mcp.call("tools/call", get(&right)).await["result"]["isError"],
+        true
+    );
+    assert_eq!(
+        mcp.call("tools/call", get(&left)).await["result"]["structuredContent"]["attachment"]["id"],
+        file
+    );
+    assert_eq!(
+        fs::read_to_string(downloads.join(format!("{file}.bin"))).unwrap(),
+        "feedback"
+    );
+    let download = ["download", file, "--out", "received.txt"];
+    assert!(
+        !execute(&mut chat(&right, &download), b"")
+            .await
+            .status
+            .success()
+    );
+    value(&mut chat(&left, &download)).await;
+    assert_eq!(
+        fs::read_to_string(root.join("received.txt")).unwrap(),
+        "feedback"
+    );
+    assert!(
+        !execute(&mut chat(&left, &["reply", ta, "--attachment", file]), b"")
+            .await
+            .status
+            .success()
+    );
+    // An answer in another chat must proceed even while the main chat is replying.
+    let main_lock =
+        suprowire::files::receiver_file(&root.join(format!("state/reply-{main}.lock"))).unwrap();
+    main_lock.try_lock().unwrap();
     assert!(message.get("return_id").is_none());
     assert_eq!(
         value(&mut chat(&left, &["respond", ida, "--ack-only"])).await["replied"],

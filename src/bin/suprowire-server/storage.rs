@@ -163,6 +163,23 @@ impl Store {
     }
 
     pub fn call(&self, key: &str, action: &str, args: Value) -> Result<Outcome> {
+        if action == "upload_image" {
+            // Validate before taking the global writer, then recheck the key,
+            // idempotency and quotas together at commit time.
+            self.subscriber(key)?;
+            let image: mailbox::ImageUpload =
+                serde_json::from_value(args).map_err(|_| Error::invalid("request"))?;
+            let save = image.prepare()?;
+            let mut writer = self.writer.lock().unwrap();
+            let tx = writer.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let agent = accounts::authenticate(&tx, key)?;
+            let data = save(&tx, &agent)?;
+            tx.commit()?;
+            return Ok(Outcome {
+                data,
+                recipient: None,
+            });
+        }
         let readonly = matches!(
             action,
             "me" | "agents" | "identity" | "inbox" | "thread" | "delivery" | "get_image"

@@ -211,7 +211,6 @@ impl Ledger {
         tid: &str,
         seq: i64,
     ) -> Result<bool> {
-        let mut work_chat = None;
         if let Target::Paired {
             binding, output, ..
         } = target
@@ -219,16 +218,11 @@ impl Ledger {
             match work::destination(binding, item, tid)? {
                 // A moved address cannot claim the previous machine's work.
                 Destination::Retired => return Ok(false),
-                Destination::Claude => {
-                    // Only the originating Claude process can submit to its session.
+                Destination::Work => {
+                    // Work replies have their own durable queue. Never put a
+                    // work thread's uncertainty in the main receiver cursor.
                     binding.record(mid, tid, seq, true)?;
                     return Ok(false);
-                }
-                Destination::Codex(session) => {
-                    let program = codex_path()?;
-                    #[cfg(unix)]
-                    ensure_daemon(&program).await?;
-                    work_chat = Some((program, session));
                 }
                 Destination::Main => match output {
                     PairedOutput::Desktop | PairedOutput::Spool => {
@@ -252,11 +246,7 @@ impl Ledger {
             "UPDATE progress SET pending_id=?,pending_seq=? WHERE id=1",
             params![mid, seq],
         )?;
-        let result = if let Some((program, session)) = work_chat {
-            queue(&program, &session, &paired_notice(mid), true).await
-        } else {
-            target.deliver(mid, tid).await
-        };
+        let result = target.deliver(mid, tid).await;
         if result.is_err() {
             self.cursor()?;
         }
@@ -382,9 +372,11 @@ impl Target {
                 ..
             } => {
                 let confirmed = queue(program, &binding.session, &paired_notice(mid), true).await?;
-                if !confirmed {
-                    let _ = binding.route("queue_unverified");
-                }
+                let _ = binding.route(if confirmed {
+                    "queue_ready"
+                } else {
+                    "queue_unverified"
+                });
                 Ok(confirmed)
             }
             Self::Paired {
@@ -468,6 +460,27 @@ async fn queue(program: &Path, session: &str, content: &str, resume: bool) -> Re
     ))
 }
 
+pub async fn deliver_work(binding: &Binding, mid: &str, session: &str) -> Result<()> {
+    validate_id(mid)?;
+    validate_id(session)?;
+    let program = codex_path()?;
+    #[cfg(unix)]
+    ensure_daemon(&program).await?;
+    #[cfg(unix)]
+    let _delivery = crate::updates::HANDOFF.read().await;
+    let _guard = work_lock(session)?;
+    if !work::claim_codex(binding, mid, session)? {
+        return Ok(());
+    }
+    let confirmed = queue(&program, session, &paired_notice(mid), true).await?;
+    work::finish_codex(binding, mid, confirmed)
+}
+
+pub fn work_lock(session: &str) -> Result<File> {
+    validate_id(session)?;
+    lock(&state_dir(None)?.join(format!("queue-{session}.lock")))
+}
+
 fn transient(e: &Error) -> bool {
     e.code == "network_error"
         || matches!(e.status, 408 | 429 | 500..=599)
@@ -526,6 +539,7 @@ async fn connected(
                 let v: Value = serde_json::from_str(&s).map_err(|_| bad_response())?;
                 match v["type"].as_str() {
                     Some("ready") => {
+                        *delay = 1;
                         if let Target::Paired { binding, .. } = target {
                             binding.state("online")?;
                             // Permission checks must never stall mail delivery.
@@ -590,7 +604,17 @@ pub async fn watch(client: Client, target: Target, dir: Option<PathBuf>) -> Resu
             WHERE generation<>excluded.generation",[&binding.generation])?>0 {
             tx.execute("UPDATE progress SET cursor=0 WHERE pending_id IS NULL",[])?;
         }
+        let pending: (Option<String>, Option<i64>) = tx.query_row(
+            "SELECT pending_id,pending_seq FROM progress WHERE id=1",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
         tx.commit()?;
+        if let (Some(mid), Some(seq)) = pending
+            && work::isolate_legacy(binding, &mid, seq)?
+        {
+            ledger.resolve(&mid, false)?;
+        }
     }
     ledger.cursor()?;
     delay = 1;
@@ -635,6 +659,9 @@ pub async fn watch(client: Client, target: Target, dir: Option<PathBuf>) -> Resu
 pub async fn resolve(client: Client, id: String, dir: Option<PathBuf>, retry: bool) -> Result<()> {
     validate_id(&id)?;
     let identity = client.call("suprowire_identity", json!({})).await?;
+    if dir.is_none() && work::resolve_codex(&client.url, &identity, &id, retry)? {
+        return Ok(());
+    }
     Ledger::open(&client.url, &identity, dir.as_deref())?.resolve(&id, retry)
 }
 

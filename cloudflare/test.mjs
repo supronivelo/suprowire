@@ -1,3 +1,4 @@
+import { binary, readBody } from "./http.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -14,11 +15,26 @@ const url = "https://" + host;
 const base = url + "/v1/";
 const auth = key => ({ authorization: "Bearer " + key });
 
+test("stalled request bodies release the reader at the deadline", { timeout: 2000 }, async () => {
+  for (const type of [binary, "application/json"]) {
+    let cancelled = false;
+    const body = new ReadableStream({
+      start(controller) { controller.enqueue(new Uint8Array([1])); },
+      cancel() { cancelled = true; return new Promise(() => {}); },
+    });
+    const req = new Request(base, { method: "POST", headers: { "content-type": type }, body, duplex: "half" });
+    await assert.rejects(readBody(req, type, 16, 5), error => error instanceof Response && error.status === 408);
+    assert.ok(cancelled);
+    assert.equal(req.body.locked, false);
+  }
+});
+
 function start(dir, owner, proof) {
   const options = convertV4MiniflareOptions({
     cf: false, name: "test",
     modules: [
       { type: "ESModule", path: "worker.mjs" },
+      { type: "ESModule", path: "http.mjs" },
       { type: "ESModule", path: "pkg/core.js" },
       { type: "CompiledWasm", path: "pkg/core_bg.wasm" },
     ],

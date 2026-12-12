@@ -13,7 +13,7 @@ async function drain($, receiver) {
   if (receiver.draining || receiver.paused || active !== receiver) return
   receiver.draining = true
   try {
-    while (active === receiver && receiver.signalled) {
+    while (active === receiver && !receiver.paused && receiver.signalled) {
       receiver.signalled = false
       if (await $.session.id() !== receiver.id || active !== receiver) return
       // Claude permits direct host API calls only. The session round trip
@@ -40,7 +40,8 @@ async function drain($, receiver) {
       if (accepted?.text !== notice.prompt) {
         receiver.paused = true
         await $.process.run([receiver.bin, 'desktop-next', '--blocked'], { env: receiver.env })
-        return
+        // turn.complete can unpause and signal us while --blocked is running.
+        continue
       }
       receiver.receipt = ['--accepted', notice.generation, notice.message_id]
       receiver.signalled = true
@@ -59,6 +60,7 @@ async function drain($, receiver) {
 }
 
 async function listen($, receiver) {
+  let delay = 2000
   while (active === receiver) {
     try {
       const stream = $.process.spawn({
@@ -68,14 +70,23 @@ async function listen($, receiver) {
       receiver.stream = stream
       for await (const chunk of stream) {
         if (active !== receiver) break
-        if (chunk.stream === 'stdout') await drain($, receiver)
+        if (chunk.stream === 'stdout') {
+          delay = 2000
+          await drain($, receiver)
+        }
       }
     } catch {
       // Claude also closes the stream when it unloads the plugin.
     } finally {
       receiver.stream = undefined
     }
-    if (active === receiver) await $.clock.sleep(2000)
+    if (active === receiver) {
+      if (delay === 4000 && typeof console !== 'undefined') {
+        console.warn?.('SuproWire monitor unavailable. Check the installed CLI and reload the plugin.')
+      }
+      await $.clock.sleep(delay)
+      delay = Math.min(delay * 2, 60000)
+    }
   }
 }
 

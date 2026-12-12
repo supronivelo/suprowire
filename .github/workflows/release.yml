@@ -159,9 +159,18 @@ jobs:
         working-directory: dist/archives
         run: |
           set -euo pipefail
-          sha256sum -- *.tar.gz *.zip > SHA256SUMS
+          assets=(suprowire-"$VERSION"-{aarch64,x86_64}-{linux-musl,macos}.tar.gz
+                  "suprowire-$VERSION-x86_64-windows.zip")
+          files=(*)
+          test "${#files[@]}" -eq 10
+          for asset in "${assets[@]}"; do
+            test -f "$asset"
+            test "$(cut -c 65- "$asset.sha256")" = "  $asset"
+          done
+          cat -- *.sha256 > SHA256SUMS
           test "$(wc -l < SHA256SUMS)" -eq 5
-          sha256sum --check SHA256SUMS
+          sha256sum --strict --check SHA256SUMS
+          rm -- *.sha256
       - name: Sign release checksums with the SuproWire release key
         env:
           SUPROWIRE_RELEASE_KEY: ${{ secrets.SUPROWIRE_RELEASE_KEY }}

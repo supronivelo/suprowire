@@ -112,7 +112,7 @@ fn db() -> Result<Connection> {
         tx.commit()?;
     }
     if !conn
-        .prepare("SELECT 1 FROM sqlite_schema WHERE name='notice_targets'")?
+        .prepare("SELECT 1 FROM sqlite_schema WHERE name='uncertain_work_notices'")?
         .exists([])?
     {
         let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
@@ -124,11 +124,19 @@ fn db() -> Result<Connection> {
 
 fn project() -> Result<PathBuf> {
     let cwd = env::current_dir()?.canonicalize()?;
-    Ok(cwd
+    // A home-directory dotfiles repo must not turn every project below it
+    // into the same sender. Stop at the nearest checkout, including gitfiles
+    // in worktrees and submodules. Never follow a gitfile to another checkout.
+    let home = env::home_dir().and_then(|path| path.canonicalize().ok());
+    let root = cwd
         .ancestors()
-        .find(|p| p.join(".git").exists())
-        .unwrap_or(&cwd)
-        .to_owned())
+        .take_while(|dir| Some(*dir) != home.as_deref())
+        .find(|dir| dir.join(".git").exists())
+        .filter(|dir| {
+            let git = dir.join(".git");
+            git.is_file() || git.join("HEAD").is_file()
+        });
+    Ok(root.unwrap_or(&cwd).to_owned())
 }
 fn path_str(path: &Path) -> Result<&str> {
     path.to_str()
@@ -186,10 +194,10 @@ pub async fn setup(
         defaults.push(Some(path));
     }
     let (origin, ws, user, id) = identity_key.ok_or_else(bad_response)?;
-    remember(&origin, &ws, &user, id, &defaults, true, None)?;
+    let [owner, codex, claude] = remember(&origin, &ws, &user, id, &defaults, true, None)?;
     Ok(
-        json!({"server":origin,"namespace":ws,"owner":user,"automatic_registration":owner.is_some(),
-        "codex_profile":codex.is_some(),"claude_profile":claude.is_some()}),
+        json!({"server":origin,"namespace":ws,"owner":user,"automatic_registration":owner,
+        "codex_profile":codex,"claude_profile":claude}),
     )
 }
 
@@ -201,7 +209,7 @@ fn remember(
     defaults: &[Option<String>],
     preferred: bool,
     restored: Option<&[Value]>,
-) -> Result<()> {
+) -> Result<[bool; 3]> {
     let mut conn = db()?;
     let tx = conn.transaction()?;
     if let Some(old_id) = tx
@@ -234,11 +242,29 @@ fn remember(
     if preferred {
         tx.execute("UPDATE accounts SET preferred=0", [])?;
     }
-    tx.execute("INSERT INTO accounts(namespace,origin,username,owner,codex,claude,preferred,namespace_id)
+    // A partial setup keeps omitted profiles. Recovery invalidates all agent keys.
+    let configured = tx.query_row(
+        "INSERT INTO accounts(namespace,origin,username,owner,codex,claude,preferred,namespace_id)
           VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(namespace) DO UPDATE SET
-          owner=excluded.owner,codex=excluded.codex,claude=excluded.claude,preferred=max(preferred,excluded.preferred),
-          namespace_id=coalesce(excluded.namespace_id,accounts.namespace_id)",
-          params![ws,origin,user,defaults[0],defaults[1],defaults[2],preferred,id])?;
+          owner=coalesce(excluded.owner,accounts.owner),
+          codex=CASE WHEN ?9 THEN NULL ELSE coalesce(excluded.codex,accounts.codex) END,
+          claude=CASE WHEN ?9 THEN NULL ELSE coalesce(excluded.claude,accounts.claude) END,
+          preferred=max(preferred,excluded.preferred),
+          namespace_id=coalesce(excluded.namespace_id,accounts.namespace_id)
+          RETURNING owner IS NOT NULL,codex IS NOT NULL,claude IS NOT NULL",
+        params![
+            ws,
+            origin,
+            user,
+            defaults[0],
+            defaults[1],
+            defaults[2],
+            preferred,
+            id,
+            restored.is_some()
+        ],
+        |r| Ok([r.get(0)?, r.get(1)?, r.get(2)?]),
+    )?;
     if let Some(agents) = restored {
         // Retain chat assignments but retire queued work for invalidated keys.
         // Supervisors pause until the owner selects each mailbox to reactivate.
@@ -258,7 +284,7 @@ fn remember(
         }
     }
     tx.commit()?;
-    Ok(())
+    Ok(configured)
 }
 
 pub fn check_recovery(origin: &str, namespace: &str, owner: &str, path: &Path) -> Result<()> {
@@ -337,6 +363,7 @@ fn save_owner(path: &Path, info: &Value, restored: Option<&[Value]>) -> Result<(
         first,
         restored,
     )
+    .map(|_| ())
 }
 
 pub fn owner_path(ws: Option<&str>) -> Result<PathBuf> {
@@ -743,7 +770,7 @@ pub fn status() -> Result<Value> {
     let conn = db()?;
     let mut stmt = conn.prepare(
         "SELECT project,host,session,visibility,namespace,agent,origin,state,agent_id,
-        CASE WHEN paused_until>unixepoch() THEN strftime('%Y-%m-%dT%H:%M:%SZ',paused_until,'unixepoch') END,route
+        CASE WHEN paused_until>unixepoch() THEN strftime('%Y-%m-%dT%H:%M:%SZ',paused_until,'unixepoch') END,route,generation
         FROM bindings LEFT JOIN chat_state USING(generation) ORDER BY namespace,project,host,agent",
     )?;
     let dir = receiver::state_dir(None)?;
@@ -791,11 +818,15 @@ pub fn status() -> Result<Value> {
         if state == "paused" {
             item["paused_until"] = json!(until);
         }
+        let uncertain = work::uncertain_codex(&conn, &row.get::<_, String>(11)?)?;
+        if !uncertain.is_empty() {
+            item["uncertain_work"] = json!(uncertain);
+        }
         items.push(item);
     }
-    let accounts=conn.prepare("SELECT namespace,origin,username,preferred FROM accounts ORDER BY preferred DESC,namespace")?
+    let accounts=conn.prepare("SELECT namespace,origin,username,preferred,owner IS NOT NULL FROM accounts ORDER BY preferred DESC,namespace")?
         .query_map([],|r|Ok(json!({"namespace":r.get::<_,String>(0)?,"server":r.get::<_,String>(1)?,
-            "owner":r.get::<_,String>(2)?,"preferred":r.get::<_,bool>(3)?})))?.collect::<rusqlite::Result<Vec<Value>>>()?;
+            "owner":r.get::<_,String>(2)?,"preferred":r.get::<_,bool>(3)?,"has_owner_profile":r.get::<_,bool>(4)?})))?.collect::<rusqlite::Result<Vec<Value>>>()?;
     Ok(json!({"bindings":items,"accounts":accounts}))
 }
 
@@ -1580,22 +1611,33 @@ pub async fn handle(binding: &Binding, mid: &str, action: Action<'_>) -> Result<
     if !canonical_id(mid) {
         return Err(Error::invalid("message ID"));
     }
-    let _guard = if matches!(action, Action::Answer(_)) {
-        Some(receiver::lock(
-            &receiver::state_dir(None)?.join(format!("reply-{}.lock", binding.session)),
-        )?)
-    } else {
-        None
-    };
-    let (tid, seq): (String, i64) = db()?
+    let (tid, seq, session): (String, i64, String) = db()?
         .query_row(
-            "SELECT tid,seq FROM notices JOIN bindings USING(generation)
-        WHERE generation=? AND mid=? AND session IS NOT NULL",
+            "SELECT tid,seq,session FROM notice_targets WHERE generation=? AND mid=?",
             params![binding.generation, mid],
-            |r| Ok((r.get(0)?, r.get(1)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .optional()?
         .ok_or_else(not_paired)?;
+    // Serialize competing replies in the destination chat without blocking
+    // other work chats that happen to use the same mailbox.
+    let _guard = if matches!(action, Action::Answer(_)) {
+        if !canonical_id(&session) {
+            return Err(Error::invalid("session"));
+        }
+        let file = files::receiver_file(
+            &receiver::state_dir(None)?.join(format!("reply-{session}.lock")),
+        )?;
+        Some(
+            tokio::task::spawn_blocking(move || {
+                file.lock()?;
+                Ok::<_, std::io::Error>(file)
+            })
+            .await??,
+        )
+    } else {
+        None
+    };
     let client = binding.client()?;
     let result = client
         .call(
@@ -1695,6 +1737,7 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
     let mut tasks: HashMap<String, (JoinHandle<()>, std::sync::Arc<tokio::sync::Notify>)> =
         HashMap::new();
     let mut reports: HashMap<String, JoinHandle<()>> = HashMap::new();
+    let mut queues: HashMap<String, JoinHandle<()>> = HashMap::new();
     let mut tick = interval(Duration::from_secs(1));
     let mut signalled = None;
     loop {
@@ -1723,6 +1766,7 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
             let _ = task.await;
         }
         reports.retain(|_, task| !task.is_finished());
+        queues.retain(|_, task| !task.is_finished());
         for binding in rows {
             if binding.reporting {
                 reports
@@ -1742,6 +1786,22 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
                     stop.notify_one();
                 }
                 continue;
+            }
+            // The one Codex daemon also drains replies received by a Claude
+            // socket. It need not own that socket or the main delivery lock.
+            if host == Host::Codex
+                && !queues.contains_key(&binding.generation)
+                && let Some((mid, session)) = work::pending_codex(&conn, &binding)?
+            {
+                let queue = binding.clone();
+                queues.insert(
+                    binding.generation.clone(),
+                    tokio::spawn(async move {
+                        if let Err(e) = receiver::deliver_work(&queue, &mid, &session).await {
+                            eprintln!("SuproWire {} work notice {mid}: {e}", queue.agent);
+                        }
+                    }),
+                );
             }
             let spool =
                 binding.host == Host::Claude && session.as_deref() != Some(&binding.session);
