@@ -19,7 +19,8 @@
   "server": "SuproWire server",
   "handoff": {
     "title": "From Omarchy to",
-    "intro": "Claude Code builds a new feature for my web app on Omarchy Linux. Through SuproWire, it coordinates the iPhone release with Codex on my Mac mini.",
+    "favorite": "is my daily driver, and I love it.",
+    "intro": "Claude Code adds project pinning to my web app. Over SuproWire, it asks Codex on my Mac mini to do the same for iPhone.",
     "feature": "Feature",
     "transfer": "Handoff",
     "tests": "& tests",

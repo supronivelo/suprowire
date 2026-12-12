@@ -19,7 +19,8 @@
   "server": "SuproWire-Server",
   "handoff": {
     "title": "Von Omarchy zum",
-    "intro": "Claude Code entwickelt auf Omarchy Linux eine neue Funktion für meine Web-App. Über SuproWire stimmen sich Claude Code und Codex auf meinem Mac mini zum iOS-Release ab.",
+    "favorite": "ist mein Hauptsystem und ich liebe es.",
+    "intro": "Claude Code sorgt dafür, dass ich Projekte in meiner Web-App anheften kann. Über SuproWire geht die gleiche Aufgabe an Codex auf meinem Mac mini, diesmal fürs iPhone.",
     "feature": "Feature",
     "transfer": "Auftrag",
     "tests": "und Tests",

@@ -144,6 +144,8 @@ for (const [lang, path] of Object.entries(routes)) {
     const { handoff } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
     assert.match(html, /href="#handoff" id="watch"/);
     const section = html.split('id="handoff"')[1].split('</section>')[0];
+    assert.ok(section.includes(`<a href="https://omarchy.org/">Omarchy Linux</a> ${handoff.favorite}`));
+    assert.ok(section.includes(handoff.intro));
     assert.equal(section.match(/data-start=/g).length, 5);
     for (const caption of handoff.captions) assert.ok(section.includes(caption));
     const output = [handoff.request, handoff.ready, handoff.deployed, handoff.go, handoff.live];

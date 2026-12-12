@@ -19,7 +19,8 @@
   "server": "Server SuproWire",
   "handoff": {
     "title": "Z Omarchy na",
-    "intro": "Na Omarchy Linuxu mi Claude Code přidá novou funkci na web. Přes SuproWire se pak s Codexem na mém Macu mini domluví, kdy ji vydat i na iPhonu.",
+    "favorite": "je můj hlavní systém a nedám na něj dopustit.",
+    "intro": "Claude Code přidá na web připínání projektů. Přes SuproWire pak požádá Codex na mém Macu mini o stejnou funkci pro iPhone.",
     "feature": "Funkce",
     "transfer": "Předání",
     "tests": "a testy",

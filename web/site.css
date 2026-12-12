@@ -381,6 +381,12 @@ em { color: var(--blue); font-style: normal }
 #handoff [hidden] { display: none }
 .workflow h2, .workflow h2 + p, .narration { text-align: center; text-wrap: balance }
 .workflow h2 + p { max-width: 830px; margin: 18px auto 28px; color: var(--text); font-size: 18px; line-height: 1.6; letter-spacing: -.01em }
+.daily-os { display: block; margin-bottom: 4px; color: var(--ink) }
+.daily-os a {
+  color: var(--blue); font-weight: 610; white-space: nowrap;
+  text-decoration: underline #99b4ff 2px; text-underline-offset: .2em;
+}
+.daily-os a:is(:hover, :focus-visible) { text-decoration-color: currentColor }
 .chapters { display: flex; align-items: center; justify-content: center; gap: clamp(16px, 2.5vw, 42px); margin-bottom: 22px }
 .chapters button { position: relative; font-size: 16px; font-weight: 560; letter-spacing: -.015em; color: var(--text); min-height: 42px }
 .chapters button:hover, .chapters [aria-current=step] { color: var(--blue) }
@@ -401,6 +407,13 @@ em { color: var(--blue); font-style: normal }
 .route strong { gap: 9px; font-weight: 580; letter-spacing: -.015em }
 .route > strong .icon { width: 21px; height: 21px; color: #b1c8f2; stroke-width: 1.6 }
 .favorite { width: 14px; height: 12px; fill: #ff799f }
+@media (prefers-reduced-motion: no-preference) {
+  #handoff:has(.daily-os a:is(:hover, :focus-visible)) .favorite { animation: heartbeat .7s ease-in-out }
+}
+@keyframes heartbeat {
+  20%, 55% { transform: scale(1.35) }
+  40%, 80% { transform: scale(1) }
+}
 .route > strong:last-child span { color: #b8c8e3; font-weight: 450 }
 .relay { --packet: 28px; position: relative; flex: 1; justify-content: center; isolation: isolate; font-size: 15px }
 .relay::before { content: ''; position: absolute; inset-inline: 0; border-top: 2px dashed #465f84; z-index: -1 }
