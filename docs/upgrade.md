@@ -57,8 +57,8 @@ are upgraded by their operators.
    For Cloudflare export the SQLite database of the existing `primary`
    Durable Object and keep the archive private.
 2. Start the new server with the same database or deploy the Worker with
-   the same Durable Object binding. The Worker adds the pairing table on initialization.
-   The native server upgrades schemas 4 through 7 to 8. Keep the backup for rollback.
+   the same Durable Object binding. The Worker adds missing tables on initialization.
+   The native server upgrades schemas 4 through 8 to 9. Keep the backup for rollback.
    Check `/health` for version `0.15.0`.
 3. Check `suprowire namespace list` as server administrator. The upgrade
    preserves existing names, addresses, messages and attachments.

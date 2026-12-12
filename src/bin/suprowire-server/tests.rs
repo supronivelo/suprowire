@@ -19,6 +19,11 @@ struct Team {
     review: String,
 }
 
+pub(super) fn http_fixture() -> (TempDir, Store, String, String) {
+    let team = Team::new();
+    (team.root, team.store, team.code, team.review)
+}
+
 impl Team {
     fn new() -> Self {
         let root = tempdir().unwrap();
@@ -520,6 +525,22 @@ fn reject_invalid_schemas_and_spoofing() {
 }
 
 #[test]
+fn subjects_skip_empty_control_lines_and_remain_single_line() {
+    let t = Team::new();
+    for c in [
+        '\u{1}', '\u{85}', '\u{2028}', '\u{2029}', '\u{202e}', '\u{2066}',
+    ] {
+        let mut args = t.send_args();
+        args["subject"] = json!(format!("before{c}after"));
+        t.denied(&t.code, "send", args.clone(), 400);
+        args.as_object_mut().unwrap().remove("subject");
+        args["body"] = json!(format!("{c}\nbefore{c}after"));
+        let msg = t.ok(&t.code, "send", args);
+        assert_eq!(msg["message"]["subject"], "before after");
+    }
+}
+
+#[test]
 fn attachment_access_integrity_and_atomic_linking() {
     let t = Team::new();
     let mut upload = t.upload_args();
@@ -633,6 +654,47 @@ fn snapshot_includes_live_wal_and_never_clobbers() {
     let bytes = std::fs::read(copy).unwrap();
     for key in [&t.owner, &t.code, &t.review] {
         assert!(!bytes.windows(key.len()).any(|s| s == key.as_bytes()))
+    }
+}
+
+#[test]
+fn upgrades_versions_five_and_eight_preserve_the_mailbox_and_add_missing_tables() {
+    let team = Team::new();
+    let sent = team.ok(&team.code, "send", team.send_args());
+    for version in [5, 8] {
+        let path = team.root.path().join(format!("v{version}.sqlite"));
+        storage::backup(&team.db(), &path).unwrap();
+        let db = Connection::open(&path).unwrap();
+        db.execute_batch("DROP TABLE thread_returns").unwrap();
+        if version == 5 {
+            db.execute_batch(
+                "DROP TABLE receiver_clients; DROP TABLE chat_access;
+                DROP TABLE delivery_receipts; DROP INDEX sent_order;",
+            )
+            .unwrap();
+        }
+        db.pragma_update(None, "user_version", version).unwrap();
+        drop(db);
+        let db = storage::initialize(&path, false).unwrap();
+        assert_eq!(
+            db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            9
+        );
+        for table in [
+            "thread_returns",
+            "receiver_clients",
+            "chat_access",
+            "delivery_receipts",
+        ] {
+            assert!(db.prepare(&format!("SELECT * FROM {table}")).is_ok());
+        }
+        let upgraded = Store::new(path, db);
+        let inbox = upgraded
+            .call(&sha256(&team.review), "inbox", json!({}))
+            .unwrap()
+            .data;
+        assert_eq!(inbox["messages"][0]["id"], sent["message"]["id"]);
     }
 }
 

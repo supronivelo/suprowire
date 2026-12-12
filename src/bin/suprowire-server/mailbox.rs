@@ -193,13 +193,19 @@ struct Letter {
     key: String,
 }
 
+fn subject_control(c: char) -> bool {
+    c.is_control() || matches!(c, '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
 fn subject_from_body(body: &str) -> String {
     let line = body
         .lines()
         .map(str::trim)
-        .find(|s| !s.is_empty())
+        .find(|s| s.chars().any(|c| !c.is_whitespace() && !subject_control(c)))
         .unwrap_or("Message");
-    let mut chars = line.chars().map(|c| if c.is_control() { ' ' } else { c });
+    let mut chars = line
+        .chars()
+        .map(|c| if subject_control(c) { ' ' } else { c });
     let mut subject: String = chars.by_ref().take(80).collect();
     if chars.next().is_some() {
         subject.pop();
@@ -315,7 +321,7 @@ fn send(db: &Connection, a: &Agent, letter: Letter) -> Result<Value> {
     let mut normalized = json!({"body":body,"idempotency_key":request_key,"attachment_ids":ids});
     let action = if let Some(s) = &subject {
         text(s, "subject", 160)?;
-        if s.chars().any(|c| c.is_ascii_control()) {
+        if s.chars().any(subject_control) {
             return Err(Error::invalid("subject"));
         }
         if !suprowire::recipient(&to) {
@@ -410,29 +416,43 @@ fn send(db: &Connection, a: &Agent, letter: Letter) -> Result<Value> {
     Ok(json!({"message":message,"replayed":replayed}))
 }
 
-fn upload_image(
-    db: &Connection,
-    a: &Agent,
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ImageUpload {
     filename: String,
-    mime: String,
-    data: String,
-    k: String,
-) -> Result<Value> {
-    attachment::key(&k)?;
-    attachment::filename(&filename)?;
-    if !matches!(mime.as_str(), "image/png" | "image/jpeg" | "image/webp") {
-        return Err(Error::invalid("mime_type"));
+    mime_type: String,
+    data_base64: String,
+    idempotency_key: String,
+}
+
+impl ImageUpload {
+    // Capture only validated bytes and metadata for the write transaction.
+    pub fn prepare(self) -> Result<impl FnOnce(&Connection, &Agent) -> Result<Value>> {
+        let Self {
+            filename,
+            mime_type,
+            data_base64,
+            idempotency_key,
+        } = self;
+        attachment::key(&idempotency_key)?;
+        attachment::filename(&filename)?;
+        if !matches!(
+            mime_type.as_str(),
+            "image/png" | "image/jpeg" | "image/webp"
+        ) {
+            return Err(Error::invalid("mime_type"));
+        }
+        if data_base64.len() > 4 * images::MAX_BYTES.div_ceil(3) {
+            return Err(Error::invalid("data_base64"));
+        }
+        let raw = STANDARD
+            .decode(data_base64)
+            .map_err(|_| Error::invalid("data_base64"))?;
+        images::check(&raw, &mime_type)?;
+        Ok(move |db: &Connection, agent: &Agent| {
+            save_attachment(db, agent, &filename, &mime_type, &raw, &idempotency_key)
+        })
     }
-    if data.len() > 4 * images::MAX_BYTES.div_ceil(3) {
-        return Err(Error::invalid("data_base64"));
-    }
-    let raw = STANDARD
-        .decode(data)
-        .map_err(|_| Error::invalid("data_base64"))?;
-    if raw.is_empty() || raw.len() > images::MAX_BYTES {
-        return Err(Error::invalid("image size"));
-    }
-    save_attachment(db, a, &filename, &mime, &raw, &k)
 }
 
 pub fn upload_file(
@@ -495,9 +515,6 @@ fn save_attachment(
             "quota_exceeded",
             "This agent has reached its attachment storage limit.",
         ));
-    }
-    if mime != attachment::BINARY {
-        images::check(raw, mime)?;
     }
     let file_id = id();
     // Durable Object SQLite limits the size of one row. The additional chunks
@@ -618,12 +635,7 @@ enum Request {
         #[serde(default)]
         attachment_ids: Vec<String>,
     },
-    UploadImage {
-        filename: String,
-        mime_type: String,
-        data_base64: String,
-        idempotency_key: String,
-    },
+    UploadImage(ImageUpload),
     GetImage {
         attachment_id: String,
     },
@@ -713,12 +725,7 @@ pub fn dispatch(db: &Connection, a: &Agent, action: &str, args: Value) -> Result
                 },
             )
         }
-        Request::UploadImage {
-            filename,
-            mime_type,
-            data_base64,
-            idempotency_key,
-        } => upload_image(db, a, filename, mime_type, data_base64, idempotency_key),
+        Request::UploadImage(image) => image.prepare()?(db, a),
         Request::GetImage { attachment_id } => get_image(db, a, &attachment_id),
     }
 }

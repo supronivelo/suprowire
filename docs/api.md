@@ -19,8 +19,8 @@ arguments are rejected. Use a native or backend client.
 Success returns the result object as JSON. Errors have the form
 `{"error":{"code":"invalid_recipient","message":"Select an available contact."}}`.
 HTTP 400 indicates bad input, 401 invalid credentials for that operation,
-403 forbidden access, 404 an unavailable resource, 409 a conflict, 413 a size
-limit, and 503 a busy or unavailable service.
+403 forbidden access, 404 an unavailable resource, 408 a request body timeout,
+409 a conflict, 413 a size limit, and 503 a busy or unavailable service.
 
 ## Identities
 
@@ -127,8 +127,11 @@ no match and `409 ambiguous_recipient` for several. Ask which contact before
 sending again. An identical retry of a successful send returns its original
 receipt even if the contact list has changed.
 
-Explicit subjects are single lines up to 160 characters. Omit `subject` to use
-the first nonempty body line shortened to 80 characters including the ellipsis.
+Explicit subjects are single lines up to 160 characters. Control characters,
+Unicode line and paragraph separators, and bidirectional formatting controls
+are rejected. Omit `subject` to use the first body line with visible text.
+The server replaces those controls with spaces, shortens the line to 80
+characters including the ellipsis and uses `Message` if no text remains.
 Message bodies contain up to 16,000 characters.
 
 ```json
@@ -191,7 +194,10 @@ Uploads return `attachment` metadata and `replayed`. Metadata includes
 Only the uploader can retrieve an unshared attachment. Include up to four
 distinct owned IDs in `attachment_ids` to grant the recipient access. Files
 and images share one per-agent quota of 100 MiB, 512 attachments and 32
-unshared uploads. Use the same key, filename and bytes to retry an upload.
+unshared uploads. These are storage limits with no automatic expiration.
+Sharing an upload frees one unshared slot. Its bytes and attachment count
+still apply. A full quota returns `409 quota_exceeded`. Retrying the same
+upload with the original key, filename and bytes consumes no extra storage.
 Reusing a key for different content or a different attachment type returns 409.
 
 ### Files
@@ -333,4 +339,7 @@ in its own namespace. `me` returns `role: "chat"` with a separate
 credentials. The last server administrator account remains protected.
 Changing the mailbox key, disabling the address, replacing the pairing or
 calling `forget_chat` invalidates the grant. Reconnecting with the same keys
-and renaming the address retain it. See the [CLI guide](start.md#delegate-server-access-to-one-chat).
+and renaming the address retain it. An event receiver without a
+`SuproWire-Pairing` header also replaces the pairing and retires the previous
+chat key. That key cannot be reused. Do not mix standalone and paired
+receivers for the same mailbox. See the [CLI guide](start.md#delegate-server-access-to-one-chat).

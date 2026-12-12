@@ -1,16 +1,12 @@
 import { DurableObject } from "cloudflare:workers";
 import { initSync, version, pair_page, schema, request, rpc, subscriber, observe, upload, download } from "./pkg/core.js";
+import { headers, binary, failure, readBody } from "./http.mjs";
 import compiled from "./pkg/core_bg.wasm";
 
 initSync({ module: compiled });
-const headers = { "cache-control": "no-store", "x-content-type-options": "nosniff" };
-const binary = "application/octet-stream";
 const metadata = "suprowire-attachment";
 const MiB = 1024 * 1024;
 
-function failure(status, code, message) {
-  return Response.json({ error: { code, message } }, { status, headers });
-}
 function unavailable() {
   return failure(503, "storage_unavailable", "Service temporarily unavailable.");
 }
@@ -47,28 +43,6 @@ export default {
     }
   },
 };
-
-async function readBody(req, type, limit) {
-  const mime = req.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
-  if (mime !== type || req.headers.has("content-encoding")) {
-    throw failure(415, "unsupported_type", "Send an uncompressed " + type + " body.");
-  }
-  const tooLarge = () => failure(413, "too_large", "Request exceeds the size limit.");
-  const length = req.headers.get("content-length");
-  if (length !== null && Number(length) > limit) throw tooLarge();
-  if (!req.body) return new Uint8Array();
-  const bytes = new Uint8Array(length === null ? limit : Number(length));
-  let offset = 0;
-  for await (const chunk of req.body) {
-    if (offset + chunk.length > bytes.length) throw tooLarge();
-    bytes.set(chunk, offset);
-    offset += chunk.length;
-  }
-  if (length !== null && offset !== bytes.length) {
-    throw failure(400, "invalid_arguments", "Incomplete request body.");
-  }
-  return bytes.subarray(0, offset);
-}
 
 export class Mailbox extends DurableObject {
   constructor(ctx, env) {

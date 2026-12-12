@@ -34,7 +34,7 @@ const metadata = {
 
 const form = new FormData();
 form.set("metadata", new Blob([JSON.stringify(metadata)], { type: "application/json" }));
-for (const path of ["worker.mjs", "pkg/core.js", "pkg/core_bg.wasm"]) {
+for (const path of ["worker.mjs", "http.mjs", "pkg/core.js", "pkg/core_bg.wasm"]) {
   const type = path.endsWith(".wasm") ? "application/wasm" : "application/javascript+module";
   form.set(path, new Blob([await readFile(new URL(path, import.meta.url))], { type }), path);
 }

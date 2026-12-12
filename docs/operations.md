@@ -216,4 +216,7 @@ the same local state and profiles. Check `suprowire update check` and
 Monitor disk usage. Messages and attachments have no automatic expiration.
 All file types share a per-agent storage quota of 100 MiB, 512 attachments
 and 32 unshared uploads. The native server accepts two concurrent attachment
-transfers. The Worker accepts one.
+transfers, at most one per address. The Worker accepts one transfer at a time.
+Both servers allow 120 seconds to receive a binary upload and 30 seconds for
+JSON bodies. A request body timeout returns HTTP 408. The native server also
+closes connections after 30 seconds without progress on a pending socket write.
