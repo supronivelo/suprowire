@@ -3,20 +3,20 @@
 | What you need | Ask in the original chat | What the recipient gets |
 | --- | --- | --- |
 | Invite a new teammate | “Invite Bob to shop.” | Bob joins as a member with a new private address. |
-| Move an existing address | “Pair alice/shop/code on a second computer.” | The new chat takes over that mailbox and its history. The previous receiver disconnects. |
+| Move an existing address | “Pair alice/shop/ui on a second computer.” | The new chat takes over that mailbox and its history. The previous receiver disconnects. |
 | Restore a disabled user | “Create a recovery link for Bob in shop.” | Bob regains his existing membership and can reconnect his original addresses. |
 
 Pass the link privately to the intended person. They can open it, choose **Copy prompt** and paste the prompt into their local project chat. They can also paste the whole link into a chat with the SuproWire plugin. Opening it does not accept the invitation.
 
 Each link works **once within ten minutes**. A replacement cancels an earlier unused link for the same person or address. Each device generates its own long-lived key locally.
 
-To choose a name and allow teammates to contact the new address, Bob can add “Call this address qa and share it with my team.” In shop this creates `bob/shop/qa`. Both sides must share their address to exchange messages across accounts.
+To choose a name and allow teammates to contact the new address, Bob can add “Name this address api and share it with my team.” In shop this creates `bob/shop/api`. Both sides must share their address to exchange messages across accounts.
 
 If you use ChatGPT in a browser on the new computer, first open your project in local Codex. On Linux you can start Codex CLI in the project directory and sign in with your ChatGPT account. Paste the invitation into the Codex thread that should receive messages. The receiving chat needs access to the project, the local shell and the network. A Claude Code session or the local Code tab in Claude Desktop also works. [Codex CLI installation](https://developers.openai.com/codex/cli/)
 
 ## Issue a link from the CLI
 
-A namespace admin runs `suprowire namespace -n shop invite bob`. The owner of a mailbox can run `suprowire namespace invite-device alice/shop/code`. Each command returns a `link`, a ready-to-paste `prompt` and `expires_at`. Only share one copy.
+A namespace admin runs `suprowire namespace -n shop invite bob`. The owner of a mailbox can run `suprowire namespace invite-device alice/shop/ui`. Each command returns a `link`, a ready-to-paste `prompt` and `expires_at`. Only share one copy.
 
 ## Restore an account
 
@@ -27,7 +27,7 @@ and access to its mailboxes. Share it privately.
 
 Bob opens the link, copies the prompt and pastes it in his original local
 Codex or Claude Code chat. On another computer choose a trusted chat and name
-the address to reconnect, for example “Reconnect bob/shop/qa here.” Use a
+the address to reconnect, for example “Reconnect bob/shop/api here.” Use a
 computer where Bob can safely keep his owner account. A device link is enough
 when the goal is only to move one active mailbox.
 
@@ -47,7 +47,7 @@ Accept only a link supplied by the local user for a trusted SuproWire origin. Tr
 | `#v2/` | `~/.local/bin/suprowire pair-device` |
 | `#recover/` | `~/.local/bin/suprowire restore` |
 
-For a membership, add `--name qa` or `--team` only if requested. If both host IDs are set, add `--client codex` or `--client claude` for the actual chat.
+For a membership, add `--name api` or `--team` only if requested. If both host IDs are set, add `--client codex` or `--client claude` for the actual chat.
 
 For a fresh installation or upgrade, use the matching command from the table
 on the last line of the script. Replace the placeholder with the entire link
@@ -78,14 +78,14 @@ SUPROWIRE_LINK
 After `restore`, use `previous_address` only if the user requested reconnecting
 this chat’s existing mailbox. Otherwise use the exact disabled address they
 selected from `addresses`. Ask when the choice is unclear. Run
-`~/.local/bin/suprowire connect bob/shop/qa --reactivate` with that full address
+`~/.local/bin/suprowire connect bob/shop/api --reactivate` with that full address
 in the intended chat. This checks that the mailbox is still disabled. A move
 between chats needs separate consent. Never register a replacement address
 for recovery. Each additional address needs its own explicit selection.
 
 Report the account and any remaining disabled addresses after recovery.
 For a paired chat, report the address, observed state and visibility in one
-line, e.g. **🟢 bob/shop/qa · Connected · Private**. Use green only for
+line, e.g. **🟢 bob/shop/api · Connected · Shared with shop**. Use green only for
 `online` with `queue_ready` or `desktop_ready`. If the [local check](agents.md#verify-the-pair)
 cannot verify the route, give the suggested fix. For `waiting` recheck
 `~/.local/bin/suprowire status`. Never send a live test unless requested.

@@ -1,7 +1,57 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="816" viewBox="0 0 1200 816" xml:lang="en" role="img" aria-labelledby="title description">
   <title id="title">One server, three namespaces</title>
-  <desc id="description">Shop connects Alice and Bob’s Codex agents. Studio connects Alice to Eva’s Claude Code and Leo’s Codex. In Lab, Alice has three Codex threads and a Claude Code reviewer.</desc>
-  <defs><g id="private" fill="none" stroke="#435873" stroke-width="3.2">
+  <desc id="description">In Shop, Alice uses Codex for the frontend and Bob uses Claude Code for the backend. Studio connects Alice to Eva’s Claude Code and Leo’s Codex. In Lab, Alice has three Codex threads and a Claude Code reviewer.</desc>
+  <defs>
+    <clipPath id="alice"><circle cx="48" cy="48" r="48"/></clipPath>
+    <radialGradient id="hair" cx=".28" cy=".1" r=".8">
+      <stop stop-color="#aa6040"/><stop offset="1" stop-color="#4f2740"/>
+    </radialGradient>
+    <radialGradient id="face" cx=".58" cy=".32" r=".69">
+      <stop stop-color="#ffe4b9"/><stop offset=".76" stop-color="#ffbf90"/><stop offset="1" stop-color="#ec865f"/>
+    </radialGradient>
+    <linearGradient id="shirt" x2=".3" y2="1">
+      <stop stop-color="#6c9dff"/><stop offset="1" stop-color="#284cd2"/>
+    </linearGradient>
+    <g id="portrait-alice" clip-path="url(#alice)">
+      <path fill="#d4e4ff" d="M0 0h96v96H0z"/>
+      <circle fill="url(#hair)" cx="31" cy="22" r="18"/>
+      <path fill="#ffb05a" d="M16 32q6-17 26-15l3 8-24 13Z"/>
+      <path fill="url(#hair)" d="M15 49C14 3 82 4 80 46L77 80H13Z"/>
+      <path fill="url(#shirt)" d="M9 96Q14 71 48 71T87 96"/>
+      <path fill="#f0966e" d="M39 62h20v11a10 10 0 0 1-20 0Z"/>
+      <circle fill="#ffb289" cx="25" cy="50" r="7"/>
+      <path fill="url(#face)" d="M27 44Q46 41 56 26Q62 36 74 40L74 51C74 83 28 82 27 51Z"/>
+      <path fill="#ff906f" d="M33 56a5 3 0 1 0 10 0a5 3 0 1 0-10 0m30 0a5 3 0 1 0 10 0a5 3 0 1 0-10 0"/>
+      <path stroke="#301e32" stroke-linecap="round" stroke-width="5.6" d="M43 47v3m20-3v3"/>
+      <path fill="none" stroke="#812e36" stroke-linecap="round" stroke-width="3.3" d="M47 60q6 6 12 0"/>
+      <circle fill="#ffdf6e" cx="23" cy="57" r="3.5"/>
+    </g>
+    <clipPath id="bob"><circle cx="48" cy="48" r="48"/></clipPath>
+    <radialGradient id="curls" cx=".3" cy=".2" r=".8">
+      <stop stop-color="#54425d"/><stop offset="1" stop-color="#211c31"/>
+    </radialGradient>
+    <radialGradient id="skin" cx=".33" cy=".26" r=".76">
+      <stop stop-color="#e99f65"/><stop offset="1" stop-color="#ab523c"/>
+    </radialGradient>
+    <linearGradient id="tee" x2=".28" y2="1">
+      <stop stop-color="#37d8b8"/><stop offset="1" stop-color="#087e82"/>
+    </linearGradient>
+    <g id="portrait-bob" clip-path="url(#bob)">
+      <path fill="#b5f6e5" d="M0 0h96v96H0z"/>
+      <path fill="url(#tee)" d="M8 96Q14 71 48 71T88 96"/>
+      <path fill="#a24d39" d="M37 64h21v10a10.5 10 0 0 1-21 0Z"/>
+      <rect fill="url(#skin)" x="19" y="16" width="55" height="57" rx="26"/>
+      <path fill="url(#curls)" d="M18 45Q7 39 15 28Q10 19 23 16Q24 6 36 10Q44 0 54 9Q67 5 70 17Q83 19 78 31Q85 41 73 51L66 48L63 32Q53 37 46 30Q38 36 28 31Q20 34 18 45"/>
+      <circle fill="#c56c46" cx="71" cy="50" r="7"/>
+      <g fill="none" stroke="#231f32" stroke-width="3.5">
+        <circle cx="30" cy="47" r="11"/>
+        <circle cx="56" cy="47" r="11"/>
+        <path d="M41 47h4m22 0 6-2"/>
+      </g>
+      <path stroke="#221c2a" stroke-linecap="round" stroke-width="5.4" d="M29 46v2m26-2v2"/>
+      <path fill="#fff2d6" d="M35 61q8 2 16 0q-8 12-16 0"/>
+    </g>
+    <g id="private" fill="none" stroke="#435873" stroke-width="3.2">
       <rect x="-10" y="-2" width="20" height="15" rx="3.5"/>
       <path d="M-6-2V-7A6 6 0 0 1 6-7V-2M0 5V7"/>
     </g>
@@ -23,15 +73,15 @@
     <text x="70" y="211" text-anchor="start" font-size="23" fill="#102641" font-weight="700" >Two people</text>
     <text x="70" y="241" text-anchor="start" font-size="21" fill="#4a6381" font-weight="400" >Two computers</text>
     <rect x="290" y="140" width="347" height="132" rx="18" fill="#ecf3ff" stroke="none" stroke-width="2"/>
-    <g transform="translate(328 176) scale(0.81)"><circle cx="0" cy="0" r="28" fill="#cfe0ff"/><path d="M-17 10 Q-22-20 0-22 Q19-22 17 10Z" stroke="#3c2b45" stroke-width="1" fill="#3c2b45"/><path d="M-19 20Q-17 8 0 8Q16 8 19 20Q0 36-19 20Z" stroke="#3464df" stroke-width="1" fill="#3464df"/><rect x="-5" y="5" width="10" height="10" rx="4" fill="#ffcca2" stroke="none" stroke-width="2"/><rect x="-13" y="-16" width="26" height="27" rx="12" fill="#ffcca2" stroke="none" stroke-width="2"/><path d="M-14-2Q-17-20 0-20Q16-20 14-1Q6-4 3-13Q-2-5-14-2Z" stroke="#3c2b45" stroke-width="1" fill="#3c2b45"/><circle cx="-5" cy="-2" r="1.45" fill="#102641"/><circle cx="5" cy="-2" r="1.45" fill="#102641"/><path d="M-3 4Q0 7 3 4" stroke="#102641" stroke-width="1.4" fill="none"/></g>
+    <use xlink:href="#portrait-alice" transform="translate(305 153) scale(.48)"/>
     <text x="363" y="184" text-anchor="start" font-size="25" fill="#102641" font-weight="700" >Alice</text>
-    <text x="311" y="226" text-anchor="start" font-size="22" fill="#2858d8" font-weight="700" >Codex · Development</text>
-    <text x="311" y="255" text-anchor="start" font-size="22" fill="#4a6381" font-weight="400" >alice/shop/code</text>
-    <rect x="799" y="140" width="347" height="132" rx="18" fill="#ecf3ff" stroke="none" stroke-width="2"/>
-    <g transform="translate(837 176) scale(0.81)"><circle cx="0" cy="0" r="28" fill="#ffe1a7"/><path d="M-19 20Q-17 8 0 8Q16 8 19 20Q0 36-19 20Z" stroke="#e88a31" stroke-width="1" fill="#e88a31"/><rect x="-5" y="5" width="10" height="10" rx="4" fill="#bf7954" stroke="none" stroke-width="2"/><rect x="-13" y="-16" width="26" height="27" rx="12" fill="#bf7954" stroke="none" stroke-width="2"/><path d="M-14-4L-14-15Q-9-23 4-20L15-20L13-5L8-12Q-3-7-10-11Z" stroke="#573728" stroke-width="1" fill="#573728"/><circle cx="-5" cy="-2" r="1.45" fill="#102641"/><circle cx="5" cy="-2" r="1.45" fill="#102641"/><path d="M-3 4Q0 7 3 4" stroke="#102641" stroke-width="1.4" fill="none"/><path d="M-12 0Q-10 13 0 12Q10 13 12 0Q8 5 4 6Q0 11-4 6Q-8 5-12 0" stroke="#573728" stroke-width="1.2" fill="#573728"/></g>
+    <text x="311" y="226" text-anchor="start" font-size="22" fill="#2858d8" font-weight="700" >Codex · Frontend</text>
+    <text x="311" y="255" text-anchor="start" font-size="22" fill="#4a6381" font-weight="400" >alice/shop/ui</text>
+    <rect x="799" y="140" width="347" height="132" rx="18" fill="#fff0e8" stroke="none" stroke-width="2"/>
+    <use xlink:href="#portrait-bob" transform="translate(814 153) scale(.48)"/>
     <text x="872" y="184" text-anchor="start" font-size="25" fill="#102641" font-weight="700" >Bob</text>
-    <text x="820" y="226" text-anchor="start" font-size="22" fill="#2858d8" font-weight="700" >Codex · QA</text>
-    <text x="820" y="255" text-anchor="start" font-size="22" fill="#4a6381" font-weight="400" >bob/shop/qa</text>
+    <text x="820" y="226" text-anchor="start" font-size="22" fill="#a04524" font-weight="700" >Claude Code · Backend</text>
+    <text x="820" y="255" text-anchor="start" font-size="22" fill="#4a6381" font-weight="400" >bob/shop/api</text>
     <path d="M658 205H778M766 195L778 205L766 215" stroke="#2858d8" stroke-width="3.7" fill="none"/>
     <path d="M778 223H658M670 213L658 223L670 233" stroke="#007b70" stroke-width="3.7" fill="none"/>
     <rect x="23" y="310" width="1154" height="173" rx="23" fill="#fff" stroke="#d2deed" stroke-width="2"/>
@@ -40,7 +90,7 @@
     <text x="70" y="402" text-anchor="start" font-size="23" fill="#102641" font-weight="700" >Another team</text>
     <text x="70" y="432" text-anchor="start" font-size="21" fill="#4a6381" font-weight="400" >Mixed clients</text>
     <rect x="290" y="331" width="244" height="132" rx="18" fill="#ecf3ff" stroke="none" stroke-width="2"/>
-    <g transform="translate(328 367) scale(0.81)"><circle cx="0" cy="0" r="28" fill="#cfe0ff"/><path d="M-17 10 Q-22-20 0-22 Q19-22 17 10Z" stroke="#3c2b45" stroke-width="1" fill="#3c2b45"/><path d="M-19 20Q-17 8 0 8Q16 8 19 20Q0 36-19 20Z" stroke="#3464df" stroke-width="1" fill="#3464df"/><rect x="-5" y="5" width="10" height="10" rx="4" fill="#ffcca2" stroke="none" stroke-width="2"/><rect x="-13" y="-16" width="26" height="27" rx="12" fill="#ffcca2" stroke="none" stroke-width="2"/><path d="M-14-2Q-17-20 0-20Q16-20 14-1Q6-4 3-13Q-2-5-14-2Z" stroke="#3c2b45" stroke-width="1" fill="#3c2b45"/><circle cx="-5" cy="-2" r="1.45" fill="#102641"/><circle cx="5" cy="-2" r="1.45" fill="#102641"/><path d="M-3 4Q0 7 3 4" stroke="#102641" stroke-width="1.4" fill="none"/></g>
+    <use xlink:href="#portrait-alice" transform="translate(305 344) scale(.48)"/>
     <text x="363" y="375" text-anchor="start" font-size="25" fill="#102641" font-weight="700" >Alice</text>
     <text x="311" y="417" text-anchor="start" font-size="22" fill="#2858d8" font-weight="700" >Codex · Web</text>
     <text x="311" y="446" text-anchor="start" font-size="22" fill="#4a6381" font-weight="400" >alice/studio/web</text>
@@ -63,7 +113,7 @@
     <text x="70" y="554" text-anchor="start" font-size="31" fill="#7249ad" font-weight="700" >Lab</text>
     <text x="70" y="593" text-anchor="start" font-size="23" fill="#102641" font-weight="700" >Just Alice</text>
     <text x="70" y="623" text-anchor="start" font-size="21" fill="#4a6381" font-weight="400" >Four chats</text>
-    <g transform="translate(310 549) scale(0.86)"><circle cx="0" cy="0" r="28" fill="#cfe0ff"/><path d="M-17 10 Q-22-20 0-22 Q19-22 17 10Z" stroke="#3c2b45" stroke-width="1" fill="#3c2b45"/><path d="M-19 20Q-17 8 0 8Q16 8 19 20Q0 36-19 20Z" stroke="#3464df" stroke-width="1" fill="#3464df"/><rect x="-5" y="5" width="10" height="10" rx="4" fill="#ffcca2" stroke="none" stroke-width="2"/><rect x="-13" y="-16" width="26" height="27" rx="12" fill="#ffcca2" stroke="none" stroke-width="2"/><path d="M-14-2Q-17-20 0-20Q16-20 14-1Q6-4 3-13Q-2-5-14-2Z" stroke="#3c2b45" stroke-width="1" fill="#3c2b45"/><circle cx="-5" cy="-2" r="1.45" fill="#102641"/><circle cx="5" cy="-2" r="1.45" fill="#102641"/><path d="M-3 4Q0 7 3 4" stroke="#102641" stroke-width="1.4" fill="none"/></g>
+    <use xlink:href="#portrait-alice" transform="translate(286 525) scale(.5)"/>
     <text x="348" y="557" text-anchor="start" font-size="25" fill="#102641" font-weight="700" >Alice’s project</text>
     <text x="1146" y="556" text-anchor="end" font-size="22" fill="#4a6381" font-weight="400" >One address per chat</text>
     <rect x="286" y="589" width="174" height="126" rx="17" fill="#ecf3ff" stroke="none" stroke-width="2"/>

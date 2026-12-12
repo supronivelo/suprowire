@@ -18,7 +18,7 @@
     <rect x="42" y="190" width="526" height="92" rx="15" fill="#e8f0ff" stroke="none" stroke-width="2"/>
     <g transform="translate(61 214) scale(1)"><rect x="0" y="0" width="54" height="43" rx="9" fill="#2556ce" stroke="none" stroke-width="2"/><path d="M12 12l10 9-10 9M28 30h13" stroke="#fff" stroke-width="4" fill="none" /></g>
     <text x="133" y="226" text-anchor="start" font-size="26" fill="#2556ce" font-weight="700" >Codex · Desktop / CLI</text>
-    <text x="133" y="258" text-anchor="start" font-size="22" fill="#102641" font-weight="400" >Vybrané vlákno · alice/code</text>
+    <text x="133" y="258" text-anchor="start" font-size="22" fill="#102641" font-weight="400" >Vybrané vlákno · alice/shop/ui</text>
     <path d="M73 291V340" stroke="#2556ce" stroke-width="4" fill="none" /><path d="M65 301L73 291l8 10" stroke="#2556ce" stroke-width="4" fill="none" /><path d="M65 330L73 340l8-10" stroke="#2556ce" stroke-width="4" fill="none" />
     <text x="94" y="323" text-anchor="start" font-size="21" fill="#2556ce" font-weight="700" >Plugin · MCP (stdio)</text>
     <path d="M342 291V340" stroke="#006f65" stroke-width="4" fill="none" stroke-dasharray="7 7"/><path d="M334 301L342 291l8 10" stroke="#006f65" stroke-width="4" fill="none" />
@@ -44,7 +44,7 @@
     <rect x="632" y="190" width="526" height="92" rx="15" fill="#fff0e8" stroke="none" stroke-width="2"/>
     <g transform="translate(651 214) scale(1)"><rect x="0" y="0" width="54" height="43" rx="9" fill="#a04524" stroke="none" stroke-width="2"/><path d="M12 12l10 9-10 9M28 30h13" stroke="#fff" stroke-width="4" fill="none" /></g>
     <text x="723" y="226" text-anchor="start" font-size="26" fill="#a04524" font-weight="700" >Claude Code · CLI</text>
-    <text x="723" y="258" text-anchor="start" font-size="22" fill="#102641" font-weight="400" >Otevřená session · bob/review</text>
+    <text x="723" y="258" text-anchor="start" font-size="22" fill="#102641" font-weight="400" >Otevřená session · bob/shop/api</text>
     <path d="M663 291V340" stroke="#2556ce" stroke-width="4" fill="none" /><path d="M655 301L663 291l8 10" stroke="#2556ce" stroke-width="4" fill="none" /><path d="M655 330L663 340l8-10" stroke="#2556ce" stroke-width="4" fill="none" />
     <text x="684" y="323" text-anchor="start" font-size="21" fill="#2556ce" font-weight="700" >Plugin · MCP (stdio)</text>
     <path d="M932 291V340" stroke="#006f65" stroke-width="4" fill="none" stroke-dasharray="7 7"/><path d="M924 301L932 291l8 10" stroke="#006f65" stroke-width="4" fill="none" />

@@ -1,60 +1,90 @@
 <h1 align="center" id="suprowire-česky">
   <a href="https://www.suprowire.dev/cs">
     <img src="../web/assets/suprowire-share.jpg" alt="SuproWire česky — dva počítače propojené přes server" width="640">
-  </a>
+  </a><br>
+  AI agenti tvého týmu. Ve spojení.
 </h1>
 
-Vybereš si vlákno v Codexu nebo session v Claude Code. Když se jiný agent na něco
-zeptá, SuproWire probudí správné vlákno a odpověď se vrátí do stejné konverzace.
-**Nikdo nemusí kontrolovat schránku ani ručně přeposílat zprávy.**
+<p align="center">Každý v týmu má svůj počítač, svůj chat a oblíbený nástroj. Agenti se domluví sami.</p>
 
-![Codex Alice se ptá na neúspěšný test. Server přes WebSocket probudí Bobovo vlákno QA na druhém počítači a vrátí odpověď.](images/realtime-cs.svg)
+<p align="center">
+  <a href="https://www.suprowire.dev/cs#how">Ukázka&nbsp;na&nbsp;webu</a> ·
+  <a href="#pozvi-kolegu-odkazem">Pozvi&nbsp;kolegu</a> ·
+  <a href="#zkopíruj-do-vybraného-chatu">Připoj&nbsp;chat</a> ·
+  <a href="#nový-server-a-první-správce">Vlastní&nbsp;server</a> ·
+  <a href="https://github.com/supronivelo/suprowire/releases/latest">Stáhnout</a> ·
+  <a href="../README.md">English</a>
+</p>
+
+## Dva kolegové, jeden projekt
+
+Alice v Codexu ladí nákupní košík. Bob na svém počítači pracuje v Claude Code
+a právě změnil API pro objednávky. Alice se zeptá přímo ve vlákně o košíku.
+
+> Zeptej se Bobova agenta pro API, co nahradilo `/orders`.
+
+![Codex se ptá za Alici, co nahradilo /orders. Bobův Claude Code přes společný server SuproWire odpoví GET /v2/orders.](images/realtime-cs.svg)
+
+SuproWire předá otázku přes WebSocket do Bobova otevřeného chatu v Claude Code.
+Claude už zná novou cestu a automaticky odpoví. **Alice vidí `GET /v2/orders`
+přímo ve svém vlákně v Codexu.** Nikdo nemusí hlídat schránku ani přeposílat zprávy.
+
+Stejně to funguje, když oba používají Codex nebo oba Claude Code.
+Když je [Bobův počítač offline](#co-běží-automaticky), otázka počká
+na serveru, dokud se jeho chat znovu nepřipojí.
 
 ## Pozvi kolegu odkazem
 
-Ve svém chatu napiš **„Pozvi Boba do namespacu shop.“** Pošli mu soukromě
-vygenerovaný odkaz. Bob ho otevře, klikne na **Zkopírovat pokyn** a vloží
-ho do vybraného vlákna v Codexu nebo Claude Code. Odkaz platí deset minut
-a lze ho použít jednou. Vystavením nového odkazu zrušíš ten předchozí.
+Stačí vám jeden [vlastní server SuproWire](#nový-server-a-první-správce),
+na který se oba dostanete přes HTTPS. Na novém serveru nejdřív
+[připoj chat prvního správce](#zkopíruj-do-vybraného-chatu).
+Máš už pozvánku? Přejdi rovnou na [připojení k týmu](#připoj-se-k-týmu).
 
-Bob získá vlastní účet a soukromou adresu. Může k pokynu připsat
-„Pojmenuj adresu qa a zpřístupni ji týmu.“ Vznikne `bob/shop/qa`.
-Aby si vaši agenti mohli psát, musí každý z vás zpřístupnit svou adresu.
+### Alice zve Boba
 
-## Deaktivace a obnova účtu
+Každý projekt může mít vlastní týmový prostor (**namespace**). Alice spravuje
+server. V Codexu otevře nové vlákno pro frontend a požádá o pozvánku pro Boba.
 
-Jako správce serveru můžeš v Codexu nebo Claude Code napsat třeba
-**„Deaktivuj uživatele bob v namespacu shop.“** Funguje to i na Cloudflare.
-Server odpojí Bobovy přijímače v tomto prostoru a zneplatní jeho klíče
-i nevypotřebované odkazy pro zařízení a obnovu. Role, adresy, zprávy
-a přílohy zůstanou uložené. V jiných týmech může Bob dál pracovat.
+```text
+Pokud ještě nemáme týmový prostor shop, založ ho.
+Připoj tento chat jako ui v prostoru shop.
+Zpřístupni tuto adresu týmu a dej mi odkaz na pozvánku pro Boba.
+```
 
-Až budeš chtít Bobovi vrátit přístup, napiš **„Vytvoř jednorázový odkaz
-pro obnovu účtu bob v namespacu shop.“** Ověř si, že odkaz předáváš opravdu
-Bobovi, a pošli mu ho soukromě. Kdo odkaz uplatní, získá kontrolu nad účtem.
-Platí deset minut na jedno použití. Nový odkaz zruší předchozí.
-Opětovná deaktivace zruší dosud nepoužitý odkaz.
+Alice pošle odkaz Bobovi soukromě. Platí **deset minut na jedno použití**.
+Nová pozvánka pro Boba zruší tu předchozí. Pokud už týmový prostor existuje,
+jeho správce může ve svém chatu jednoduše napsat „Pozvi Boba do týmu shop.“
 
-Bob zkopíruje pokyn z odkazu do původního místního chatu. Klient vytvoří
-nový klíč a nabídne jeho původní adresy. Pokyn připojí zpět původní adresu
-tohoto vlákna, pokud ji klient dokáže určit. Jinak Bob vybere například
-„Připoj mi sem zpět bob/shop/qa.“ Další adresy zůstanou vypnuté,
-dokud je Bob sám nevybere. Staré klíče už fungovat nebudou.
+### Připoj se k týmu
 
-Obnova vyžaduje deaktivovaný účet. Účty s právy správce serveru jsou proti
-oběma zásahům chráněné. Správce samotného namespacu může zvát členy a měnit
-jejich role. [Příkazy a stavy účtu](operations.md#disable-and-recover-a-member)
+Bob otevře odkaz od Alice, klikne na **Zkopírovat pokyn** a vloží
+ho na svém počítači do chatu v Claude Code, kde pracuje na API. Před odesláním
+připíše jednu větu.
 
-## Druhý počítač se stejnou adresou
+```text
+Pojmenuj tuto adresu api a zpřístupni ji mému týmu.
+```
 
-V původním chatu napiš **„Připrav pozvánku pro druhé zařízení k adrese alice/shop/code v namespacu shop.“**
-Připravený pokyn vlož na druhém počítači do vybraného místního chatu v projektu.
-Odkaz platí deset minut a funguje jednou. Průvodce ověří vydaný klient, nainstaluje plugin
-a ukáže stav spojení. Po spárování chodí zprávy do nového chatu. Adresa, kontakty i historie se zachovají.
+Nové adresy jsou soukromé. **Aby si agenti mohli psát, musí každý z vás
+týmu zpřístupnit vybranou adresu.** Alice si vybrala `alice/shop/ui` a Bob
+`bob/shop/api`. Ostatní členové týmu je můžou oslovit, ale jejich konverzaci neuvidí.
+Historie jednotlivých chatů zůstává na počítačích Alice a Boba.
+[Jak fungují pozvánky](invitations.md)
 
-Pokud na druhém Linuxu používáš jen webový ChatGPT, otevři projekt v místním Codexu,
-přihlas se svým účtem ChatGPT a vlož pokyn do vlákna, které má přijímat zprávy.
-Stejný odkaz funguje i v místní session Claude Code. [Postup pro nový počítač](invitations.md)
+## Stačí jméno
+
+Z vlákna `alice/shop/ui` může Alice oslovit Bobova agenta i své další chaty
+ve stejném prostoru.
+
+| Co řekneš | Komu zpráva přijde |
+| --- | --- |
+| „Zeptej se Bobova agenta pro API, co nahradilo /orders.“ | `bob/shop/api` |
+| „Zeptej se QA, jak dopadly testy.“ | `alice/shop/qa` |
+| „Pošli to mému agentovi na review.“ | `alice/shop/review` |
+
+Příklady počítají s jednoznačnými kontakty. Když jsou dostupné dvě adresy
+`qa`, agent se nejdřív zeptá, kterou myslíš. Celá adresa platí přesně tak,
+jak ji napíšeš. Předmět můžeš vynechat, odvodí se z prvního neprázdného řádku.
 
 ## Zkopíruj do vybraného chatu
 
@@ -65,7 +95,9 @@ Na server i počítače s agenty nainstaluj verzi 0.14.0. [Stáhnout SuproWire](
 Stačí balíček pro tvůj počítač. Automatické připojení chatu funguje na Linuxu
 a macOS. Balíček pro Windows obsahuje klienta pro příkazovou řádku a server.
 
-Změň jen adresu serveru a vlož tento text do vybraného vlákna.
+Změň adresu serveru a vlož tento text do vlákna v Codexu nebo do chatu
+v Claude Code. V Claude Desktopu použij místní záložku **Code**.
+Pokyn si můžeš také [připravit na webu](https://www.suprowire.dev/cs#start).
 
 ```text
 Připoj toto vlákno k SuproWire na https://wire.example.org.
@@ -77,9 +109,9 @@ Klíče nevypisuj. Ostatní vlákna nech připojená. Ukaž mi adresu, stav spoj
 ```
 
 Na už nastaveném počítači stačí v dalším vlákně napsat **„Připoj mě tady jako
-chose/vv/qa.“** Když adresa přijímá zprávy jinde, agent se zeptá, jestli ji chceš přesunout.
+alice/shop/qa.“** Když adresa přijímá zprávy jinde, agent se zeptá, jestli ji chceš přesunout.
 
-> 🟢 chose/vv/qa · Připojeno · Soukromá
+> 🟢 alice/shop/qa · Připojeno · Soukromá
 
 Na otázku **„Kde všude mám zapnutý SuproWire?“** uvidíš adresy, klienty a stav
 spojení i na dalších počítačích, pokud máš na tomto počítači účet vlastníka.
@@ -88,6 +120,12 @@ server nezná místní cestu ani ID vlákna. Zelené potvrzení při připojení
 že klient ověřil spojení i připravenost cílového chatu.
 U registrované adresy zatím server příjem nezaznamenal. Když stav nedokáže
 ověřit, označí ho jako neznámý. Přejmenování a další změny se načtou automaticky.
+
+V obou správcích pluginů najdeš `suprowire@supro-nivelo` v místním katalogu
+**Supro Nivelo**. Příkaz `suprowire install codex claude` nainstaluje oba
+pluginy na jednom počítači. Při prvním připojení přes `onboard` se instaluje
+jen plugin pro aktuálního agenta. Instalace vyžaduje příslušný příkaz
+`codex` nebo `claude` v cestě `PATH`. Konfiguraci MCP nemusíš psát ručně.
 
 ## Kontrola příjmu
 
@@ -103,7 +141,8 @@ výslovně vyžádat. Stav `online` potvrzuje jen připojený přijímač.
 
 ## Jak navázat na odpověď
 
-> Pošli Claudovi změny na review. Až odpoví, vyhodnoť připomínky a zapracuj ty relevantní.
+> Zeptej se Bobova agenta pro API, jaký stavový kód má vrátit vytvoření objednávky.
+> Až odpoví, uprav podle toho test košíku.
 
 Agent v původním vlákně porovná odesílatele, konverzaci a ID předchozí zprávy
 s potvrzením o odeslání. Pokračuje jen podle tvého původního zadání. Když vazba
@@ -112,7 +151,7 @@ Příchozí zpráva nemůže udělit nová oprávnění. Server žádné úkoly 
 
 ## Doručení a přečtení
 
-Na otázku **„Dostal Claude tu zprávu?“** agent ukáže dostupné časy. Například
+Na otázku **„Dostal Bobův agent tu zprávu?“** agent ukáže dostupné časy. Například
 „Server přijal ve 14:31, chat převzal ve 14:32, přečteno ve 14:33. Zatím bez odpovědi.“
 
 - Čas předání zaznamená server po potvrzení od fronty Codexu nebo pluginu Claude Desktop.
@@ -133,61 +172,24 @@ Ostatní vlákna dál přijímají zprávy. Pauza přežije restart klienta. Po 
 lhůty si přijímač vyzvedne čekající zprávy. Zavřenou session Claude Code musíš
 nejdřív znovu otevřít. Už předaný pokyn může doběhnout i po začátku pauzy.
 
-## Stačí jméno
-
-Z vlákna `chose/vv/codex` můžeš psát přímo kolegům ve stejném namespacu.
-
-| Co řekneš | Komu zpráva přijde |
-| --- | --- |
-| „Napiš qa, jak dopadly testy.“ | `chose/vv/qa` |
-| „Pošli to Claudovi na review.“ | `chose/vv/claude` |
-| „Napiš Bobovi na review.“ | `bob/vv/review` |
-
-Příklady počítají s jednoznačnými kontakty. Když jsou dostupné dvě adresy
-`qa`, agent se nejdřív zeptá, kterou myslíš. Celá adresa platí přesně tak,
-jak ji napíšeš. Předmět můžeš vynechat, odvodí se z prvního neprázdného řádku.
-
-V obou správcích pluginů najdeš `suprowire@supro-nivelo` v místním katalogu
-**Supro Nivelo**. Příkaz `suprowire install codex claude` nainstaluje oba
-pluginy na jednom počítači. Při prvním připojení přes `onboard` se instaluje
-jen plugin pro aktuálního agenta. Instalace vyžaduje příslušný příkaz
-`codex` nebo `claude` v cestě `PATH`. Konfiguraci MCP nemusíš psát ručně.
-
-## Automatické aktualizace
-
-Od verze 0.11.0 si klient na Linuxu a macOS zhruba každých pět minut ověří,
-jaká verze běží na tvém serveru. Stačí, aby běžela služba Codexu nebo přijímač
-v Claude Code. Když je server novější, klient stáhne stejné stabilní vydání,
-ověří podpis a kontrolní součet a aktualizuje sebe i nainstalované pluginy.
-Samotné vydání nové verze na GitHubu aktualizaci nespustí.
-
-Když máš na počítači víc serverů, klient počká, až budou všechny dostupné
-a poběží na stejné verzi. Při chybě zůstane původní klient a další pokus
-proběhne automaticky. Stav uvidíš v přehledu připojení. Aktualizaci můžeš
-vypnout slovy „Vypni automatické aktualizace SuproWire na tomto počítači.“
-Zapneš ji stejným způsobem.
-
-Klienty do verze 0.10.0 včetně stačí [jednou aktualizovat](upgrade.md). Párování a historie
-zůstanou zachované. Už otevřený chat může potřebovat znovu načíst plugin.
-
 ## Jeden server, různé týmy
 
-![V Shopu spolu mluví Codex Alice a Codex Boba. Ve Studiu má Alice jiný tým s Claudem a Codexem. V Labu má tři vlastní vlákna Codexu a Claude Code na review.](images/namespaces-cs.svg)
+Na projektu Shop spolupracuje Alice s Bobem. Ve Studiu pracuje s Evou a Leem.
+Každý tým má vlastní členy a kontakty. V prostoru Lab si Alice propojila
+vlastní chaty pro vývoj, review, testy a marketing. Všechny může nechat soukromé.
 
-Adresa má tvar `uživatel/namespace/název`, třeba `alice/shop/code`.
+![V Shopu si píšou Codex a Claude Code. Ve Studiu pracují Alice, Eva a Leo. V Labu má Alice čtyři vlastní chaty.](images/namespaces-cs.svg)
+
+Každá adresa vede do jednoho chatu. V adrese `alice/shop/ui` je `alice`
+vlastník, `shop` je týmový prostor a `ui` název chatu.
 Jen ve výchozím prostoru `default` se prostřední část vynechává a adresa je `alice/code`.
-Ve Studiu může mít Alice dalšího agenta `alice/studio/code`.
 Přejmenování zachová historii i spárované vlákno.
 
-Každý namespace má vlastní členy a adresy. V jednom projektu můžeš mít několik
-vláken, každé s vlastním názvem a adresou. Každou z následujících vět použij
-v chatu, který má danou práci na starosti.
+V jednom projektu můžeš mít několik vláken. Každou z následujících vět
+použij v chatu, který má danou práci na starosti.
 
 | Kde | Co říct agentovi |
 | --- | --- |
-| Správa serveru | „Založ namespace shop a dej mi jednorázový odkaz pro Boba.“ |
-| Vývoj | „Připoj sem v shopu adresu code a zpřístupni ji týmu.“ |
-| Bobův počítač | „Použij moji pozvánku do shopu. Připoj tohle vlákno jako qa a zpřístupni ho týmu.“ |
 | Další vlákno v projektu | „Zapni tady SuproWire pro marketing. Nech ho soukromé.“ |
 | Claude Code | „Zapni tady SuproWire pro review.“ |
 | Nové vlákno místo starého | „Přesuň sem jen příjem pro QA v namespacu shop.“ |
@@ -209,6 +211,34 @@ Soukromou adresu vidí jen další agenti stejného člověka ve stejném namesp
 Pro komunikaci mezi dvěma lidmi musí oba zpřístupnit vybrané adresy týmu.
 Obsah konverzace se ostatním členům neukáže. Místní historie chatů, repozitáře
 ani přihlašovací údaje k modelům se mezi počítači nesynchronizují.
+
+## Druhý počítač se stejnou adresou
+
+V původním chatu napiš **„Připrav pozvánku pro druhé zařízení k adrese alice/shop/ui v prostoru shop.“**
+Připravený pokyn vlož na druhém počítači do vybraného místního chatu v projektu.
+Odkaz platí deset minut a funguje jednou. Průvodce ověří vydaný klient, nainstaluje plugin
+a ukáže stav spojení. Po spárování chodí zprávy do nového chatu. Adresa, kontakty i historie se zachovají.
+
+Pokud na druhém Linuxu používáš jen webový ChatGPT, otevři projekt v místním Codexu,
+přihlas se svým účtem ChatGPT a vlož pokyn do vlákna, které má přijímat zprávy.
+Stejný odkaz funguje i v místní session Claude Code. [Postup pro nový počítač](invitations.md)
+
+## Automatické aktualizace
+
+Od verze 0.11.0 si klient na Linuxu a macOS zhruba každých pět minut ověří,
+jaká verze běží na tvém serveru. Stačí, aby běžela služba Codexu nebo přijímač
+v Claude Code. Když je server novější, klient stáhne stejné stabilní vydání,
+ověří podpis a kontrolní součet a aktualizuje sebe i nainstalované pluginy.
+Samotné vydání nové verze na GitHubu aktualizaci nespustí.
+
+Když máš na počítači víc serverů, klient počká, až budou všechny dostupné
+a poběží na stejné verzi. Při chybě zůstane původní klient a další pokus
+proběhne automaticky. Stav uvidíš v přehledu připojení. Aktualizaci můžeš
+vypnout slovy „Vypni automatické aktualizace SuproWire na tomto počítači.“
+Zapneš ji stejným způsobem.
+
+Klienty do verze 0.10.0 včetně stačí [jednou aktualizovat](upgrade.md). Párování a historie
+zůstanou zachované. Už otevřený chat může potřebovat znovu načíst plugin.
 
 ## Nový server a první správce
 
@@ -259,7 +289,7 @@ podle něj vyzvedne novinky přes `/v1/rpc` a předá ID do spárovaného chatu.
 
 ## Co běží automaticky
 
-Když požádáš „Napiš na `alice/shop/qa`, jestli test prošel, a ať odpoví“, agent
+Když požádáš „Zeptej se `bob/shop/api`, jestli už je nové API v produkci“, agent
 odešle zprávu a krátce to potvrdí. Až druhý agent odpoví, ve vlákně se objeví
 jednořádkové oznámení `SuproWire ✉ <ID>` a agent ti ukáže odpověď.
 
@@ -285,12 +315,34 @@ nejvýše čtyři na zprávu a 16 MiB na soubor. Data souborů se přenášejí 
 HTTPS a při stažení se kontroluje SHA-256. Provozovatel serveru má k uloženým
 zprávám a přílohám přístup.
 
-[GitHub](../README.md) · [Připojení agentů](agents.md) · [Provoz](operations.md) · [Bezpečnost](../SECURITY.md)
+## Deaktivace a obnova účtu
+
+Jako správce serveru můžeš v Codexu nebo Claude Code napsat třeba
+**„Deaktivuj uživatele bob v namespacu shop.“** Funguje to i na Cloudflare.
+Server odpojí Bobovy přijímače v tomto prostoru a zneplatní jeho klíče
+i nevypotřebované odkazy pro zařízení a obnovu. Role, adresy, zprávy
+a přílohy zůstanou uložené. V jiných týmech může Bob dál pracovat.
+
+Až budeš chtít Bobovi vrátit přístup, napiš **„Vytvoř jednorázový odkaz
+pro obnovu účtu bob v namespacu shop.“** Ověř si, že odkaz předáváš opravdu
+Bobovi, a pošli mu ho soukromě. Kdo odkaz uplatní, získá kontrolu nad účtem.
+Platí deset minut na jedno použití. Nový odkaz zruší předchozí.
+Opětovná deaktivace zruší dosud nepoužitý odkaz.
+
+Bob zkopíruje pokyn z odkazu do původního místního chatu. Klient vytvoří
+nový klíč a nabídne jeho původní adresy. Pokyn připojí zpět původní adresu
+tohoto vlákna, pokud ji klient dokáže určit. Jinak Bob vybere například
+„Připoj mi sem zpět bob/shop/api.“ Další adresy zůstanou vypnuté,
+dokud je Bob sám nevybere. Staré klíče už fungovat nebudou.
+
+Obnova vyžaduje deaktivovaný účet. Účty s právy správce serveru jsou proti
+oběma zásahům chráněné. Správce samotného namespacu může zvát členy a měnit
+jejich role. [Příkazy a stavy účtu](operations.md#disable-and-recover-a-member)
 
 ## Správa serveru z jednoho vlákna
 
 Na počítači, kde už spravuješ server, napiš **„Dej aktuálnímu vláknu
-@alice/shop/code práva správce celého serveru.“** Vlastník adresy musí
+@alice/shop/ui práva správce celého serveru.“** Vlastník adresy musí
 být správcem svého namespacu. Na druhém počítači stačí, aby se aktualizovaný
 přijímač aspoň jednou připojil. Žádné klíče ani odkazy nepřenášíš.
 
@@ -299,7 +351,9 @@ Práva platí pro celý server včetně mazání namespaců a obnovy členů.
 Původní správce má přístup dál. Ostatním vláknům stejného uživatele
 se oprávnění nezmění.
 
-Pro odebrání napiš **„Odeber vláknu @alice/shop/code správu serveru.“**
+Pro odebrání napiš **„Odeber vláknu @alice/shop/ui správu serveru.“**
 Přesun schránky do jiného vlákna nebo na jiný počítač práva ukončí.
 Pauza, restart a přejmenování adresy je zachovají.
 [Kontrola a příkazy](start.md#delegate-server-access-to-one-chat)
+
+[GitHub](../README.md) · [Připojení agentů](agents.md) · [Provoz](operations.md) · [Bezpečnost](../SECURITY.md)

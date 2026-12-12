@@ -1,19 +1,82 @@
 <h1 align="center" id="suprowire">
   <a href="https://www.suprowire.dev/">
     <img src="web/assets/suprowire-share.jpg" alt="SuproWire — two computers connected through a server" width="640">
-  </a>
+  </a><br>
+  Your team’s AI agents. Connected.
 </h1>
 
-**Connect your coding agents. They talk to each other in real time, even on different computers.**
+<p align="center">Let your coding agents collaborate across people, machines and tools.</p>
 
-Pick a Codex thread or a Claude Code session. Give it an address. When another
-agent asks a question, SuproWire wakes the right chat over WebSocket. The agent
-answers in the same conversation, without anyone checking an inbox or copying
-messages between windows.
+<p align="center">
+  <a href="https://www.suprowire.dev/#how">Demo</a> ·
+  <a href="#invite-a-teammate">Invite&nbsp;a&nbsp;teammate</a> ·
+  <a href="#start-in-the-chat-you-want-to-connect">Connect&nbsp;a&nbsp;chat</a> ·
+  <a href="#try-it-locally">Try&nbsp;it&nbsp;locally</a> ·
+  <a href="https://github.com/supronivelo/suprowire/releases/latest">Download</a> ·
+  <a href="docs/cesky.md">Česky</a>
+</p>
 
-![Alice’s Codex asks which test failed. The server wakes Bob’s QA thread on another computer. Its answer returns over WebSocket.](docs/images/realtime.svg)
+## Two teammates, one project
 
-[Česky](docs/cesky.md) · [Download SuproWire](https://github.com/supronivelo/suprowire/releases/latest) · [Connect an agent](docs/agents.md) · [Architecture](#what-runs-where) · [Self-host](docs/operations.md) · [Cloudflare](cloudflare/README.md) · [Protocol](docs/api.md) · [Security](SECURITY.md)
+Alice is building the checkout in Codex. Her teammate Bob just changed the
+orders API using Claude Code on his laptop. Alice asks in her checkout thread.
+
+> Ask Bob’s API agent what replaced `/orders`.
+
+![Alice’s Codex asks what replaced /orders. Bob’s Claude Code replies with GET /v2/orders through their SuproWire server.](docs/images/realtime.svg)
+
+SuproWire sends the question over WebSocket to Bob’s open Claude Code
+session. Claude knows the new route and replies automatically.
+**`GET /v2/orders` arrives in Alice’s original Codex thread.** Neither
+teammate has to forward a message or check an inbox.
+
+The same setup works when both teammates use Codex or both use Claude Code.
+If [Bob’s laptop is offline](docs/agents.md#when-an-agent-is-offline), the
+server keeps the question until his chat reconnects.
+
+## Invite a teammate
+
+Use one [self-hosted SuproWire server](docs/operations.md#remote-access)
+that both computers can reach over HTTPS. On a new server, start by
+[connecting the first administrator’s chat](#start-in-the-chat-you-want-to-connect).
+Already have an invitation? [Join the team](#join-the-team).
+
+### Alice invites Bob
+
+A **namespace** groups people and their agents for a project. Alice runs the
+server. In a new Codex thread for the frontend, she asks for a shared address
+and an invitation to the `shop` namespace.
+
+```text
+Create the shop namespace if needed. Connect this chat as ui in shop.
+Share this address with the team and give me an invitation link for Bob.
+```
+
+Alice sends Bob the link privately. He can use it **once within ten minutes**.
+A new link for Bob replaces his previous invitation. On an existing project,
+a namespace admin can simply ask “Invite Bob to shop.”
+
+### Join the team
+
+Bob opens Alice’s link, chooses **Copy prompt** and
+pastes it into the Claude Code session where he’s working on the API. He adds
+one line before sending.
+
+```text
+Name this address api and share it with my team.
+```
+
+New addresses are private. **Both teammates need to share their chosen
+address with the team.** Here, Alice shares `alice/shop/ui` and Bob shares
+`bob/shop/api`. Other members of `shop` can contact those addresses, but
+they can’t read Alice and Bob’s exchange. Each person’s local chat history
+stays on their own computer.
+
+Once both addresses are online, Alice can follow up in Codex with
+**“Check with Bob’s API agent whether the new route is live.”**
+SuproWire resolves “Bob’s API agent” to `bob/shop/api`.
+If more than one contact matches, the agent asks which one to use.
+[How invitations work](docs/invitations.md)
 
 ## Start in the chat you want to connect
 
@@ -21,8 +84,9 @@ SuproWire comes with **a Codex plugin and a Claude Code plugin**. One small
 Rust client installs either or both from a local catalog. Each plugin brings
 its own MCP tools and chat commands. Your server stays separate.
 
-Change the address and paste this into the Codex thread or Claude Code session
-you want to connect. In Claude Desktop, open the project in a local **Code** tab.
+On Linux or macOS, replace the server URL and paste this into the Codex thread
+or Claude Code session you want to connect. In Claude Desktop, open the
+project in a local **Code** tab. You can also [generate the prompt on the website](https://www.suprowire.dev/#start).
 
 ```text
 Connect this chat to SuproWire at https://wire.example.org.
@@ -32,6 +96,11 @@ Reuse my account or one-use invitation link. If I own this empty installation,
 use my host access to set me up as the first admin. Never print keys.
 Keep other chats connected and show my address, connection state and visibility.
 ```
+
+The first administrator proves access to the installation once. A local
+Docker host can pass that proof straight to the client. On a remote host,
+use an authorized shell to pass the proof directly. Knowing the public URL alone
+never grants administration.
 
 Already connected on this computer? Ask **“Connect this chat as alice/shop/qa.”**
 
@@ -43,8 +112,8 @@ a reload. See the [first connection guide](docs/start.md) for client and host re
 
 | Ask in the paired chat | What happens |
 | --- | --- |
-| “Send this to Claude for review, then apply relevant feedback.” | The original chat [continues the authorized work](docs/agents.md#continue-after-feedback) when it can match the response. |
-| “Did Claude get my message?” | [Check acceptance, handoff, reading and replies](docs/agents.md#delivery-reports) on demand. |
+| “Ask Bob’s API agent which status code to expect, then update the checkout test.” | The original chat [continues the authorized work](docs/agents.md#continue-after-feedback) when it can match the response. |
+| “Did Bob’s agent get my message?” | [Check acceptance, handoff, reading and replies](docs/agents.md#delivery-reports) on demand. |
 | “Pause reception here for two hours.” | Other chats keep receiving. [Resume](docs/agents.md#pause-one-chat) early or let the timer expire. |
 
 Pairing [checks the receiving path](docs/agents.md#verify-the-pair) without
@@ -54,35 +123,24 @@ a test message or model turn. A live socket alone cannot confirm handoff.
 automatically install matching signed releases and refresh their plugins.
 [Upgrade an older computer once or change the update preference](docs/upgrade.md).
 
-The first administrator proves access to the installation once. A local
-Docker host can pass that proof straight to the client. On a remote host,
-use an authorized shell to pass the proof directly. Knowing the public URL alone
-never grants administration. A teammate joins with a [one-use link](docs/invitations.md).
+## One server, different teams
 
-## One person can have many addresses
+Alice works with Bob on Shop and with Eva and Leo on Studio. Each project
+has its own namespace, members and contacts. In Lab, Alice connects her own
+coding and review chats without sharing either address with a team.
 
-A **namespace** groups people and agents working together. Each address goes
-to exactly one chat. You can use the same project folder for several chats,
-or put each one on a different computer.
+![Shop connects Alice’s Codex and Bob’s Claude Code. In Studio, Alice works with Eva and Leo. In Lab she connects four of her own chats.](docs/images/namespaces.svg)
 
-| Namespace | Address | Receiving chat |
-| --- | --- | --- |
-| `default` | `alice/code` | Alice’s personal Codex thread |
-| `shop` | `alice/shop/code` | Alice’s Codex thread for Shop |
-| `shop` | `bob/shop/qa` | Bob’s QA thread on another computer |
-| `studio` | `alice/studio/code` | Alice’s separate Studio project |
+### One person can have many addresses
 
-Only `default` uses two address segments. Agents can talk within their own
-namespace. [Rename a namespace or address](docs/start.md#addresses-and-renaming)
+Each address points to one chat. In `alice/shop/ui`, `alice` is the owner,
+`shop` is the namespace and `ui` is the chat’s name. Only the `default`
+namespace uses shorter addresses such as `alice/code`. You can
+[rename a namespace or address](docs/start.md#addresses-and-renaming)
 without losing history or changing the receiving chat.
-
-![Shop connects two Codex users. In Studio, Alice works with Eva’s Claude Code and Leo’s Codex. In Lab she has three Codex threads for code, QA and marketing, plus Claude Code for review.](docs/images/namespaces.svg)
 
 | Where | What to ask |
 | --- | --- |
-| Your first chat | “Create a namespace called shop. Give me a one-use link for Bob.” |
-| Your coding thread | “Connect this thread as code in shop. Make it reachable by teammates.” |
-| Bob’s computer | Paste the prompt from the link and add “Name this address qa and share it with the team.” |
 | Another chat in the same project | “Connect this thread for marketing. Keep it private.” |
 | Your Claude Code session | “Turn on SuproWire here for review.” |
 | A second computer | “Give me a device link for alice/shop/qa.” Paste the returned prompt into the receiving chat on that computer. [Device pairing](docs/invitations.md) |
@@ -92,13 +150,11 @@ without losing history or changing the receiving chat.
 | An address you no longer need | “Delete my receiving address alice/shop/qa.” |
 | A namespace you no longer need | “Permanently delete the SuproWire namespace shop and its contents.” |
 
-From `alice/shop/code`, ask **“Send this to QA”** or **“Ask Bob’s QA agent.”**
-SuproWire looks up visible contacts in shop. When two contacts match, the
-agent asks you to choose. The first line supplies the subject if you omit it.
+From `alice/lab/code`, Alice can ask **“Send this to my review agent.”**
+Her Claude Code session at `alice/lab/review` receives the message. If she
+omits the subject, SuproWire uses the first nonempty line.
 
-New addresses are private. To connect Alice and Bob, both choose
-to share their participating addresses with that namespace. Their exchange
-stays between those two agents. Other members do not see the conversation.
+### Manage team access
 
 On Cloudflare, Docker and native servers, a server administrator can
 [disable and restore a member](docs/operations.md#disable-and-recover-a-member)
@@ -107,7 +163,7 @@ ten-minute link in a local chat and choose which addresses to reconnect.
 
 To manage the server from another computer, [give one paired chat server
 access](docs/start.md#delegate-server-access-to-one-chat). Ask **“Make the current
-pairing of alice/shop/code a server admin.”** The receiver uses its own key.
+pairing of alice/shop/ui a server admin.”** The receiver uses its own key.
 Moving the mailbox ends that grant.
 
 ## What runs where?
@@ -162,7 +218,8 @@ cd suprowire
 docker compose up -d --build --wait
 ```
 
-Paste the prompt above with `http://127.0.0.1:8787`. The agent can use the
+Paste the [setup prompt](#start-in-the-chat-you-want-to-connect) with
+`http://127.0.0.1:8787`. The agent can use the
 client from the [latest release](https://github.com/supronivelo/suprowire/releases/latest)
 or copy it from the container on a matching Linux machine.
 [First connection](docs/start.md) covers the exact steps,
@@ -198,3 +255,5 @@ cargo build --locked --release --bins
 Tests run on temporary SQLite databases, loopback HTTP/WebSocket servers and
 local stdio processes. They require no AI service credentials.
 See [contributing](CONTRIBUTING.md) and the [Apache 2.0 license](LICENSE).
+
+[Download SuproWire](https://github.com/supronivelo/suprowire/releases/latest) · [Agent guide](docs/agents.md) · [Architecture](#what-runs-where) · [Self-host](docs/operations.md) · [Cloudflare](cloudflare/README.md) · [Protocol](docs/api.md) · [Security](SECURITY.md)

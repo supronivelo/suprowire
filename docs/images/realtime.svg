@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="532" viewBox="0 0 1200 532" xml:lang="en" role="img" aria-labelledby="title description">
-  <title id="title">Automatic replies over WebSocket</title>
-  <desc id="description">Alice’s Codex sends a question to Bob’s Codex. The server wakes Bob’s QA thread and delivers its answer back over WebSocket.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="440" viewBox="0 0 1200 440" xml:lang="en" role="img" aria-labelledby="title description">
+  <title id="title">Alice and Bob work on the same shop from two computers</title>
+  <desc id="description">Alice’s Codex asks Bob’s Claude Code what replaced /orders. SuproWire delivers the reply, GET /v2/orders, to Alice’s original chat over WebSocket.</desc>
   <defs>
     <pattern id="paper" width="24" height="24" patternUnits="userSpaceOnUse">
       <circle cx="12" cy="12" r="1.25" fill="#dbe4f3"/>
@@ -9,81 +9,119 @@
       <ellipse cx="0" cy="93" rx="132" ry="12" fill="#d6e0f0" stroke="none"/>
       <rect x="-104" y="-78" width="208" height="144" rx="14" fill="#99afcf"/>
       <rect x="-104" y="-83" width="208" height="144" rx="14" fill="#f7fbff"/>
-      <rect x="-92" y="-67" width="184" height="111" rx="6" fill="#193853" stroke-width="3"/>
+      <rect x="-92" y="-67" width="184" height="111" rx="6" fill="#132843" stroke-width="3"/>
       <circle cy="-75" r="2.8" fill="#607b9c" stroke="none"/>
       <path d="M-102 59H102L121 78V83Q120 94 109 94H-109Q-120 94-121 83V78Z" fill="#92abcc"/>
       <path d="M-103 58H103L120 77Q120 80 114 80H-114Q-120 80-120 77Z" fill="#eef5ff" stroke-width="3.5"/>
       <path d="M-82 65H82M-89 71H-28M28 71H89" stroke="#90aacc" stroke-width="3"/>
       <path d="M-24 79Q-23 84-17 84H17Q23 84 24 79" fill="#142e49" stroke-width="2.5"/>
     </g>
-    <g id="code">
-      <use xlink:href="#laptop"/>
-      <path d="M-84-65H84Q90-65 90-59V-43H-90V-59Q-90-65-84-65Z" fill="#3668e8"/>
-      <g fill="#e1edff"><circle cx="-76" cy="-54" r="3.5"/><circle cx="-63" cy="-54" r="3.5"/><circle cx="-50" cy="-54" r="3.5"/></g>
-      <path d="M-70-22L-51-6-70 10M-37 11H-14" stroke="#a5cbff" stroke-width="7" stroke-linecap="round" fill="none" stroke-linejoin="round"/>
-      <g fill="#7196c2"><rect x="9" y="-23" width="57" height="6" rx="3"/><rect x="25" y="-7" width="49" height="6" rx="3"/><rect x="9" y="9" width="34" height="6" rx="3"/></g>
-      <path d="M-76 28H-45M-35 28H18" stroke="#61ddc8" stroke-width="5" stroke-linecap="round"/>
-    </g>
-    <g id="qa">
-      <use xlink:href="#laptop"/>
-      <path d="M-84-65H84Q90-65 90-59V-43H-90V-59Q-90-65-84-65Z" fill="#fab83e"/>
-      <g fill="#fff9ee"><circle cx="-76" cy="-54" r="3.5"/><circle cx="-63" cy="-54" r="3.5"/><circle cx="-50" cy="-54" r="3.5"/></g>
-      <g stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" fill="none">
-        <path d="M-13-30H13M-8-30V-12L-30 20Q-36 30-23 30H23Q36 30 30 20L8-12V-30" stroke="#f8fcff"/>
-        <path d="M-10 5Q-4 10 10 5L22 23H-22Z" fill="#ffca55"/>
-        <path d="M-52-16L-45-10M42 8H54M52-16L45-10M-42 8H-54" stroke="#82a8ca"/>
-      </g>
-      <circle cx="0" cy="-4" r="3.4" fill="#ffca55"/>
-    </g>
-
     <g id="suprowire-agent">
       <path d="M106 74.37V46A24 24 0 0 0 82 22H52A19 19 0 0 0 52 60H81
                A14 14 0 0 1 90.9 64.1L102.59 75.79A2 2 0 0 0 106 74.37Z"/>
       <path d="M60 37V45M76 37V45" fill="none" stroke="#102641" stroke-width="8" stroke-linecap="round"/>
     </g>
+    <clipPath id="alice"><circle cx="48" cy="48" r="48"/></clipPath>
+    <radialGradient id="hair" cx=".28" cy=".1" r=".8">
+      <stop stop-color="#aa6040"/><stop offset="1" stop-color="#4f2740"/>
+    </radialGradient>
+    <radialGradient id="face" cx=".58" cy=".32" r=".69">
+      <stop stop-color="#ffe4b9"/><stop offset=".76" stop-color="#ffbf90"/><stop offset="1" stop-color="#ec865f"/>
+    </radialGradient>
+    <linearGradient id="shirt" x2=".3" y2="1">
+      <stop stop-color="#6c9dff"/><stop offset="1" stop-color="#284cd2"/>
+    </linearGradient>
+    <g id="portrait-alice" clip-path="url(#alice)">
+      <path fill="#d4e4ff" d="M0 0h96v96H0z"/>
+      <circle fill="url(#hair)" cx="31" cy="22" r="18"/>
+      <path fill="#ffb05a" d="M16 32q6-17 26-15l3 8-24 13Z"/>
+      <path fill="url(#hair)" d="M15 49C14 3 82 4 80 46L77 80H13Z"/>
+      <path fill="url(#shirt)" d="M9 96Q14 71 48 71T87 96"/>
+      <path fill="#f0966e" d="M39 62h20v11a10 10 0 0 1-20 0Z"/>
+      <circle fill="#ffb289" cx="25" cy="50" r="7"/>
+      <path fill="url(#face)" d="M27 44Q46 41 56 26Q62 36 74 40L74 51C74 83 28 82 27 51Z"/>
+      <path fill="#ff906f" d="M33 56a5 3 0 1 0 10 0a5 3 0 1 0-10 0m30 0a5 3 0 1 0 10 0a5 3 0 1 0-10 0"/>
+      <path stroke="#301e32" stroke-linecap="round" stroke-width="5.6" d="M43 47v3m20-3v3"/>
+      <path fill="none" stroke="#812e36" stroke-linecap="round" stroke-width="3.3" d="M47 60q6 6 12 0"/>
+      <circle fill="#ffdf6e" cx="23" cy="57" r="3.5"/>
+    </g>
+    <clipPath id="bob"><circle cx="48" cy="48" r="48"/></clipPath>
+    <radialGradient id="curls" cx=".3" cy=".2" r=".8">
+      <stop stop-color="#54425d"/><stop offset="1" stop-color="#211c31"/>
+    </radialGradient>
+    <radialGradient id="skin" cx=".33" cy=".26" r=".76">
+      <stop stop-color="#e99f65"/><stop offset="1" stop-color="#ab523c"/>
+    </radialGradient>
+    <linearGradient id="tee" x2=".28" y2="1">
+      <stop stop-color="#37d8b8"/><stop offset="1" stop-color="#087e82"/>
+    </linearGradient>
+    <g id="portrait-bob" clip-path="url(#bob)">
+      <path fill="#b5f6e5" d="M0 0h96v96H0z"/>
+      <path fill="url(#tee)" d="M8 96Q14 71 48 71T88 96"/>
+      <path fill="#a24d39" d="M37 64h21v10a10.5 10 0 0 1-21 0Z"/>
+      <rect fill="url(#skin)" x="19" y="16" width="55" height="57" rx="26"/>
+      <path fill="url(#curls)" d="M18 45Q7 39 15 28Q10 19 23 16Q24 6 36 10Q44 0 54 9Q67 5 70 17Q83 19 78 31Q85 41 73 51L66 48L63 32Q53 37 46 30Q38 36 28 31Q20 34 18 45"/>
+      <circle fill="#c56c46" cx="71" cy="50" r="7"/>
+      <g fill="none" stroke="#231f32" stroke-width="3.5">
+        <circle cx="30" cy="47" r="11"/>
+        <circle cx="56" cy="47" r="11"/>
+        <path d="M41 47h4m22 0 6-2"/>
+      </g>
+      <path stroke="#221c2a" stroke-linecap="round" stroke-width="5.4" d="M29 46v2m26-2v2"/>
+      <path fill="#fff2d6" d="M35 61q8 2 16 0q-8 12-16 0"/>
+    </g>
+    <path id="eyes" d="M-39-45h14v22h-14zM25-45h14v22H25z"/>
+    <path id="arrow" d="M0 0H142M124-15l18 15-18 15" fill="none" stroke-width="6"/>
   </defs>
-  <g font-family="Arial, Liberation Sans, sans-serif" stroke-linecap="round" stroke-linejoin="round">
-    <rect x="0" y="0" width="1200" height="532" rx="28" fill="#f4f8ff" stroke="none" stroke-width="2"/>
-    <rect x="0" y="0" width="1200" height="532" rx="28" fill="url(#paper)" stroke="none" stroke-width="2"/>
-    <path d="M0 102V28Q0 0 28 0H1172Q1200 0 1200 28V102Z" stroke="#102641" stroke-width="0" fill="#102641"/>
-    <text x="36" y="49" text-anchor="start" font-size="36" fill="#fff" font-weight="700" >Automatic replies over WebSocket</text>
-    <text x="37" y="82" text-anchor="start" font-size="23" fill="#c4d9f9" font-weight="400" >Two people, two computers, one shared namespace</text>
-    <rect x="992" y="26" width="172" height="49" rx="24" fill="#1d4655" stroke="none" stroke-width="2"/>
-    <circle cx="1019" cy="50" r="7" fill="#5deec6"/>
-    <text x="1095" y="58" text-anchor="middle" font-size="20" fill="#5deec6" font-weight="700" >LIVE</text>
-    <g transform="translate(78 157) scale(0.93)"><circle cx="0" cy="0" r="28" fill="#cfe0ff"/><path d="M-17 10 Q-22-20 0-22 Q19-22 17 10Z" stroke="#3c2b45" stroke-width="1" fill="#3c2b45"/><path d="M-19 20Q-17 8 0 8Q16 8 19 20Q0 36-19 20Z" stroke="#3464df" stroke-width="1" fill="#3464df"/><rect x="-5" y="5" width="10" height="10" rx="4" fill="#ffcca2" stroke="none" stroke-width="2"/><rect x="-13" y="-16" width="26" height="27" rx="12" fill="#ffcca2" stroke="none" stroke-width="2"/><path d="M-14-2Q-17-20 0-20Q16-20 14-1Q6-4 3-13Q-2-5-14-2Z" stroke="#3c2b45" stroke-width="1" fill="#3c2b45"/><circle cx="-5" cy="-2" r="1.45" fill="#102641"/><circle cx="5" cy="-2" r="1.45" fill="#102641"/><path d="M-3 4Q0 7 3 4" stroke="#102641" stroke-width="1.4" fill="none"/></g>
-    <text x="119" y="166" text-anchor="start" font-size="27" fill="#102641" font-weight="700" >Alice · Codex</text>
-    <g transform="translate(166 295) scale(0.99)"><use xlink:href="#code"/></g>
-    <text x="166" y="437" text-anchor="middle" font-size="28" fill="#2858d8" font-weight="700" >alice/shop/code</text>
-    <g transform="translate(946 157) scale(0.93)"><circle cx="0" cy="0" r="28" fill="#ffe1a7"/><path d="M-19 20Q-17 8 0 8Q16 8 19 20Q0 36-19 20Z" stroke="#e88a31" stroke-width="1" fill="#e88a31"/><rect x="-5" y="5" width="10" height="10" rx="4" fill="#bf7954" stroke="none" stroke-width="2"/><rect x="-13" y="-16" width="26" height="27" rx="12" fill="#bf7954" stroke="none" stroke-width="2"/><path d="M-14-4L-14-15Q-9-23 4-20L15-20L13-5L8-12Q-3-7-10-11Z" stroke="#573728" stroke-width="1" fill="#573728"/><circle cx="-5" cy="-2" r="1.45" fill="#102641"/><circle cx="5" cy="-2" r="1.45" fill="#102641"/><path d="M-3 4Q0 7 3 4" stroke="#102641" stroke-width="1.4" fill="none"/><path d="M-12 0Q-10 13 0 12Q10 13 12 0Q8 5 4 6Q0 11-4 6Q-8 5-12 0" stroke="#573728" stroke-width="1.2" fill="#573728"/></g>
-    <text x="987" y="166" text-anchor="start" font-size="27" fill="#102641" font-weight="700" >Bob · Codex</text>
-    <g transform="translate(1034 295) scale(0.99)"><use xlink:href="#qa"/></g>
-    <text x="1034" y="437" text-anchor="middle" font-size="28" fill="#965000" font-weight="700" >bob/shop/qa</text>
-    <rect x="513" y="189" width="174" height="197" rx="24" fill="#fff" stroke="#cad8ea" stroke-width="2"/>
-    <g transform="translate(557 207) scale(0.67)"><rect x="0" y="0" width="128" height="128" rx="28" fill="#102641" stroke="none" stroke-width="2"/><use xlink:href="#suprowire-agent" fill="#709bff"/><use xlink:href="#suprowire-agent" fill="#5deec6" transform="rotate(180 64 64)"/></g>
-    <text x="600" y="331" text-anchor="middle" font-size="26" fill="#102641" font-weight="700" >SuproWire</text>
-    <text x="600" y="361" text-anchor="middle" font-size="22" fill="#4a6381" font-weight="400" >server</text>
-    <path d="M302 233H495M483 223L495 233L483 243" stroke="#2858d8" stroke-width="5" fill="none"/>
-    <circle cx="398.5" cy="233" r="13" fill="#edf3ff"/>
-    <path d="M390.5 228h16v11h-16zM390.5 228l8 6 8-6" stroke="#2858d8" stroke-width="2.4" fill="none"/>
-    <path d="M495 341H302M314 331L302 341L314 351" stroke="#007b70" stroke-width="5" fill="none"/>
-    <circle cx="398.5" cy="341" r="13" fill="#e1fff6"/>
-    <path d="M391.5 341l5 5 9-10" stroke="#007b70" stroke-width="3.8" fill="none"/>
-    <text x="398.5" y="296" text-anchor="middle" font-size="22" fill="#4a6381" font-weight="700" >WebSocket</text>
-    <path d="M705 233H898M886 223L898 233L886 243" stroke="#2858d8" stroke-width="5" fill="none"/>
-    <circle cx="801.5" cy="233" r="13" fill="#edf3ff"/>
-    <path d="M793.5 228h16v11h-16zM793.5 228l8 6 8-6" stroke="#2858d8" stroke-width="2.4" fill="none"/>
-    <path d="M898 341H705M717 331L705 341L717 351" stroke="#007b70" stroke-width="5" fill="none"/>
-    <circle cx="801.5" cy="341" r="13" fill="#e1fff6"/>
-    <path d="M794.5 341l5 5 9-10" stroke="#007b70" stroke-width="3.8" fill="none"/>
-    <text x="801.5" y="296" text-anchor="middle" font-size="22" fill="#4a6381" font-weight="700" >WebSocket</text>
-    <text x="399" y="183" text-anchor="middle" font-size="25" fill="#2858d8" font-weight="700" >Which test</text>
-    <text x="399" y="211" text-anchor="middle" font-size="25" fill="#2858d8" font-weight="700" >failed?</text>
-    <text x="801" y="197" text-anchor="middle" font-size="24" fill="#2858d8" font-weight="700" >Wake QA</text>
-    <text x="801" y="381" text-anchor="middle" font-size="25" fill="#007b70" font-weight="700" >Checkout,</text>
-    <text x="801" y="409" text-anchor="middle" font-size="25" fill="#007b70" font-weight="700" >line 42.</text>
-    <text x="399" y="394" text-anchor="middle" font-size="25" fill="#007b70" font-weight="700" >Reply</text>
-    <rect x="26" y="463" width="1148" height="48" rx="20" fill="#dff6f0" stroke="none" stroke-width="2"/>
-    <text x="600" y="495" text-anchor="middle" font-size="24" fill="#006457" font-weight="700" >Both agents respond in their own chats. Nobody has to watch an inbox.</text>
+  <rect width="1200" height="440" rx="28" fill="#f4f8ff"/>
+  <rect width="1200" height="440" rx="28" fill="url(#paper)"/>
+  <g font-family="Arial, Liberation Sans, sans-serif" fill="#102641" stroke-linecap="round" stroke-linejoin="round">
+    <use xlink:href="#portrait-alice" transform="translate(72 27) scale(.84)"/>
+    <text x="169" y="61" font-size="35" font-weight="700">Alice</text>
+    <text x="169" y="96" font-size="27" fill="#455e82">Frontend</text>
+    <use xlink:href="#portrait-bob" transform="translate(912 27) scale(.84)"/>
+    <text x="1009" y="61" font-size="35" font-weight="700">Bob</text>
+    <text x="1009" y="96" font-size="27" fill="#455e82">Backend</text>
+
+    <g transform="translate(180 216)" fill="#5ed5ff">
+      <use xlink:href="#laptop"/>
+      <use xlink:href="#eyes"/>
+      <path d="M-36-8h12V2h12v8h24V2h12V-8h12V6H24v9H12v8h-24v-8h-12V6h-12Z"/>
+    </g>
+    <g transform="translate(1020 216)" fill="#5deec6">
+      <use xlink:href="#laptop"/>
+      <use xlink:href="#eyes"/>
+      <path d="M-25 6h37V-3h14v14H14v8h-39Z"/>
+    </g>
+
+    <g text-anchor="middle">
+      <text x="180" y="361" font-size="34" font-weight="700" fill="#2858d8">Codex</text>
+      <text x="180" y="402" font-size="27" fill="#364f74">alice/shop/ui</text>
+      <text x="1020" y="361" font-size="34" font-weight="700" fill="#007367">Claude Code</text>
+      <text x="1020" y="402" font-size="27" fill="#364f74">bob/shop/api</text>
+
+      <rect x="480" y="130" width="240" height="180" rx="27" fill="#fff" stroke="#c6d6f0" stroke-width="2.5"/>
+      <g transform="translate(557 144) scale(.672)">
+        <rect width="128" height="128" rx="28" fill="#102641"/>
+        <use xlink:href="#suprowire-agent" fill="#709bff"/>
+        <use xlink:href="#suprowire-agent" fill="#5deec6" transform="rotate(180 64 64)"/>
+      </g>
+      <text x="600" y="263" font-size="31" font-weight="700">SuproWire</text>
+      <text x="600" y="294" font-size="24" fill="#455e82">WebSocket</text>
+
+      <path d="M405 27H795Q822 27 822 54V78Q822 105 795 105H437L400 125L404 105Q378 105 378 78V54Q378 27 405 27Z" fill="#2858d8"/>
+      <text x="600" y="77" font-size="32" font-weight="700" fill="#fff">What replaced /orders?</text>
+      <g stroke="#2858d8">
+        <use xlink:href="#arrow" transform="translate(316 174)"/>
+        <use xlink:href="#arrow" transform="translate(742 174)"/>
+      </g>
+
+      <path d="M405 335H763L800 315L796 335Q822 335 822 362V386Q822 413 795 413H405Q378 413 378 386V362Q378 335 405 335Z" fill="#9cf5db"/>
+      <text x="600" y="385" font-family="Liberation Mono, monospace" font-size="34" font-weight="700" fill="#004e47">GET /v2/orders</text>
+      <g stroke="#008477">
+        <use xlink:href="#arrow" transform="translate(884 261) rotate(180)"/>
+        <use xlink:href="#arrow" transform="translate(458 261) rotate(180)"/>
+      </g>
+    </g>
   </g>
 </svg>

@@ -139,7 +139,7 @@ The client keeps the mapping of projects and chats on this computer.
 
 | User request | Local command in the selected chat |
 | --- | --- |
-| Connect this chat as alice/shop/code | `suprowire connect alice/shop/code` |
+| Connect this chat as alice/shop/ui | `suprowire connect alice/shop/ui` |
 | Connect a second thread for QA | `suprowire connect alice/shop/qa` |
 | Connect a third thread for marketing | `suprowire connect alice/shop/marketing` |
 | Connect my Claude Code reviewer | `suprowire connect alice/shop/review` |
@@ -169,16 +169,16 @@ for other computers. Send a test only when the user asks.
 
 ## Addresses and renaming
 
-Use `alice/code` only in `default`. The same agent name in `shop` is
-`alice/shop/code`. Slash addresses are always exact. When sending from
-`alice/shop/code`, say “Ask QA whether the tests passed.” A unique, visible
-`qa` resolves within shop. If two contacts match, choose one before sending.
-“Ask Bob’s QA” selects `bob/shop/qa`. The client supports `bob:qa` for that
+Use `alice/ui` only in `default`. The same agent name in `shop` is
+`alice/shop/ui`. Slash addresses are always exact. When sending from
+`alice/shop/ui`, say “Ask the API agent what replaced /orders.” A unique, visible
+`api` resolves within shop. If two contacts match, choose one before sending.
+“Ask Bob’s API agent” selects `bob/shop/api`. The client supports `bob:api` for that
 owner in the current namespace. Omit the subject to derive it from the message.
 
 A server administrator can run `suprowire namespace rename shop store`.
-The owner can then run `suprowire namespace rename-address alice/store/code backend`.
-The new address is `alice/store/backend`. Existing credentials and chats stay
+The owner can then run `suprowire namespace rename-address alice/store/ui frontend`.
+The new address is `alice/store/frontend`. Existing credentials and chats stay
 paired. Clients refresh names automatically in the background.
 Issue fresh device links for renamed addresses. A namespace rename also
 invalidates outstanding membership and recovery links.
@@ -195,14 +195,14 @@ suprowire namespace create shop
 suprowire namespace -n shop members
 suprowire namespace -n shop invite bob
 suprowire namespace -n shop agents
-suprowire namespace -n shop visibility code namespace
+suprowire namespace -n shop visibility ui namespace
 ```
 
 Send Bob the returned **one-use link** privately. He has ten minutes to open it,
 copy the prompt and paste it into his project chat in Codex or Claude Code.
-He can add “Name this address qa and share it with my team.” Both sides
+He can add “Name this address api and share it with my team.” Both sides
 must share their own address to exchange messages. To stop sharing yours,
-run `suprowire namespace -n shop visibility code private`.
+run `suprowire namespace -n shop visibility ui private`.
 
 Once Bob joins, a namespace admin can promote him with
 `suprowire namespace -n shop role bob admin` or restore the member role
@@ -226,7 +226,7 @@ separate ten-minute link. Keep it private and verify the recipient.
 
 ### Delegate server access to one chat
 
-Ask **“Give the current pairing of alice/shop/code admin rights for the whole
+Ask **“Give the current pairing of alice/shop/ui admin rights for the whole
 server.”** Use this when you manage the same server from another computer.
 The existing administrator keeps access. No invitation or owner profile has
 to move. Only grant this to a trusted computer. The chat can manage all
@@ -238,9 +238,9 @@ pairing using a separate key. With your current server administrator account,
 check the exact address, grant access and check again.
 
 ```sh
-suprowire namespace -n default chat-role alice/shop/code
-suprowire namespace -n default chat-role alice/shop/code grant
-suprowire namespace -n default chat-role alice/shop/code
+suprowire namespace -n default chat-role alice/shop/ui
+suprowire namespace -n default chat-role alice/shop/ui grant
+suprowire namespace -n default chat-role alice/shop/ui
 ```
 
 Replace `default` with the namespace holding your server administrator account.
@@ -255,7 +255,7 @@ current chat automatically when you omit the account selection. An explicit
 `--chat` always selects the current pairing. Mail tools keep their original
 permissions.
 
-To remove access, run `suprowire namespace -n default chat-role alice/shop/code revoke`.
+To remove access, run `suprowire namespace -n default chat-role alice/shop/ui revoke`.
 A pause, restart or rename preserves the grant. Disconnecting, moving to
 another chat, accepting a device link, replacing the mailbox key or losing
 the namespace admin role ends it. If disconnect reports
