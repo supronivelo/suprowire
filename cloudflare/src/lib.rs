@@ -120,8 +120,109 @@ pub fn upload(
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct ImageUpload {
+    filename: String,
+    mime_type: String,
+    data_base64: String,
+    idempotency_key: String,
+}
+
+// R2 is asynchronous, unlike the SQLite transactions used by the private
+// Worker. Validate the complete request before creating any external object.
+fn validate_upload(
+    db: &Connection,
+    key: &str,
+    header: Option<String>,
+    body: &[u8],
+) -> Result<Array> {
+    let agent = accounts::authenticate(db, key)?;
+    let decoded;
+    let (filename, mime, idempotency_key, bytes) = if let Some(header) = header {
+        let meta: attachment::Upload = attachment::decode(&header)?;
+        meta.validate()?;
+        if body.len() > attachment::MAX_BYTES {
+            return Err(attachment::too_large());
+        }
+        (
+            meta.filename,
+            attachment::BINARY.to_owned(),
+            meta.idempotency_key,
+            body,
+        )
+    } else {
+        let image: ImageUpload =
+            serde_json::from_slice(body).map_err(|_| Error::invalid("request"))?;
+        decoded = mailbox::decode_image(
+            &image.filename,
+            &image.mime_type,
+            &image.data_base64,
+            &image.idempotency_key,
+        )?;
+        (
+            image.filename,
+            image.mime_type,
+            image.idempotency_key,
+            decoded.as_slice(),
+        )
+    };
+    // The hosted quota is pooled and enforced at commit by the team object.
+    let (hash, prior) = mailbox::check_attachment(
+        db,
+        &agent,
+        &filename,
+        &mime,
+        bytes,
+        &idempotency_key,
+        i64::MAX,
+    )?;
+    let result = Array::new();
+    result.push(
+        &json!({
+            "prior":prior, "agent_id":agent.id, "idempotency_key":idempotency_key,
+            "filename":filename, "mime_type":mime, "sha256":hash
+        })
+        .to_string()
+        .into(),
+    );
+    if mime != attachment::BINARY && prior.is_none() {
+        result.push(&Uint8Array::from(bytes));
+    }
+    Ok(result)
+}
+
+#[wasm_bindgen]
+pub fn stage_upload(
+    sql: Function,
+    key: &str,
+    header: Option<String>,
+    body: &[u8],
+) -> std::result::Result<Array, JsValue> {
+    validate_upload(&Connection(sql), key, header, body).map_err(failure)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct GetFile {
     attachment_id: String,
+}
+
+#[wasm_bindgen]
+pub fn authorize_download(
+    sql: Function,
+    key: &str,
+    body: &[u8],
+    image_only: bool,
+) -> std::result::Result<Array, JsValue> {
+    let db = Connection(sql);
+    let agent = accounts::authenticate(&db, key).map_err(failure)?;
+    let args: GetFile =
+        serde_json::from_slice(body).map_err(|_| failure(Error::invalid("request")))?;
+    let (info, _) =
+        mailbox::attachment_row(&db, &agent, &args.attachment_id, image_only).map_err(failure)?;
+    Ok(Array::of2(
+        &info.to_string().into(),
+        &attachment::encode(&info).map_err(failure)?.into(),
+    ))
 }
 
 fn read_file(sql: Function, key: &str, bytes: &[u8]) -> Result<Array> {

@@ -1,0 +1,12 @@
+---
+const { siteTitleHref } = Astro.locals.starlightRoute;
+---
+<a class="brand" href={siteTitleHref} translate="no">
+  <img src={import.meta.env.BASE_URL + 'suprowire.svg'} width="34" height="34" alt="" />
+  SuproWire <span>Docs</span>
+</a>
+<style>
+  .brand { display: flex; align-items: center; gap: .55rem; font-size: 1.24rem; font-weight: 680; letter-spacing: -.05em; text-decoration: none; color: var(--sl-color-white); }
+  span { border-left: 1px solid var(--sl-color-hairline); padding-left: .55rem; font-size: .96rem; letter-spacing: -.02em; font-weight: 500; color: var(--sl-color-gray-2); }
+  @media(max-width: 22rem) { span { display: none; } }
+</style>

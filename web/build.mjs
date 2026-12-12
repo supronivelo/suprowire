@@ -9,6 +9,34 @@ const out = process.argv[2] || 'dist';
 const read = file => readFileSync(join(root, file), 'utf8');
 const site = 'https://www.suprowire.dev';
 const path = lang => lang === 'en' ? '/' : '/' + lang;
+// The local emulator serves the dashboard on the same origin. Published Pages
+// builds link to the separate, Free-only Cloud service.
+const cloudOrigin = process.env.SUPROWIRE_CLOUD_ORIGIN || '';
+if (cloudOrigin && cloudOrigin !== 'https://cloud.suprowire.dev') {
+  throw new Error('Unsupported SUPROWIRE_CLOUD_ORIGIN');
+}
+// Keep the standalone website usable before the documentation site goes live.
+const docsBase = (process.env.SUPROWIRE_DOCS_BASE || '').replace(/\/$/, '');
+if (docsBase && !['/docs', 'https://docs.suprowire.dev'].includes(docsBase)) {
+  throw new Error('Unsupported SUPROWIRE_DOCS_BASE');
+}
+function documentation(html, lang, docsFile) {
+  if (!docsBase) return html;
+  const base = docsBase + (lang === 'cs' ? '/cs/' : '/');
+  const recovery = lang === 'cs' ? 'deaktivace-a-obnova-účtu' : 'disable-and-recover-a-member';
+  const links = {
+    ['docs/' + docsFile]: '',
+    'docs/start.md': 'start/',
+    'docs/operations.md': 'operations/',
+    'docs/operations.md#disable-and-recover-a-member': 'operations/#' + recovery,
+    'docs/invitations.md': 'invitations/',
+    'SECURITY.md': 'security/',
+  };
+  for (const [source, target] of Object.entries(links)) {
+    html = html.replaceAll(`href="https://github.com/supronivelo/suprowire/blob/main/${source}"`, `href="${base}${target}"`);
+  }
+  return html;
+}
 const escape = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
   .replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
@@ -41,7 +69,11 @@ function versioned(html) {
   return html;
 }
 
-const template = versioned(read('index.html'));
+const template = versioned(read('index.html')).replace(
+  /<!-- preview-billing -->([\s\S]*?)<!-- \/preview-billing -->/g,
+  cloudOrigin ? '' : '$1'
+);
+if (template.includes('preview-billing')) throw new Error('Unmatched preview billing block');
 const alternates = [...languages, 'x-default'].map(lang =>
   `<link rel="alternate" hreflang="${lang}" href="${site}${lang === 'x-default' ? '/' : path(lang)}">`
 ).join('\n  ');
@@ -52,6 +84,12 @@ for (const lang of languages) {
   check(text, translations.en, lang);
   const fields = {
     ...text, lang, code: lang.toUpperCase(), canonical: site + path(lang),
+    cloudUrl: cloudOrigin + '/cloud?lang=' + lang,
+    ...(cloudOrigin && {
+      pricing: { ...text.pricing, intro: text.freeOnly.pricing },
+      cloud: { ...text.cloud, organizationsAnswer: text.freeOnly.organizationsAnswer },
+      filesAnswer: text.freeOnly.filesAnswer,
+    }),
     docsFile: lang === 'cs' ? 'cesky.md' : 'agents.md',
   };
   const markup = {
@@ -71,7 +109,7 @@ for (const lang of languages) {
     return escape(value);
   });
   // Cloudflare Pages serves cs.html at /cs, without a trailing slash.
-  writeFileSync(join(out, lang === 'en' ? 'index.html' : lang + '.html'), html);
+  writeFileSync(join(out, lang === 'en' ? 'index.html' : lang + '.html'), documentation(html, lang, fields.docsFile));
 }
 writeFileSync(join(out, '404.html'), versioned(read('404.html')));
 for (const file of ['site.css', 'site.js', 'assets']) {

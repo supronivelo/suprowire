@@ -100,7 +100,21 @@ pub fn origin(value: &str) -> Result<String> {
         )
     };
     let value = value.strip_suffix('/').unwrap_or(value);
-    let (scheme, authority) = value.split_once("://").ok_or_else(bad)?;
+    let (scheme, endpoint) = value.split_once("://").ok_or_else(bad)?;
+    // The hosted gateway scopes a complete v1 installation to a single team.
+    // Do not allow arbitrary path prefixes, escapes or relative segments.
+    let authority = if let Some((authority, id)) = endpoint.split_once("/t/") {
+        if id.len() != 32
+            || !id
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        {
+            return Err(bad());
+        }
+        authority
+    } else {
+        endpoint
+    };
     if !matches!(scheme, "http" | "https") {
         return Err(bad());
     }

@@ -35,6 +35,10 @@ fn origin_rejects_ambiguous_authorities_and_remote_plaintext() {
         "https://example.org#fragment",
         "https://user:password@example.org",
         "https://example.org/path",
+        "https://example.org/t/test",
+        "https://example.org/t/ca9830fa904546429e822647bfad37a1/..",
+        "https://example.org/t/ca9830fa904546429e822647bfad37a1?x",
+        "http://example.org/t/ca9830fa904546429e822647bfad37a1",
         "https://example.org\n",
         "ws://localhost",
         "https://host//",
@@ -53,6 +57,8 @@ fn origin_rejects_ambiguous_authorities_and_remote_plaintext() {
     for host in ["localhost", "127.0.0.1", "[::1]"] {
         let base = format!("http://{host}:8080");
         assert_eq!(origin(&format!("{base}/")).unwrap(), base);
+        let team = format!("{base}/t/ca9830fa904546429e822647bfad37a1");
+        assert_eq!(origin(&team).unwrap(), team);
     }
 }
 

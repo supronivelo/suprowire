@@ -106,6 +106,10 @@ The local `suprowire-server` operator commands work on native SQLite files only.
 
 ## Local checks
 
+The multi-team [Cloud preview](../docs/cloud-local.md) runs separately with
+`../scripts/cloud-local.sh`. Its local entry point is `hosted/gateway.mjs`.
+The private Worker deployment described here only uses `worker.mjs`.
+
 With stable Rust, Node.js 24 and wasm-bindgen-cli 0.2.130, run these commands
 from the repository root. Tests use disposable profiles and isolated storage.
 

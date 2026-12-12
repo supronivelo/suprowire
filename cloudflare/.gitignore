@@ -2,4 +2,7 @@
 /pkg/
 /.dev.vars*
 /.wrangler/
+/production/.wrangler/
+/production/.dev.vars*
+/production/*.secrets.json
 /node_modules/

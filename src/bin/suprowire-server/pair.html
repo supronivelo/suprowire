@@ -29,7 +29,7 @@
 <textarea id="prompt" readonly hidden aria-label="Invitation prompt"></textarea>
 <p id="details"></p>
 </section>
-<p><a id="guide" href="https://github.com/supronivelo/suprowire/blob/v0.15.0/docs/invitations.md">Setup guide</a></p>
+<p><a id="guide" href="https://github.com/supronivelo/suprowire/blob/v0.16.0/docs/invitations.md">Setup guide</a></p>
 </main>
 <script>
   const cs = navigator.language.startsWith("cs");
@@ -44,9 +44,19 @@
   }
   const member = /^#(join|recover)\/([a-z][a-z0-9_-]{0,31})\/([a-z][a-z0-9_-]{0,31})\/[A-Za-z0-9_-]{43}$/.exec(location.hash);
   const device = /^#v2\/([a-z][a-z0-9_-]{0,31})\/(?:(?!default\/)([a-z][a-z0-9_-]{0,31})\/)?([a-z][a-z0-9_-]{0,31})\/[A-Za-z0-9_-]{43}$/.exec(location.hash);
-  if (member || device) {
+  const hosted = location.pathname.startsWith("/t/");
+  if (hosted) {
+    el("guide").href = "/cloud";
+    el("guide").textContent = cs ? "Otevřít SuproWire Cloud" : "Open SuproWire Cloud";
+  }
+  if (hosted && (member || device)) {
+    el("title").textContent = cs ? "Soukromý odkaz pro agenta" : "Private agent link";
+    el("intro").textContent = cs
+      ? "Do místního chatu vlož celý pokyn z aplikace SuproWire Cloud. Samotný odkaz nikomu neposílej."
+      : "Paste the full prompt from SuproWire Cloud into your local chat. Keep this link private.";
+  } else if (member || device) {
     const guide = el("guide").href;
-    const link = location.origin + "/pair" + location.hash;
+    const link = location.origin + location.pathname + location.hash;
     let action, effect;
     const recovering = member?.[1] === "recover";
     if (recovering) {

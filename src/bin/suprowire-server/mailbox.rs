@@ -418,9 +418,14 @@ fn upload_image(
     data: String,
     k: String,
 ) -> Result<Value> {
-    attachment::key(&k)?;
-    attachment::filename(&filename)?;
-    if !matches!(mime.as_str(), "image/png" | "image/jpeg" | "image/webp") {
+    let raw = decode_image(&filename, &mime, &data, &k)?;
+    save_attachment(db, a, &filename, &mime, &raw, &k)
+}
+
+pub(crate) fn decode_image(filename: &str, mime: &str, data: &str, k: &str) -> Result<Vec<u8>> {
+    attachment::key(k)?;
+    attachment::filename(filename)?;
+    if !matches!(mime, "image/png" | "image/jpeg" | "image/webp") {
         return Err(Error::invalid("mime_type"));
     }
     if data.len() > 4 * images::MAX_BYTES.div_ceil(3) {
@@ -432,7 +437,7 @@ fn upload_image(
     if raw.is_empty() || raw.len() > images::MAX_BYTES {
         return Err(Error::invalid("image size"));
     }
-    save_attachment(db, a, &filename, &mime, &raw, &k)
+    Ok(raw)
 }
 
 pub fn upload_file(
@@ -463,41 +468,9 @@ fn save_attachment(
     raw: &[u8],
     k: &str,
 ) -> Result<Value> {
-    let hash = sha256(raw);
-    let prior = db
-        .query_row(
-            &format!(
-                "SELECT {ATTACHMENT_FIELDS} FROM images i WHERE agent_id=? AND idempotency_key=?"
-            ),
-            params![a.id, k],
-            |r| metadata(r, 0),
-        )
-        .optional()?;
+    let (hash, prior) = check_attachment(db, a, filename, mime, raw, k, MAX_STORAGE)?;
     if let Some(info) = prior {
-        if info["sha256"] != hash || info["filename"] != filename || info["mime_type"] != mime {
-            return Err(conflict());
-        }
         return Ok(json!({"attachment":info,"replayed":true}));
-    }
-    let (count, bytes, unshared): (i64, i64, i64) = db.query_row(
-        "SELECT count(*),coalesce(sum(size_bytes),0),
-        count(*) FILTER(WHERE NOT EXISTS(SELECT 1 FROM message_images WHERE image_id=i.id))
-        FROM images i WHERE agent_id=?",
-        [a.id],
-        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-    )?;
-    if count >= MAX_ATTACHMENTS
-        || bytes + raw.len() as i64 > MAX_STORAGE
-        || unshared >= MAX_UNSHARED
-    {
-        return Err(Error::new(
-            409,
-            "quota_exceeded",
-            "This agent has reached its attachment storage limit.",
-        ));
-    }
-    if mime != attachment::BINARY {
-        images::check(raw, mime)?;
     }
     let file_id = id();
     // Durable Object SQLite limits the size of one row. The additional chunks
@@ -517,7 +490,57 @@ fn save_attachment(
     Ok(json!({"attachment":info,"replayed":false}))
 }
 
-pub fn get_attachment(
+// The hosted worker writes bytes to R2 before committing the metadata. Both
+// stores apply the same validation, per-agent count limits and replay checks.
+pub(crate) fn check_attachment(
+    db: &Connection,
+    a: &Agent,
+    filename: &str,
+    mime: &str,
+    raw: &[u8],
+    k: &str,
+    max_storage: i64,
+) -> Result<(String, Option<Value>)> {
+    let hash = sha256(raw);
+    let prior = db
+        .query_row(
+            &format!(
+                "SELECT {ATTACHMENT_FIELDS} FROM images i WHERE agent_id=? AND idempotency_key=?"
+            ),
+            params![a.id, k],
+            |r| metadata(r, 0),
+        )
+        .optional()?;
+    if let Some(info) = prior {
+        if info["sha256"] != hash || info["filename"] != filename || info["mime_type"] != mime {
+            return Err(conflict());
+        }
+        return Ok((hash, Some(info)));
+    }
+    let (count, bytes, unshared): (i64, i64, i64) = db.query_row(
+        "SELECT count(*),coalesce(sum(size_bytes),0),
+        count(*) FILTER(WHERE NOT EXISTS(SELECT 1 FROM message_images WHERE image_id=i.id))
+        FROM images i WHERE agent_id=?",
+        [a.id],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )?;
+    if count >= MAX_ATTACHMENTS
+        || bytes + raw.len() as i64 > max_storage
+        || unshared >= MAX_UNSHARED
+    {
+        return Err(Error::new(
+            409,
+            "quota_exceeded",
+            "This agent has reached its attachment storage limit.",
+        ));
+    }
+    if mime != attachment::BINARY {
+        images::check(raw, mime)?;
+    }
+    Ok((hash, None))
+}
+
+pub(crate) fn attachment_row(
     db: &Connection,
     a: &Agent,
     file_id: &str,
@@ -532,12 +555,20 @@ pub fn get_attachment(
              WHERE mi.image_id=i.id AND m.recipient_id=?2
          ))"
     );
-    let (info, raw) = db
-        .query_row(&sql, params![file_id, a.id, image_only], |r| {
-            Ok((metadata(r, 0)?, r.get::<_, Vec<u8>>(6)?))
-        })
-        .optional()?
-        .ok_or_else(missing)?;
+    db.query_row(&sql, params![file_id, a.id, image_only], |r| {
+        Ok((metadata(r, 0)?, r.get::<_, Vec<u8>>(6)?))
+    })
+    .optional()?
+    .ok_or_else(missing)
+}
+
+pub fn get_attachment(
+    db: &Connection,
+    a: &Agent,
+    file_id: &str,
+    image_only: bool,
+) -> Result<(Value, Vec<u8>)> {
+    let (info, raw) = attachment_row(db, a, file_id, image_only)?;
     let binary = info["mime_type"] == attachment::BINARY;
     let limit = if binary {
         attachment::MAX_BYTES

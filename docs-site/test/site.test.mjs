@@ -1,0 +1,114 @@
+import assert from "node:assert/strict";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { parse } from "parse5";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+const origin = "https://docs.suprowire.dev";
+const sections = [
+  "",
+  "overview",
+  "cloud",
+  "start",
+  "agents",
+  "operations",
+  "invitations",
+  "api",
+  "upgrade",
+  "security",
+  "cloudflare",
+  "contributing",
+];
+const internal =
+  /cloud-local(?:\.md|\.html|\.sh|\/|$)|hosted\/providers\b|SuproWire Cloud na jednom počítači|Local sign-in and subscription providers|CLOUD_ADMIN_USER_IDS|\.wrangler\/mobile-key/i;
+
+function inspect(source, notFound) {
+  const page = { ids: new Set(), links: [], heading: false, indexed: false };
+  function visit(node) {
+    if (node.tagName) {
+      const tag = node.tagName;
+      const attrs = Object.fromEntries(node.attrs.map(a => [a.name, a.value]));
+      if (attrs.id) page.ids.add(attrs.id);
+      if (tag === "html") page.lang = attrs.lang;
+      if (tag === "h1") page.heading = true;
+      if ("data-pagefind-body" in attrs) page.indexed = true;
+      // The generated error page has no corresponding translated document.
+      const errorMetadata = notFound && tag === "link" && ["canonical", "alternate"].includes(attrs.rel);
+      if (attrs.href && !errorMetadata) page.links.push(attrs.href);
+      if (attrs.src) page.links.push(attrs.src);
+      if (attrs.poster) page.links.push(attrs.poster);
+      if (attrs.srcset && !attrs.srcset.includes("data:")) {
+        for (const candidate of attrs.srcset.split(",")) page.links.push(candidate.trim().split(/\s+/)[0]);
+      }
+      if (!notFound && tag === "option" && attrs.value?.startsWith("/")) page.links.push(attrs.value);
+    }
+    for (const child of node.childNodes ?? []) visit(child);
+  }
+  visit(parse(source));
+  return page;
+}
+
+for (const [out, base] of [
+  ["dist", "/"],
+  ["preview", "/docs/"],
+]) {
+  const dir = join(root, out);
+  if (out === "preview" && !existsSync(dir)) continue;
+  test(`${out} serves both locales, working links, local assets and Pagefind under ${base}`, () => {
+    assert.ok(existsSync(dir), "Run the docs build before the site test");
+    const files = new Set();
+    const pages = new Map();
+    for (const entry of readdirSync(dir, { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile()) continue;
+      const file = join(entry.parentPath, entry.name);
+      const path = base + relative(dir, file).split(sep).join("/");
+      assert.ok(
+        !internal.test(path) && !/\/(?:\.dev\.vars|\.env|\.wrangler)\b/.test(path),
+        `Private path in ${out}`
+      );
+      files.add(path);
+      if (!path.endsWith(".html")) continue;
+      const route = path.replace(/\/index\.html$/, "/");
+      const source = readFileSync(file, "utf8");
+      assert.ok(!internal.test(source), `Private preview content in ${route}`);
+      pages.set(route, inspect(source, route.endsWith("/404.html")));
+    }
+
+    for (const [lang, prefix] of [
+      ["en", ""],
+      ["cs", "cs/"],
+    ]) {
+      for (const section of sections) {
+        const route = base + prefix + (section && section + "/");
+        const page = pages.get(route);
+        assert.ok(page, `Missing ${route}`);
+        assert.equal(page.lang, lang, route);
+        assert.ok(page.heading && page.indexed, `Missing title or search content on ${route}`);
+      }
+    }
+
+    const broken = new Set();
+    for (const [route, page] of pages) {
+      for (const ref of page.links) {
+        const url = new URL(ref, origin + route);
+        if (url.origin !== origin) continue;
+        // The local preview shares its origin with the website linked in the footer.
+        if (out === "preview" && ref === (page.lang === "cs" ? "/cs" : "/")) continue;
+        const path = decodeURIComponent(url.pathname).replace(/\/index\.html$/, "/");
+        const target = pages.get(path) ?? pages.get(path + "/");
+        if (!target && !files.has(path)) broken.add(`${route} → ${ref}`);
+        if (target && url.hash && !target.ids.has(decodeURIComponent(url.hash.slice(1)))) {
+          broken.add(`${route} → ${ref} (missing anchor)`);
+        }
+      }
+    }
+    assert.deepEqual([...broken], [], "Broken documentation links or assets");
+    assert.ok(files.has(base + "pagefind/pagefind.js"), "Missing Pagefind search runtime");
+    const index = JSON.parse(readFileSync(join(dir, "pagefind/pagefind-entry.json"), "utf8"));
+    for (const lang of ["en", "cs"]) {
+      assert.ok(index.languages[lang]?.page_count > 0, `No searchable ${lang} pages`);
+    }
+  });
+}

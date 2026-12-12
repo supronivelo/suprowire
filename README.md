@@ -230,6 +230,9 @@ unopened. [Enable local file tools](docs/agents.md#files).
 
 ## Try it locally
 
+For the local **SuproWire Cloud** preview, run `./scripts/cloud-local.sh`.
+[Setup and test guide (Czech)](docs/cloud-local.md) · [Test providers](cloudflare/hosted/providers.md)
+
 The Rust server starts empty. With Git and Docker Compose on the same machine
 as your agent, run the following or ask the agent to do it for you.
 

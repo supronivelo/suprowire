@@ -71,7 +71,7 @@ async function readBody(req, type, limit) {
 }
 
 export class Mailbox extends DurableObject {
-  constructor(ctx, env) {
+  constructor(ctx, env, managed = false) {
     super(ctx, env);
     const sql = ctx.storage.sql;
     this.query = (statement, values) => {
@@ -85,6 +85,8 @@ export class Mailbox extends DurableObject {
                 image_id TEXT NOT NULL REFERENCES images(id),
                 part INTEGER NOT NULL, data BLOB NOT NULL,
                 PRIMARY KEY (image_id, part))`);
+      // Hosted tenants provision identities through their control plane.
+      if (managed === true) return;
       // A deploy or object restart must never reset an existing owner's key.
       if (sql.exec("SELECT 1 FROM owners LIMIT 1").toArray().length) {
         // Upgrade the explicitly configured original administrator only. Never
@@ -136,6 +138,9 @@ export class Mailbox extends DurableObject {
         const limit = isUpload ? 16 * MiB : isImage && route.endsWith("upload_image") ? 7 * MiB : 256 * 1024;
         const body = await readBody(req, isUpload ? binary : "application/json", limit);
         // Rust rechecks authentication here, after the last asynchronous read.
+        if (transfer && this.transfer) {
+          return await this.transfer(route, key, req.headers.get(metadata), body);
+        }
         const tx = (f) => this.ctx.storage.transactionSync(f);
         if (isUpload) {
           const info = tx(() => upload(this.query, key, req.headers.get(metadata) ?? "", body));
@@ -146,19 +151,8 @@ export class Mailbox extends DurableObject {
           return new Response(bytes, { headers: { ...headers, [metadata]: info,
             "content-type": binary, "content-disposition": "attachment" } });
         }
-        const result = JSON.parse(tx(() => request(this.query, key, route, body)));
-        if (route === "disable_member") {
-          // Hibernating event sockets and RPC sockets have different attachments.
-          // Revalidate after the transaction, including sockets predating a rename.
-          for (const ws of this.ctx.getWebSockets()) {
-            try {
-              const attachment = ws.deserializeAttachment();
-              subscriber(this.query, attachment?.rpc ?? attachment);
-            } catch {
-              try { ws.close(1008, "Credentials changed"); } catch { /* already closed */ }
-            }
-          }
-        }
+        const result = tx(() => this.checkResult(JSON.parse(request(this.query, key, route, body)), route));
+        if (route === "disable_member") this.closeRevoked();
         if (route === "agents") {
           for (const agent of result.data.agents) {
             const tag = result.data.namespace + "/" + agent.agent;
@@ -185,6 +179,22 @@ export class Mailbox extends DurableObject {
         } catch { /* malformed internal error */ }
       }
       return unavailable();
+    }
+  }
+
+  // Both transports must apply the same policy before the transaction commits.
+  checkResult(result) { return result; }
+
+  closeRevoked() {
+    // Hibernating event sockets and RPC sockets have different attachments.
+    // Revalidate after the transaction, including sockets predating a rename.
+    for (const ws of this.ctx.getWebSockets()) {
+      try {
+        const attachment = ws.deserializeAttachment();
+        subscriber(this.query, attachment?.rpc ?? attachment);
+      } catch {
+        try { ws.close(1008, "Credentials changed"); } catch { /* already closed */ }
+      }
     }
   }
 
@@ -253,7 +263,8 @@ export class Mailbox extends DurableObject {
     if (message.length > 256 * 1024) return ws.close(1009, "Request too large");
     const bytes = new TextEncoder().encode(message);
     try {
-      const result = JSON.parse(this.ctx.storage.transactionSync(() => rpc(this.query, key, bytes)));
+      const result = this.ctx.storage.transactionSync(() =>
+        this.checkResult(JSON.parse(rpc(this.query, key, bytes)), "rpc"));
       this.hints(result);
       ws.send(JSON.stringify({ data: result.data }));
     } catch (error) {

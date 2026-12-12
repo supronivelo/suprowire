@@ -9,7 +9,8 @@ import { runInNewContext } from 'node:vm';
 
 const out = mkdtempSync(join(tmpdir(), 'suprowire-web-'));
 after(() => rmSync(out, { recursive: true, force: true }));
-execFileSync(process.execPath, ['web/build.mjs', out]);
+const localEnv = { ...process.env, SUPROWIRE_DOCS_BASE: '', SUPROWIRE_CLOUD_ORIGIN: '' };
+execFileSync(process.execPath, ['web/build.mjs', out], { env: localEnv });
 const origin = 'https://www.suprowire.dev';
 const routes = { en: '/', cs: '/cs', de: '/de' };
 const page = lang => readFileSync(join(out, lang === 'en' ? 'index.html' : lang + '.html'), 'utf8');
@@ -22,7 +23,100 @@ test('the English introduction uses the team headline and subheading verbatim', 
   assert.ok(html.includes('<p>Let your coding agents collaborate across people, machines and tools.</p>'));
 });
 
+test('the 404 footer credits the site owner', () => {
+  assert.match(readFileSync(join(out, '404.html'), 'utf8'), /<footer>.*© 2026 Supro Nivelo s\.r\.o\./);
+});
+
+test('production links to Free Cloud in every language and omits paid offers', () => {
+  const cloudOrigin = 'https://cloud.suprowire.dev';
+  const target = join(out, 'production');
+  execFileSync(process.execPath, ['web/build.mjs', target], {
+    env: { ...localEnv, SUPROWIRE_CLOUD_ORIGIN: cloudOrigin },
+  });
+  for (const lang of Object.keys(routes)) {
+    const html = readFileSync(join(target, lang === 'en' ? 'index.html' : lang + '.html'), 'utf8');
+    const { cloud, freeOnly, pricing } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
+    const link = `href="${cloudOrigin}/cloud?lang=${lang}"`;
+    assert.ok(html.includes(link + '>' + cloud.signIn + '</a>'));
+    assert.equal(html.split(link).length - 1, 5);
+    assert.doesNotMatch(html, /href="\/cloud|preview-billing|team-plan|(?:5|50) USD|{{/);
+    for (const text of Object.values(freeOnly)) assert.ok(html.includes(text), text);
+    for (const text of [pricing.team.cta, pricing.intro, cloud.seats, cloud.trial, cloud.cancellation]) {
+      assert.ok(!html.includes(text), text);
+    }
+    const plans = html.split('id="pricing"')[1].split('</section>')[0];
+    assert.equal(plans.match(/<article\b/g).length, 2);
+    assert.ok(plans.includes(pricing.free.organization));
+    assert.ok(plans.includes(pricing.self.license));
+    assert.ok(plans.includes('href="#start"'));
+    assert.match(html, /class="release" href="https:\/\/github\.com\/supronivelo\/suprowire\/releases\/tag\/v\d+\.\d+\.\d+"/);
+  }
+});
+
+test('the website build rejects untrusted or misspelled Cloud origins', () => {
+  for (const origin of ['http://cloud.suprowire.dev', 'https://cloud.suprowire.dev.example.org', 'https://cloud.suprowire.dev/other']) {
+    assert.throws(() => execFileSync(process.execPath, ['web/build.mjs', join(out, 'invalid')], {
+      env: { ...localEnv, SUPROWIRE_CLOUD_ORIGIN: origin }, stdio: 'pipe',
+    }), /Unsupported SUPROWIRE_CLOUD_ORIGIN/);
+  }
+});
+
+test('the optional hosted documentation keeps localized deep links and repository links', () => {
+  const base = 'https://docs.suprowire.dev';
+  const target = join(out, 'with-docs');
+  execFileSync(process.execPath, ['web/build.mjs', target], { env: { ...localEnv, SUPROWIRE_DOCS_BASE: base } });
+  for (const lang of ['en', 'de', 'cs']) {
+    const html = readFileSync(join(target, lang === 'en' ? 'index.html' : lang + '.html'), 'utf8');
+    const root = base + (lang === 'cs' ? '/cs/' : '/');
+    const recovery = lang === 'cs' ? 'deaktivace-a-obnova-účtu' : 'disable-and-recover-a-member';
+    for (const suffix of ['', 'start/', 'operations/', 'invitations/', 'security/', 'operations/#' + recovery]) {
+      assert.ok(html.includes(`href="${root}${suffix}"`), lang + suffix);
+    }
+    assert.ok(!html.includes('/blob/main/docs/'));
+    assert.ok(html.includes('href="https://github.com/supronivelo/suprowire/releases/latest"'));
+  }
+});
+
 for (const [lang, path] of Object.entries(routes)) {
+  test(path + ' offers Cloud and self-hosting in the selected language without JavaScript', () => {
+    const html = page(lang);
+    const { cloud, pricing, footer } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
+    const header = html.split('</header>')[0];
+    const hosted = `href="/cloud?lang=${lang}"`;
+    assert.ok(header.includes('href="#cloud"'));
+    assert.ok(header.includes(`href="#pricing">${pricing.title}</a>`));
+    assert.ok(header.includes(`${hosted}>${cloud.signIn}</a>`));
+    const hero = html.split('class="intro"')[1].split('class="art"')[0];
+    assert.ok(hero.includes(`${hosted}><span>${cloud.start}</span>`));
+    assert.ok(hero.includes('href="#start"'));
+    const intro = html.split('id="cloud"')[1].split('</section>')[0];
+    for (const step of cloud.steps) assert.ok(intro.includes(`<li>${step}</li>`));
+    const plans = html.split('id="pricing"')[1].split('</section>')[0];
+    assert.equal(plans.split(hosted).length - 1, 2);
+    assert.ok(plans.includes('href="#start"'));
+    assert.ok(plans.includes(`<strong>5 USD</strong><span>${pricing.team.rate}</span>`));
+    for (const plan of [pricing.free, pricing.team, pricing.self]) {
+      for (const value of Object.values(plan)) assert.ok(plans.includes(value), value);
+    }
+    assert.ok(plans.includes(pricing.note));
+    assert.match(pricing.free.organization, /^1 .*organi[sz]/i);
+    for (const key of ['organizations', 'invite', 'seats', 'trial', 'cancellation']) {
+      assert.ok(html.includes(`<summary>${cloud[key]}</summary>`));
+      assert.ok(html.includes(`<p>${cloud[key + 'Answer']}</p>`));
+    }
+    assert.match(cloud.seatsAnswer, /50 USD.*100[., ]000.*10 GB/);
+    const bottom = html.split('<footer>')[1].split('</footer>')[0];
+    assert.ok(bottom.includes('© 2026 Supro Nivelo s.r.o.'));
+    for (const [heading, links] of [
+      [footer.product, [hosted, 'href="#pricing"', 'href="#start"']],
+      [footer.help, ['/blob/main/docs/', 'href="#faq"', '/blob/main/SECURITY.md']],
+      [footer.source, ['href="https://github.com/supronivelo/suprowire"', '/releases/latest', '/blob/main/LICENSE']],
+    ]) {
+      const group = bottom.split(`<h2>${heading}</h2>`)[1].split('</section>')[0];
+      for (const link of links) assert.ok(group.includes(link), link);
+    }
+  });
+
   test(path + ' contains localized HTML and sharing metadata without executing JavaScript', () => {
     const html = page(lang);
     const text = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));

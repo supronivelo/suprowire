@@ -1,0 +1,23 @@
+{
+  "name": "suprowire-docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node prepare.mjs && astro dev --host 127.0.0.1",
+    "build": "node prepare.mjs && astro build",
+    "build:preview": "DOCS_PREVIEW=1 node prepare.mjs && DOCS_PREVIEW=1 astro build",
+    "preview": "astro preview --host 127.0.0.1",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "0.43.3",
+    "astro": "7.5.1",
+    "github-slugger": "2.0.0",
+    "mdast-util-from-markdown": "2.1.0",
+    "mdast-util-to-string": "4.0.0",
+    "unist-util-visit": "5.2.0"
+  },
+  "devDependencies": {
+    "parse5": "8.1.1"
+  }
+}

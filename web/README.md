@@ -12,7 +12,31 @@ wrangler pages dev dist --port 4317
 ```
 
 Run `node web/build.mjs` again after editing the source. The build uses
-only Node.js built-ins.
+only Node.js built-ins. The static preview includes pricing and the Cloud
+overview. Sign-in and signup use `/cloud?lang=…`, which requires the
+[hosted app](../cloudflare/hosted/). For a local preview of both the
+website and the app, use `npm --prefix cloudflare run dev` after installing
+the Cloudflare dependencies.
+
+To include the [documentation site](../docs-site/README.md) in this preview,
+run `npm --prefix docs-site ci --ignore-scripts` and
+`npm --prefix docs-site run build:preview` before starting the emulator.
+English and German pages link to `/docs/`, Czech pages to `/docs/cs/`.
+The standalone build retains GitHub links unless `SUPROWIRE_DOCS_BASE` is set.
+
+## Free Cloud preview
+
+To inspect the Free-only site locally, run the following command at the repository root.
+
+```sh
+SUPROWIRE_CLOUD_ORIGIN=https://cloud.suprowire.dev node web/build.mjs dist
+```
+
+This preview links to the separate Cloud sign-in page in each visitor's
+language. The pricing section offers Cloud Free and self-hosting. It omits the
+local Team plan, trial and billing controls. Only the exact HTTPS origin above
+is accepted. Leaving the variable unset produces the local preview with
+relative dashboard links and simulated subscriptions.
 
 ## Languages
 
@@ -34,16 +58,32 @@ translation keys and generates the pages, language menu and alternate
 links. Add a recovery link in `404.html` and cover the new path in
 `tests/website.mjs` and `verify.sh`.
 
-## Deployment
+## Website publication is locked
 
-The [website workflow](../.github/workflows/website.yml) deploys
-[www.suprowire.dev](https://www.suprowire.dev/) to the Cloudflare Pages
-Direct Upload project `suprowire`. It runs on every push to `main` and after
-a successful Release workflow. To republish, run it manually on `main`.
-The workflow publishes the localized HTML pages, `404.html`, the stylesheet,
-the script and assets. It adds a content hash to the stylesheet, script and
-social preview URLs, updates the release link in every language and checks
-the deployed files and redirects.
+Keep the current [www.suprowire.dev](https://www.suprowire.dev/) site in
+place until production payments work. Both builds above are previews.
+The [website workflow](../.github/workflows/website.yml) has no push or release
+trigger. A hard-coded `false` in the deployment job prevents even an approved
+manual run from publishing. Changing repository variables cannot unlock it.
+
+A future reviewed code change must implement the paid website and verify the
+live payment flow before removing the lock. The workflow retains these checks
+for that change.
+
+- A manual run on `main` must explicitly approve publication. The repository
+  variable `SUPROWIRE_CLOUD_ORIGIN` must be `https://cloud.suprowire.dev`.
+- Every translated landing page must declare
+  `<meta name="suprowire-billing" content="live">`. Neither preview emits it.
+  The latest stable client must be at least `v0.16.0`.
+- `/healthz` must identify a healthy public `suprowire-cloud` service that
+  reports `"billing": "live"` and `"checkoutReady": true`. The current service
+  has billing disabled and cannot satisfy this check.
+- `/cloud?lang=en` must serve the sign-in page. The anonymous `/api/session`
+  must report public access, `"freeOnly": false`, a verified login method and
+  no simulated sign-in or billing.
+
+The Cloudflare Pages Direct Upload project is `suprowire`. Its publication
+workflow is independent of the Cloud app and native client releases.
 
 The GitHub environment `suprowire-website` only allows the `main` branch.
 It holds the variable `CLOUDFLARE_ACCOUNT_ID` and the encrypted secret

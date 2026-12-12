@@ -1,13 +1,13 @@
 name: Deploy suprowire.dev
 
 on:
-  push:
-    branches: [main]
-  # A release can finish after the deployment for the corresponding push.
-  workflow_run:
-    workflows: [Release]
-    types: [completed]
   workflow_dispatch:
+    inputs:
+      approve_publication:
+        description: "I approve publishing the reviewed website with live payments"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -18,12 +18,19 @@ concurrency:
 
 jobs:
   deploy:
+    # Publication is locked until live payments and the paid website have been
+    # implemented and reviewed together. No variable or dispatch can unlock it.
     if: >-
+      false &&
+      github.event_name == 'workflow_dispatch' &&
+      inputs.approve_publication == true &&
       github.repository == 'supronivelo/suprowire' &&
       github.ref == 'refs/heads/main' &&
-      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+      vars.SUPROWIRE_CLOUD_ORIGIN == 'https://cloud.suprowire.dev'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    env:
+      SUPROWIRE_CLOUD_ORIGIN: https://cloud.suprowire.dev
     environment:
       name: suprowire-website
       url: https://www.suprowire.dev/
@@ -39,6 +46,15 @@ jobs:
           test -s web/assets/suprowire-share.jpg
           node --test tests/website.mjs
           node web/build.mjs _site
+          # Neither the local simulator nor the Free-only preview emits this
+          # marker. A future paid build must opt in explicitly in every locale.
+          for page in _site/*.html; do
+            [[ "$page" == _site/404.html ]] && continue
+            grep -Fq '<meta name="suprowire-billing" content="live">' "$page" || {
+              echo "Refusing to publish a preview website ($page)." >&2
+              exit 1
+            }
+          done
       - name: Link to the latest published release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -46,11 +62,31 @@ jobs:
           set -euo pipefail
           tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
           [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if ! printf 'v0.16.0\n%s\n' "$tag" | sort -V -C; then
+            echo 'Cloud requires a published client release of v0.16.0 or later.' >&2
+            exit 1
+          fi
           for page in _site/*.html; do
             [[ "$page" == _site/404.html ]] && continue
             sed -E -i "/class=\"release\"/,/<\/a>/s/v[0-9]+\.[0-9]+\.[0-9]+/$tag/g" "$page"
             grep -Fq "releases/tag/$tag\"" "$page"
           done
+      - name: Require public Cloud with live checkout before publishing
+        run: |
+          set -euo pipefail
+          check_cloud() {
+            curl --fail --silent --show-error --retry 2 --max-time 15 "$SUPROWIRE_CLOUD_ORIGIN$1"
+          }
+          check_cloud /healthz | jq -e '
+            .ok == true and .service == "suprowire-cloud" and
+            .access == "public" and .billing == "live" and .checkoutReady == true
+          ' >/dev/null
+          check_cloud '/cloud?lang=en' | grep -F '<title>SuproWire Cloud</title>' >/dev/null
+          check_cloud /api/session | jq -e '
+            .access == "public" and .freeOnly == false and
+            .local == false and .previewEmail == false and .simulatedBilling == false and
+            (.google == true or .github == true or .email == true)
+          ' >/dev/null
       - name: Publish to Cloudflare Pages
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         with:
