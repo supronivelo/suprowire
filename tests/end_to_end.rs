@@ -3881,6 +3881,28 @@ async fn project_sender_stops_at_each_checkout_and_the_home_directory() {
 }
 
 #[cfg(unix)]
+async fn wait_for_uncertain_work(root: &Path, main: &str, work: &str, mid: &str) {
+    // During restart, the new daemon can hold the lock while status still
+    // shows the previous daemon's "online". Wait for the handoff itself too.
+    timeout(WAIT, async {
+        loop {
+            let status = value(&mut session_cmd(root, "codex", main, &["status"])).await;
+            let item = &status["bindings"][0];
+            if item["state"] == "online" && item["uncertain_work"][0]["message_id"] == mid {
+                assert_eq!(
+                    item["uncertain_work"][0]["thread"],
+                    format!("codex://threads/{work}")
+                );
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .expect("receiver did not report the uncertain work handoff")
+}
+
+#[cfg(unix)]
 #[tokio::test]
 async fn upgrade_quarantines_only_a_legacy_work_handoff() {
     let lab = Lab::new().await;
@@ -3921,9 +3943,7 @@ async fn upgrade_quarantines_only_a_legacy_work_handoff() {
             .unwrap();
     }
     let _daemon = fake_codex(root);
-    online(root, &main).await;
-    let row = &value(&mut chat(&main, &["status"])).await["bindings"][0];
-    assert_eq!(row["uncertain_work"][0]["message_id"], mid);
+    wait_for_uncertain_work(root, &main, &work, mid).await;
     success(execute(&mut chat(&main, &["resolve", mid]), b"").await);
     let fresh = lab
         .cli("review", &["send", "code", "--body", "New topic"], b"")
@@ -3951,23 +3971,7 @@ async fn uncertain_work_queue_does_not_block_the_mailbox_or_retry_on_restart() {
         .cli("review", &["reply", tid, "--body", "Answer"], b"")
         .await;
     let mid = reply["message"]["id"].as_str().unwrap();
-    let status = || chat(&main, &["status"]);
-    timeout(WAIT, async {
-        loop {
-            let item = &value(&mut status()).await["bindings"][0];
-            if item["uncertain_work"][0]["message_id"] == mid {
-                assert_eq!(item["state"], "online");
-                assert_eq!(
-                    item["uncertain_work"][0]["thread"],
-                    format!("codex://threads/{work}")
-                );
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-    })
-    .await
-    .unwrap();
+    wait_for_uncertain_work(root, &main, &work, mid).await;
     let fresh = lab
         .cli("review", &["send", "code", "--body", "New topic"], b"")
         .await;
@@ -4005,7 +4009,7 @@ async fn uncertain_work_queue_does_not_block_the_mailbox_or_retry_on_restart() {
     );
     receipt(&lab, "review", mid).await;
     assert!(
-        value(&mut status()).await["bindings"][0]
+        value(&mut chat(&main, &["status"])).await["bindings"][0]
             .get("uncertain_work")
             .is_none()
     );
