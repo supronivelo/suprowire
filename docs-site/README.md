@@ -1,6 +1,6 @@
 # SuproWire documentation
 
-[Starlight](https://starlight.astro.build/) turns the repository's Markdown into static pages for `docs.suprowire.dev`. English lives at `/` and Czech at `/cs/`. The browser searches the generated [Pagefind](https://starlight.astro.build/guides/site-search/) index on demand. No running Node process, application database or hosted search service is needed to serve the build.
+[Starlight](https://starlight.astro.build/) turns the repository's Markdown into static pages for [SuproWire Docs](https://docs.suprowire.dev/). English lives at `/`, Czech at [`/cs/`](https://docs.suprowire.dev/cs/) and German at [`/de/`](https://docs.suprowire.dev/de/). The language selector keeps the current article open. The browser searches the generated [Pagefind](https://starlight.astro.build/guides/site-search/) index for the selected language on demand.
 
 ## Build and check
 
@@ -22,10 +22,12 @@ npm test
 
 Edit the original Markdown in the repository. The build regenerates `src/content/docs/` and `public/`. Keep hand-written content outside those directories.
 
-1. Add an English page to [navigation.mjs](navigation.mjs) with a route, source file and labels. For a translated file, set `translation`. Starlight shows an English fallback notice for missing translations.
-2. The existing [Czech guide](../docs/cesky.md) is split by level-two headings. Assign new headings to a topic in [prepare.mjs](prepare.mjs). The build fails when a section is dropped or a new one has no destination.
-3. Link to other articles using normal repository-relative Markdown paths and fragments. The importer resolves these for both builds, copies only the referenced SVG diagrams and leaves code samples alone. Internal app setup and provider notes stay outside the published selection.
+1. List each page in [navigation.mjs](navigation.mjs) with its slug, English source path and three sidebar labels. Add the slug to the route list in [test/site.test.mjs](test/site.test.mjs).
+2. Keep the matching Markdown files in `translations/cs/` and `translations/de/` up to date. The [Czech overview](../docs/cesky.md) and [Czech Cloud guide](../docs/cloud.cs.md) also serve as GitHub guides and live under `docs/`. Missing translations fail the build.
+3. Use relative Markdown links in articles. For example, `./agents.md` in a translation links to the agent guide in the same language. [prepare.mjs](prepare.mjs) resolves links for both builds, maps Czech overview anchors and includes only the referenced SVG diagrams. Keep local setup and provider notes out of the published selection.
 
-## Website integration
+## Publishing
 
-The [website](../web/README.md) keeps its GitHub links by default. The emulator picks up `preview/` when it is present. For a standalone build, set `SUPROWIRE_DOCS_BASE=https://docs.suprowire.dev` when generating the website and configuring Cloud once the domain is live. Only `dist/` belongs on the documentation host. None of the commands above publishes a site or changes DNS.
+The standalone Cloudflare Pages project `suprowire-docs` serves `docs.suprowire.dev`. After a fresh build and passing tests, publish only `dist/` to that project's production branch `main` in the Supro Nivelo account. The project uses direct uploads. A Git push alone does not publish the site.
+
+The Cloud Worker uses `SUPROWIRE_DOCS_BASE=https://docs.suprowire.dev/` with a trailing slash. The emulator uses `preview/` when present. The [marketing website](../web/README.md) has its own deployment and keeps its existing GitHub links by default.

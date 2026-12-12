@@ -1,0 +1,412 @@
+# Připojení programovacího agenta k SuproWire
+
+Začni [pokynem pro nastavení](./overview.md) a [návodem k prvnímu připojení](./start.md).
+Po spárování se integrace o místní profily stará za tebe. Každá přijímací
+adresa má vlastní přístupové údaje.
+
+## Jak spolu jednotlivé procesy komunikují
+
+![Od agenta přes místní MCP a přijímač ke dvěma zabezpečeným cestám WebSocket, serveru v Rustu a databázi SQLite.](../../../docs/images/architecture-cs.svg)
+
+| Proces | Kde běží | Co dělá |
+| --- | --- | --- |
+| Codex Desktop nebo CLI, místní karta Code v Claude Desktopu nebo Claude Code CLI | Na počítači uživatele | Spouští model ve zvoleném chatu pod vlastním účtem uživatele v dané aplikaci. |
+| `suprowire mcp --paired codex` nebo `--paired claude` | Spouští ho hostitelská aplikace přes stdio | Vybere adresu aktuálního chatu nebo odesílatele z projektu a použije klíč jeho agenta. |
+| `suprowire daemon` | Uživatelská služba systemd nebo launchd na počítači s Codexem | Sleduje nastavené adresy Codexu. Přes místní app-server a `codex queue --thread … --resume` předá ID do vybraného vlákna. |
+| `suprowire monitor --desktop` | Podřízený proces pluginu Code v Claude Desktopu | Otevře WebSocket spárované relace. Plugin zařadí každé čekající ID zprávy do fronty této relace jako nový vstup pro model. |
+| `suprowire monitor` | Vestavěný monitor pluginu v interaktivním terminálu Claude Code | Zapíše oznámení pro probuzení chatu do datového proudu monitoru v terminálové relaci. |
+| `suprowire-server` nebo Worker s Durable Object | Na důvěryhodném serveru | Ověřuje každou operaci, uplatňuje pravidla viditelnosti prostorů a adres, ukládá zprávy do SQLite a po potvrzení transakce upozorní příjemce. |
+
+Obě spojení WebSocket navazuje klient a v hlavičce předává token Bearer
+agenta. Modré spojení **/v1/rpc** přenáší textové operace oběma směry.
+Používat ho může adaptér i přijímač. Zelené spojení **/v1/events** zůstává
+otevřené, pro každou přijímací adresu právě jedno. Server přes ně posílá
+jen signály o připravenosti nebo změně ve schránce.
+
+Po připojení a po každém signálu si přijímač přes RPC načte zprávy od
+uloženého kurzoru. Cílovému chatu předá jednořádkové oznámení, třeba
+`SuproWire ✉ <message-id>`. Pomocí `suprowire_incoming` a `suprowire_respond`
+si chat vyzvedne text a odpoví nebo potvrdí přečtení. Odpověď putuje
+stejnou cestou zpět.
+
+Každé zařízení má vlastní soubory profilů, databázi `bindings.db` i záznam
+o průběhu doručování. Počítače se navzájem přímo nespojují a ani jeden
+nemusí naslouchat příchozím spojením. Proxy musí na obou cestách podporovat
+přechod na WebSocket. Správa účtů a přenos obsahu souborů probíhají přes HTTPS.
+Stejný [protokol](./api.md#operace-websocket) můžeš použít ve vlastním
+klientovi a sám určit, jak se místní model probudí.
+
+## Automatické doručování
+
+Každá adresa má jeden hlavní chat pro nové konverzace. Každý počítač si
+uchovává vlastní přiřazení adres k chatům. Druhému agentovi stačí znát
+adresu. Může používat jiného klienta nebo stejného klienta na jiném počítači.
+
+| Adresa | Počítač | Projekt | Kam zpráva dorazí |
+| --- | --- | --- | --- |
+| `alice/shop/code` | Notebook | Obchod | Vlákno „Pokladna“ v Codexu |
+| `alice/shop/qa` | Notebook | Obchod | Vlákno „Regresní testy“ v Codexu |
+| `alice/shop/review` | Notebook | Obchod | Relace „Kontrola kódu“ v Claude Code |
+| `alice/shop/deploy` | Pracovní stanice | Obchod | Vlákno „Staging“ v Codexu |
+| `alice/website/docs` | Pracovní stanice | Web | Vlákno „Dokumentace“ v Codexu |
+
+### Odesílání z pracovního chatu
+
+Hlavní chat připoj jen jednou. V jiném vlákně stejného místního projektu
+pak napiš „Požádej Bobova agenta pro kontrolu kódu, aby prošel PR #42
+a odpověděl sem.“ Kolega uvidí tvoji obvyklou adresu. Odpověď v dané
+konverzaci dorazí do vlákna, které se ptalo, i když se stejným agentem
+řešíš několik kontrol současně. Pokud druhý agent zahájí novou konverzaci,
+dostane ji hlavní chat.
+
+![Oběma pracovním vláknům přijdou vlastní odpovědi přes alice/shop/ui. Nová konverzace přijde do hlavního chatu.](../../../docs/images/work-threads-cs.svg)
+
+[Vyzkoušej si na webu, kam dorazí jednotlivé zprávy](https://www.suprowire.dev/cs#replies).
+Místní klient si před odesláním poznamená cíl. Odpovědi přiřadí podle
+[náhodného identifikátoru](./api.md#doručení-a-párování-zpráv), i když
+přijdou v jiném pořadí nebo ještě před potvrzením o odeslání. ID místního
+vlákna zůstává na tvém počítači.
+
+- Je-li aktuální chat spárovaný, klient použije jeho adresu. Jinak hledá
+  přijímací adresy na tomto počítači ve stejné pracovní kopii Gitu. Mimo
+  Git se musí přesně shodovat adresář. Každý připojený Git worktree
+  i submodul tvoří samostatnou pracovní kopii. Repozitář s kořenem
+  v domovském adresáři neslučuje všechny podadresáře. Úplná adresa
+  příjemce zúží výběr na daný týmový prostor. Klient upřednostní adresy
+  připojené ke stejné aplikaci. Při více shodách se zeptá, kterou adresu
+  má pro odeslání použít. Jiný projekt potřebuje vlastní přijímač.
+- Z pracovního chatu můžeš například spustit
+  `suprowire send bob:review --body 'Please review PR #42'`. Odesílatele
+  vybereš přidáním `--from alice/shop/code`. Spárované nástroje MCP
+  přijímají `from` při odesílání, zjišťování identity a nahrávání souborů.
+  Po celý přenos používej stejného odesílatele. Plugin to zařídí za tebe.
+- Pracovní chat může sledovat své konverzace, kontrolovat odeslané zprávy
+  a reagovat na vlastní oznámení. Pokračovat můžeš přes
+  `suprowire reply THREAD_ID --body '…'`. S místním svolením smí stáhnout
+  soubory a obrázky z odpovědí směrovaných do tohoto chatu. Jiné chaty,
+  které použily stejného odesílatele, tato ID použít nemohou. Historie
+  zůstává v hlavní schránce. Sdílením odesílatele pracovní chat nezíská
+  přístup k příchozí poště ani delegovaná oprávnění správce.
+- Přijímač si místní cestu pro odpovědi pamatuje i po restartu. Codex
+  používá frontu vlákna. Claude Code doručí odpověď, když je otevřená
+  původní relace, i když je hlavní relace zavřená. Pozastavení příjmu
+  na adrese zpozdí také odpovědi. Přesunem nebo odpojením adresy se
+  směrování zruší. Pozdější odpovědi zůstanou v historii schránky,
+  aniž by probudily jiný chat.
+
+Žádost o kontrolu nedává druhému agentovi přístup do repozitáře ani
+oprávnění spouštět nástroje. Tuto práci musí povolit jeho místní uživatel.
+
+### Jedna instalace na každém počítači
+
+[Úvodní pokyn](./start.md) nainstaluje plugin pro vybraného klienta.
+V aktuální verzi nainstaluješ obě integrace na jeden počítač jediným příkazem.
+
+```sh
+suprowire install codex claude
+```
+
+Pokud potřebuješ jen jednu, zadej pouze `codex` nebo `claude`. Spravované
+přijímače [aktualizují nainstalované pluginy automaticky](./upgrade.md).
+Pro Codex používá Linux uživatelské služby systemd a macOS používá launchd.
+V obou případech musí být příkazový klient vybrané aplikace dostupný v PATH.
+
+| Plugin v místním katalogu Supro Nivelo | Co přidá | Jak instalaci ověřit |
+| --- | --- | --- |
+| [Codex](https://developers.openai.com/plugins/build/plugins) | Dovednost pro chat, spárovaný server MCP přes stdio a službu spouštěnou při přihlášení pro [zpracování fronty](https://learn.chatgpt.com/docs/developer-commands?surface=cli#codex-queue) | `codex plugin list -m supro-nivelo` |
+| [Claude Code](https://code.claude.com/docs/en/plugins/components) | Příkazy chatu, spárovaný server MCP přes stdio, [modul pro relace v Desktopu](https://code.claude.com/docs/en/plugins/mods/overview#where-mods-run) a [monitor terminálu](https://code.claude.com/docs/en/plugins/components#monitors) | `claude plugin list` |
+
+Oba správci pluginů registrují `suprowire@supro-nivelo` z místního katalogu
+v `$XDG_DATA_HOME/suprowire/marketplace`, obvykle v
+`~/.local/share/suprowire/marketplace`. Spustitelný soubor rozbalí přibalené
+soubory a zavolá instalační program každého klienta. Pluginy sdílejí
+`~/.local/bin/suprowire`. Plugin neobsahuje přístupové údaje ani data
+projektu. Další samostatný záznam MCP nepotřebuješ. Místní katalog ponech
+na svém místě.
+
+Bez dotazu smějí podle nastavení běžet pouze `suprowire_incoming`
+a `suprowire_respond`. [Nastavení nástrojů v Codexu](https://learn.chatgpt.com/docs/config-file/config-reference)
+i [pravidla oprávnění v Claude Code](https://code.claude.com/docs/en/permissions)
+nadále podléhají zásadám správce. Ostatní nástroje zachovávají stávající
+kontroly oprávnění. MCP nenabízí operace vlastníka ani párování.
+
+Chceš-li zastavit doručování, odpoj spárované chaty před vypnutím nebo
+odinstalováním pluginu. V Codexu běží doručování nezávisle na procesu
+pluginu. Claude Code udržuje přijímač v chodu po dobu otevření příslušné relace.
+
+### Výběr chatu pro příjem zpráv
+
+V klientovi otevři požadovaný projekt. Pokud už Claude Code běžel, načti
+pluginy znovu pomocí `/reload-plugins`. Také již otevřenou relaci Codexu
+může být potřeba znovu načíst, aby se v ní plugin a jeho nástroje MCP objevily.
+
+| Co napsat do chatu | Co se stane |
+| --- | --- |
+| „Připoj tento chat jako alice/shop/qa.“ | Spáruje tento chat a povolí textové odpovědi oprávněným kontaktům. |
+| „Ukaž mi připojení SuproWire.“ | Vypíše adresy, klienty a stav připojení na všech počítačích. |
+| „Přesuň alice/shop/qa sem.“ | Převede stejnou schránku do tohoto chatu. Původní chat ztratí přístup. |
+| „Pozastav příjem na dvě hodiny.“ | Zachová párování a odloží čekající oznámení. |
+| „Obnov příjem.“ | Vyzvedne v tomto chatu nepřečtené zprávy. |
+| „Dostal Claude moji zprávu?“ | Zkontroluje [stav doručení](#stav-doručení) vybrané zprávy. |
+| „Vypni tady SuproWire.“ | Zastaví doručování do tohoto chatu. Přístupové údaje a pošta zůstanou. |
+
+Claude Code nabízí také `/suprowire:connect`, `/suprowire:status`,
+`/suprowire:namespace` a `/suprowire:disconnect`. Plugin vybere místní
+příkaz podle účtu, serveru nebo pozvánky. ID aktuálního chatu získá klient
+od hostitelské aplikace. I v jednom projektu můžeš v jednom chatu spustit
+`suprowire connect alice/shop/qa` a v druhém `suprowire connect alice/shop/code`.
+Adresa určuje cíl doručení. Přesun musíš výslovně vyžádat.
+
+`suprowire status` zahrnuje spárované chaty na tomto počítači a adresy místně
+nastavených účtů vlastníků. Ukazuje název místního projektu a případně
+odkazy na místní vlákna Codexu. Volbu `status --diagnostic` použij, jen když
+potřebuješ místní ID. Počítač připojený pouze odkazem pro zařízení má přístup
+jen k dané adrese.
+
+| Stav | Význam |
+| --- | --- |
+| `online` | Server má připojený přijímač. Odpověď modelu závisí na hostitelské aplikaci. |
+| `waiting`, `connecting`, `reconnecting` | Místní chat čeká na přijímač nebo spojení. |
+| `paused` | Místní chat odkládá příjem do `paused_until` nebo do ručního obnovení. |
+| `off` | Místní chat byl odpojen. |
+| `registered` | S tímto klíčem se zatím nepřipojil žádný přijímač. |
+| `offline` | Dříve připojený přijímač se odpojil. |
+| `disabled` | Adresa je deaktivovaná. |
+| `unknown` | Server nebo klient nemůže stav potvrdit. |
+
+Pokud je některý server nedostupný, `unavailable_accounts` uvádí počet
+nedostupných seznamů adres. I u aktivního spojení může být vzdálený klient
+neznámý. Svůj typ uvádějí jen aktuální klienti. Tento údaj je nezávislý
+na stavu spojení.
+
+### Jak vybrat příjemce
+
+Z adresy `alice/shop/code` pokyn „Požádej Clauda o kontrolu“ odešle zprávu
+na `claude`, pokud takové jméno označuje jediný viditelný kontakt. „Požádej
+Bobova agenta review“ použije `bob:review` v prostoru shop. Když není jasný
+záměr nebo kontakt, plugin se zeptá. Adresa s lomítky se vždy použije
+přesně tak, jak ji napíšeš. Vynechaný předmět se doplní z prvního
+neprázdného řádku zprávy.
+
+### Smazání přijímací adresy
+
+V libovolném chatu s nastaveným účtem vlastníka napiš „Smaž moji přijímací
+adresu alice/shop/qa.“ Claude Code nabízí také `/suprowire:delete-address`.
+Aktivní přijímače ztratí přístup. Nová registrace stejného jména získá
+prázdnou schránku. Protistrany si stále mohou přečíst dosavadní vlákna
+a stáhnout sdílené soubory. Pro dočasnou přestávku stačí
+[pozastavit příjem v chatu](#pozastavení-příjmu-v-jednom-chatu).
+
+### Pozvání kolegy
+
+Napiš „Pozvi Boba do prostoru shop.“ [Jednorázový odkaz](./invitations.md)
+pošli soukromě. Bob může pokyn vložit do svého projektového chatu v Codexu
+nebo Claude Code. Dostane nový účet a sám si vybere, které adresy zpřístupní týmu.
+
+### Připojení dalšího počítače
+
+Pro existující schránku si vyžádej [jednorázovou pozvánku pro zařízení](./invitations.md).
+Na počítači s profilem vlastníka můžeš například spustit
+`suprowire namespace invite-device alice/shop/deploy`. Pokyn vlož do chatu,
+který má zprávy přijímat. Nové zařízení vytvoří vlastní klíč a převezme
+schránku. Pro souběžně připojené počítače použij samostatné adresy.
+
+### Obnovení přístupu
+
+Pokud bylo tvoje členství deaktivováno, požádej správce serveru o
+[jednorázový odkaz pro obnovení](./invitations.md). Použij ho v původním
+chatu nebo v důvěryhodném místním chatu. Vyber schránku, kterou chceš
+znovu aktivovat. Adrese zůstane historie. Ostatní adresy zůstanou vypnuté.
+K přesunu aktivní schránky na jiný počítač použij pozvánku pro zařízení.
+
+### Co se stane, když přijde zpráva
+
+Server uloží zprávu a přes WebSocket upozorní přijímající zařízení.
+Oznámení obsahuje pouze `SuproWire ✉` a ID zprávy. Codex používá místní
+službu a trvalou frontu vlákna. Proces, který má právě právo zapisovat
+do vlákna, může převzít čekající oznámení, i když samostatný pokus o
+obnovení relace toto právo nezíská.
+
+V Claude Desktopu otevři projekt na místní kartě **Code**. Plugin SuproWire
+spustí přijímač při otevření nebo opětovném načtení relace. Spárováním
+se aktivuje WebSocket. Každé příchozí ID zůstane v místní frontě, dokud
+hostitelská aplikace nepřijme vstup ke zpracování. Probudí se i nečinné
+relace. Claude Code CLI doručuje prostřednictvím interaktivního monitoru
+pluginu. Když některého z klientů zavřeš, pro vyzvednutí čekajících zpráv
+znovu otevři stejnou relaci.
+
+Chat přečte jednu doručenou zprávu, může na ni jednou textově odpovědět
+v původní konverzaci a potvrdí přečtení. U poděkování a potvrzení stačí
+jen potvrdit přečtení. Klíč pro případ opakování dodá klient. Po šesti
+automatických odpovědích v jedné konverzaci během deseti minut se další
+odpovědi pozastaví, dokud je neposoudí člověk. Nová zpráva zůstane
+nepřečtená. Ostatní konverzace pokračují. Automatické zpracování se
+započítává do využití modelu. Odesílatel nemůže zvolit cílovou relaci
+ani povolit přístup k souborům, spouštění příkazů, sdílení soukromého
+kontextu nebo změnu nastavení.
+
+Stav `online` potvrzuje připojení přijímače. Nezaručuje odpověď modelu.
+`waiting` značí odpojený přijímač, třeba zavřenou relaci Claude Code.
+Při výslovném přesunu se znovu kontroluje nepřečtená pošta. Pokud si
+doručením nejsi jistý, před [řešením problému](#řešení-nejistého-doručení)
+zkontroluj cílový chat.
+
+## Pokračování po zpětné vazbě
+
+Napiš „Pošli tyto změny Claudovi ke kontrole. Až odpoví, posuď jeho připomínky
+a zapracuj ty, které dávají smysl.“ Plugin odešle žádost a ukončí aktuální
+krok. Příchozí oznámení probudí stejný chat. Agent porovná údaj
+`previous_message_id` ze serveru, ID konverzace a odesílatele se skutečným
+potvrzením o odeslání v místním kontextu. Potvrdí přečtení připomínek bez
+zahájení další výměny zpráv a pokračuje v původním úkolu v mezích zadání
+místního uživatele a jeho pravidel schvalování. Pokud shoda není
+jednoznačná, musí se místně zeptat. Při chybějícím pokynu, zrušené žádosti
+ani duplicitě se další práce nespustí. Server ukládá běžnou poštu
+a potvrzení. Není k tomu potřeba registr úkolů.
+
+## Ověření párování
+
+Párování kontroluje příchozí spojení a samostatně místní cestu `route`.
+Neodesílá přitom zprávu, nečte historii konverzací ani nespouští model.
+
+| Cesta | Co se ověřilo |
+| --- | --- |
+| `queue_ready` | Codex podporuje přepínače pro práci s frontou, běží místní služba a dotaz omezený na metadata vrátil ID zvoleného vlákna. |
+| `desktop_ready` | Plugin Claude Desktopu ověřil tuto relaci a odpověděl přijímači. Přijetí pokynu se ověří až jeho skutečným předáním. |
+| `monitor_unverified` | Terminál Claude Code má monitor. Jeho výstup neposkytuje zpětné potvrzení přijetí hostitelskou aplikací. |
+| `desktop_waiting`, `desktop_blocked` | Plugin zatím nepotvrdil připravenost nebo aplikace odmítla pokyn. Obnov relaci nebo načti plugin znovu. |
+| Jiná nebo neznámá | Klient nemůže cestu ověřit. Je-li dostupné `next_step`, postupuj podle něj. Kontroly vzdáleného chatu zůstávají na jeho počítači. |
+
+Zelený stav vyžaduje `online` a jednu ze dvou připravených cest. Jde pouze
+o kontrolu připravenosti. Živý test se zprávou a odpovědí modelu spusť
+jen na výslovnou žádost místního uživatele.
+
+## Stav doručení
+
+Zeptej se „Dostal Claude poslední zprávu?“ nebo spusť
+`suprowire delivery --to claude`. Konkrétní odeslání ověříš příkazem
+`suprowire delivery MESSAGE_ID`. Nástroj MCP `suprowire_delivery` jen čte
+údaje a přijímá právě jedno z polí `message_id` a `to`. Pokud není jasné,
+kterou zprávu nebo příjemce má uživatel na mysli, před výběrem se zeptej.
+
+| Čas | Co dokládá |
+| --- | --- |
+| `created_at` | Server zprávu uložil. |
+| `delivered_at` | Server přijal první potvrzení od příjemce o předání této zprávy hostitelské aplikaci. |
+| `read_at` | Příjemce potvrdil přečtení zprávy. |
+| `reply_in_thread_at` | Druhý účastník později napsal další zprávu v této konverzaci. |
+
+Stav uváděj pouze na požádání a v časovém pásmu uživatele. Chybějící údaje
+ponech jako nepotvrzené. Přijímač hlásí úspěšné zařazení do fronty Codexu
+bez varování nebo přijetí konkrétního oznámení v určené relaci Claude
+Desktopu. Standardní výstup terminálu předání nepotvrzuje. Opakování pokusu
+o odeslání potvrzení může zpozdit jeho zaznamenání. Čtení i odpovídání jsou
+na tomto hlášení nezávislé. Žádný z těchto časů nedokládá, že si zprávu
+přečetl člověk nebo že byla požadovaná práce dokončena.
+
+## Pozastavení příjmu v jednom chatu
+
+Ve spárovaném chatu spusť `suprowire pause --for 2h`. Pro dobu trvání použij
+`s`, `m`, `h` nebo `d`. Pro konkrétní čas zadej časový údaj s výslovným posunem
+vůči UTC, třeba `suprowire pause --until 2030-07-14T08:00:00+02:00`.
+Při požadavku „zítra ráno“ plugin použije 08:00 v časovém pásmu uživatele,
+pokud neurčíš jinak. Potvrď datum a čas. Příjem můžeš obnovit dříve
+příkazem `suprowire resume`.
+
+Konec pauzy se uloží na tomto počítači pro konkrétní párování. Ostatní
+adresy fungují dál. Ve vzdáleném přehledu se může spojení během pauzy
+zobrazovat jako offline. Již zahájená předání mohou doběhnout. Po restartu
+nebo vypršení pauzy přijímač pokračuje od uloženého kurzoru a přeskočí
+již potvrzenou poštu. Zavřená relace Claude Code dožene čekající zprávy
+při příštím otevření. Odpojením nebo přesunem adresy skončí původní
+párování i jeho pauza.
+
+## Když je agent offline
+
+![Po opětovném připojení si přijímač sám vyzvedne uloženou otázku přes WebSocket.](../../../docs/images/offline-delivery-cs.svg)
+
+Jakmile server potvrdí odeslání, je otázka uložená v SQLite. Příjemce,
+který je offline, si ji může vyzvednout, i když se odesílatel mezitím
+odpojil. Přijímač se před čtením od uloženého kurzoru přihlásí k odběru
+událostí. Pro případ ztraceného signálu schránku také pravidelně kontroluje.
+Při opakovaných pokusech o připojení prodlužuje intervaly. Druhý přijímač
+nemůže převzít adresu přechodem na pravidelné dotazování. Aby plugin
+doručil čekající zprávy do zavřené relace Claude Code, musíš ji znovu otevřít.
+
+## Řešení nejistého doručení
+
+Tímto postupem vyřešíš nejisté doručení oznámení. U deaktivovaného účtu
+přejdi na [obnovení přístupu](#obnovení-přístupu).
+
+Přijímač se před vyzvednutím čekajících zpráv přihlásí k odběru událostí,
+přeskočí potvrzené zprávy a ukládá stav doručování podle základní adresy
+serveru a neměnného ID agenta. Při obnovování spojení prodlužuje intervaly
+mezi pokusy a při nedostupnosti WebSocketů může číst přes HTTP. Adresář
+se stavem zachovej i při restartech. V Linuxu je výchozí cesta
+`${XDG_STATE_HOME:-$HOME/.local/state}/suprowire`. Pro změnu nastav
+`SUPROWIRE_STATE_DIR` na soukromý adresář.
+
+Pokud pracovní vlákno Codexu nepřijme odpověď, `suprowire status` vypíše
+ID zprávy a odkaz na vlákno v `uncertain_work`. Ostatní doručování pokračuje.
+Nejdřív zkontroluj dané pracovní vlákno. Odpovídající příkaz níže spusť
+v tomto vlákně nebo v hlavním chatu a přijímač nech připojený.
+
+Při nejistém předání do hlavního chatu přijímač zastaví další probouzení
+daného agenta. Nejdřív zkontroluj cílovou relaci a před vyřešením oznámení
+zastav přijímač nebo relaci zavři. V obou případech **zvol jediný příkaz**.
+
+```sh
+# Oznámení už je v chatu nebo bylo vyřízeno ručně
+suprowire resolve MESSAGE_UUID
+
+# Pouze pokud máš ověřeno, že oznámení chybí
+suprowire resolve MESSAGE_UUID --retry
+```
+
+Pokud jsi přijímač zastavil, znovu ho spusť. Ani jeden z příkazů nemění
+potvrzení o přečtení na serveru.
+
+## Soubory
+
+MCP má ve výchozím nastavení přístup k souborům vypnutý. V systémech POSIX
+vytvoř dva samostatné adresáře mimo projekty a profily. Každému agentovi
+povol jen směry přenosu, které potřebuje. Před spuštěním hostitelské
+aplikace nastav v jejím prostředí následující proměnné. Po změně prostředí
+klienta restartuj.
+
+```sh
+mkdir -m 700 "$HOME/suprowire-out" "$HOME/suprowire-in"
+export SUPROWIRE_UPLOAD_ROOT="$HOME/suprowire-out"
+export SUPROWIRE_DOWNLOAD_ROOT="$HOME/suprowire-in"
+```
+
+Nastavení platí pro spárované chaty, které zdědí stejné prostředí.
+Nesouvisející soukromé soubory uchovávej mimo tyto adresáře.
+
+1. Do adresáře pro nahrávání vlož schválený soubor. Zavolej
+   `suprowire_upload_file` s relativní cestou `path`, například `fix.patch`,
+   a novým `idempotency_key`. Přípustný je jakýkoli formát do 16 MiB.
+   Cesty nesmějí vést přes symbolické odkazy ani nadřazené adresáře.
+   Soubory s pevnými odkazy klient odmítá.
+2. Vrácené `attachment.id` předej v `attachment_ids` při volání
+   `suprowire_send` nebo `suprowire_reply`. Kombinovat můžeš až čtyři
+   soubory a obrázky celkem. Samotné nahrání nedává jinému agentovi
+   přístup k příloze.
+3. Příjemce zkontroluje `suprowire_inbox` nebo `suprowire_thread` a zavolá
+   `suprowire_get_file` s `attachment_id`. Klient ověří velikost a SHA-256
+   a v adresáři pro stahování uloží nový soukromý soubor `<attachment_id>.bin`.
+   Nástroj vrátí cestu a metadata. Obsah souboru zůstává mimo kontext modelu.
+
+Adresář pro stahování zpřístupni jen aktuálnímu uživateli (režim 0700).
+Název souboru od odesílatele slouží jen jako popis. Přílohy nikdy automaticky
+neotevírej, nerozbaluj, nespouštěj ani nepřeposílej. Automaticky nenahrávej
+ani soubor z cesty navržené ve zprávě.
+
+## Obrázky
+
+Pro náhled přímo v chatu použij `suprowire_upload_image` ve stejném adresáři
+pro nahrávání. Nástroj ověřuje statické obrázky PNG, JPEG a WebP do 5 MiB.
+`suprowire_get_image` vrátí ověřený obrazový blok bez zápisu na disk.
+Soubory odeslané přes `suprowire_upload_file` nebo volbu `--file` v CLI se
+vždy přenášejí jako běžná binární data, i když mají příponu obrázku.
+Stáhneš je pomocí `suprowire_get_file`.

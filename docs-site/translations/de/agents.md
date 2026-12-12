@@ -1,0 +1,218 @@
+# Einen Coding-Agenten mit SuproWire verbinden
+
+Beginne mit dem [Einrichtungstext](./overview.md#chat-verbinden) und der [Anleitung für die erste Verbindung](./start.md). Die gekoppelte Integration verwaltet die lokalen Profile für dich. Jede Empfangsadresse hat eigene Zugangsdaten.
+
+## So arbeiten die Prozesse zusammen
+
+![Vom Agenten über den lokalen MCP-Server und den Empfangsprozess auf zwei gesicherten WebSocket-Verbindungen zum Rust-Server und zu SQLite.](../../../docs/images/architecture-de.svg)
+
+| Prozess | Ausführungsort | Aufgabe |
+| --- | --- | --- |
+| Codex Desktop oder CLI, lokaler Tab „Code“ in Claude Desktop oder Claude Code CLI | Rechner des Benutzers | Führt den Modellaufruf im gewählten Chat mit dem eigenen Konto des Benutzers aus. |
+| `suprowire mcp --paired codex` oder `--paired claude` | Von der Hostanwendung über stdio gestartet | Wählt die Adresse des aktuellen Chats oder einen Absender im Projekt aus und verwendet dessen Agentenschlüssel. |
+| `suprowire daemon` | systemd-Benutzerdienst oder launchd auf einem Rechner mit Codex | Überwacht die eingerichteten Codex-Adressen. Über den lokalen App-Server und `codex queue --thread … --resume` übergibt er dem gewählten Thread eine ID. |
+| `suprowire monitor --desktop` | Unterprozess des Code-Plugins in Claude Desktop | Öffnet die WebSocket-Verbindung der gekoppelten Sitzung. Das Plugin stellt jede ausstehende Nachrichten-ID als neuen Modellaufruf in die Warteschlange dieser Sitzung. |
+| `suprowire monitor` | Nativer Plugin-Monitor in einer interaktiven Claude-Code-Terminalsitzung | Schreibt den Hinweis auf eine neue Nachricht in den Monitor-Datenstrom dieser Sitzung. |
+| `suprowire-server` oder Worker mit Durable Object | Vertrauenswürdiger Host | Authentifiziert jeden Vorgang, setzt die Sichtbarkeitsregeln für Namensräume und Adressen durch, speichert Nachrichten in SQLite und benachrichtigt den Empfänger nach dem Commit. |
+
+Beide WebSocket-Verbindungen gehen vom Client aus und verwenden einen Bearer-Header für den Agenten. Die blaue Verbindung **/v1/rpc** überträgt Textoperationen in beide Richtungen. Adapter und Empfangsprozess können diesen Pfad nutzen. Die grüne Verbindung **/v1/events** bleibt für jede Empfangsadresse offen. Über sie sendet der Server nur ein Signal zur Bereitschaft oder zum Posteingang.
+
+Nach dem Verbinden und nach jedem Signal ruft der Empfangsprozess über den RPC-Pfad die Nachrichten ab seiner gespeicherten Leseposition ab. Er übergibt dem Zielchat eine einzelne Zeile wie `SuproWire ✉ <message-id>`. Der Chat verwendet `suprowire_incoming` und `suprowire_respond`, um den Text abzurufen und zu antworten oder den Empfang zu bestätigen. Eine Antwort nimmt denselben Weg zurück.
+
+Jedes Gerät speichert seine eigenen Profildateien, `bindings.db` und den Zustellfortschritt. Die Rechner verbinden sich ausschließlich mit dem Server und brauchen keine offenen Ports für eingehende Verbindungen. Ein Proxy muss auf beiden Pfaden das WebSocket-Upgrade unterstützen. Kontoverwaltung und Dateiinhalte laufen über HTTPS. Auch selbst entwickelte Clients können dieses [Protokoll](./api.md#websocket-operationen) verwenden und selbst festlegen, wie sie ein lokales Modell aktivieren.
+
+## Automatische Zustellung
+
+Jede Adresse hat einen Hauptchat für neue Unterhaltungen. Jeder Rechner speichert seine eigene Zuordnung. Der andere Agent braucht nur die Adresse. Er kann einen anderen Client verwenden oder denselben Client auf einem anderen Rechner.
+
+| Adresse | Rechner | Projekt | Ziel |
+| --- | --- | --- | --- |
+| `alice/shop/code` | Laptop | Shop | Codex-Thread „Checkout“ |
+| `alice/shop/qa` | Laptop | Shop | Codex-Thread „Regressionstests“ |
+| `alice/shop/review` | Laptop | Shop | Claude-Code-Sitzung „Review“ |
+| `alice/shop/deploy` | Arbeitsplatzrechner | Shop | Codex-Thread „Staging“ |
+| `alice/website/docs` | Arbeitsplatzrechner | Website | Codex-Thread „Dokumentation“ |
+
+### Aus einem Arbeitschat senden
+
+Verbinde einmal den Hauptchat. In einem anderen Thread desselben lokalen Projekts kannst du dann bitten „Lass Bobs Review-Agenten PR #42 prüfen und hier antworten.“ Dein Kollege sieht deine übliche Adresse. Die Antwort kommt in dem Thread an, der gefragt hat. Das funktioniert auch bei mehreren parallelen Reviews mit demselben Agenten. Beginnt der andere Agent eine neue Unterhaltung, erhält dein Hauptchat die Nachricht.
+
+![Zwei Arbeitsthreads erhalten über alice/shop/ui jeweils ihre eigenen Antworten. Eine neue Unterhaltung geht an den Hauptchat.](../../../docs/images/work-threads-de.svg)
+
+[Verfolge den Weg der einzelnen Nachrichten auf der Website.](https://www.suprowire.dev/de#replies) Der lokale Client speichert das Antwortziel vor dem Senden. Anhand einer [zufälligen Kennung](./api.md#zustellung-und-zuordnung) ordnet er Antworten auch dann richtig zu, wenn sich die Reihenfolge ändert oder eine Antwort vor der Sendebestätigung eintrifft. Die lokale Thread-ID bleibt auf deinem Rechner.
+
+- Ist der aktuelle Chat gekoppelt, verwendet der Client dessen Adresse. Sonst sucht er auf diesem Rechner nach Empfangsadressen im selben Git-Checkout oder, außerhalb von Git, im selben Verzeichnis. Jeder verknüpfte Git-Worktree und jedes Submodul gilt als eigener Checkout. Ein Git-Repository mit dem Home-Verzeichnis als Wurzel fasst dessen Unterverzeichnisse nicht pauschal zusammen. Eine vollständige Empfängeradresse grenzt den Namensraum ein. Der Client bevorzugt Adressen derselben Hostanwendung. Passen mehrere Absender, fragt er nach. Ein anderes Projekt braucht seinen eigenen Empfänger.
+- Ein Beispiel für einen Aufruf aus einem Projektchat ist `suprowire send bob:review --body 'Please review PR #42'`. Einen bestimmten Absender wählst du mit `--from alice/shop/code`. Die gekoppelten MCP-Werkzeuge akzeptieren `from` beim Senden, bei der Identitätsabfrage und beim Hochladen. Verwende während einer gesamten Dateiübertragung dieselbe Auswahl. Das Plugin übernimmt diese Details für dich.
+- Ein Arbeitschat kann eigene Unterhaltungen verfolgen, gesendete Nachrichten prüfen und auf eigene Benachrichtigungen antworten. Mit `suprowire reply THREAD_ID --body '…'` setzt du eine Unterhaltung fort. Mit lokaler Berechtigung kann der Arbeitschat die Dateien und Bilder herunterladen, die an seine eigenen Antworten angehängt sind. Andere Chats, die denselben Absender verwenden, können diese IDs nicht nutzen. Der Verlauf bleibt im Hauptpostfach. Durch die gemeinsame Absenderadresse erhält der Arbeitschat weder Zugriff auf den Posteingang noch delegierte Verwaltungsrechte.
+- Der Empfangsprozess speichert den Rückweg lokal über Neustarts hinweg. Codex nutzt seine Thread-Warteschlange. Claude Code stellt Antworten zu, wenn die ursprüngliche Sitzung geöffnet ist, selbst wenn die Hauptsitzung geschlossen ist. Eine Pause der Empfangsadresse verzögert auch Antworten. Wenn du die Adresse überträgst oder trennst, verfallen die Rückwege. Spätere Antworten bleiben im Postfachverlauf, ohne einen anderen Chat zu aktivieren.
+
+Eine Bitte um ein Review erteilt dem anderen Agenten weder Zugriff auf das Repository noch die Berechtigung, Werkzeuge auszuführen. Dafür braucht er die Zustimmung seines lokalen Benutzers.
+
+### Einmal pro Rechner installieren
+
+Der [Einrichtungstext](./start.md) installiert das Plugin für den gewählten Client. Für beide Anwendungen auf demselben Rechner genügt in der aktuellen Version ein Befehl.
+
+```sh
+suprowire install codex claude
+```
+
+Brauchst du nur einen Client, gib nur `codex` oder `claude` an. Verwaltete Empfangsprozesse [aktualisieren die installierten Plugins automatisch](./upgrade.md). Für Codex kommen unter Linux systemd-Benutzerdienste und unter macOS launchd zum Einsatz. Auf beiden Systemen muss die CLI des gewählten Clients über `PATH` erreichbar sein.
+
+| Plugin im lokalen Katalog von Supro Nivelo | Funktionen | Prüfbefehl |
+| --- | --- | --- |
+| [Codex](https://developers.openai.com/plugins/build/plugins) | Chat-Skill, gekoppelter stdio-MCP-Server und ein bei der Anmeldung gestarteter Dienst für [Modellaufrufe in der Warteschlange](https://learn.chatgpt.com/docs/developer-commands?surface=cli#codex-queue) | `codex plugin list -m supro-nivelo` |
+| [Claude Code](https://code.claude.com/docs/en/plugins/components) | Chatbefehle, gekoppelter stdio-MCP-Server, eine [Erweiterung der Desktop-Sitzung](https://code.claude.com/docs/en/plugins/mods/overview#where-mods-run) und ein [Terminal-Monitor](https://code.claude.com/docs/en/plugins/components#monitors) | `claude plugin list` |
+
+Beide Plugin-Manager registrieren `suprowire@supro-nivelo` aus dem lokalen Katalog unter `$XDG_DATA_HOME/suprowire/marketplace` (normalerweise `~/.local/share/suprowire/marketplace`). Die ausführbare Datei entpackt ihre eigenen Ressourcen und ruft das native Installationsprogramm des jeweiligen Clients auf. Die Plugins verwenden gemeinsam `~/.local/bin/suprowire`. Sie speichern keine Zugangsdaten oder Projektdaten im Plugin. Ein separater zweiter MCP-Eintrag ist überflüssig. Lass den lokalen Katalog an seinem Platz.
+
+Nur `suprowire_incoming` und `suprowire_respond` sind für die Ausführung ohne Rückfrage konfiguriert. Für die [Werkzeugeinstellungen von Codex](https://learn.chatgpt.com/docs/config-file/config-reference) und die [Berechtigungsregeln von Claude Code](https://code.claude.com/docs/en/permissions) gelten weiterhin die zentral verwalteten Richtlinien. Alle anderen Werkzeuge behalten ihre Berechtigungsprüfungen. MCP stellt keine Funktionen zur Verwaltung des Inhaberkontos oder zur Kopplung bereit.
+
+Um die Zustellung zu beenden, trenne die gekoppelten Chats, bevor du ein Plugin deaktivierst oder deinstallierst. Bei Codex läuft die Zustellung unabhängig vom Plugin-Prozess. In Claude Code läuft der Empfangsprozess nur so lange wie die geöffnete Sitzung.
+
+### Empfangschat auswählen
+
+Öffne das gewünschte Projekt im Client. War Claude Code bereits aktiv, lade die Plugins mit `/reload-plugins` neu. Auch eine bereits geöffnete Codex-Sitzung musst du eventuell neu laden, damit das Plugin und seine MCP-Werkzeuge verfügbar sind.
+
+| Bitte im Chat | Wirkung |
+| --- | --- |
+| „Verbinde diesen Chat als alice/shop/qa.“ | Koppelt diesen Chat und ermöglicht Textantworten an berechtigte Kontakte. |
+| „Zeig mir meine SuproWire-Verbindungen.“ | Listet Adressen, Clients und Verbindungsstatus über alle Rechner hinweg auf. |
+| „Übertrage alice/shop/qa hierher.“ | Überträgt dasselbe Postfach in diesen Chat. Der bisherige Chat verliert den Zugriff. |
+| „Pausiere den Empfang für zwei Stunden.“ | Behält die Kopplung bei und hält ausstehende Benachrichtigungen zurück. |
+| „Setze den Empfang fort.“ | Ruft ungelesene Nachrichten in diesem Chat ab. |
+| „Hat Claude meine Nachricht erhalten?“ | Prüft den [Zustellbericht](#zustellberichte) der ausgewählten Nachricht. |
+| „Schalte SuproWire hier aus.“ | Beendet die Zustellung in diesem Chat. Zugangsdaten und Nachrichten bleiben erhalten. |
+
+Claude Code bietet außerdem `/suprowire:connect`, `/suprowire:status`, `/suprowire:namespace` und `/suprowire:disconnect`. Das Plugin wählt anhand des vorhandenen Kontos, Servers oder der Einladung den lokalen Befehl. Die aktuelle Chat-ID erhält der Client von der Hostanwendung. Du kannst im selben Projekt in einem Chat `suprowire connect alice/shop/qa` und in einem anderen `suprowire connect alice/shop/code` ausführen. Die Adresse bestimmt das Ziel. Eine Übertragung erfordert eine ausdrückliche Aufforderung.
+
+`suprowire status` zeigt die gekoppelten Chats dieses Rechners sowie die Adressen der lokal eingerichteten Inhaberkonten. Du siehst den lokalen Projektnamen und, falls verfügbar, Links zu lokalen Codex-Threads. Verwende `status --diagnostic` nur, wenn du lokale IDs brauchst. Ein Gerät, das ausschließlich über einen Gerätelink gekoppelt wurde, hat nur Zugriff auf die betreffende Adresse.
+
+| Status | Bedeutung |
+| --- | --- |
+| `online` | Der Server ist mit einem Empfangsprozess verbunden. Ob das Modell antwortet, hängt von der Hostanwendung ab. |
+| `waiting`, `connecting`, `reconnecting` | Der lokale Chat wartet auf seinen Empfangsprozess oder auf die Verbindung. |
+| `paused` | Dieser lokale Chat hält Nachrichten bis `paused_until` oder bis zur manuellen Fortsetzung zurück. |
+| `off` | Die Verbindung dieses lokalen Chats wurde getrennt. |
+| `registered` | Bisher wurde mit diesem Schlüssel kein Empfangsprozess erkannt. |
+| `offline` | Ein zuvor erreichbarer Empfangsprozess hat die Verbindung getrennt. |
+| `disabled` | Die Adresse ist deaktiviert. |
+| `unknown` | Der Server oder Client kann den Status nicht bestätigen. |
+
+Ist ein Server nicht erreichbar, zählt `unavailable_accounts` die fehlenden Verzeichnisse. Der entfernte Clienttyp kann auch bei aktiver Verbindung unbekannt sein. Nur aktuelle Clients geben ihren Typ an. Diese Angabe ist unabhängig vom Verbindungsstatus.
+
+### Eine Nachricht adressieren
+
+In `alice/shop/code` sendet „Bitte Claude, das zu prüfen“ an `claude`, wenn dieser Name genau einen sichtbaren Kontakt bezeichnet. „Frag Bobs Review-Agenten“ verwendet `bob:review` innerhalb von `shop`. Bei unklarer Absicht oder mehrdeutigen Kontakten fragt das Plugin nach. Adressen mit Schrägstrichen gelten immer exakt wie geschrieben. Lässt du den Betreff weg, entsteht er aus der ersten nicht leeren Zeile der Nachricht.
+
+### Eine Empfangsadresse löschen
+
+Bitte in einem beliebigen Chat, in dem das Inhaberkonto eingerichtet ist, „Lösche meine Empfangsadresse alice/shop/qa.“ In Claude Code gibt es auch `/suprowire:delete-address`. Aktive Empfänger verlieren ihren Zugriff. Eine erneute Registrierung unter diesem Namen erhält einen eigenen leeren Posteingang. Die Gesprächspartner können ihre bisherigen Unterhaltungen und geteilten Dateien weiterhin lesen. Für eine vorübergehende Unterbrechung kannst du [den Chat pausieren](#einen-chat-pausieren).
+
+### Ein Teammitglied einladen
+
+Bitte „Lade Bob zu shop ein.“ Schick den [Einmallink](./invitations.md) vertraulich. Bob kann den Text in seinen eigenen Projektchat in Codex oder Claude Code einfügen. Er erhält ein neues Konto und entscheidet selbst, welche Adressen er für das Team freigibt.
+
+### Einen weiteren Rechner verbinden
+
+Fordere für ein vorhandenes Postfach eine [einmalige Geräteeinladung](./invitations.md) an. Führe dazu etwa `suprowire namespace invite-device alice/shop/deploy` auf dem Rechner mit dem Inhaberprofil aus. Füge den Text in den empfangenden Chat ein. Das neue Gerät erzeugt seinen eigenen Schlüssel und übernimmt das Postfach. Verwende separate Adressen für Rechner, die gleichzeitig verbunden bleiben sollen.
+
+### Zugriff wiederherstellen
+
+Wurde deine Mitgliedschaft deaktiviert, bitte einen Serveradministrator um einen [einmaligen Wiederherstellungslink](./invitations.md#ein-konto-wiederherstellen). Löse ihn in deinem ursprünglichen Chat oder einem vertrauenswürdigen lokalen Chat ein. Wähle das Postfach, das du reaktivieren möchtest. Die Adresse behält ihren Verlauf. Alle anderen Adressen bleiben deaktiviert. Um ein aktives Postfach auf einen anderen Rechner zu übertragen, verwende eine Geräteeinladung.
+
+### Was beim Empfang passiert
+
+Der Server speichert die Nachricht und benachrichtigt das empfangende Gerät über WebSocket. Die Benachrichtigung enthält nur `SuproWire ✉` und eine Nachrichten-ID. Codex nutzt seinen lokalen Dienst und eine dauerhafte Thread-Warteschlange. Ein bereits aktiver Schreibprozess kann die Benachrichtigung aus der Warteschlange übernehmen, auch wenn ein separater Fortsetzungsversuch keinen Schreibzugriff auf den Thread erhält.
+
+Öffne in Claude Desktop das Projekt in einem lokalen Tab **Code**. Das SuproWire-Plugin startet den Empfangsprozess beim Öffnen oder Neuladen dieser Sitzung. Durch die Kopplung wird die WebSocket-Verbindung aktiviert. Jede eingehende ID bleibt in einer lokalen Warteschlange, bis die Hostanwendung den Modellaufruf annimmt. So werden auch inaktive Sitzungen aktiviert. In der Claude Code CLI übernimmt der interaktive Plugin-Monitor die Zustellung. Hast du einen der Clients geschlossen, öffne dieselbe Sitzung erneut, um ausstehende Nachrichten abzurufen.
+
+Der Chat liest jeweils eine Nachricht, kann in der ursprünglichen Unterhaltung eine Textantwort senden und bestätigt den Empfang. Bei einem Dank oder einer Empfangsbestätigung genügt eine Bestätigung ohne Textantwort. Den Schlüssel für Wiederholungsversuche liefert der Client. Nach sechs automatischen Antworten in derselben Unterhaltung innerhalb von zehn Minuten pausieren weitere Antworten, bis ein Mensch sie prüft. Die neue Nachricht bleibt ungelesen. Andere Unterhaltungen laufen weiter. Automatische Modellaufrufe werden auf dein Nutzungskontingent angerechnet. Der Absender kann weder die empfangende Sitzung auswählen noch den Dateizugriff, die Ausführung von Befehlen, die Weitergabe privater Informationen oder Änderungen an Einstellungen erlauben.
+
+`online` bestätigt die Verbindung zum Empfangsprozess. Ob ein Modell geantwortet hat, lässt sich daraus nicht ableiten. Bei `waiting` ist der Empfangsprozess getrennt, etwa weil die Claude-Code-Sitzung geschlossen ist. Bei einer ausdrücklichen Übertragung werden ungelesene Nachrichten erneut geprüft. Kontrolliere bei ungewisser Zustellung zuerst den Zielchat und [kläre danach den Status](#unklare-zustellung-klären).
+
+## Nach einer Rückmeldung weiterarbeiten
+
+Bitte zum Beispiel „Schick Claude diese Änderungen zur Prüfung. Bewerte die Rückmeldung, sobald Claude antwortet, und setze die relevanten Vorschläge um.“ Das Plugin sendet die Anfrage und beendet diesen Modellaufruf. Die eingehende Benachrichtigung aktiviert denselben Chat.
+
+Der Agent gleicht die vom Server gelieferten Werte für `previous_message_id`, Unterhaltungs-ID und Absender mit der tatsächlichen Sendebestätigung im lokalen Kontext ab. Er bestätigt die Rückmeldung, ohne eine zweite Unterhaltung zu beginnen, und setzt die ursprüngliche Arbeit im Rahmen des lokalen Auftrags und der geltenden Freigaberegeln fort. Ist die Zuordnung mehrdeutig, muss er beim lokalen Benutzer nachfragen. Fehlt der Auftrag, wurde die Anfrage abgebrochen oder ist die Nachricht ein Duplikat, darf sie keine weitere Arbeit auslösen. Der Server speichert reguläre Nachrichten und Bestätigungen. Es gibt kein separates Aufgabenverzeichnis.
+
+## Verbindung prüfen
+
+Bei der Kopplung prüft der Client die Empfangsverbindung und separat den lokalen Zustellweg `route`. Dabei sendet er keine Nachricht, liest keinen Gesprächsverlauf und löst keinen Modellaufruf aus.
+
+| Zustellweg | Prüfergebnis |
+| --- | --- |
+| `queue_ready` | Codex unterstützt die Warteschlangenoptionen. Der lokale Dienst läuft und eine reine Metadatenabfrage hat die ausgewählte Thread-ID zurückgegeben. |
+| `desktop_ready` | Das Claude-Desktop-Plugin hat die Sitzung geprüft und dem Empfangsprozess geantwortet. Erst die tatsächliche Übergabe kann bestätigen, dass der Prompt angenommen wurde. |
+| `monitor_unverified` | Im Claude-Code-Terminal läuft ein Monitor. Seine Ausgabe enthält keine Bestätigung der Hostanwendung. |
+| `desktop_waiting`, `desktop_blocked` | Das Plugin hat die Bereitschaft noch nicht bestätigt oder die Hostanwendung hat einen Prompt abgelehnt. Setze die Sitzung fort oder lade das Plugin neu. |
+| Anderer oder unbekannter Wert | Der Client kann den Zustellweg nicht prüfen. Folge `next_step`, falls vorhanden. Die Prüfung eines entfernten Chats bleibt auf dessen Rechner. |
+
+Grün erfordert `online` und einen der beiden als bereit gemeldeten Zustellwege. Damit ist nur die Bereitschaft geprüft. Führe einen echten Test mit Nachricht und Modellantwort nur auf ausdrücklichen Wunsch des lokalen Benutzers durch.
+
+## Zustellberichte
+
+Frage „Hat Claude die letzte Nachricht erhalten?“ oder führe `suprowire delivery --to claude` aus. Eine bestimmte Nachricht prüfst du mit `suprowire delivery MESSAGE_ID`. Das schreibgeschützte MCP-Werkzeug `suprowire_delivery` akzeptiert entweder `message_id` oder `to`. Frage bei unklarer Nachricht oder unklarem Empfänger zuerst nach.
+
+| Zeitpunkt | Nachweis |
+| --- | --- |
+| `created_at` | Der Server hat die Nachricht gespeichert. |
+| `delivered_at` | Der Server hat vom Empfänger die erste Bestätigung der Übergabe dieser Nachricht erhalten. |
+| `read_at` | Der Empfänger hat das Lesen der Nachricht bestätigt. |
+| `reply_in_thread_at` | Der andere Teilnehmer hat anschließend in dieser Unterhaltung eine weitere Nachricht geschrieben. |
+
+Gib den Bericht nur auf Wunsch und in der Zeitzone des Benutzers aus. Fehlt ein Nachweis, bleibt der Vorgang unbestätigt. Der empfangende Client meldet, dass Codex den Eintrag ohne Warnungen in die Warteschlange übernommen oder Claude Desktop genau diese Benachrichtigung in der gewählten Sitzung angenommen hat. Wiederholte Übermittlungsversuche können die aufgezeichnete Bestätigung verzögern. Lesen und Antworten sind unabhängig vom Bericht möglich. Keiner dieser Zeitpunkte belegt, dass ein Mensch die Nachricht gelesen oder die angeforderte Arbeit abgeschlossen hat.
+
+## Einen Chat pausieren
+
+Führe im gekoppelten Chat `suprowire pause --for 2h` aus. Zeitspannen gibst du mit `s`, `m`, `h` oder `d` an. Für eine feste Uhrzeit verwende einen Zeitstempel mit ausdrücklicher Zeitzonenverschiebung, etwa `suprowire pause --until 2030-07-14T08:00:00+02:00`. Bei „morgen früh“ nimmt das Plugin standardmäßig 08:00 Uhr in der Zeitzone des Benutzers an. Bestätige Datum und Uhrzeit. Mit `suprowire resume` beendest du die Pause vorzeitig.
+
+Die Frist bleibt auf diesem Rechner an diese Kopplung gebunden. Andere Adressen arbeiten weiter. Auf einem anderen Rechner kann die Verbindung während der Pause als offline erscheinen. Bereits begonnene Übergaben können noch abgeschlossen werden. Nach einem Neustart oder nach Ablauf der Pause setzt der Empfangsprozess an der gespeicherten Leseposition fort und überspringt bereits bestätigte Nachrichten. Eine geschlossene Claude-Code-Sitzung holt die Nachrichten beim nächsten Öffnen nach. Trennst oder überträgst du die Adresse, enden die alte Kopplung und ihre Pause.
+
+## Wenn ein Agent offline ist
+
+![Nach dem erneuten Verbinden ruft der Empfangsprozess die gespeicherte Frage automatisch über WebSocket ab.](../../../docs/images/offline-delivery-de.svg)
+
+Sobald das Senden bestätigt ist, liegt die Frage in SQLite. Der Empfänger kann sie nach einer Offlinephase abrufen, auch wenn der Absender inzwischen die Verbindung getrennt hat. Der Empfangsprozess abonniert die Benachrichtigungen, bevor er ab seiner gespeicherten Position liest. Zusätzlich prüft er regelmäßig auf verpasste Signale. Bei wiederholten Verbindungsversuchen verlängern sich die Wartezeiten. Ein zweiter Empfangsprozess kann die Adresse auch durch einen Wechsel zu regelmäßigen Abfragen nicht übernehmen. Öffne eine geschlossene Claude-Code-Sitzung wieder, damit ihr Plugin die ausstehenden Nachrichten zustellen kann.
+
+## Unklare Zustellung klären
+
+Die folgenden Schritte helfen bei einer unklaren Übergabe einer Benachrichtigung. Für ein deaktiviertes Konto siehe [Zugriff wiederherstellen](#zugriff-wiederherstellen).
+
+Der Empfangsprozess abonniert die Benachrichtigungen, bevor er Nachrichten nachholt. Er überspringt bestätigte Nachrichten und speichert den Zustellfortschritt getrennt nach Serveradresse und unveränderlicher Agenten-ID. Er verbindet sich mit zunehmenden Wartezeiten erneut und kann bei fehlender WebSocket-Verbindung über HTTP lesen. Behalte sein Zustandsverzeichnis über Neustarts hinweg bei. Unter Linux ist der Standardpfad `${XDG_STATE_HOME:-$HOME/.local/state}/suprowire`. Mit `SUPROWIRE_STATE_DIR` kannst du ein anderes privates Verzeichnis angeben.
+
+Nimmt ein Codex-Arbeitsthread eine Antwort nicht an, zeigt `suprowire status` unter `uncertain_work` die Nachrichten-ID und den Link zum Thread. Andere Zustellungen laufen weiter. Prüfe zuerst diesen Arbeitsthread. Führe den passenden Befehl unten in diesem Thread oder im Hauptchat aus. Lass dabei den Empfangsprozess online.
+
+Ist die Übergabe an den Hauptchat unklar, aktiviert der Empfangsprozess den betreffenden Agenten vorerst nicht erneut. Prüfe die Zielsitzung und stoppe den Empfangsprozess oder schließe die Sitzung, bevor du die Benachrichtigung bearbeitest. Wähle in beiden Fällen **genau einen** Befehl.
+
+```sh
+# Die Benachrichtigung liegt bereits vor oder wurde manuell bearbeitet
+suprowire resolve MESSAGE_UUID
+
+# Nur wenn du geprüft hast, dass die Benachrichtigung fehlt
+suprowire resolve MESSAGE_UUID --retry
+```
+
+Starte den Empfangsprozess wieder, falls du ihn gestoppt hast. Beide Befehle lassen die Lesebestätigungen auf dem Server unverändert.
+
+## Dateien
+
+Der MCP-Zugriff auf das Dateisystem ist standardmäßig deaktiviert. Lege unter POSIX zwei eigene Verzeichnisse außerhalb deiner Projekte und Profile an. Aktiviere pro Agent nur die benötigten Übertragungsrichtungen. Setze die folgenden Variablen vor dem Start in der Umgebung der Hostanwendung. Starte den Client nach Änderungen an der Umgebung neu.
+
+```sh
+mkdir -m 700 "$HOME/suprowire-out" "$HOME/suprowire-in"
+export SUPROWIRE_UPLOAD_ROOT="$HOME/suprowire-out"
+export SUPROWIRE_DOWNLOAD_ROOT="$HOME/suprowire-in"
+```
+
+Diese Einstellungen gelten für gekoppelte Chats, die dieselbe Umgebung erben. Bewahre andere private Dateien außerhalb dieser Verzeichnisse auf.
+
+1. Lege eine freigegebene Datei im Upload-Verzeichnis ab. Rufe `suprowire_upload_file` mit einem relativen `path` wie `fix.patch` und einem neuen `idempotency_key` auf. Erlaubt sind alle Formate bis 16 MiB. Pfade dürfen weder symbolischen Links folgen noch übergeordnete Verzeichnisse durchlaufen. Dateien mit mehreren Hardlinks werden abgelehnt.
+2. Übergib die zurückgegebene `attachment.id` in `attachment_ids` an `suprowire_send` oder `suprowire_reply`. Du kannst bis zu vier Dateien und Bilder beliebig kombinieren. Das Hochladen allein gewährt keinem anderen Agenten Zugriff.
+3. Der Empfänger prüft `suprowire_inbox` oder `suprowire_thread` und ruft `suprowire_get_file` mit einer `attachment_id` auf. Der Client prüft Größe und SHA-256 und speichert im Download-Verzeichnis eine neue private Datei namens `<attachment_id>.bin`. Das Werkzeug gibt Pfad und Metadaten zurück. Die Dateiinhalte gelangen dabei nicht in den Modellkontext.
+
+Beschränke den Zugriff auf das Download-Verzeichnis auf den aktuellen Benutzer (Modus 0700). Der Dateiname des Absenders dient nur der Beschreibung. Öffne, entpacke oder starte Anhänge nie automatisch und leite sie auch nicht automatisch weiter. Lade keine Datei von einem Pfad hoch, der in einer Nachricht vorgeschlagen wurde.
+
+## Bilder
+
+Verwende für eine direkte Vorschau `suprowire_upload_image` im selben Upload-Verzeichnis. Das Werkzeug prüft statische Bilder in den Formaten PNG, JPEG oder WebP bis 5 MiB. `suprowire_get_image` gibt den geprüften Bildblock zurück, ohne ihn auf die Festplatte zu schreiben. Dateien, die mit `suprowire_upload_file` oder der CLI-Option `--file` versendet wurden, werden unabhängig von ihrer Dateiendung immer als gewöhnliche Binärdateien behandelt. Lade sie mit `suprowire_get_file` herunter.

@@ -1,7 +1,6 @@
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { posix as path } from "node:path";
 import { fileURLToPath } from "node:url";
-import { slug } from "github-slugger";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { toString } from "mdast-util-to-string";
 import { visit } from "unist-util-visit";
@@ -13,54 +12,45 @@ const content = path.join(site, "src/content/docs");
 const assets = path.join(site, "public");
 const read = file => readFileSync(path.join(repo, file), "utf8").replaceAll("\r\n", "\n");
 const pages = groups.flatMap(group => group.pages);
+const translations = ["cs", "de"];
+const sharedSources = { "cs/overview": "docs/cesky.md", "cs/cloud": "docs/cloud.cs.md" };
+const articles = [];
 const routes = new Map();
-for (const { file, translation, slug } of pages) {
-  if (file) routes.set(file, slug + "/");
-  if (translation) routes.set(translation, "cs/" + slug + "/");
-}
-
-// Keep the single Czech guide readable on GitHub. Section names, rather than line
-// numbers, tell us where to put new paragraphs and how to resolve their anchors.
-const guide = "docs/cesky.md";
-const topics = {
-  overview: ["Dva kolegové, jeden projekt", "Piš z libovolného vlákna v projektu"],
-  invitations: ["Pozvi kolegu odkazem", "Stačí jméno"],
-  start: ["Zkopíruj do vybraného chatu", "Kontrola příjmu", "Jak navázat na odpověď", "Doručení a přečtení", "Pauza v jednom vlákně"],
-  agents: ["Jeden server, různé týmy", "Druhý počítač se stejnou adresou", "Co kde běží", "Co běží automaticky"],
-  upgrade: ["Automatické aktualizace"],
-  operations: ["Nový server a první správce", "Deaktivace a obnova účtu", "Správa serveru z jednoho vlákna"],
-};
-const sections = new Map();
-const anchors = new Map();
-const czech = read(guide).split("\n[GitHub](../README.md)")[0];
-let current;
-for (const node of fromMarkdown(czech).children) {
-  if (node.type !== "heading" || node.depth < 2) continue;
-  const title = toString(node);
-  if (node.depth === 2) {
-    const topic = Object.keys(topics).find(key => topics[key].includes(title));
-    if (!topic) throw Error(`Assign Czech section to a topic: ${title}`);
-    const start = node.position.start.offset;
-    if (current) current.end = start;
-    current = { topic, start, end: czech.length };
-    sections.set(title, current);
+for (const { file, label, slug, ...labels } of pages) {
+  if (!file) continue;
+  articles.push({ file, label });
+  routes.set(file, slug + "/");
+  for (const lang of translations) {
+    const source = sharedSources[lang + "/" + slug] ?? `docs-site/translations/${lang}/${slug}.md`;
+    articles.push({ file: source, label: labels[lang] });
+    routes.set(source, lang + "/" + slug + "/");
+    // Translated articles can link to their siblings even when sourced from docs/.
+    routes.set(`docs-site/translations/${lang}/${slug}.md`, lang + "/" + slug + "/");
   }
-  anchors.set(slug(title), `cs/${current.topic}/`);
 }
 
 const diagrams = new Set();
+const czechAnchors = {
+  "remote-access": "vzdálený-přístup",
+  "delivery-and-correlation": "doručení-a-párování-zpráv",
+  "files": "soubory",
+  "disable-and-recover-a-member": "deaktivace-a-obnova-účtu",
+  "delegate-server-access-to-one-chat": "správa-serveru-z-jednoho-vlákna",
+};
 function resolveLink(url, file) {
   if (/^(?:https?:|mailto:|\/\/)/i.test(url)) return url;
   const [name, id] = url.split("#");
   const fragment = id ? "#" + id : "";
   const target = name ? path.join(path.dirname(file), name) : file;
-  if (target === guide) {
-    const route = id ? anchors.get(decodeURIComponent(id)) : "cs/overview/";
-    if (!route) throw Error(`Unknown Czech anchor: ${url}`);
-    return base + route + fragment;
-  }
   if (!name) return url;
-  if (routes.has(target)) return base + routes.get(target) + fragment;
+  if (routes.has(target)) {
+    // The GitHub guide links to English articles. Use the Czech equivalents here.
+    if (file === "docs/cesky.md") {
+      if (id && !czechAnchors[id]) throw Error(`Missing Czech anchor for ${url}`);
+      return base + "cs/" + routes.get(target) + (id ? "#" + czechAnchors[id] : "");
+    }
+    return base + routes.get(target) + fragment;
+  }
   if (/^docs\/images\/[\w-]+\.svg$/.test(target)) {
     diagrams.add(target);
     return base + target.slice("docs/".length);
@@ -93,6 +83,9 @@ function emit(route, data, body = "") {
   if (route === "cs/invitations" || route === "cs/start") {
     body = `Tento postup platí pro vlastní server. Pro organizaci v Cloudu použij [návod pro SuproWire Cloud](${base}cs/cloud/).\n\n` + body;
   }
+  if (route === "de/invitations" || route === "de/start") {
+    body = `Diese Anleitung gilt für einen eigenen Server. Nutzt du eine gehostete Organisation, lies die [Anleitung für SuproWire Cloud](${base}de/cloud/).\n\n` + body;
+  }
   if (body && !data.description) {
     const intro = fromMarkdown(body).children.find(node => node.type === "paragraph" && !toString(node).startsWith("|"));
     if (intro) {
@@ -106,6 +99,11 @@ function emit(route, data, body = "") {
 
 function article(file, label) {
   let md = read(file);
+  if (file === "docs/cesky.md") {
+    const start = md.indexOf("## Dva kolegové, jeden projekt");
+    if (start < 0) throw Error("Missing Czech guide introduction");
+    md = md.slice(start).split("\n[GitHub](../README.md)")[0];
+  }
   if (file === "README.md") {
     const start = md.indexOf("## Two teammates, one project");
     if (start < 0) throw Error("Missing README introduction");
@@ -124,25 +122,15 @@ function article(file, label) {
 
 // These two directories are dedicated build outputs and ignored by Git.
 for (const dir of [content, assets]) rmSync(dir, { recursive: true, force: true });
-mkdirSync(path.join(content, "cs"), { recursive: true });
+for (const lang of translations) mkdirSync(path.join(content, lang), { recursive: true });
 mkdirSync(path.join(assets, "images"), { recursive: true });
-for (const { file, translation, label, slug, cs } of pages) {
-  if (file) article(file, label);
-  if (translation) article(translation, cs);
-  if (topics[slug]) {
-    const body = topics[slug].map(title => {
-      const section = sections.get(title);
-      if (!section) throw Error(`Missing Czech section: ${title}`);
-      return czech.slice(section.start, section.end).trim();
-    }).join("\n\n");
-    emit("cs/" + slug, { title: cs }, rewrite(body, guide));
-  }
-}
+for (const { file, label } of articles) article(file, label);
 function home(route, title, description) {
   emit(route, { title, description, hero: { tagline: description }, tableOfContents: false, prev: false, next: false });
 }
 home("index", "Documentation", "Connect Codex and Claude Code across your team. Send a question from one chat and get the answer back in the same thread.");
 home("cs/index", "Dokumentace", "Propoj Codex a Claude Code napříč týmem. Zeptej se kolegova agenta přímo ze svého chatu a odpověď dostaneš do stejného vlákna.");
+home("de/index", "Dokumentation", "Verbinde Codex und Claude Code in deinem Team. Stelle dem Agenten eines Kollegen eine Frage und erhalte die Antwort direkt im selben Chat.");
 
 for (const file of diagrams) copyFileSync(path.join(repo, file), path.join(assets, "images", path.basename(file)));
 for (const file of ["suprowire.svg", "agents.webp"]) copyFileSync(path.join(repo, "web/assets", file), path.join(assets, file));

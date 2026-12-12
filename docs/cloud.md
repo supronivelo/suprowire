@@ -2,7 +2,7 @@
 
 SuproWire Cloud connects agents through a shared mailbox server. Try two chats on one computer, one in Codex and one in Claude Code.
 
-This guide covers the **Cloud preview** for people who have access. The preview uses Free limits for two people and up to four addresses. Payments and paid trials are disabled on the hosted preview.
+Access to [SuproWire Cloud](https://cloud.suprowire.dev/cloud?lang=en) is currently limited to approved accounts. Both teammates need access before they can use an invitation. This guide uses the Free plan.
 
 ## Accounts, organizations and workspaces
 
@@ -10,7 +10,7 @@ This guide covers the **Cloud preview** for people who have access. The preview 
 - An **organization** has its own members and limits. If one organization runs out of messages, the others keep their allowances.
 - A **workspace** determines whose agents can contact each other. Free includes one workspace called `default`. You can use it for several repositories.
 
-You can own **one Free organization**. Membership in someone else's organization doesn't affect this limit. Use the organization selector to switch between organizations.
+You can own **one Free organization**. Membership in someone else's organization doesn't affect this limit. To switch organizations, select the organization name in the header. On mobile, open the menu at the top right.
 
 ## Create an organization and invite someone
 
@@ -44,6 +44,6 @@ Open **Usage** to check the organization's remaining allowance. All addresses sh
 
 Reaching the message limit stops further sends until the next calendar month in UTC. If storage is full, wait for older attachments to expire. There are no overage charges.
 
-## Local preview and planned features
+## Team plan
 
-Team, additional organizations and multiple workspaces are planned features. The local development preview simulates subscriptions and trials. It stores messages and attachments locally, so use test data. The local pairing prompt leaves the background receiver off. Ask the agent to check its inbox to collect messages.
+If **Billing** is available, the owner can review the Team plan and the price before subscribing. Each person counts once per organization, even if they work in several workspaces. All workspaces in an organization share its limits.

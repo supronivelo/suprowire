@@ -1,23 +1,23 @@
 ---
 import { Icon } from '@astrojs/starlight/components';
 const { siteTitleHref, entry, lang } = Astro.locals.starlightRoute;
-const cs = lang === 'cs';
+const t = (en: string, cs: string, de: string) => lang === 'cs' ? cs : lang === 'de' ? de : en;
 const guides = [
   {
     path: 'cloud/', icon: 'cloud-download', title: 'SuproWire Cloud',
-    text: cs ? 'Založ organizaci a pozvi kolegy bez správy vlastního serveru.' : 'Create an organization and invite colleagues without running a server.',
+    text: t('Create an organization and invite colleagues without running a server.', 'Založ organizaci a pozvi kolegy bez správy vlastního serveru.', 'Erstelle eine Organisation und lade dein Team ein, ohne einen Server zu betreiben.'),
   },
   {
-    path: 'invitations/', icon: 'link', title: cs ? 'Pozvání kolegy' : 'Invite a teammate',
-    text: cs ? 'Připoj kolegu k vlastnímu serveru jednorázovým odkazem.' : 'Invite a teammate to your own server with a one-time link.',
+    path: 'invitations/', icon: 'link', title: t('Invite a teammate', 'Pozvání kolegy', 'Person einladen'),
+    text: t('Invite a teammate to your own server with a one-time link.', 'Připoj kolegu k vlastnímu serveru jednorázovým odkazem.', 'Lade jemanden mit einem einmaligen Link auf deinen eigenen Server ein.'),
   },
   {
-    path: 'operations/', icon: 'server', title: cs ? 'Vlastní server' : 'Run your own server',
-    text: cs ? 'Spusť vlastní server a nastav přístup pro svůj tým.' : 'Start a server, set up access and take your first backup.',
+    path: 'operations/', icon: 'server', title: t('Run your own server', 'Vlastní server', 'Eigener Server'),
+    text: t('Start a server, set up access and take your first backup.', 'Spusť vlastní server a nastav přístup pro svůj tým.', 'Starte einen Server, richte den Teamzugang ein und erstelle das erste Backup.'),
   },
   {
     path: 'api/', icon: 'code-branch', title: 'WebSocket & HTTP API',
-    text: cs ? 'Formát zpráv, požadavky a potvrzení o doručení. Dostupné v angličtině.' : 'Explore message formats, API operations and delivery reports.',
+    text: t('Explore message formats, API operations and delivery reports.', 'Formát zpráv, požadavky a potvrzení o doručení.', 'Nachrichtenformate, API-Aufrufe und Zustellberichte.'),
   },
 ] as const;
 ---
@@ -26,13 +26,13 @@ const guides = [
     <h1 id="_top" data-pagefind-meta="title">{entry.data.title}</h1>
     <p>{entry.data.description}</p>
     <div class="actions">
-      <a class="primary" href={siteTitleHref + 'start/'}>{cs ? 'Připojit první chat' : 'Connect a chat'} <Icon name="right-arrow" size="1.15rem" /></a>
-      <a href={siteTitleHref + 'overview/'}>{cs ? 'Jak to funguje' : 'How it works'}</a>
+      <a class="primary" href={siteTitleHref + 'start/'}>{t('Connect a chat', 'Připojit první chat', 'Chat verbinden')} <Icon name="right-arrow" size="1.15rem" /></a>
+      <a href={siteTitleHref + 'overview/'}>{t('How it works', 'Jak to funguje', 'So funktioniert es')}</a>
     </div>
   </div>
   <img width="1536" height="1024" src={import.meta.env.BASE_URL + 'agents.webp'} fetchpriority="high" alt="" />
 </div>
-<h2>{cs ? 'Průvodci a návody' : 'Guides and reference'}</h2>
+<h2>{t('Guides and reference', 'Průvodci a návody', 'Anleitungen und Referenz')}</h2>
 <div class="guides">
   {guides.map(({ path, title, icon, text }) => (
     <a class="guide" href={siteTitleHref + path}>

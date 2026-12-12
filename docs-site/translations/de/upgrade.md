@@ -1,0 +1,147 @@
+# Update auf SuproWire 0.16.0
+
+Seit Version 0.16.0 unterstützt SuproWire Organisationslinks für SuproWire
+Cloud. Um dich mit einem Cloud-Postfach zu verbinden, brauchst du mindestens
+diese Version. Bestehende Adressen auf selbst betriebenen Servern funktionieren
+weiterhin.
+
+Seit Version 0.15.0 kannst du [aus jedem Arbeitschat eines verbundenen Projekts senden](./agents.md#aus-einem-arbeitschat-senden).
+Aktualisiere zuerst den Server, dann den Empfangsprozess und das Plugin auf dem
+sendenden Rechner. Lade offene Plugin-Sitzungen neu, wenn sie vor dem Senden
+weiterhin eine Kopplung verlangen. Bestehende Konten, Einladungen, Berechtigungen,
+an Chats übertragene Rechte, Nachrichten und Kopplungen bleiben erhalten.
+In bestehenden Unterhaltungen gehen Antworten weiterhin an den ursprünglichen
+Empfangschat. Die neuen Rückwege gelten für Unterhaltungen, die du nach dem
+Update aus einem Arbeitschat beginnst. Verwende auch nach Neustarts
+dasselbe lokale Zustandsverzeichnis.
+
+### Claude Desktop mit Version 0.13.0
+
+Die Korrektur für den Desktop-Empfangsprozess aus Version 0.13.1 ist in 0.16.0
+enthalten. Wenn auf diesem Rechner kein automatisch verwalteter Empfangsprozess
+läuft, führe nach dem Server-Update `~/.local/bin/suprowire update now` aus.
+Lade die Plugins einmal im selben **Code**-Tab mit `/reload-plugins` neu.
+Falls dort weiterhin `waiting` steht, öffne die Sitzung erneut. Die bestehende Kopplung
+bleibt erhalten.
+
+## Automatische Client-Updates
+
+Ab Version 0.11.0 richten sich installierte Empfangsprozesse unter Linux und macOS
+nach **der stabilen Version, die auf deinem Server läuft**. Die Veröffentlichung
+eines Releases allein ändert auf deinen Rechnern nichts. Aktualisiere den
+Server, sobald du bereit bist.
+
+- Solange der Codex-Dienst oder der Claude-Code-Monitor läuft, findet etwa
+  alle fünf Minuten eine gemeinsame lokale Prüfung für alle Chats statt.
+  Dabei wird `/health` ohne Zugangsdaten abgefragt. Ein per Einladung
+  gekoppeltes Gerät braucht keinen Inhaberschlüssel.
+- Alle lokal konfigurierten Server müssen erreichbar sein und dieselbe
+  neuere stabile Version melden. Bei unterschiedlichen Versionen, einer
+  Rückkehr zu einer älteren Version, einem Entwurf oder einer Vorschau
+  bleibt der Client unverändert. Ist das Release noch nicht verfügbar,
+  wird der Versuch automatisch wiederholt.
+- Der Client lädt genau das passende veröffentlichte Release aus
+  `supronivelo/suprowire`. Er prüft die Ed25519-Signatur von `SHA256SUMS`
+  mit dem im Client eingebauten öffentlichen Schlüssel. Anschließend prüft
+  er das Archiv, bevor er die ausführbare Datei entpackt. Die automatische
+  Installation verwendet `/usr/bin/curl` und `/usr/bin/tar`.
+- Nur bereits installierte Plugins werden aktualisiert. Ein erfolgreiches
+  Update ersetzt die ausführbare Datei atomar. Empfangsprozesse starten zwischen
+  zwei Nachrichtenübergaben neu. Ein offener Chat kann bis zum Neuladen
+  noch die zuvor geladenen Werkzeuge oder Anweisungen verwenden. Postfächer,
+  Chat-Zuordnungen und Zugangsdaten bleiben erhalten.
+
+| Bitte im lokalen Chat | Ausgeführter Befehl |
+| --- | --- |
+| „Prüfe, ob es Updates für SuproWire gibt.“ | `suprowire update check` |
+| „Aktualisiere SuproWire jetzt.“ | `suprowire update now` |
+| „Schalte automatische Updates auf diesem Rechner aus.“ | `suprowire update off` |
+| „Aktiviere automatische Updates wieder.“ | `suprowire update auto` |
+
+`now` führt einmalig ein Update aus und behält deine Einstellung bei.
+`auto` aktiviert automatische Prüfungen und versucht sofort, ein Update
+durchzuführen. Wenn ein automatisches Update fehlschlägt, siehst du das
+in `suprowire status`. Prüfe vor einem neuen Versuch den Netzwerkzugriff,
+das Release und deine Plugin-Verwaltung. Automatische Updates brauchen
+weder Chatnachrichten noch Modellaufrufe. Kommandozeileninstallationen
+unter Windows und selbst betriebene Server aktualisieren die jeweiligen
+Betreiber.
+
+## Server
+
+1. Sichere die Datenbank. Bei einer nativen Installation verwendest du
+   `suprowire-server backup --out /private/path/before-0.16.0.sqlite3`.
+   Bei Cloudflare exportierst du die SQLite-Datenbank des vorhandenen
+   Durable Objects `primary` und bewahrst das Archiv geschützt auf.
+2. Starte den neuen Server mit derselben Datenbank oder stelle den Worker
+   mit derselben Bindung an das Durable Object bereit. Der Worker ergänzt
+   fehlende Tabellen bei der Initialisierung. Der native Server aktualisiert
+   die Schemaversionen 4 bis 8 auf Version 9. Bewahre die Sicherung für eine
+   mögliche Rückkehr zur vorherigen Version auf. Prüfe, ob `/health` die
+   Version `0.16.0` meldet.
+3. Prüfe als Serveradministrator die Ausgabe von `suprowire namespace list`.
+   Beim Update bleiben bestehende Namen, Adressen, Nachrichten und Anhänge
+   erhalten.
+
+## Einmaliges Update von Version 0.10.0 oder älter
+
+Bei Versionen bis einschließlich 0.10.0 musst du auf jedem Rechner einmal
+die neue Version installieren, damit die automatische Aktualisierung verfügbar
+ist. Lass alle Adressen gekoppelt und stelle keine Ersatzeinladung aus.
+
+Füge die folgende Anweisung auf jedem Rechner in den ursprünglichen lokalen
+Projektchat ein.
+
+```text
+Aktualisiere SuproWire auf 0.16.0 nach der Anleitung unter https://github.com/supronivelo/suprowire/blob/v0.16.0/docs/upgrade.md.
+Behalte vorhandene Profile und Sitzungen bei. Zeige mir meine Adresse und den Verbindungsstatus.
+```
+
+Führe den folgenden Befehl im selben Chat aus. Verwende `install codex`,
+`install claude` oder `install codex claude`, je nachdem, welche Plugins
+bereits unter `${XDG_DATA_HOME:-$HOME/.local/share}/suprowire/marketplace`
+installiert sind. Achte darauf, dass die zugehörigen CLI-Befehle über
+`PATH` erreichbar sind. Zur Signaturprüfung bei der Erstinstallation
+brauchst du Node.js oder OpenSSL ab Version 3. Spätere automatische Prüfungen
+laufen im Rust-Client.
+
+```sh
+(
+  set -eu
+  umask 077
+  setup=$(mktemp)
+  trap 'unlink "$setup"' EXIT
+  curl -q --proto '=https' --proto-redir '=https' -fsSL \
+    https://raw.githubusercontent.com/supronivelo/suprowire/v0.16.0/scripts/pair.sh -o "$setup"
+  checksum=311a2ceca65e77d31d6fb3ad642c8926fda8d1193227621ebdc3c532bdc700fe
+  if command -v sha256sum >/dev/null 2>&1; then
+    printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
+  else
+    printf '%s  %s\n' "$checksum" "$setup" | shasum -a 256 -c -
+  fi
+  sh "$setup" install codex
+)
+```
+
+Das Installationsprogramm aktualisiert die Namen anhand der jeweiligen lokalen
+Zugangsdaten. Projekt, Chat, zuletzt erreichte Zustellposition und ausstehende
+Benachrichtigungen bleiben erhalten. Ein per Geräteeinladung gekoppelter Rechner
+braucht weder einen Inhaberschlüssel noch eine neue Einladung. Verwende
+weiterhin dasselbe Home-Verzeichnis und dasselbe SuproWire-Zustandsverzeichnis.
+Lass vorhandene Schlüssel und Profile an ihrem Platz.
+
+Führe `~/.local/bin/suprowire update check` und `~/.local/bin/suprowire status`
+aus. Gib die Version, die Einstellung für automatische Updates und den
+beobachteten Verbindungsstatus an. Wenn in der Hostanwendung noch ein älterer
+Plugin-Prozess läuft, lade denselben Chat neu. Verwende in Claude Code
+`/reload-plugins` oder öffne die Sitzung erneut. Ein Empfangsprozess meldet
+`online`, sobald der Server seine WebSocket-Verbindung akzeptiert hat.
+
+## Späteres Umbenennen
+
+Weitere Informationen findest du unter [Adressen und Umbenennen](./start.md).
+Beim Umbenennen bleiben die ursprünglichen Teilnehmer-IDs, Mitgliedschaften,
+Nachrichten, Dateien und Lesebestätigungen erhalten. Stelle unbenutzte
+Gerätelinks mit der neuen vollständigen Adresse erneut aus. Wenn du einen
+Namensraum umbenennst, ersetze außerdem unbenutzte Einladungs- und
+Wiederherstellungslinks.

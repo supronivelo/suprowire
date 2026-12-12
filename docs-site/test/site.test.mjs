@@ -7,6 +7,7 @@ import { parse } from "parse5";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const origin = "https://docs.suprowire.dev";
+const locales = { en: "", cs: "cs/", de: "de/" };
 const sections = [
   "",
   "overview",
@@ -25,7 +26,7 @@ const internal =
   /cloud-local(?:\.md|\.html|\.sh|\/|$)|hosted\/providers\b|SuproWire Cloud na jednom počítači|Local sign-in and subscription providers|CLOUD_ADMIN_USER_IDS|\.wrangler\/mobile-key/i;
 
 function inspect(source, notFound) {
-  const page = { ids: new Set(), links: [], heading: false, indexed: false };
+  const page = { ids: new Set(), links: [], languages: [], heading: false, indexed: false };
   function visit(node) {
     if (node.tagName) {
       const tag = node.tagName;
@@ -42,7 +43,10 @@ function inspect(source, notFound) {
       if (attrs.srcset && !attrs.srcset.includes("data:")) {
         for (const candidate of attrs.srcset.split(",")) page.links.push(candidate.trim().split(/\s+/)[0]);
       }
-      if (!notFound && tag === "option" && attrs.value?.startsWith("/")) page.links.push(attrs.value);
+      if (!notFound && tag === "option" && attrs.value?.startsWith("/")) {
+        page.links.push(attrs.value);
+        page.languages.push(attrs.value);
+      }
     }
     for (const child of node.childNodes ?? []) visit(child);
   }
@@ -56,7 +60,7 @@ for (const [out, base] of [
 ]) {
   const dir = join(root, out);
   if (out === "preview" && !existsSync(dir)) continue;
-  test(`${out} serves both locales, working links, local assets and Pagefind under ${base}`, () => {
+  test(`${out} serves all locales, working links, local assets and Pagefind under ${base}`, () => {
     assert.ok(existsSync(dir), "Run the docs build before the site test");
     const files = new Set();
     const pages = new Map();
@@ -76,15 +80,14 @@ for (const [out, base] of [
       pages.set(route, inspect(source, route.endsWith("/404.html")));
     }
 
-    for (const [lang, prefix] of [
-      ["en", ""],
-      ["cs", "cs/"],
-    ]) {
+    for (const [lang, prefix] of Object.entries(locales)) {
       for (const section of sections) {
         const route = base + prefix + (section && section + "/");
         const page = pages.get(route);
         assert.ok(page, `Missing ${route}`);
         assert.equal(page.lang, lang, route);
+        const alternatives = Object.values(locales).map(locale => base + locale + (section && section + "/"));
+        assert.deepEqual(new Set(page.languages), new Set(alternatives), `Language switch on ${route}`);
         assert.ok(page.heading && page.indexed, `Missing title or search content on ${route}`);
       }
     }
@@ -95,7 +98,7 @@ for (const [out, base] of [
         const url = new URL(ref, origin + route);
         if (url.origin !== origin) continue;
         // The local preview shares its origin with the website linked in the footer.
-        if (out === "preview" && ref === (page.lang === "cs" ? "/cs" : "/")) continue;
+        if (out === "preview" && ref === (page.lang === "en" ? "/" : "/" + page.lang)) continue;
         const path = decodeURIComponent(url.pathname).replace(/\/index\.html$/, "/");
         const target = pages.get(path) ?? pages.get(path + "/");
         if (!target && !files.has(path)) broken.add(`${route} → ${ref}`);
@@ -107,8 +110,8 @@ for (const [out, base] of [
     assert.deepEqual([...broken], [], "Broken documentation links or assets");
     assert.ok(files.has(base + "pagefind/pagefind.js"), "Missing Pagefind search runtime");
     const index = JSON.parse(readFileSync(join(dir, "pagefind/pagefind-entry.json"), "utf8"));
-    for (const lang of ["en", "cs"]) {
-      assert.ok(index.languages[lang]?.page_count > 0, `No searchable ${lang} pages`);
+    for (const lang of Object.keys(locales)) {
+      assert.equal(index.languages[lang]?.page_count, sections.length, `Searchable ${lang} pages`);
     }
   });
 }

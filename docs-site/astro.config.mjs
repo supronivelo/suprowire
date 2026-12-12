@@ -17,6 +17,7 @@ export default defineConfig({
       locales: {
         root: { label: "English", lang: "en" },
         cs: { label: "Čeština", lang: "cs" },
+        de: { label: "Deutsch", lang: "de" },
       },
       social: [{ icon: "github", label: "GitHub", href: "https://github.com/supronivelo/suprowire" }],
       customCss: ["./src/brand.css"],
@@ -25,10 +26,10 @@ export default defineConfig({
         Hero: "./src/Hero.astro",
         Footer: "./src/Footer.astro",
       },
-      sidebar: groups.map(({ label, cs, pages }) => ({
+      sidebar: groups.map(({ label, cs, de, pages }) => ({
         label,
-        translations: { cs },
-        items: pages.map(({ slug, label, cs }) => ({ slug, label, translations: { cs } })),
+        translations: { cs, de },
+        items: pages.map(({ slug, label, cs, de }) => ({ slug, label, translations: { cs, de } })),
       })),
     }),
   ],

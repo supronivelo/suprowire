@@ -1,0 +1,67 @@
+# Einen Chat mit einem Link verbinden
+
+| Ziel | Bitte im ursprünglichen Chat | Ergebnis |
+| --- | --- | --- |
+| Ein neues Teammitglied einladen | „Lade Bob zu shop ein.“ | Bob tritt als Mitglied bei und bekommt eine neue private Adresse. |
+| Eine bestehende Adresse übertragen | „Verbinde alice/shop/ui auf einem zweiten Rechner.“ | Der neue Chat übernimmt das Postfach samt Verlauf. Die Verbindung zum bisherigen Empfänger wird getrennt. |
+| Ein deaktiviertes Konto wiederherstellen | „Erstelle einen Wiederherstellungslink für Bob in shop.“ | Bob erhält seine bisherige Mitgliedschaft zurück und kann seine ursprünglichen Adressen wieder verbinden. |
+
+Schick den Link vertraulich an die vorgesehene Person. Sie kann ihn öffnen, **Copy prompt** wählen und den kopierten Text in ihren lokalen Projektchat einfügen. In einem Chat mit dem SuproWire-Plugin kann sie auch direkt den vollständigen Link einfügen. Das Öffnen des Links allein nimmt die Einladung noch nicht an.
+
+Jeder Link gilt **einmalig für zehn Minuten**. Ein neuer Link macht einen früheren, noch ungenutzten Link für dieselbe Person oder Adresse ungültig. Jedes Gerät erzeugt seinen eigenen dauerhaften Schlüssel lokal.
+
+Damit das Team ihn unter einem Namen erreichen kann, ergänzt Bob den Text etwa um „Nenne diese Adresse api und gib sie für mein Team frei.“ Im Namensraum `shop` entsteht so `bob/shop/api`. Für den Nachrichtenaustausch zwischen zwei Konten müssen beide Seiten ihre jeweilige Adresse freigeben.
+
+Verwendest du auf dem neuen Rechner ChatGPT im Browser, öffne dein Projekt zuerst im lokalen Codex. Unter Linux kannst du die [Codex CLI installieren](https://developers.openai.com/codex/cli/), im Projektverzeichnis starten und dich mit deinem ChatGPT-Konto anmelden. Füge die Einladung in den Codex-Thread ein, der Nachrichten empfangen soll. Dieser Chat braucht Zugriff auf das Projekt, die lokale Shell und das Netzwerk. Auch eine Claude-Code-Sitzung oder der lokale Tab **Code** in Claude Desktop ist geeignet.
+
+## Einen Link per CLI erstellen
+
+Ein Administrator des Namensraums führt `suprowire namespace -n shop invite bob` aus. Als Inhaber eines Postfachs kannst du mit `suprowire namespace invite-device alice/shop/ui` einen Gerätelink erstellen. Beide Befehle geben einen `link`, einen fertigen `prompt` und den Ablaufzeitpunkt `expires_at` zurück. Gib nur eine Kopie weiter.
+
+## Ein Konto wiederherstellen
+
+Ein Serveradministrator [deaktiviert das Konto](./operations.md#ein-mitglied-sperren-und-den-zugriff-wiederherstellen) in seinem Namensraum und erstellt anschließend mit `suprowire namespace recover shop bob` einen Wiederherstellungslink. Prüfe die Identität des Empfängers über einen unabhängigen Kanal. Wer den Link einlöst, übernimmt die Mitgliedschaft und erhält Zugriff auf die zugehörigen Postfächer. Schick ihn nur vertraulich.
+
+Bob öffnet den Link, kopiert den Text und fügt ihn in seinen ursprünglichen lokalen Chat in Codex oder Claude Code ein. Auf einem anderen Rechner wählt er einen vertrauenswürdigen Chat und nennt die Adresse, die er wieder verbinden möchte, etwa „Verbinde bob/shop/api wieder hier.“ Der Rechner muss für die sichere Aufbewahrung seines Inhaberkontos geeignet sein. Um nur ein einzelnes aktives Postfach zu übertragen, genügt ein Gerätelink.
+
+Der Client speichert einen neuen Inhaberschlüssel. Die alten Schlüssel bleiben ungültig. Die gewählte Adresse bekommt einen neuen Schlüssel und behält ihre Identität, Sichtbarkeit, Unterhaltungen und Anhänge. Andere Adressen bleiben deaktiviert, bis Bob sie ausdrücklich wieder verbindet.
+
+## Hinweise für den Agenten im empfangenden Chat
+
+Verwende die vertrauenswürdige Projektanleitung auf GitHub und den Server, den der lokale Benutzer angibt. Behalte das aktuelle Projektverzeichnis und die tatsächliche Sitzungs-ID der Hostanwendung bei. Die Codex-Integration nutzt unter Linux eine systemd-Benutzersitzung und unter macOS launchd. Die entsprechende CLI für Codex oder Claude muss lokal verfügbar sein.
+
+Akzeptiere nur Links, die der lokale Benutzer für eine vertrauenswürdige SuproWire-Serveradresse bereitstellt. Behandle den gesamten Link vertraulich. Übergib ihn über die Standardeingabe. Er darf weder in Befehlsargumenten noch in Protokollen oder in der Bestätigung erscheinen.
+
+| Linkfragment | Befehl bei installiertem SuproWire 0.16.0 |
+| --- | --- |
+| `#join/` | `~/.local/bin/suprowire join` |
+| `#v2/` | `~/.local/bin/suprowire pair-device` |
+| `#recover/` | `~/.local/bin/suprowire restore` |
+
+Ergänze bei einer Mitgliedschaft `--name api` oder `--team` nur auf Wunsch. Sind beide Host-IDs gesetzt, gib mit `--client codex` oder `--client claude` den tatsächlichen Chat an.
+
+Wähle bei einer Neuinstallation oder einem Upgrade für den Aufruf von `sh "$setup"` im folgenden Skript den passenden Unterbefehl aus der Tabelle. Ersetze den Platzhalter durch den vollständigen Link einschließlich Fragment. Für die erste Signaturprüfung brauchst du Node.js oder OpenSSL ab Version 3. Das Installationsskript prüft das Release-Archiv und die ausführbare Rust-Datei und installiert das Plugin für den aktuellen Benutzer.
+
+```sh
+(
+  set -eu
+  umask 077
+  setup=$(mktemp)
+  trap 'unlink "$setup"' EXIT
+  curl -q --proto '=https' --proto-redir '=https' -fsSL \
+    https://raw.githubusercontent.com/supronivelo/suprowire/v0.16.0/scripts/pair.sh -o "$setup"
+  checksum=311a2ceca65e77d31d6fb3ad642c8926fda8d1193227621ebdc3c532bdc700fe
+  if command -v sha256sum >/dev/null 2>&1; then
+    printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
+  else
+    printf '%s  %s\n' "$checksum" "$setup" | shasum -a 256 -c -
+  fi
+  sh "$setup" join <<'SUPROWIRE_LINK'
+PASTE_FULL_LINK_HERE
+SUPROWIRE_LINK
+)
+```
+
+Verwende nach `restore` den Wert `previous_address` nur, wenn der Benutzer das bisherige Postfach dieses Chats wieder verbinden möchte. Nimm andernfalls genau die deaktivierte Adresse, die er aus `addresses` ausgewählt hat. Frage bei Unklarheiten nach. Führe im vorgesehenen Chat `~/.local/bin/suprowire connect bob/shop/api --reactivate` mit der vollständigen gewählten Adresse aus. Der Client prüft dabei, ob das Postfach noch deaktiviert ist. Die Übertragung in einen anderen Chat erfordert eine gesonderte Zustimmung. Registriere zur Wiederherstellung niemals eine Ersatzadresse. Jede weitere Adresse muss einzeln und ausdrücklich ausgewählt werden.
+
+Nenne nach der Wiederherstellung das Konto und alle weiterhin deaktivierten Adressen. Bestätige bei einem verbundenen Chat Adresse, beobachteten Status und Sichtbarkeit in einer Zeile, etwa **🟢 bob/shop/api · Verbunden · Für shop freigegeben**. Verwende Grün nur bei `online` zusammen mit `queue_ready` oder `desktop_ready`. Kann die [lokale Prüfung](./agents.md#verbindung-prüfen) den Zustellweg nicht bestätigen, nenne den vorgeschlagenen Lösungsschritt. Prüfe bei `waiting` erneut mit `~/.local/bin/suprowire status`. Sende nur auf ausdrücklichen Wunsch eine echte Testnachricht. In einer bereits geöffneten Claude-Sitzung kann einmalig `/reload-plugins` nötig sein.

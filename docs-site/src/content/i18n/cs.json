@@ -1,0 +1,12 @@
+{
+  "pagefind.clear_search": "Smazat dotaz",
+  "pagefind.load_more": "Načíst další výsledky",
+  "pagefind.search_label": "Hledat v dokumentaci",
+  "pagefind.filters_label": "Filtry",
+  "pagefind.zero_results": "Pro „[SEARCH_TERM]“ jsme nic nenašli.",
+  "pagefind.many_results": "Počet výsledků pro „[SEARCH_TERM]“ je [COUNT].",
+  "pagefind.one_result": "Jeden výsledek pro „[SEARCH_TERM]“",
+  "pagefind.alt_search": "Pro „[SEARCH_TERM]“ jsme nic nenašli. Zobrazujeme výsledky pro „[DIFFERENT_TERM]“.",
+  "pagefind.search_suggestion": "Pro „[SEARCH_TERM]“ jsme nic nenašli. Zkus některý z těchto dotazů.",
+  "pagefind.searching": "Hledám „[SEARCH_TERM]“…"
+}

@@ -2,7 +2,7 @@
 import Footer from '@astrojs/starlight/components/Footer.astro';
 import { Icon } from '@astrojs/starlight/components';
 const { lang, entry } = Astro.locals.starlightRoute;
-const home = (import.meta.env.BASE_URL === '/docs/' ? '/' : 'https://www.suprowire.dev/') + (lang === 'cs' ? 'cs' : '');
+const home = (import.meta.env.BASE_URL === '/docs/' ? '/' : 'https://www.suprowire.dev/') + (lang === 'en' ? '' : lang);
 ---
 {!entry.data.hero && <Footer />}
 <div class="credits" data-pagefind-ignore>
