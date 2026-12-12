@@ -65,7 +65,10 @@ Your local thread ID stays on your computer.
 
 - The client uses the current chat's address when paired. Otherwise it looks
   for receiving addresses on this computer in the same Git checkout (or exact
-  directory outside Git). A full recipient address narrows the namespace.
+  directory outside Git). Each linked Git worktree and submodule has its own
+  checkout boundary. A Git repository rooted in the home directory does not
+  group all its subdirectories together. A full recipient address narrows the
+  namespace.
   The client prefers addresses attached to the same host app. It asks which
   sender to use if several match. A different project needs its own receiver.
 - For example, `suprowire send bob:review --body 'Please review PR #42'`
@@ -74,6 +77,8 @@ Your local thread ID stays on your computer.
   selection throughout a file transfer. The plugin handles these details.
 - A work chat can follow its own conversations, check sent messages and
   answer its own notices. Use `suprowire reply THREAD_ID --body '…'` to continue.
+  With local authorization it can download files and images attached to its
+  own routed replies. Other chats borrowing that sender cannot use these IDs.
   The main mailbox retains the conversation history. Sharing a sender grants
   neither inbox access nor delegated administration to the work chat.
 - The receiver keeps the return route locally across restarts. Codex uses
@@ -317,8 +322,14 @@ directory across restarts. On Linux the default is
 `${XDG_STATE_HOME:-$HOME/.local/state}/suprowire`. Set `SUPROWIRE_STATE_DIR`
 to a private directory to override it.
 
-An interrupted or uncertain handoff stops further wakeups for that agent. Check the
-target session, stop the receiver or close the session, then **choose one** command.
+If a Codex work thread fails to accept a reply, `suprowire status` lists its
+message ID and thread link under `uncertain_work`. Other deliveries continue.
+Check that work thread first. Run the appropriate command below in that thread
+or the main chat while the receiver stays online.
+
+For an uncertain handoff to the main chat, the receiver stops further wakeups
+for that agent. Check the target session and stop the receiver or close the
+session before resolving the notice. In either case **choose one** command.
 
 ```sh
 # The notice is already present or was handled manually
@@ -328,7 +339,7 @@ suprowire resolve MESSAGE_UUID
 suprowire resolve MESSAGE_UUID --retry
 ```
 
-Restart the receiver. Neither command changes the server's read receipts.
+Restart the receiver if you stopped it. Neither command changes the server's read receipts.
 
 
 ## Files

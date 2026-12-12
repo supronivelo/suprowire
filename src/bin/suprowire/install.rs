@@ -82,6 +82,24 @@ fn claude_plugin(dir: &Path) -> Result<()> {
         "skills/delete-address/SKILL.md",
         "skills/delete-namespace/SKILL.md",
     );
+    // Retire only the two obsolete pre-0.9 commands in the managed catalog.
+    // Keep local edits and never follow a link outside the catalog.
+    let skills = dir.join("skills");
+    if !skills.is_symlink() {
+        for name in ["workspace", "delete-workspace"] {
+            let folder = skills.join(name);
+            let old = folder.join("SKILL.md");
+            let backup = folder.join("SKILL.md.retired");
+            if !folder.is_symlink()
+                && !old.is_symlink()
+                && old.is_file()
+                && !backup.is_symlink()
+                && !backup.try_exists()?
+            {
+                fs::rename(old, backup)?;
+            }
+        }
+    }
     Ok(())
 }
 
@@ -215,6 +233,12 @@ async fn register_plugin(home: &Path, host: Host, refresh: bool) -> Result<()> {
 fn claude_permissions(home: &Path) -> Result<()> {
     let base = settings(home, "CLAUDE_CONFIG_DIR", ".claude");
     let path = base.join("settings.json");
+    if path.is_symlink() {
+        return Err(Error::local(
+            "unsafe_path",
+            "Refusing to edit a linked settings.json.",
+        ));
+    }
     let invalid = || {
         Error::local(
             "settings",
@@ -304,6 +328,19 @@ async fn configure_codex(home: &Path) -> Result<()> {
     Ok(())
 }
 
+// Services start outside the installing shell. Pin the resolved location
+// regardless of whether SUPROWIRE_STATE_DIR or XDG_STATE_HOME selected it.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn service_state() -> Result<String> {
+    crate::receiver::state_dir(None)?
+        .canonicalize()?
+        .into_os_string()
+        .into_string()
+        .ok()
+        .filter(|s| !s.chars().any(char::is_control))
+        .ok_or_else(|| Error::invalid("service state directory"))
+}
+
 #[cfg(target_os = "linux")]
 async fn service(home: &Path) -> Result<()> {
     let unit = settings(home, "XDG_CONFIG_HOME", ".config").join("systemd/user/suprowire.service");
@@ -312,19 +349,23 @@ async fn service(home: &Path) -> Result<()> {
         env::split_paths(&env::var_os("PATH").unwrap_or_default()).filter(|p| p.is_absolute()),
     )
     .map_err(|_| Error::invalid("client search path"))?;
-    let path = path
-        .to_str()
-        .filter(|s| !s.is_empty() && !s.chars().any(char::is_control))
-        .ok_or_else(|| Error::invalid("client search path"))?
-        .replace('\\', "\\\\")
-        .replace('"', "\\\"")
-        .replace('%', "%%");
+    let escape = |s: &str| {
+        s.replace('\\', "\\\\")
+            .replace('"', "\\\"")
+            .replace('%', "%%")
+    };
+    let state = escape(&service_state()?);
+    let path = escape(
+        path.to_str()
+            .filter(|s| !s.is_empty() && !s.chars().any(char::is_control))
+            .ok_or_else(|| Error::invalid("client search path"))?,
+    );
     let template = include_str!("../../../integrations/systemd/suprowire.service");
     text(
         &unit,
         &template.replace(
             "[Service]\n",
-            &format!("[Service]\nEnvironment=\"PATH={path}\"\n"),
+            &format!("[Service]\nEnvironment=\"PATH={path}\"\nEnvironment=\"SUPROWIRE_STATE_DIR={state}\"\n"),
         ),
     )?;
     for args in [
@@ -358,6 +399,7 @@ async fn service(home: &Path) -> Result<()> {
     };
     let dir = xml(home.to_str().ok_or_else(|| Error::invalid("home path"))?);
     let path = xml(&env::var("PATH").unwrap_or_default());
+    let state = xml(&service_state()?);
     text(
         &plist,
         &format!(
@@ -365,7 +407,8 @@ async fn service(home: &Path) -> Result<()> {
 <plist version="1.0"><dict>
 <key>Label</key><string>dev.suprowire</string>
 <key>ProgramArguments</key><array><string>{dir}/.local/bin/suprowire</string><string>daemon</string></array>
-<key>EnvironmentVariables</key><dict><key>PATH</key><string>{path}</string></dict>
+<key>EnvironmentVariables</key><dict><key>PATH</key><string>{path}</string>
+<key>SUPROWIRE_STATE_DIR</key><string>{state}</string></dict>
 <key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
 </dict></plist>"#
         ),

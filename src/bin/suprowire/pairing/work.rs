@@ -123,6 +123,15 @@ fn sent_to(conn: &Connection, host: Host, session: &str, to: &str) -> Result<Str
 }
 
 pub fn resolve(host: Host, meta: Option<&str>, tool: &str, args: &mut Value) -> Result<Sender> {
+    if tool == "resolve"
+        && let Some(id) = args["message_id"].as_str()
+        && let Ok(binding) = notice(host, meta, id)
+    {
+        return Ok(Sender {
+            binding,
+            work: None,
+        });
+    }
     if matches!(tool, "suprowire_incoming" | "suprowire_respond") {
         let id = args["message_id"]
             .as_str()
@@ -157,17 +166,26 @@ pub fn resolve(host: Host, meta: Option<&str>, tool: &str, args: &mut Value) -> 
     }
     if matches!(
         tool,
-        "suprowire_thread" | "suprowire_reply" | "suprowire_delivery"
+        "suprowire_thread"
+            | "suprowire_reply"
+            | "suprowire_delivery"
+            | "suprowire_get_file"
+            | "suprowire_get_image"
     ) {
-        let tid = args["thread_id"].as_str();
-        let mid = args["message_id"].as_str();
+        let (tid, mid, file) = match tool {
+            "suprowire_thread" | "suprowire_reply" => (args["thread_id"].as_str(), None, None),
+            "suprowire_delivery" => (None, args["message_id"].as_str(), None),
+            _ => (None, None, args["attachment_id"].as_str()),
+        };
         let generation = conn
             .query_row(
                 "SELECT w.generation FROM work_routes w JOIN bindings b USING(generation)
              WHERE w.host=? AND w.session=? AND b.project=? AND (w.tid=? OR EXISTS
                 (SELECT 1 FROM work_sent s
-                 WHERE s.generation=w.generation AND s.tid=w.tid AND s.mid=?))",
-                params![host.key(), session, path_str(&project()?)?, tid, mid],
+                 WHERE s.generation=w.generation AND s.tid=w.tid AND s.mid=?)
+                 OR EXISTS (SELECT 1 FROM work_received f
+                 WHERE f.generation=w.generation AND f.tid=w.tid AND f.id=?))",
+                params![host.key(), session, path_str(&project()?)?, tid, mid, file],
                 |r| r.get::<_, String>(0),
             )
             .optional()?;
@@ -340,8 +358,7 @@ fn bind(conn: &Connection, generation: &str, tag: &str, tid: &str) -> Result<()>
 
 pub enum Destination {
     Main,
-    Codex(String),
-    Claude,
+    Work,
     Retired,
 }
 
@@ -369,12 +386,112 @@ pub fn destination(binding: &Binding, item: &Value, tid: &str) -> Result<Destina
         return Ok(Destination::Retired);
     };
     bind(&tx, &binding.generation, tag, tid)?;
+    // Only metadata on a routed, authenticated inbox message grants access.
+    for attachment in item["attachments"].as_array().into_iter().flatten() {
+        let id = attachment["id"]
+            .as_str()
+            .filter(|s| canonical_id(s))
+            .ok_or_else(bad_response)?;
+        tx.execute(
+            "INSERT OR IGNORE INTO work_received VALUES(?,?,?)",
+            params![binding.generation, tid, id],
+        )?;
+    }
     tx.commit()?;
     match host.as_str() {
-        "codex" if canonical_id(&session) => Ok(Destination::Codex(session)),
-        "claude" if canonical_id(&session) => Ok(Destination::Claude),
+        "codex" | "claude" if canonical_id(&session) => Ok(Destination::Work),
         _ => Err(denied()),
     }
+}
+
+// The 0.15.0 ledger could stop on a work reply. Preserve uncertainty in
+// the originating chat before releasing that cursor. Main notices and
+// previous pairings can never satisfy this lookup.
+pub fn isolate_legacy(binding: &Binding, mid: &str, seq: i64) -> Result<bool> {
+    Ok(db()?.execute(
+        "UPDATE notices SET desktop_pending=2 WHERE generation=? AND mid=? AND seq=?
+         AND EXISTS (SELECT 1 FROM notice_targets WHERE generation=notices.generation
+            AND mid=notices.mid AND host='codex' AND return_id IS NOT NULL)",
+        params![binding.generation, mid, seq],
+    )? == 1)
+}
+
+pub fn uncertain_codex(conn: &Connection, generation: &str) -> Result<Vec<Value>> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT mid,session FROM notice_targets WHERE generation=? AND host='codex'
+         AND return_id IS NOT NULL AND desktop_pending=2 ORDER BY seq",
+    )?;
+    let mut rows = stmt.query([generation])?;
+    let mut uncertain = Vec::new();
+    while let Some(row) = rows.next()? {
+        let session = row.get::<_, String>(1)?;
+        // A live queue invocation is still in flight, not a failed handoff.
+        let _guard = match crate::receiver::work_lock(&session) {
+            Ok(guard) => guard,
+            Err(e) if e.code == "in_use" => continue,
+            Err(e) => return Err(e),
+        };
+        uncertain.push(json!({"message_id":row.get::<_,String>(0)?,
+            "thread":format!("codex://threads/{session}")}));
+    }
+    Ok(uncertain)
+}
+
+pub fn pending_codex(conn: &Connection, binding: &Binding) -> Result<Option<(String, String)>> {
+    Ok(conn
+        .prepare_cached(
+            "SELECT mid,session FROM notice_targets WHERE generation=? AND host='codex'
+         AND return_id IS NOT NULL AND desktop_pending=1
+         AND coalesce(paused_until,0)<=unixepoch() ORDER BY seq LIMIT 1",
+        )?
+        .query_row([&binding.generation], |r| Ok((r.get(0)?, r.get(1)?)))
+        .optional()?)
+}
+
+pub fn claim_codex(binding: &Binding, mid: &str, session: &str) -> Result<bool> {
+    Ok(db()?.execute(
+        "UPDATE notices SET desktop_pending=2 WHERE generation=? AND mid=? AND desktop_pending=1
+         AND EXISTS(SELECT 1 FROM notice_targets WHERE generation=notices.generation
+           AND mid=notices.mid AND host='codex' AND session=? AND return_id IS NOT NULL
+           AND coalesce(paused_until,0)<=unixepoch())",
+        params![binding.generation, mid, session],
+    )? == 1)
+}
+
+pub fn finish_codex(binding: &Binding, mid: &str, confirmed: bool) -> Result<()> {
+    let mut conn = db()?;
+    let tx = conn.transaction()?;
+    let changed = tx.execute(
+        "UPDATE notices SET desktop_pending=0 WHERE generation=? AND mid=? AND desktop_pending=2",
+        params![binding.generation, mid],
+    )?;
+    if changed == 1 && confirmed {
+        tx.execute("INSERT OR IGNORE INTO pending_receipts SELECT generation,? FROM bindings WHERE generation=?",
+            params![mid, binding.generation])?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+pub fn resolve_codex(origin: &str, identity: &Value, mid: &str, retry: bool) -> Result<bool> {
+    let conn = db()?;
+    let Some((generation, session)) = conn
+        .query_row(
+            "SELECT n.generation,n.session FROM notice_targets n JOIN bindings b USING(generation)
+         WHERE b.origin=? AND b.agent_id=? AND n.mid=? AND n.host='codex'
+           AND n.return_id IS NOT NULL AND n.desktop_pending=2",
+            params![origin, identity["agent_id"].as_i64(), mid],
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+        )
+        .optional()?
+    else {
+        return Ok(false);
+    };
+    let _guard = crate::receiver::work_lock(&session)?;
+    Ok(conn.execute(
+        "UPDATE notices SET desktop_pending=? WHERE generation=? AND mid=? AND desktop_pending=2",
+        params![retry, generation, mid],
+    )? == 1)
 }
 
 pub fn pending_claude(conn: &Connection, session: &str) -> Result<Option<(String, String)>> {
