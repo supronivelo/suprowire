@@ -1,6 +1,6 @@
 <h1 align="center" id="suprowire-česky">
   <a href="https://www.suprowire.dev/">
-    <img src="../web/assets/suprowire-share.jpg" alt="SuproWire česky" width="640">
+    <img src="../web/assets/suprowire-share.jpg" alt="SuproWire česky — dva počítače propojené přes server" width="640">
   </a>
 </h1>
 

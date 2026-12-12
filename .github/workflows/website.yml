@@ -42,11 +42,11 @@ jobs:
           grep -Fq 'name="twitter:image" content="https://www.suprowire.dev/assets/suprowire-share.jpg"' web/index.html
           mkdir _site
           cp -R web/index.html web/404.html web/site.css web/site.js web/assets _site/
-          # Browsers may keep the previous script and styles after the HTML changes.
-          for asset in site.css site.js; do
+          # Refresh browser and social preview caches when the asset changes.
+          for asset in site.css site.js assets/suprowire-share.jpg; do
             digest=$(sha256sum "_site/$asset" | cut -c1-12)
-            sed -i "s/$asset\"/$asset?v=$digest\"/g" _site/index.html _site/404.html
-            grep -Fq "\"$asset?v=$digest\"" _site/index.html
+            sed -i "s|$asset\"|$asset?v=$digest\"|g" _site/index.html _site/404.html
+            grep -Fq "$asset?v=$digest\"" _site/index.html
           done
       - name: Link to the latest published release
         env:

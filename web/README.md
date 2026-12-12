@@ -19,9 +19,9 @@ The [website workflow](../.github/workflows/website.yml) deploys
 Direct Upload project `suprowire`. It runs on every push to `main` and after
 a successful Release workflow. To republish, run it manually on `main`.
 The workflow stages only `index.html`, `404.html`, the stylesheet, the script
-and assets. It adds a content hash to the stylesheet and script URLs so
-returning visitors get updated files, links to the latest published GitHub
-release and checks the deployed files and redirects.
+and assets. It adds a content hash to the stylesheet, script and social
+preview URLs, links to the latest published GitHub release and checks the
+deployed files and redirects.
 
 The GitHub environment `suprowire-website` only allows the `main` branch.
 It holds the variable `CLOUDFLARE_ACCOUNT_ID` and the encrypted secret
@@ -78,8 +78,9 @@ account under Web Analytics to view visits, page views and performance.
   to the [server](assets/server.svg). The cables and moving lights share
   the same path in the illustration's 1536 × 1024 coordinate system.
 - The [link preview](assets/suprowire-share.jpg) is a 1200 × 630 JPEG of
-  the wordmark and the same illustration. Its Open Graph and X card tags
-  live in the initial HTML so link previews work without JavaScript.
+  the wordmark, both computers and the server. Both READMEs and the
+  Open Graph and X card tags use this file. When replacing it, also
+  upload the JPEG under **Settings → General → Social preview** on GitHub.
 - [Geist and Geist Mono](https://vercel.com/font) are served locally from
   Fontsource. The OFL licenses are in `assets/fonts/`.
 - [Codex](https://lobehub.com/icons/codex) and
