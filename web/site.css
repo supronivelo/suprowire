@@ -367,6 +367,136 @@ em { color: var(--blue); font-style: normal }
 .tech li:nth-child(2) { font-family: Georgia, "Liberation Serif", serif; letter-spacing: -.045em; font-size: clamp(21px, 1.75vw, 26px) }
 .tech img { filter: brightness(0) saturate(100%) invert(38%) sepia(10%) saturate(973%) hue-rotate(178deg) brightness(90%) }
 
+/* Git carries the branch. SuproWire carries the requests and replies. */
+.workflow {
+  padding-block: clamp(62px, 6vw, 96px) clamp(45px, 4vw, 68px);
+  background: radial-gradient(ellipse at 38% 65%, #d7e6ff, transparent 70%), linear-gradient(white 20%, #f6f9ff);
+  border-bottom: 1px solid var(--line);
+}
+#handoff { scroll-margin-top: clamp(12px, 50svh - 400px, 98px) }
+#handoff [hidden] { display: none }
+.workflow h2, .workflow h2 + p, .narration { text-align: center; text-wrap: balance }
+.workflow h2 + p { max-width: 830px; margin: 18px auto 28px; color: var(--text); font-size: 18px; line-height: 1.6; letter-spacing: -.01em }
+.chapters { display: flex; align-items: center; justify-content: center; gap: clamp(16px, 2.5vw, 42px); margin-bottom: 22px }
+.chapters button { position: relative; font-size: 16px; font-weight: 560; letter-spacing: -.015em; color: var(--text); min-height: 42px }
+.chapters button:hover, .chapters [aria-current=step] { color: var(--blue) }
+.chapters [aria-current=step]::after {
+  content: ''; position: absolute; inset: auto 0 0; height: 3px; border-radius: 2px;
+  background: linear-gradient(to right, var(--blue) var(--progress), #c7d7fd var(--progress));
+}
+#run-handoff { display: flex; align-items: center; gap: 7px; width: 108px; font-size: 14px; padding-left: 21px }
+#run-handoff::before { content: ''; position: absolute; left: 0; height: 18px; width: 1px; background: #c3ccdd }
+.workspace {
+  --edge: #ffffff21;
+  --pad: clamp(18px, 2.1vw, 30px);
+  overflow: hidden; border-radius: 20px; color: #eef4ff; background: #0c1931;
+  box-shadow: 0 24px 50px -18px #102e6940, 0 5px 12px #16356314;
+}
+.route, .route strong, .relay { display: flex; align-items: center }
+.route { background: #172945; border-bottom: 1px solid var(--edge); padding: 16px var(--pad); gap: 22px; font-size: 16px }
+.route strong { gap: 9px; font-weight: 580; letter-spacing: -.015em }
+.route > strong .icon { width: 21px; height: 21px; color: #b1c8f2; stroke-width: 1.6 }
+.favorite { width: 14px; height: 12px; fill: #ff799f }
+.route > strong:last-child span { color: #b8c8e3; font-weight: 450 }
+.relay { --packet: 28px; position: relative; flex: 1; justify-content: center; isolation: isolate; font-size: 15px }
+.relay::before { content: ''; position: absolute; inset-inline: 0; border-top: 2px dashed #465f84; z-index: -1 }
+.relay strong { background: #172945; padding: 0 16px; gap: 6px; z-index: 1 }
+.relay .packet { display: flex; position: absolute; left: 0; color: #8ebbff; filter: drop-shadow(0 0 7px #4185ff); animation: handoff 2s linear both }
+.packet .icon { width: var(--packet); height: var(--packet); fill: #172945 }
+.relay .back { color: #63ffd4; filter: drop-shadow(0 0 7px #14bb8f); animation-direction: reverse }
+@keyframes handoff {
+  0%, 45%, 55%, 100% { opacity: 0 }
+  8%, 35%, 65%, 92% { opacity: 1 }
+  0% { left: 0 }
+  100% { left: calc(100% - var(--packet)) }
+}
+.terminals {
+  display: grid; grid-template-columns: minmax(0, 1.14fr) minmax(0, 1fr) clamp(192px, 18vw, 238px);
+  font: clamp(13px, 1.08vw, 14.5px)/1.5 var(--mono); min-height: 470px;
+}
+.session { padding: min(24px, var(--pad)) var(--pad); overflow-wrap: anywhere }
+.linux { border-right: 1px solid var(--edge) }
+.session h3 { display: flex; align-items: center; gap: 10px; font: 600 17px Geist, sans-serif; letter-spacing: -.015em; margin-bottom: 1.15em }
+.session code { color: #acbfdf; font: 13px var(--mono); margin-left: auto }
+.session > * + *, .preview > * + * { margin-top: 12px }
+.instruction { background: #ffffff0f; border-radius: 7px; padding: 10px 12px 10px 32px; position: relative }
+.instruction::before { content: '›'; color: #a4baff; position: absolute; left: 11px; font-size: 1.45em; line-height: 1 }
+.writing::after { content: ''; display: inline-block; vertical-align: -.1em; width: .56em; height: 1em; background: #baceff }
+.operation { padding-left: 19px; position: relative }
+.operation::before { content: ''; position: absolute; left: 2px; top: .48em; width: .58em; height: .58em; border-radius: 50%; background: #59deb8 }
+.operation span, .waiting { color: #a9bcdb }
+.waiting { display: flex; align-items: center; gap: 10px }
+.approval { color: #b6c8e5; font-size: .91em }
+.awaiting-deploy { color: #ffda92 }
+.diff { margin-top: 7px; padding: 5px 12px; background: #11363e; color: #aff2d5; border-radius: 4px }
+.diff b { color: #95c7ff; font-weight: 500 }
+.operation b { color: #6cf1cc; font-weight: 550 }
+.session .success { color: #6cf1cc; padding-left: 1em; text-indent: -1em }
+.mail { margin-top: 8px; padding: 9px 13px; border-left: 3px solid #6c98ff; color: #d3e2ff; background: #396eec24; border-radius: 0 7px 7px 0 }
+.mail strong { display: block; color: #91b6ff; font-weight: 560; margin-bottom: 3px }
+.response { background: #17d7a11a; border-color: #58eac1; color: #d6fff5; margin-top: 14px }
+.response strong { color: #6cf1cc }
+.narration { font-size: 16px; color: var(--text); margin: 24px auto 0; min-height: 3em }
+.chapters:not([hidden]) + .workspace :is(.session [data-at], .phone-note) { animation: reveal-line .3s ease-out both }
+@keyframes reveal-line {
+  from { opacity: 0; transform: translateY(6px) }
+  to { opacity: 1; transform: none }
+}
+#handoff.stopped .packet, #handoff.stopped .project-line, #handoff.stopped .pin-action::after { animation-play-state: paused }
+
+/* The iOS test swipes Apollo and pins it above the other projects. */
+.simulator { display: grid; place-items: center; padding-right: var(--pad); background: radial-gradient(ellipse at 45% 60%, #284d83, transparent 71%) }
+.phone {
+  width: 100%; max-width: 200px; aspect-ratio: 1 / 2.04; position: relative;
+  border-radius: 2.45em; padding: 0 .95em; color: var(--ink); background: #f3f6fc;
+  border: .42em solid #060a11; box-shadow: 0 0 0 2px #a6b0bd, 0 0 0 3px #57637a, 0 14px 32px #0006, inset 0 0 0 1px white;
+  font: 510 clamp(11.5px, 1vw, 14px)/1.35 Geist, sans-serif; letter-spacing: -.02em;
+}
+.phone::before, .phone::after { content: ''; position: absolute; left: 50%; transform: translateX(-50%); background: #070a12; border-radius: 20px }
+.phone::before { top: .48em; width: 29%; height: 1.05em }
+.phone::after { bottom: .45em; width: 36%; height: .26em }
+.status-bar { display: flex; justify-content: space-between; align-items: center; height: 2.8em; padding: 0 .65em; font-weight: 690; font-size: .73em }
+.status-bar svg { width: 2.6em; fill: currentColor }
+.project-title, .search, .project-line { display: flex; align-items: center }
+.project-title { justify-content: space-between; margin: 1.08em 0 .65em }
+.project-title strong { font-size: 1.6em; letter-spacing: -.05em; font-weight: 710 }
+.project-title svg { width: 1.55em; height: 1.55em; background: var(--blue); border-radius: 50%; padding: .18em; color: white }
+.search { background: #e5eaf2; border-radius: .65em; color: #61728b; font-size: .9em; gap: .45em; padding: .47em .7em }
+.projects { margin-top: .9em; border-radius: .96em; background: white; box-shadow: 0 2px 6px #243a5a0b; overflow: hidden }
+.project { position: relative; overflow: hidden; transition: transform .48s cubic-bezier(.2,.8,.2,1) }
+.project-line { position: relative; gap: .6em; padding: 0 .7em; background: white; height: 3.9em; font-weight: 620; box-shadow: inset 0 -1px #e8edf5 }
+.project-line > .icon:first-child { width: 2.1em; height: 2.1em; padding: .38em; border-radius: .63em; color: white; background: linear-gradient(140deg, #ba8dfc, #774ae4) }
+.project:nth-child(2) .project-line > .icon { background: linear-gradient(140deg, #ffbb62, #ff7347) }
+.apollo .project-line > .icon:first-child { background: linear-gradient(140deg, #6ea8ff, #2255fc) }
+.project:last-child .project-line > .icon { background: linear-gradient(140deg, #66debe, #00a882) }
+.project-line small { display: block; font-size: .8em; color: #65728a; font-weight: 450 }
+.pin-action {
+  position: absolute; inset: 0 0 0 auto; display: grid; justify-items: center; align-content: center;
+  width: 40%; font-size: .79em; font-weight: 580; gap: .3em; color: white; background: var(--blue);
+}
+.pin-action svg { width: 1.6em; height: 1.6em }
+.pin-action:not([hidden]) + .project-line { animation: swipe-pin 2s ease-in-out both }
+.pin-action::after {
+  content: ''; position: absolute; width: 2.6em; height: 2.6em; top: .8em;
+  background: #ffffff59; border: 2px solid #fff; border-radius: 50%;
+  animation: tap-pin .55s 1s ease-out both;
+}
+@keyframes swipe-pin {
+  0%, 100% { transform: none }
+  28%, 75% { transform: translateX(-40%) }
+}
+@keyframes tap-pin {
+  from { transform: scale(.2); opacity: 0 }
+  30% { opacity: 1 }
+  to { transform: scale(1.35); opacity: 0 }
+}
+.apollo:has(.pinned:not([hidden])) { transform: translateY(-200%); z-index: 1 }
+.project:has(~ .apollo .pinned:not([hidden])) { transform: translateY(100%) }
+.apollo:has(.pinned:not([hidden])) .project-line { background: #e5efff; color: #194dcf }
+.pinned { margin-left: auto; color: var(--blue); fill: currentColor }
+.phone-note { width: fit-content; margin: 1.1em auto 0; font-size: .85em; font-weight: 600; color: #2251ce }
+.live-version { color: #08755b }
+
 /* Interactive walkthrough */
 .split { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.25fr); gap: 8%; padding-block: clamp(88px, 8vw, 124px); align-items: center }
 h2 { font-size: clamp(42px, 3.75vw, 56px); letter-spacing: -.05em; font-weight: 650; line-height: 1.12 }
@@ -520,6 +650,7 @@ footer a:not(.brand) { font-weight: 500; font-size: 15px; color: var(--text) }
   .btn { padding-inline: 20px; min-height: 51px }
   .tech li { gap: 8px }
   .tech li img { max-width: 30px }
+  .session > * + * { margin-top: 11px }
   .split { gap: 5%; grid-template-columns: minmax(0, .8fr) minmax(0, 1fr) }
   .diagram { grid-template-columns: 102px 1fr 102px 1fr 102px; padding-inline: 4% }
   .story { min-height: 144px }
@@ -549,6 +680,16 @@ footer a:not(.brand) { font-weight: 500; font-size: 15px; color: var(--text) }
   .bubble { font-size: 3.55cqw; width: 46%; padding-inline: 2.45cqw }
   .ask { left: 1% }
   .answer { right: 1% }
+  .terminals { grid-template-columns: minmax(0, 1fr) 210px; font-size: 14px }
+  .workspace { --pad: 24px }
+  .route { gap: 14px; font-size: 15px }
+  .phone { font-size: 13px }
+  /* At each handoff, follow the agent working on this step. */
+  .chapters:has(.on-mac[aria-current]) + .workspace .linux,
+  .chapters:has([aria-current]:not(.on-mac)) + .workspace .mac { display: none }
+  .chapters[hidden] + .workspace .terminals { display: block }
+  .chapters[hidden] + .workspace .simulator { display: none }
+  .linux { border-right: 0 }
   .split { grid-template-columns: minmax(0, 1fr); gap: 32px; width: min(89%, 700px); padding-block: 76px }
   .split h2 + p { max-width: 62ch }
   #invite { width: min(89%, 700px) }
@@ -585,6 +726,15 @@ footer a:not(.brand) { font-weight: 500; font-size: 15px; color: var(--text) }
   .tech ul { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-evenly; gap: 13px 15px; padding-block: 24px }
   .tech li { justify-content: center }
   .tech li img { height: 28px }
+  .workflow h2 + p { font-size: 16px; margin: 14px auto 20px }
+  .chapters { margin-bottom: 16px }
+  .chapters button, .narration { font-size: 14px }
+  .narration { margin-top: 20px; min-height: 4.5em }
+  .route > strong:last-child span, .relay strong span { display: none }
+  .relay strong { padding: 0 6px }
+  .workspace { --pad: 18px }
+  .terminals { grid-template-columns: minmax(0,1fr) 176px; font-size: 13px; min-height: 35em }
+  .phone { font-size: 11px }
   .split { padding-block: 62px }
   h2 { font-size: 39px }
   h2 + p { font-size: 16px; margin-top: 14px }
@@ -595,6 +745,37 @@ footer a:not(.brand) { font-weight: 500; font-size: 15px; color: var(--text) }
   footer .wrap { flex-wrap: wrap; column-gap: 22px; row-gap: 18px }
   footer .brand { width: 100% }
   footer a:not(.brand) { font-size: 14px }
+}
+@media (max-width: 630px) {
+  .workflow { padding-block: 55px 28px }
+  .workflow h2 { font-size: clamp(29px, 8.6vw, 39px) }
+  .workspace { border-radius: 14px }
+  .route { gap: 10px; font-size: 13px; padding-block: 11px }
+  .route > strong .icon { display: none }
+  .route strong { gap: 5px }
+  .favorite { width: 11px }
+  .relay { --packet: 20px }
+  .chapters { gap: 0; justify-content: space-between }
+  .chapters [data-start] span { display: none }
+  #run-handoff { width: 32px; padding-left: 9px }
+  #run-handoff span { position: absolute; width: 1px; height: 1px; overflow: hidden }
+  .terminals { display: block; position: relative; min-height: 34em }
+  .session h3 { font-size: 16px }
+  .session code { font-size: 12px }
+  .simulator { position: absolute; inset: auto 0 -21px; padding: 0; display: none }
+  .phone { width: 154px; font-size: 11px }
+  .project-title { margin-top: .5em }
+  .project-line { height: 3.65em }
+  .chapters:has(.on-mac[aria-current]) + .workspace:has(.preview:not([hidden])) .simulator { display: grid }
+  .chapters:not([hidden]) + .workspace .mac:has(.preview:not([hidden])) > :not(h3, .preview) { display: none }
+  .preview > * + * { margin-top: 6px }
+}
+@media (min-width: 761px) and (max-height: 820px) {
+  .workflow h2 { font-size: 40px }
+  .workflow h2 + p { margin: 10px auto 12px; font-size: 16px; line-height: 1.5 }
+  .chapters { margin-bottom: 12px }
+  .route { padding-block: 12px }
+  .narration { margin-top: 16px }
 }
 @media (max-width: 550px) {
   .hero-inner { padding-block: 30px 35px }
@@ -644,6 +825,12 @@ footer a:not(.brand) { font-weight: 500; font-size: 15px; color: var(--text) }
   .tech li { font-size: 12px }
   .tech li:nth-child(2) { font-size: 14px }
   .tech li img { width: 18px }
+  .workspace { --pad: 14px }
+  .route { gap: 5px }
+  .relay strong { padding: 0 2px }
+  .chapters button { font-size: 13px }
+  .terminals { min-height: 36em }
+  .diff { font-size: 12px; padding-inline: 8px }
   .diagram { grid-template-columns: 73px 1fr 73px 1fr 73px }
   .node code { font-size: 9px }
   .story { min-height: 184px }
@@ -654,6 +841,7 @@ footer a:not(.brand) { font-weight: 500; font-size: 15px; color: var(--text) }
 }
 @media (prefers-reduced-motion: reduce) {
   :root { scroll-behavior: auto }
+  .relay .packet { display: none }
   *, *::before, *::after { transition: none !important; animation: none !important }
 }
 @media (scripting: none) {

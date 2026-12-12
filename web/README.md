@@ -84,6 +84,16 @@ account under Web Analytics to view visits, page views and performance.
   exchange should remain visible without animation.
 - Check that the homepage loads a single beacon on `www.suprowire.dev`
   and none on localhost or Pages preview domains.
+- Use **Play demo** in each language to watch the
+  [Omarchy to iPhone handoff](http://127.0.0.1:4317/#handoff).
+  Pause the outgoing envelope, resume and confirm that the Mac gets the
+  branch name. Watch Codex add project pinning and test the swipe that
+  moves Apollo to the top. The Mac should report readiness and wait
+  for the backend. Only after deployment should Claude Code request
+  the iOS release and get confirmation. Try replay and all five steps.
+  At phone widths the view follows the receiving chat. With reduced motion,
+  select steps manually. Without JavaScript, check the finished exchange.
+  The messages, terminal output, simulator, deployment and release are fictional.
 - Play the API walkthrough from Alice’s Codex to Bob’s Claude Code.
   Try Alice’s two private chats, then both teammates using Codex with Bob
   offline. Check portraits and addresses as you switch, pause and replay.

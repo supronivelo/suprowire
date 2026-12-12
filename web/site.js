@@ -85,6 +85,103 @@ function animateConversation() {
 }
 animateConversation();
 
+// Keep typing, message delivery and the simulator on a single clock.
+function animateHandoff() {
+  const stage = document.querySelector('#handoff');
+  const controls = stage.querySelector('.chapters');
+  const toggle = stage.querySelector('#run-handoff');
+  const chapters = [...controls.querySelectorAll('[data-start]')];
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const end = 40;
+  const cues = [...stage.querySelectorAll('[data-at], [data-until]')].map(element => ({
+    element, start: Number(element.dataset.at || 0), stop: Number(element.dataset.until || Infinity)
+  }));
+  const prompts = [...stage.querySelectorAll('[data-type]')].map(element => ({
+    element, text: element.textContent, duration: Number(element.dataset.type),
+    start: Number(element.closest('[data-at]')?.dataset.at || 0)
+  }));
+  const starts = chapters.map(button => Number(button.dataset.start));
+  let time = reduced.matches ? end : 0;
+  let visible = false;
+  let paused = false;
+  let frame;
+  let previous;
+
+  function draw() {
+    for (const { element, start, stop } of cues) {
+      element.toggleAttribute('hidden', time < start || time >= stop);
+    }
+    for (const { element, text, duration, start } of prompts) {
+      const progress = Math.max(0, Math.min(1, (time - start) / duration));
+      const count = Math.floor(text.length * progress);
+      if (element.textContent.length !== count) element.textContent = text.slice(0, count);
+      element.classList.toggle('writing', count < text.length);
+    }
+    const index = starts.findLastIndex(start => time >= start);
+    const stop = starts[index + 1] ?? end;
+    const active = chapters[index];
+    if (!active.hasAttribute('aria-current')) {
+      controls.querySelector('[aria-current]')?.removeAttribute('aria-current');
+      active.setAttribute('aria-current', 'step');
+    }
+    const progress = (time - starts[index]) / (stop - starts[index]);
+    active.style.setProperty('--progress', progress * 100 + '%');
+  }
+
+  function tick(now) {
+    time = Math.min(end, time + Math.max(0, now - previous) / 1000);
+    previous = now;
+    draw();
+    if (time < end) frame = requestAnimationFrame(tick);
+    else playback();
+  }
+
+  function playback() {
+    cancelAnimationFrame(frame);
+    const running = !paused && time < end && visible && !document.hidden && !reduced.matches;
+    stage.classList.toggle('stopped', !running);
+    toggle.hidden = reduced.matches;
+    toggle.querySelector('use').setAttribute('href', time === end ? '#replay' : paused ? '#play' : '#pause');
+    toggle.querySelector('span').textContent = time === end ? ui.replay
+      : paused ? ui.resume : ui.pause;
+    if (running) {
+      previous = performance.now();
+      frame = requestAnimationFrame(tick);
+    }
+  }
+
+  function restart() {
+    paused = false;
+    time = reduced.matches ? end : 0;
+    draw();
+    playback();
+  }
+
+  chapters.forEach((button, i) => button.addEventListener('click', () => {
+    // When reading at rest, show the complete step including its result.
+    if (paused || reduced.matches) time = i + 1 < starts.length ? starts[i + 1] - .01 : end;
+    else time = starts[i];
+    draw();
+    playback();
+  }));
+  toggle.addEventListener('click', () => {
+    if (time === end) return restart();
+    paused = !paused;
+    playback();
+  });
+  document.querySelector('#watch').addEventListener('click', restart);
+  reduced.addEventListener('change', restart);
+  document.addEventListener('visibilitychange', playback);
+  new IntersectionObserver(entries => {
+    visible = entries.at(-1).intersectionRatio >= .35;
+    playback();
+  }, { threshold: .35 }).observe(stage.querySelector('.workspace'));
+  controls.hidden = false;
+  draw();
+  playback();
+}
+animateHandoff();
+
 const scenarios = [
   { from: 'alice/shop/ui', peer: 'bob/shop/api', owner: 'Bob', tool: 'Claude Code', story: ui.team },
   { from: 'alice/dev', peer: 'alice/qa', owner: 'Alice', tool: 'Claude Code', story: ui.tests },
@@ -155,7 +252,6 @@ choices.forEach((button, i) => button.addEventListener('click', () => showScenar
 player.addEventListener('click', () => {
   showStep(step === steps.length - 1 ? 0 : step, !demo.classList.contains('running'));
 });
-document.querySelector('#watch').addEventListener('click', () => showScenario(0, true));
 showScenario(0, false);
 
 // Only accept a server origin. Never insert an arbitrary URL or invitation into the prompt.

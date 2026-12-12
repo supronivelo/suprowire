@@ -45,6 +45,21 @@ for (const [lang, path] of Object.entries(routes)) {
     }
   });
 
+  test(path + ' links to the localized iOS handoff and shows the release after deployment', () => {
+    const html = page(lang);
+    const { handoff } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
+    assert.match(html, /href="#handoff" id="watch"/);
+    const section = html.split('id="handoff"')[1].split('</section>')[0];
+    assert.equal(section.match(/data-start=/g).length, 5);
+    for (const caption of handoff.captions) assert.ok(section.includes(caption));
+    const output = [handoff.request, handoff.ready, handoff.deployed, handoff.go, handoff.live];
+    let position = -1;
+    for (const message of output) {
+      position = section.indexOf(message, position + 1);
+      assert.notEqual(position, -1, message);
+    }
+  });
+
   test(path + ' introduces the two teammates and their addresses before any animation', () => {
     const html = page(lang);
     const { exchanges, team, tests, away } = JSON.parse(html.match(/id="messages">(.+?)<\/script>/)[1]);
