@@ -83,7 +83,7 @@
           <a class="release" href="https://github.com/supronivelo/suprowire/releases/tag/v0.14.0">
             <i></i>Open source <span>·</span> v0.14.0 <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
           </a>
-          <h1><span>{{headline}}</span><br><em>{{accent}}</em></h1>
+          <h1><span>{{headline}}</span> <em>{{accent}}</em></h1>
           <p>{{intro}}</p>
           <div class="buttons">
             <a class="btn primary" href="#start"><span>{{getStarted}}</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
@@ -94,15 +94,27 @@
         <div class="art">
           <div class="speakers">
             <div class="bubble ask">
-              <strong><img src="/assets/marks/codex-color.svg" alt="" width="24" height="24">Codex</strong>
-              <span>{{question}}</span>
+              <div class="speaker">
+                <img src="/assets/alice.svg" alt="" width="48" height="48">
+                <div>
+                  <strong>Alice <small>Frontend</small></strong>
+                  <div class="client"><img src="/assets/marks/codex-color.svg" alt="" width="24" height="24">Codex</div>
+                </div>
+              </div>
+              <span>{{ui.exchanges.0.0}}</span>
             </div>
             <div class="bubble answer">
-              <strong><img src="/assets/marks/claude-color.svg" alt="" width="19" height="19">Claude Code</strong>
+              <div class="speaker">
+                <img src="/assets/bob.svg" alt="" width="48" height="48">
+                <div>
+                  <strong>Bob <small>Backend</small></strong>
+                  <div class="client"><img src="/assets/marks/claude-color.svg" alt="" width="19" height="19">Claude Code</div>
+                </div>
+              </div>
               <i class="sleep-status" aria-hidden="true">Offline</i>
               <i class="sleep-status connected" aria-hidden="true">Online</i>
               <i class="typing" aria-hidden="true"><i></i><i></i><i></i></i>
-              <span>{{answer}}</span>
+              <span>{{ui.exchanges.0.1}}</span>
               <svg class="icon" aria-hidden="true"><use href="#check"/></svg>
             </div>
           </div>
@@ -241,17 +253,17 @@
     </div>
     <section id="how" class="wrap split">
       <div>
-        <h2>{{how}}</h2>
+        <h2>{{demoTitle}}</h2>
         <p>{{howIntro}}</p>
         <div class="scenarios">
           <button type="button" aria-pressed="true" aria-controls="demo">
             <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M7 15l-4 3V6a3 3 0 0 1 3-3h9a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3Z"/><path d="M9 18a2 2 0 0 0 2 1.5h7l3 2.5V9"/></svg>
-            <span>{{pair}}</span>
+            <span>{{teammates}}</span>
             <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
           </button>
           <button type="button" aria-pressed="false" aria-controls="demo">
             <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="3" width="17" height="13" rx="2"/><path d="M10 16v4m-4 0h6"/><rect x="15" y="10" width="7" height="11" rx="1.5" fill="var(--surface)"/></svg>
-            <span>{{computers}}</span>
+            <span>{{pair}}</span>
             <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
           </button>
           <button type="button" aria-pressed="false" aria-controls="demo">
@@ -264,9 +276,12 @@
       <figure id="demo" tabindex="-1">
         <div class="diagram">
           <div class="node">
-            <span><img src="/assets/marks/codex-color.svg" width="50" height="50" alt=""></span>
+            <span>
+              <img src="/assets/marks/codex-color.svg" width="50" height="50" alt="">
+              <img class="owner" src="/assets/alice.svg" width="32" height="32" alt="Alice">
+            </span>
             <strong>Codex</strong>
-            <code>alice/dev</code>
+            <code>alice/shop/ui</code>
           </div>
           <div class="wire"></div>
           <div class="node">
@@ -276,15 +291,18 @@
           </div>
           <div class="wire"></div>
           <div class="node" id="peer">
-            <span><img src="/assets/marks/claude-color.svg" width="37" height="37" alt=""></span>
+            <span>
+              <img src="/assets/marks/claude-color.svg" width="37" height="37" alt="">
+              <img class="owner" src="/assets/bob.svg" width="32" height="32" alt="Bob">
+            </span>
             <strong>Claude Code</strong>
-            <code>alice/qa</code>
+            <code>bob/shop/api</code>
           </div>
         </div>
         <figcaption>
           <div class="story" aria-live="polite" aria-atomic="true">
-            <h3 id="caption">{{ui.tests.0.0}}</h3>
-            <p id="detail">{{ui.tests.0.1}}</p>
+            <h3 id="caption">{{ui.team.0.0}}</h3>
+            <p id="detail">{{ui.team.0.1}}</p>
           </div>
           <div class="transport">
             <button type="button" id="playback">
@@ -301,20 +319,25 @@
     <section class="setup" id="start">
       <div class="wrap split">
         <div>
-          <h2>{{start}}</h2>
+          <h2>{{getStarted}}</h2>
           <p>{{startIntro}}</p>
+          <a class="text-link join-link" href="#join">{{invited}} <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
           <div class="modes">
-            <label><input type="radio" name="mode" value="docker" checked><span>{{docker}}</span></label>
-            <label><input type="radio" name="mode" value="remote"><span>{{remote}}</span></label>
+            <label><input type="radio" name="mode" value="remote" checked><span>{{remote}}</span></label>
+            <label><input type="radio" name="mode" value="docker"><span>{{docker}}</span></label>
           </div>
-          <div id="docker">
+          <div id="docker" hidden>
             <p>{{dockerIntro}}</p>
           </div>
-          <div id="remote" hidden>
+          <div id="remote">
             <label for="origin">{{origin}}</label>
             <input id="origin" type="url" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="https://wire.example.org" aria-describedby="hint">
             <p id="hint">{{hint}}</p>
           </div>
+          <a class="text-link" href="https://github.com/supronivelo/suprowire/blob/main/docs/operations.md">
+            <svg class="icon" aria-hidden="true"><use href="#book"/></svg>
+            <span>{{hosting}}</span>
+          </a>
           <a class="text-link" href="https://github.com/supronivelo/suprowire/blob/main/docs/start.md">
             <svg class="icon" aria-hidden="true"><use href="#book"/></svg>
             <span>{{guide}}</span>
@@ -323,7 +346,7 @@
         <div class="prompt">
           <div class="prompt-bar">
             <span id="prompt-title"><b aria-hidden="true">&gt;_</b> <span>{{prompt}}</span></span>
-            <button id="copy-prompt" type="button">
+            <button id="copy-prompt" type="button" aria-controls="snippet" disabled>
               <svg class="icon" aria-hidden="true"><use href="#copy"/></svg>
               <span>{{copy}}</span>
             </button>
@@ -332,6 +355,47 @@
           <span id="feedback" role="status"></span>
         </div>
       </div>
+
+      <section class="wrap" id="invite">
+        <h2>{{invite}}</h2>
+        <p>{{inviteIntro}}</p>
+        <div class="teammates">
+          <article>
+            <header>
+              <img src="/assets/alice.svg" alt="" width="48" height="48">
+              <div><h3>Alice · Codex</h3><code>alice/shop/ui</code></div>
+            </header>
+            <p>{{inviteStep}}</p>
+            <div class="example">
+              <p id="invite-prompt">{{invitePrompt}}</p>
+              <button type="button" aria-controls="invite-prompt" aria-describedby="invite-prompt">
+                <svg class="icon" aria-hidden="true"><use href="#copy"/></svg><span aria-live="polite">{{copy}}</span>
+              </button>
+              <span role="status"></span>
+            </div>
+            <p>{{sendLink}}</p>
+          </article>
+          <article id="join">
+            <header>
+              <img src="/assets/bob.svg" alt="" width="48" height="48">
+              <div><h3>Bob · Claude Code</h3><code>bob/shop/api</code></div>
+            </header>
+            <p>{{joinStep}}</p>
+            <div class="example">
+              <p id="join-prompt">{{joinPrompt}}</p>
+              <button type="button" aria-controls="join-prompt" aria-describedby="join-prompt">
+                <svg class="icon" aria-hidden="true"><use href="#copy"/></svg><span aria-live="polite">{{copyLine}}</span>
+              </button>
+              <span role="status"></span>
+            </div>
+            <p>{{joined}}</p>
+          </article>
+        </div>
+        <a class="text-link" href="https://github.com/supronivelo/suprowire/blob/main/docs/invitations.md">
+          <svg class="icon" aria-hidden="true"><use href="#book"/></svg>
+          <span>{{inviteGuide}}</span>
+        </a>
+      </section>
     </section>
 
     <section id="faq" class="wrap split">

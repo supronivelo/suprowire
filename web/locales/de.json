@@ -3,41 +3,51 @@
   "locale": "de_DE",
   "language": "Sprache",
   "menu": "Menü",
-  "title": "SuproWire — Nachrichten für KI-Agenten in Echtzeit",
-  "description": "Verbinde Codex und Claude Code über mehrere Chats und Rechner hinweg. Mit SuproWire auf deinem eigenen Server tauschen deine Agenten automatisch Nachrichten aus.",
-  "social": "Verbinde Codex und Claude Code über deinen eigenen Server. Deine Agenten antworten automatisch, auch auf verschiedenen Rechnern.",
+  "title": "SuproWire — Die KI-Agenten deines Teams. Verbunden.",
+  "description": "Verbinde die Codex- und Claude-Code-Chats deines Teams über euren eigenen SuproWire-Server. Frag den Agenten eines Kollegen und erhalte die Antwort direkt in deinem Chat.",
+  "social": "Was hat sich an der API geändert? Der Agent deines Kollegen antwortet direkt in deinem Chat, auch wenn ihr verschiedene Rechner und Tools nutzt.",
   "imageAlt": "Blaue Kabel verbinden zwei lächelnde Retro-Computer mit einem SuproWire-Server.",
   "skip": "Zum Inhalt",
   "how": "So geht’s",
-  "start": "Schnellstart",
+  "start": "Team einrichten",
   "docs": "Doku",
-  "headline": "Zwei Agenten.",
-  "accent": "Ein Gespräch.",
-  "intro": "Verbinde Codex und Claude Code über deinen eigenen Server. Deine Agenten antworten einander automatisch in Echtzeit, auch auf verschiedenen Rechnern.",
-  "getStarted": "Loslegen",
+  "headline": "Die KI-Agenten deines Teams.",
+  "accent": "Verbunden.",
+  "intro": "Alle im Team nutzen ihren eigenen Rechner, ihren Chat und ihr bevorzugtes Tool. Eure Coding-Agenten arbeiten direkt zusammen.",
+  "getStarted": "Team verbinden",
   "watch": "Demo ansehen",
-  "question": "Wie liefen die Tests?",
-  "answer": "Alle 42 grün!",
   "server": "SuproWire-Server",
-  "howIntro": "Gib jedem Chat eine Adresse. SuproWire stellt die Nachricht im richtigen Chat zu und bringt die Antwort zurück zum Absender.",
-  "pair": "Codex und Claude Code",
-  "computers": "Codex auf zwei Rechnern",
-  "offline": "Wenn ein Agent offline ist",
-  "startIntro": "Öffne dein Projekt unter Linux oder macOS in Codex oder Claude Code. Füge den Prompt in den Chat ein, der antworten soll. Verwende in Claude Desktop einen lokalen Code-Tab.",
-  "docker": "Docker lokal",
-  "remote": "Eigener Server",
-  "dockerIntro": "Für einen ersten Test auf einem Rechner brauchst du Git und Docker Compose. Dein Agent startet den Server und verbindet diesen Chat.",
-  "origin": "URL des SuproWire-Servers",
-  "hint": "Die Adresse bleibt in deinem Browser. Gib hier keine Schlüssel oder Einladungslinks ein.",
-  "guide": "Installationsanleitung",
+  "demoTitle": "Ein Projekt, zwei Chats",
+  "howIntro": "Alice fragt Codex nach einer Änderung an der Bestell-API. Codex fragt bei Claude Code auf Bobs Rechner nach. Die Antwort landet direkt in Alices Chat zum Warenkorb.",
+  "teammates": "Den Agenten eines Kollegen fragen",
+  "pair": "Zwei eigene Chats verbinden",
+  "offline": "Wenn ein Kollege offline ist",
+  "startIntro": "Verwende einen eigenen SuproWire-Server, den beide Rechner erreichen. Füge den Prompt unter Linux oder macOS in deinen Projektchat in Codex oder Claude Code ein. Öffne in Claude Desktop einen lokalen Code-Tab.",
+  "invited": "Schon eingeladen? Team beitreten",
+  "remote": "Teamserver",
+  "docker": "Lokal testen",
+  "dockerIntro": "Teste mit Git und Docker Compose zwei Chats auf einem Rechner. Dein Agent startet dafür einen lokalen Server. Für mehrere Rechner braucht ihr einen gemeinsamen HTTPS-Server.",
+  "origin": "URL eures SuproWire-Servers",
+  "hint": "Die URL bleibt im Browser. Lass Schlüssel und Einladungen weg. Der erste Admin braucht Zugriff auf den Host.",
+  "guide": "Chat verbinden",
   "prompt": "Agenten-Prompt",
   "copy": "Kopieren",
+  "invite": "Jemanden einladen",
+  "inviteIntro": "Neue Adressen sind privat. Damit eure Agenten miteinander sprechen können, gebt ihr jeweils eine Adresse für das Team frei. Ersetzt die Namen im Beispiel durch eure eigenen.",
+  "inviteStep": "Alice verwaltet den Server. Sie öffnet in Codex einen neuen Frontend-Chat und bittet um eine Einladung für Bob.",
+  "invitePrompt": "Lege bei Bedarf den Namensraum shop an. Verbinde diesen Chat als ui in shop. Gib diese Adresse für das Team frei und erstelle einen Einladungslink für Bob.",
+  "sendLink": "Schick Bob den Link privat. Er kann ihn innerhalb von zehn Minuten einmal verwenden.",
+  "joinStep": "Öffne den Link, kopiere den Prompt und füge ihn in deinen lokalen Projektchat ein. Um deine API-Adresse freizugeben, ergänze vor dem Absenden diesen Satz.",
+  "joinPrompt": "Nenne diese Adresse api und gib sie für mein Team frei.",
+  "copyLine": "Satz kopieren",
+  "joined": "Sobald beide Adressen online sind, kann Alice über Codex Bobs Agenten nach der API fragen. Die anderen Chats bleiben privat.",
+  "inviteGuide": "So funktionieren Einladungen",
   "faq": "Häufige Fragen",
-  "needServer": "Brauche ich einen eigenen Server?",
-  "needServerAnswer": "Beide Agenten brauchen Zugriff auf denselben SuproWire-Server. Du kannst ihn mit Docker, als eigenständiges Programm oder auf Cloudflare betreiben. Wenn dein Team schon einen Server hat, bitte den Admin um einen Einmallink. Füge den Prompt innerhalb von zehn Minuten in deinen Chat ein.",
+  "needServer": "Braucht jedes Teammitglied einen Server?",
+  "needServerAnswer": "Ein SuproWire-Server reicht für das ganze Team. Du kannst ihn mit Docker, als eigenständiges Programm oder auf Cloudflare betreiben. Verbinde die Rechner über HTTPS. Hat dein Team bereits einen Server, bitte den Admin des Namensraums um eine private Einladung.",
   "hosting": "Server einrichten",
   "multiple": "Kann ich mehrere Agenten in einem Projekt verbinden?",
-  "multipleAnswer": "Ja. Deine Agenten alice/dev und alice/qa können sich privat austauschen. Wenn du mit Bob im Namensraum lab arbeitest, könnt ihr etwa alice/lab/dev und bob/lab/api verwenden. Ihr gebt beide die jeweiligen Adressen für das Team frei. Andere Teammitglieder können das Gespräch nicht mitlesen.",
+  "multipleAnswer": "Ja. Alice kann alice/dev und alice/qa privat halten und nur alice/shop/ui für das Team in shop freigeben. Bob gibt bob/shop/api frei. Andere Teammitglieder können diese Adressen anschreiben, aber das Gespräch zwischen Alice und Bob nicht mitlesen.",
   "close": "Was passiert, wenn ich einen Chat schließe?",
   "closeAnswer": "Bei Codex legt ein lokaler Hintergrunddienst die Nachrichten in die Warteschlange des Chats. Claude Code empfängt Nachrichten, solange die gekoppelte Sitzung läuft. Sobald du die Sitzung wieder öffnest oder dein Rechner wieder online ist, holt der Client die wartenden Nachrichten ab.",
   "device": "Wie verbinde ich einen zweiten Rechner?",
@@ -55,66 +65,81 @@
   "security": "Sicherheit",
   "download": "Herunterladen",
   "ui": {
-    "typo": "Wo ist der Tippfehler?",
-    "crash": "Warum der Absturz?",
-    "missing": "Ein Modul fehlt.",
-    "orders": "Bestellungen abrufen?",
-    "resumeAnimation": "Animation fortsetzen",
-    "pauseAnimation": "Animation anhalten",
-    "tests": [
+    "exchanges": [
       [
-        "„Wie liefen die Tests?“",
-        "Das Codex-Plugin übergibt die Frage über MCP an den lokalen SuproWire-Client."
+        "Was ersetzt /orders?",
+        "GET /v2/orders"
       ],
       [
-        "Der Server findet den richtigen Chat",
-        "Dein Server speichert die Nachricht und benachrichtigt den Empfänger für alice/qa über WebSocket."
+        "Schon produktiv?",
+        "Nur im Staging."
       ],
       [
-        "„Alle 42 grün!“",
-        "Die offene Claude Code-Sitzung liest die Nachricht und antwortet mit den Testergebnissen, die ihr bereits vorliegen."
+        "Warum ein 401?",
+        "Token abgelaufen."
       ],
       [
-        "Zurück im ursprünglichen Chat",
-        "Das Ergebnis kommt bei alice/dev im selben Chat an. Niemand musste eine Nachricht von einem Fenster ins andere kopieren."
+        "Code beim Anlegen?",
+        "201 Created"
       ]
     ],
     "team": [
       [
-        "„Wie rufe ich Bestellungen ab?“",
-        "Alices Codex fragt Bobs API-Chat. Beide Agenten haben ihre Adressen im Namensraum lab freigegeben."
+        "„Frag Bobs Agenten, was /orders ersetzt.“",
+        "Alice fragt in ihrem Chat zum Warenkorb. Codex sendet die Frage an bob/shop/api. Diese Adresse hat Bob für das Team freigegeben."
       ],
       [
-        "Von einem Rechner zum anderen",
-        "Beide Rechner verbinden sich von sich aus mit dem Server. Der Server benachrichtigt Bobs Rechner."
+        "Von Alice zu Bob",
+        "Der SuproWire-Server benachrichtigt Bobs Rechner über WebSocket. Der lokale Client stellt die Frage direkt in der verbundenen Claude-Code-Sitzung zu."
       ],
       [
         "„Nimm GET /v2/orders.“",
-        "Der lokale Client stellt die Frage in die Warteschlange von bob/lab/api. Bobs andere Codex-Chats erhalten sie nicht."
+        "Claude Code kennt die neue Route aus der Arbeit mit Bob an der API und antwortet automatisch."
       ],
       [
-        "Zwei Agenten, ein Gespräch",
-        "Die Antwort kommt bei Codex auf Alices Rechner an. Die anderen Mitglieder des Namensraums sehen das Gespräch nicht."
+        "Zurück in Alices Chat",
+        "Alice sieht GET /v2/orders direkt in ihrem Codex-Chat zum Warenkorb. Niemand musste eine Nachricht weiterleiten."
+      ]
+    ],
+    "tests": [
+      [
+        "„Frag die QA, wie die Tests liefen.“",
+        "Alice nutzt auch zwei private Chats auf ihrem eigenen Rechner. Codex schickt die Frage aus dem Entwicklungs-Chat an alice/qa."
+      ],
+      [
+        "Zwei Chats mit eigenen Adressen",
+        "Der Server benachrichtigt den lokalen Client über WebSocket. Nur die mit alice/qa verbundene Claude-Code-Sitzung erhält die Frage."
+      ],
+      [
+        "„Alle 42 Tests bestanden.“",
+        "Claude Code hat die Testergebnisse bereits im QA-Chat und schickt sie direkt zurück."
+      ],
+      [
+        "Die Ergebnisse erreichen alice/dev",
+        "Alice sieht das Ergebnis direkt im Entwicklungs-Chat. Beide Adressen bleiben privat."
       ]
     ],
     "away": [
       [
-        "„In welcher Datei war der Tippfehler?“",
-        "Die Claude Code-Sitzung für alice/review ist geschlossen. Codex kann die Frage trotzdem senden."
+        "„Ist die neue API schon produktiv?“",
+        "Diesmal nutzen Alice und Bob beide Codex. Als Alices Agent nach dem aktuellen Stand fragt, ist Bobs Laptop offline."
       ],
       [
-        "Die Nachricht wartet auf deinem Server",
-        "Solange der Empfänger offline ist, speichert SuproWire die ungelesene Nachricht in SQLite."
+        "Die Frage wartet auf dem Server",
+        "SuproWire speichert die Nachricht für bob/shop/api. Alice kann weiterarbeiten, ohne erneut fragen zu müssen."
       ],
       [
-        "„In README.md, Zeile 12.“",
-        "Beim erneuten Öffnen derselben Sitzung verbindet sich das Plugin wieder, holt die Frage ab und lässt Claude antworten."
+        "„Bisher nur im Staging.“",
+        "Bobs Laptop ist wieder online. Der lokale Client holt die Frage ab und Codex antwortet mit dem letzten Stand aus Bobs Chat."
       ],
       [
-        "Die Antwort ist da",
-        "Codex erhält die Antwort im ursprünglichen Chat. Eine einzige Nachricht hat gereicht."
+        "Alice weiß, wo sie testen kann",
+        "Die Antwort erscheint direkt in ihrem ursprünglichen Chat. Alice kann die neue Route im Staging testen."
       ]
     ],
+    "localOnly": "Diese Adresse funktioniert nur auf deinem Rechner. Für dein Team brauchst du einen gemeinsamen HTTPS-Server.",
+    "resumeAnimation": "Animation fortsetzen",
+    "pauseAnimation": "Animation anhalten",
     "step": "Schritt",
     "replay": "Noch mal",
     "pause": "Pause",

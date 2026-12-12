@@ -29,14 +29,11 @@ function animateConversation() {
   const answer = art.querySelector('.answer > span');
   const codex = art.querySelector('.codex .reaction');
   const claude = art.querySelector('.claude .reaction');
-  const messages = [
-    { ask: question.textContent, reply: answer.textContent, claude: 'happy', codex: 'delighted' },
-    { ask: ui.typo, reply: 'README.md:12',
-      claude: 'wink', codex: 'happy', offline: true },
-    { ask: ui.crash, reply: ui.missing,
-      claude: 'puzzled', codex: 'surprised' },
-    { ask: ui.orders, reply: 'GET /v2/orders',
-      claude: 'thinking', codex: 'wink' }
+  const reactions = [
+    { claude: 'happy', codex: 'delighted' },
+    { claude: 'wink', codex: 'happy', offline: true },
+    { claude: 'puzzled', codex: 'surprised' },
+    { claude: 'thinking', codex: 'wink' }
   ];
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   let index = 0;
@@ -45,12 +42,13 @@ function animateConversation() {
 
   function showMessage(i) {
     index = i;
-    const message = messages[i];
-    question.textContent = message.ask;
-    answer.textContent = message.reply;
-    codex.setAttribute('href', '#' + message.codex);
-    claude.setAttribute('href', '#' + message.claude);
-    art.classList.toggle('offline', Boolean(message.offline));
+    const reaction = reactions[i];
+    const [ask, reply] = ui.exchanges[i];
+    question.textContent = ask;
+    answer.textContent = reply;
+    codex.setAttribute('href', '#' + reaction.codex);
+    claude.setAttribute('href', '#' + reaction.claude);
+    art.classList.toggle('offline', Boolean(reaction.offline));
   }
 
   function playback() {
@@ -70,7 +68,7 @@ function animateConversation() {
 
   // The question text keeps the same beat even when the server holds a message.
   question.addEventListener('animationiteration', () => {
-    showMessage((index + 1) % messages.length);
+    showMessage((index + 1) % reactions.length);
   });
   motion.addEventListener('click', () => {
     paused = !paused;
@@ -88,9 +86,9 @@ function animateConversation() {
 animateConversation();
 
 const scenarios = [
-  { peer: 'alice/qa', story: ui.tests },
-  { peer: 'bob/lab/api', story: ui.team },
-  { peer: 'alice/review', offline: true, story: ui.away }
+  { from: 'alice/shop/ui', peer: 'bob/shop/api', owner: 'Bob', tool: 'Claude Code', story: ui.team },
+  { from: 'alice/dev', peer: 'alice/qa', owner: 'Alice', tool: 'Claude Code', story: ui.tests },
+  { from: 'alice/shop/ui', peer: 'bob/shop/api', owner: 'Bob', tool: 'Codex', story: ui.away, offline: true }
 ];
 
 const choices = document.querySelectorAll('.scenarios button');
@@ -144,10 +142,12 @@ function showStep(index, playing) {
 function showScenario(index, playing) {
   scene = scenarios[index];
   choices.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
-  const codex = index === 1;
-  document.querySelector('.diagram .node code').textContent = codex ? 'alice/lab/dev' : 'alice/dev';
-  peer.querySelector('strong').textContent = codex ? 'Codex' : 'Claude Code';
-  peer.querySelector('img').src = '/assets/marks/' + (codex ? 'codex' : 'claude') + '-color.svg';
+  document.querySelector('.diagram .node code').textContent = scene.from;
+  peer.querySelector('strong').textContent = scene.tool;
+  peer.querySelector('img').src = '/assets/marks/' + (scene.tool === 'Codex' ? 'codex' : 'claude') + '-color.svg';
+  const portrait = peer.querySelector('.owner');
+  portrait.src = '/assets/' + scene.owner.toLowerCase() + '.svg';
+  portrait.alt = scene.owner;
   showStep(0, playing);
 }
 
@@ -168,7 +168,7 @@ function serverOrigin(value) {
     // Reject shorthand IPv4, octal, or other silent changes of destination.
     const host = value.slice(value.indexOf('://') + 3).replace(/(:\d+)?\/?$/, '');
     if (host.toLowerCase() !== url.hostname && !host.startsWith('[')) return null;
-    return url.origin;
+    return { origin: url.origin, loopback };
   } catch {
     return null;
   }
@@ -177,32 +177,54 @@ function serverOrigin(value) {
 const input = document.querySelector('#origin');
 const snippet = document.querySelector('#snippet');
 const copy = document.querySelector('#copy-prompt');
-const feedback = document.querySelector('#feedback');
 const hint = document.querySelector('#hint');
 const hintText = hint.textContent;
-const copyText = copy.querySelector('span').textContent;
-let resetCopy;
 
-function resetFeedback() {
-  clearTimeout(resetCopy);
-  feedback.textContent = '';
-  copy.querySelector('use').setAttribute('href', '#copy');
-  copy.querySelector('span').textContent = copyText;
+function enableCopy(button, feedback, success = '') {
+  const source = document.getElementById(button.getAttribute('aria-controls'));
+  const label = button.querySelector('span');
+  const icon = button.querySelector('use');
+  const initial = label.textContent;
+  let timer;
+  function reset() {
+    clearTimeout(timer);
+    feedback.textContent = '';
+    icon.setAttribute('href', '#copy');
+    label.textContent = initial;
+  }
+  button.addEventListener('click', async () => {
+    reset();
+    try {
+      await navigator.clipboard.writeText(source.textContent);
+      icon.setAttribute('href', '#check');
+      label.textContent = ui.copied;
+      feedback.textContent = success;
+    } catch {
+      window.getSelection().selectAllChildren(source);
+      feedback.textContent = ui.manualCopy;
+    }
+    timer = setTimeout(reset, 4500);
+  });
+  return reset;
 }
+const resetFeedback = enableCopy(copy, document.querySelector('#feedback'), ui.paste);
+document.querySelectorAll('.example').forEach(example => {
+  enableCopy(example.querySelector('button'), example.querySelector('[role=status]'));
+});
 
 function updatePrompt() {
   resetFeedback();
   const docker = document.querySelector('[name="mode"]:checked').value === 'docker';
   document.querySelector('#docker').hidden = !docker;
   document.querySelector('#remote').hidden = docker;
-  const server = docker ? 'http://127.0.0.1:8787' : serverOrigin(input.value.trim());
+  const server = serverOrigin(docker ? 'http://127.0.0.1:8787' : input.value.trim());
   const invalid = !server && input.value.length > 0;
   input.setAttribute('aria-invalid', String(invalid));
-  hint.textContent = invalid ? ui.invalid : hintText;
+  hint.textContent = invalid ? ui.invalid : server?.loopback ? ui.localOnly : hintText;
   copy.disabled = !server;
 
   const address = document.createElement('span');
-  address.textContent = server || ui.serverURL;
+  address.textContent = server?.origin || ui.serverURL;
   const instructions = [
     ui.follow,
     docker && ui.install,
@@ -215,20 +237,6 @@ function updatePrompt() {
 
 document.querySelectorAll('[name="mode"]').forEach(radio => radio.addEventListener('change', updatePrompt));
 input.addEventListener('input', updatePrompt);
-copy.addEventListener('click', async () => {
-  resetFeedback();
-  try {
-    await navigator.clipboard.writeText(snippet.textContent);
-    copy.querySelector('use').setAttribute('href', '#check');
-    copy.querySelector('span').textContent = ui.copied;
-    feedback.textContent = ui.paste;
-  } catch {
-    const selection = window.getSelection();
-    selection.selectAllChildren(snippet);
-    feedback.textContent = ui.manualCopy;
-  }
-  resetCopy = setTimeout(resetFeedback, 4500);
-});
 updatePrompt();
 
 // Keep previews and self-hosted copies out of the public site's traffic.

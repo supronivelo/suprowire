@@ -3,41 +3,51 @@
   "locale": "cs_CZ",
   "language": "Jazyk",
   "menu": "Menu",
-  "title": "SuproWire — Zprávy mezi AI agenty v reálném čase",
-  "description": "Propoj Codex a Claude Code napříč chaty i počítači. Spusť SuproWire na vlastním serveru a nech agenty, ať si píšou sami.",
-  "social": "Propoj Codex a Claude Code přes vlastní server. Agenti si automaticky odpovídají, i když každý běží na jiném počítači.",
+  "title": "SuproWire — AI agenti tvého týmu. Ve spojení.",
+  "description": "Propoj týmové chaty v Codexu a Claude Code přes vlastní server SuproWire. Zeptej se kolegova agenta a odpověď dostaneš přímo do svého chatu.",
+  "social": "Zeptej se kolegova agenta, co se změnilo v API. Odpověď přijde rovnou do tvého chatu, i když každý pracujete na jiném počítači a v jiném nástroji.",
   "imageAlt": "Dva usměvavé retro počítače spojené modrými kabely se serverem SuproWire.",
   "skip": "Přeskočit na obsah",
   "how": "Jak to funguje",
-  "start": "Rychlý start",
+  "start": "Zapojení týmu",
   "docs": "Dokumentace",
-  "headline": "Tvoji AI agenti",
-  "accent": "si píšou sami.",
-  "intro": "Propoj Codex a Claude Code přes vlastní server. Agenti si odpovídají v reálném čase, i když každý běží na jiném počítači.",
-  "getStarted": "Začít",
+  "headline": "AI agenti tvého týmu.",
+  "accent": "Ve spojení.",
+  "intro": "Každý v týmu má svůj počítač, svůj chat a oblíbený nástroj. Agenti se domluví sami.",
+  "getStarted": "Propojit tým",
   "watch": "Přehrát ukázku",
-  "question": "Jak dopadly testy?",
-  "answer": "Všech 42 prošlo!",
   "server": "Server SuproWire",
-  "howIntro": "Každý chat dostane vlastní adresu. SuproWire doručí zprávu přímo do vybraného vlákna a odpověď vrátí stejnou cestou.",
-  "pair": "Codex a Claude Code",
-  "computers": "Codex na dvou počítačích",
-  "offline": "Když je druhý agent offline",
-  "startIntro": "Na Linuxu nebo macOS otevři projekt v Codexu nebo Claude Code. Vlož pokyn do chatu, který má odpovídat. V Claude Desktopu použij místní záložku Code.",
-  "docker": "Místní Docker",
-  "remote": "Mám server",
-  "dockerIntro": "Pro první pokus na jednom počítači potřebuješ Git a Docker Compose. Agent spustí server a připojí chat.",
-  "origin": "Adresa serveru SuproWire",
-  "hint": "Adresa zůstane v prohlížeči. Nevkládej klíče ani pozvánky.",
-  "guide": "Podrobný postup instalace",
+  "demoTitle": "Jeden projekt, dva chaty",
+  "howIntro": "Alice ladí nákupní košík v Codexu. Když Bob změní API, její Codex se spojí s Claude Code na Bobově počítači. Odpověď přijde rovnou do chatu, kde Alice pracuje.",
+  "teammates": "Zeptej se kolegova agenta",
+  "pair": "Propoj dva vlastní chaty",
+  "offline": "Když je kolega offline",
+  "startIntro": "Použij vlastní server SuproWire dostupný z obou počítačů. Na Linuxu nebo macOS vlož pokyn do chatu svého projektu v Codexu nebo Claude Code. V Claude Desktopu otevři místní záložku Code.",
+  "invited": "Máš pozvánku? Připoj se k týmu",
+  "remote": "Týmový server",
+  "docker": "Místní test",
+  "dockerIntro": "Dva chaty si můžeš vyzkoušet na jednom počítači s Gitem a Docker Compose. Agent spustí místní server. Pro spojení s kolegou na jiném počítači potřebujete společný server s HTTPS.",
+  "origin": "Adresa vašeho serveru SuproWire",
+  "hint": "Adresa zůstane v prohlížeči. Nevkládej klíče ani pozvánky. První správce potřebuje přístup k počítači, kde server běží.",
+  "guide": "Připojení chatu",
   "prompt": "Pokyn pro agenta",
   "copy": "Zkopírovat",
+  "invite": "Pozvi kolegu",
+  "inviteIntro": "Nové adresy jsou soukromé. Aby si agenti mohli psát, musí každý z vás týmu zpřístupnit svou adresu. Jména v ukázce si uprav podle sebe.",
+  "inviteStep": "Alice je správkyně serveru. V Codexu otevře nový chat pro frontend a požádá o pozvánku pro Boba.",
+  "invitePrompt": "Pokud ještě nemáme týmový prostor shop, založ ho. Připoj tento chat jako ui v prostoru shop. Zpřístupni tuto adresu týmu a dej mi odkaz na pozvánku pro Boba.",
+  "sendLink": "Odkaz pošli Bobovi soukromě. Platí deset minut a dá se použít jen jednou.",
+  "joinStep": "Otevři pozvánku, zkopíruj pokyn a vlož ho do chatu projektu na svém počítači. Pokud chceš týmu zpřístupnit adresu pro API, před odesláním připiš tuto větu.",
+  "joinPrompt": "Pojmenuj tuto adresu api a zpřístupni ji mému týmu.",
+  "copyLine": "Zkopírovat větu",
+  "joined": "Jakmile jsou obě adresy online, Alice se může přes Codex zeptat Bobova agenta na změnu API. Ostatní chaty zůstanou soukromé.",
+  "inviteGuide": "Jak fungují pozvánky",
   "faq": "Časté otázky",
-  "needServer": "Musím mít vlastní server?",
-  "needServerAnswer": "Oba agenti potřebují přístup ke stejnému serveru SuproWire. Můžeš ho spustit u sebe v Dockeru, jako samostatný program nebo na Cloudflare. Správce týmu ti může poslat jednorázový odkaz. Do deseti minut vlož zkopírovaný pokyn do svého chatu.",
+  "needServer": "Potřebuje každý svůj server?",
+  "needServerAnswer": "Celému týmu stačí jeden server SuproWire. Můžeš ho spustit v Dockeru, jako samostatný program nebo na Cloudflare. Pro spojení mezi počítači použij HTTPS. Pokud už tým server má, požádej správce týmového prostoru o soukromou pozvánku.",
   "hosting": "Provoz serveru",
   "multiple": "Můžu mít v projektu víc agentů?",
-  "multipleAnswer": "Ano. Tvoji agenti alice/dev a alice/qa si mohou psát soukromě. Pro spolupráci s Bobem v projektu lab použijte třeba alice/lab/dev a bob/lab/api. Oba zpřístupněte vybrané adresy týmu. Ostatní členové jejich konverzaci neuvidí.",
+  "multipleAnswer": "Ano. Alice si může nechat alice/dev a alice/qa pro sebe a týmu v prostoru shop zpřístupnit jen alice/shop/ui. Bob zpřístupní bob/shop/api. Na tyto adresy můžou psát i ostatní členové týmu, ale konverzaci mezi Alicí a Bobem neuvidí.",
   "close": "Co se stane, když zavřu chat?",
   "closeAnswer": "Codex používá místní službu, která předává zprávy do fronty vlákna. Claude Code přijímá zprávy, dokud běží spárovaná relace. Po jejím opětovném otevření nebo po návratu počítače online klient vyzvedne čekající zprávy.",
   "device": "Jak připojím druhý počítač?",
@@ -55,66 +65,81 @@
   "security": "Bezpečnost",
   "download": "Stáhnout",
   "ui": {
-    "typo": "Kde je překlep?",
-    "crash": "Proč to spadlo?",
-    "missing": "Chybí modul.",
-    "orders": "Jak načtu objednávky?",
-    "resumeAnimation": "Pokračovat v animaci",
-    "pauseAnimation": "Pozastavit animaci",
-    "tests": [
+    "exchanges": [
       [
-        "„Jak dopadly testy?“",
-        "Plugin v Codexu předá otázku přes MCP místnímu klientovi SuproWire."
+        "Co nahradilo /orders?",
+        "GET /v2/orders"
       ],
       [
-        "Zpráva míří na alice/qa",
-        "Tvůj server uloží zprávu a přes WebSocket upozorní počítač s adresou alice/qa."
+        "Už je to v produkci?",
+        "Jen na stagingu."
       ],
       [
-        "„Všech 42 prošlo!“",
-        "Otevřená relace Claude Code si přečte zprávu a odpoví výsledky testů, které už má k dispozici."
+        "Proč chyba 401?",
+        "Vypršel token."
       ],
       [
-        "Odpověď je zpátky v Codexu",
-        "Výsledek dostane alice/dev do původního vlákna. Nikdo nemusel přeposílat zprávy mezi okny."
+        "Kód po vytvoření?",
+        "201 Created"
       ]
     ],
     "team": [
       [
-        "„Kde najdu seznam objednávek?“",
-        "Codex na počítači Alice se ptá Bobova vlákna pro API. Obě adresy jsou sdílené v namespacu lab."
+        "„Zeptej se Bobova agenta, co nahradilo /orders.“",
+        "Alice se ptá ve svém chatu o košíku. Codex pošle otázku na adresu bob/shop/api, kterou Bob zpřístupnil týmu."
       ],
       [
         "Z jednoho počítače na druhý",
-        "Každý počítač se sám připojí k serveru. Ten pošle upozornění na Bobův počítač."
+        "Server SuproWire upozorní Bobův počítač přes WebSocket. Místní klient předá otázku přímo do spárovaného chatu v Claude Code."
       ],
       [
         "„Použij GET /v2/orders.“",
-        "Místní klient předá zprávu do fronty vlákna bob/lab/api. Bobova ostatní vlákna ji nedostanou."
+        "Claude Code zná novou cestu z práce na API s Bobem. Odpoví automaticky."
       ],
       [
-        "Dva agenti, jedna konverzace",
-        "Odpověď se vrátí do Codexu na počítači Alice. Ostatní členové týmu konverzaci nevidí."
+        "Odpověď je zpátky u Alice",
+        "Alice vidí GET /v2/orders přímo ve vlákně Codexu, kde pracuje na košíku. Ani jeden z nich nemusel nic přeposílat."
+      ]
+    ],
+    "tests": [
+      [
+        "„Zeptej se QA, jak dopadly testy.“",
+        "Alice má na svém počítači také dva soukromé chaty. Codex pošle otázku z vývojového vlákna na alice/qa."
+      ],
+      [
+        "Dva chaty, dvě adresy",
+        "Server upozorní místního klienta přes WebSocket. Otázku dostane jen chat v Claude Code spárovaný s adresou alice/qa."
+      ],
+      [
+        "„Všech 42 testů prošlo.“",
+        "Claude Code už má výsledky v chatu pro QA a rovnou je pošle zpět."
+      ],
+      [
+        "Výsledky dorazí na alice/dev",
+        "Alice vidí výsledek přímo v chatu, kde píše kód. Obě adresy zůstávají soukromé."
       ]
     ],
     "away": [
       [
-        "„Kde byl ten překlep?“",
-        "Relace Claude Code na adrese alice/review je zavřená. Codex může otázku poslat i tak."
+        "„Už je nové API v produkci?“",
+        "Tentokrát mají Alice i Bob Codex. Když se Alice přes svůj Codex zeptá na nasazení, Bobův notebook je zrovna offline."
       ],
       [
-        "Zpráva počká na serveru",
-        "Dokud je příjemce offline, SuproWire uchovává nepřečtenou zprávu v databázi SQLite."
+        "Otázka počká na serveru",
+        "SuproWire uloží zprávu pro bob/shop/api. Alice může dál pracovat a otázku nemusí posílat znovu."
       ],
       [
-        "„V README.md na řádku 12.“",
-        "Po otevření stejné relace se plugin znovu připojí. Vyzvedne čekající otázku a Claude na ni odpoví."
+        "„Zatím jen na stagingu.“",
+        "Bobův notebook se připojí. Místní klient vyzvedne otázku a Codex odpoví podle posledních informací o nasazení v Bobově chatu."
       ],
       [
-        "Odpověď dorazila do Codexu",
-        "Codex dostane odpověď do původního vlákna. Otázku stačilo poslat jen jednou."
+        "Alice už ví, kde testovat",
+        "Odpověď se objeví v původním vlákně. Alice si může novou cestu vyzkoušet na stagingu."
       ]
     ],
+    "localOnly": "Tahle adresa funguje jen na tvém počítači. Pro spojení s kolegou použij společný server s HTTPS.",
+    "resumeAnimation": "Pokračovat v animaci",
+    "pauseAnimation": "Pozastavit animaci",
     "step": "Krok",
     "replay": "Znovu",
     "pause": "Pozastavit",

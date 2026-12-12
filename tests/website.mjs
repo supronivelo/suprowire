@@ -15,6 +15,13 @@ const routes = { en: '/', cs: '/cs', de: '/de' };
 const page = lang => readFileSync(join(out, lang === 'en' ? 'index.html' : lang + '.html'), 'utf8');
 const digest = file => createHash('sha256').update(readFileSync(join(out, file))).digest('hex').slice(0, 12);
 
+test('the English introduction uses the team headline and subheading verbatim', () => {
+  const html = page('en');
+  const heading = html.match(/<h1>(.*?)<\/h1>/)[1].replace(/<[^>]+>/g, '');
+  assert.equal(heading, 'Your team’s AI agents. Connected.');
+  assert.ok(html.includes('<p>Let your coding agents collaborate across people, machines and tools.</p>'));
+});
+
 for (const [lang, path] of Object.entries(routes)) {
   test(path + ' contains localized HTML and sharing metadata without executing JavaScript', () => {
     const html = page(lang);
@@ -36,6 +43,30 @@ for (const [lang, path] of Object.entries(routes)) {
     for (const tag of ['property="og:image"', 'name="twitter:image"']) {
       assert.ok(html.includes(`${tag} content="${origin}/${image}?v=${digest(image)}"`));
     }
+  });
+
+  test(path + ' introduces the two teammates and their addresses before any animation', () => {
+    const html = page(lang);
+    const { exchanges, team, tests, away } = JSON.parse(html.match(/id="messages">(.+?)<\/script>/)[1]);
+    assert.equal(exchanges.length, 4);
+    for (const line of exchanges[0]) assert.ok(html.includes(`<span>${line}</span>`));
+    assert.ok(html.includes(`<h3 id="caption">${team[0][0]}</h3>`));
+    assert.ok(html.includes(`<p id="detail">${team[0][1]}</p>`));
+    assert.ok(team[2][0].includes(exchanges[0][1]));
+    for (const story of [team, tests, away]) assert.equal(story.length, 4);
+    for (const [name, address] of [['alice', 'ui'], ['bob', 'api']]) {
+      const asset = 'assets/' + name + '.svg';
+      assert.ok(readFileSync(join(out, asset), 'utf8').startsWith('<svg'));
+      assert.ok(html.includes(`src="/${asset}"`));
+      const mailbox = `<code>${name}/shop/${address}</code>`;
+      assert.ok(html.split('<figure id="demo"')[1].split('</figure>')[0].includes(mailbox));
+      assert.ok(html.split('<section class="wrap" id="invite">')[1].includes(mailbox));
+    }
+    assert.match(html, /name="mode" value="remote" checked/);
+    assert.match(html, /name="mode" value="docker"/);
+    assert.match(html, /href="#join"/);
+    assert.match(html, /id="invite-prompt">[^<]*shop[^<]*Bob/);
+    assert.match(html, /id="join-prompt">[^<]*\bapi\b/);
   });
 }
 

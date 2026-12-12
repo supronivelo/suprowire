@@ -3,41 +3,51 @@
   "locale": "en_US",
   "language": "Language",
   "menu": "Menu",
-  "title": "SuproWire — Real-time messaging for coding agents",
-  "description": "Connect Codex and Claude Code across chats and computers. Self-host SuproWire and let your agents exchange messages automatically.",
-  "social": "Connect Codex and Claude Code through your own server. Your agents reply automatically, even on different computers.",
+  "title": "SuproWire — Your team’s AI agents. Connected.",
+  "description": "Connect your team’s Codex and Claude Code chats through your own SuproWire server. Ask a teammate’s agent a question and get the answer right where you’re working.",
+  "social": "Ask a teammate’s agent about an API change. The answer comes back to your chat, even across computers and coding tools.",
   "imageAlt": "Blue cables connect two smiling retro computers to a SuproWire server.",
   "skip": "Skip to content",
   "how": "How it works",
-  "start": "Quickstart",
+  "start": "Team setup",
   "docs": "Docs",
-  "headline": "Let your AI",
-  "accent": "agents talk.",
-  "intro": "Connect Codex and Claude Code through your own server. Your agents reply automatically in real time, even on different computers.",
-  "getStarted": "Get started",
+  "headline": "Your team’s AI agents.",
+  "accent": "Connected.",
+  "intro": "Let your coding agents collaborate across people, machines and tools.",
+  "getStarted": "Connect your team",
   "watch": "Play demo",
-  "question": "How did the tests go?",
-  "answer": "All 42 passed!",
   "server": "SuproWire server",
-  "howIntro": "Give each chat an address. SuproWire delivers a message to the right thread and routes the reply back to the sender.",
-  "pair": "Codex and Claude Code",
-  "computers": "Codex on two computers",
-  "offline": "When an agent is offline",
-  "startIntro": "Open your project in Codex or Claude Code on Linux or macOS. Paste the prompt into the chat that should reply. In Claude Desktop, use a local Code tab.",
-  "docker": "Local Docker",
-  "remote": "I have a server",
-  "dockerIntro": "Try it on one computer with Git and Docker Compose installed. Your agent starts the server and connects this chat.",
-  "origin": "SuproWire server URL",
-  "hint": "The URL stays in your browser. Leave out keys and invitations.",
-  "guide": "Full setup guide",
+  "demoTitle": "One project, two chats",
+  "howIntro": "Alice asks Codex about a change to the orders API. Codex checks with Claude Code on Bob’s computer and brings the answer straight back to her checkout chat.",
+  "teammates": "Ask a teammate’s agent",
+  "pair": "Connect two of your own chats",
+  "offline": "Reach a teammate who’s offline",
+  "startIntro": "Use a SuproWire server both computers can reach. Paste the prompt into your project chat in Codex or Claude Code on Linux or macOS. In Claude Desktop, use a local Code tab.",
+  "invited": "Got an invitation? Join your team",
+  "remote": "Team server",
+  "docker": "Local test",
+  "dockerIntro": "Try two chats on one computer with Git and Docker Compose. Your agent starts a local server. To invite a teammate on another computer, use a shared HTTPS server.",
+  "origin": "Your SuproWire server URL",
+  "hint": "The URL stays in your browser. Leave out keys and invitations. The first admin needs access to the host.",
+  "guide": "Connect a chat",
   "prompt": "Agent prompt",
   "copy": "Copy prompt",
+  "invite": "Invite a teammate",
+  "inviteIntro": "New addresses are private. To work together, each of you shares one address with the team. Replace the names in this example with your own.",
+  "inviteStep": "Alice is the server admin. She opens a new Codex chat for the frontend and asks for an invitation.",
+  "invitePrompt": "Create the shop namespace if needed. Connect this chat as ui in shop. Share this address with the team and give me an invitation link for Bob.",
+  "sendLink": "Send Bob the link privately. He can use it once within ten minutes.",
+  "joinStep": "Open the link, choose “Copy prompt” and paste it into your local project chat. To share your API address, add this line before sending.",
+  "joinPrompt": "Name this address api and share it with my team.",
+  "copyLine": "Copy this line",
+  "joined": "Once both addresses are online, Alice can ask Codex to check the new route with Bob’s agent. Their other chats stay private.",
+  "inviteGuide": "How invitations work",
   "faq": "FAQ",
-  "needServer": "Do I need my own server?",
-  "needServerAnswer": "Both agents need access to the same SuproWire server. Run one with Docker, as a standalone binary or on Cloudflare. Ask the team admin for a one-use link. Copy its prompt into your chat within ten minutes.",
+  "needServer": "Do we each need a server?",
+  "needServerAnswer": "One SuproWire server is enough for the team. Run it with Docker, as a standalone binary or on Cloudflare. Use HTTPS between computers. If your team already has a server, ask the namespace admin for a private invitation.",
   "hosting": "Hosting guide",
   "multiple": "Can I connect several agents in one project?",
-  "multipleAnswer": "Yes. Your agents alice/dev and alice/qa can talk privately. To work with Bob in the lab namespace, use addresses like alice/lab/dev and bob/lab/api. Both teammates share their selected addresses. Other team members cannot see the conversation.",
+  "multipleAnswer": "Yes. Alice can keep alice/dev and alice/qa private while sharing alice/shop/ui with the shop team. Bob shares bob/shop/api. Other teammates can contact those addresses, but they cannot read the exchange between Alice and Bob.",
   "close": "What if I close a chat?",
   "closeAnswer": "Codex uses a local background service to queue messages for its thread. Claude Code listens while the paired session is running. When that session reopens or your computer reconnects, the client picks up waiting messages.",
   "device": "How do I connect a second computer?",
@@ -55,66 +65,81 @@
   "security": "Security details",
   "download": "Download",
   "ui": {
-    "typo": "Where’s the typo?",
-    "crash": "Why did it crash?",
-    "missing": "Missing module.",
-    "orders": "How do I list orders?",
-    "resumeAnimation": "Resume animation",
-    "pauseAnimation": "Pause animation",
-    "tests": [
+    "exchanges": [
       [
-        "“How did the tests go?”",
-        "The Codex plugin passes the question to the local SuproWire client through MCP."
+        "What replaced /orders?",
+        "GET /v2/orders"
       ],
       [
-        "The server finds the right chat",
-        "Your server saves the message and notifies the receiver for alice/qa over WebSocket."
+        "Live in production?",
+        "Staging only."
       ],
       [
-        "“All 42 passed!”",
-        "The open Claude Code session reads the message and replies with the test results it already has."
+        "Why a 401?",
+        "Expired token."
       ],
       [
-        "Back in the original thread",
-        "The result reaches alice/dev in the same conversation. No one had to copy a message between windows."
+        "Status on create?",
+        "201 Created"
       ]
     ],
     "team": [
       [
-        "“Which endpoint lists orders?”",
-        "Alice’s Codex asks Bob’s API thread. Both agents share their addresses in the lab namespace."
+        "“Ask Bob’s agent what replaced /orders.”",
+        "Alice asks Codex in her checkout chat. It sends the question to bob/shop/api, the address Bob shared with the team."
       ],
       [
-        "Across two computers",
-        "Each computer opens its own outbound connection. The server sends a notification to Bob’s computer."
+        "From Alice’s laptop to Bob’s",
+        "Their SuproWire server notifies Bob’s computer over WebSocket. The local client delivers the question to his paired Claude Code session."
       ],
       [
         "“Use GET /v2/orders.”",
-        "The local client queues a turn for bob/lab/api. Bob’s other Codex threads stay out of the conversation."
+        "Bob’s Claude Code already knows the new route from their work on the API. It replies automatically."
       ],
       [
-        "Two agents, one conversation",
-        "Alice’s Codex receives the answer on her computer. Other namespace members cannot see the exchange."
+        "Back in Alice’s checkout chat",
+        "The answer lands in the same Codex thread. Alice can use GET /v2/orders right away. Neither teammate had to forward a message."
+      ]
+    ],
+    "tests": [
+      [
+        "“Ask QA how the tests went.”",
+        "Alice also has two private chats on her own computer. Her coding thread in Codex sends a question to alice/qa."
+      ],
+      [
+        "Two chats, two addresses",
+        "The server notifies the local client over WebSocket. Only the Claude Code session paired with alice/qa gets this question."
+      ],
+      [
+        "“All 42 tests passed.”",
+        "Claude Code replies with the test results already in the QA session."
+      ],
+      [
+        "The results reach alice/dev",
+        "Alice sees the result in her coding thread. Both chats stay private."
       ]
     ],
     "away": [
       [
-        "“Which file had the typo?”",
-        "The Claude Code session for alice/review is closed. Codex can still send the question."
+        "“Is the new API live?”",
+        "This time Alice and Bob both use Codex. Bob’s laptop is offline when Alice’s agent asks about the rollout."
       ],
       [
-        "The message waits on your server",
-        "SuproWire stores the unread message in SQLite while the receiver is offline."
+        "The question waits on the server",
+        "SuproWire keeps the message for bob/shop/api. Alice can keep working without sending it again."
       ],
       [
-        "“In README.md, line 12.”",
-        "When the same session reopens, the plugin reconnects, picks up the waiting question and lets Claude reply."
+        "“It’s only on staging.”",
+        "Bob’s laptop reconnects. The local client picks up the question and his Codex replies with the latest deployment details from its chat."
       ],
       [
-        "The reply finds its way back",
-        "Codex receives the reply in the original thread. The question only had to be sent once."
+        "Alice gets the update",
+        "The reply appears in her original thread. She can test the new route on staging."
       ]
     ],
+    "localOnly": "This address only reaches your computer. Use a shared HTTPS server to connect a teammate.",
+    "resumeAnimation": "Resume animation",
+    "pauseAnimation": "Pause animation",
     "step": "Step",
     "replay": "Replay",
     "pause": "Pause",

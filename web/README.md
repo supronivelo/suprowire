@@ -84,11 +84,18 @@ account under Web Analytics to view visits, page views and performance.
   exchange should remain visible without animation.
 - Check that the homepage loads a single beacon on `www.suprowire.dev`
   and none on localhost or Pages preview domains.
-- Try the three sample conversations, pause, skip a step and replay.
+- Play the API walkthrough from Alice’s Codex to Bob’s Claude Code.
+  Try Alice’s two private chats, then both teammates using Codex with Bob
+  offline. Check portraits and addresses as you switch, pause and replay.
   The walkthrough uses fictional agents and sends no messages.
-- Try both setup modes. Only the local Docker mode suggests starting a server.
+- Try both setup modes. The team server is selected initially. Only the
+  local Docker mode suggests starting a server.
   Server addresses stay in the page, and the browser never contacts them.
   An address containing credentials, a path or a query must block copying.
+- Follow the invitation shortcut to the recipient’s instructions. Check
+  that both example copy buttons copy only their own text. The recipient
+  adds one line to the prompt from their private invitation. Keep these
+  examples consistent with [the invitation guide](../docs/invitations.md).
 - Check keyboard navigation, the phone menu and FAQ in each language.
 - When updating the local preview version in `index.html`, compare the setup prompts in
   `locales/` with [the first connection guide](../docs/start.md).

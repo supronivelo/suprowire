@@ -32,7 +32,9 @@ for origin in https://suprowire.pages.dev "$site"; do
     check_file "$origin/$asset?v=$digest" "$asset" 200
     check_file "$origin/$asset" "$asset" 200
   done
-  check_file "$origin/assets/server.svg" assets/server.svg 200
+  for asset in server alice bob; do
+    check_file "$origin/assets/$asset.svg" "assets/$asset.svg" 200
+  done
   check_file "$origin/README.md" 404.html 404
 done
 
