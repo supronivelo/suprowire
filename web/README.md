@@ -43,6 +43,14 @@ Cloudflare manages HTTPS and the following settings independently of the workflo
   with **Preserve query string** enabled. This keeps links such as `/?lang=cs`
   working and leaves `sn.suprowire.dev` untouched.
 
+## Web Analytics
+
+The homepage loads the Cloudflare Web Analytics beacon only on
+`https://www.suprowire.dev`. The token in `site.js` is the public site
+identifier from the Cloudflare snippet. Keep automatic injection off to
+avoid double counting. Select `www.suprowire.dev` in the Supro Nivelo
+account under Web Analytics to view visits, page views and performance.
+
 ## Preview checks
 
 - Watch the four opening exchanges in both languages. In the second one
@@ -51,6 +59,8 @@ Cloudflare manages HTTPS and the following settings independently of the workflo
   cables into their sockets. Pause and resume, then scroll away and back.
   With reduced motion or JavaScript disabled, the server and the first
   exchange should remain visible without animation.
+- Check that the homepage loads a single beacon on `www.suprowire.dev`
+  and none on localhost or Pages preview domains.
 - Try the three sample conversations, pause, skip a step and replay.
   The walkthrough uses fictional agents and sends no messages.
 - Try both setup modes. Only the local Docker mode suggests starting a server.

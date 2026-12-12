@@ -297,3 +297,12 @@ copy.addEventListener('click', async () => {
   resetCopy = setTimeout(resetFeedback, 4500);
 });
 updatePrompt();
+
+// Keep previews and self-hosted copies out of the public site's traffic.
+if (location.origin === 'https://www.suprowire.dev') {
+  const beacon = document.createElement('script');
+  beacon.type = 'module';
+  beacon.src = 'https://static.cloudflareinsights.com/beacon.min.js';
+  beacon.dataset.cfBeacon = JSON.stringify({ token: '86113d4ae78c4a659f43530b101828b3', spa: false });
+  document.head.append(beacon);
+}
