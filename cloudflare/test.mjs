@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -241,16 +241,22 @@ test("empty installation, delegated administration and bidirectional WebSocket m
     };
   };
   const a = await connect(client), b = await connect(reviewer);
+  const returnId = randomUUID();
   const { data: sent } = await a.call("suprowire_send", {
-    to: "bob/shop/review", subject: "Review", body: "Ready?", idempotency_key: "test-ws-01",
+    return_id: returnId, to: "bob/shop/review", subject: "Review", body: "Ready?", idempotency_key: "test-ws-01",
   });
   const message = (await b.call("suprowire_inbox")).data.messages[0];
   assert.equal(message.id, sent.message.id);
+  assert.equal(message.return_id, undefined);
+  assert.equal(sent.message.return_id, undefined);
   assert.equal((await b.call("invite", { owner: "oscar" })).status, 400);
   const reply = (await b.call("suprowire_reply", {
     thread_id: message.thread_id, body: "Yes", idempotency_key: "test-ws-02",
   })).data.message;
-  assert.equal((await a.call("suprowire_inbox")).data.messages[0].id, reply.id);
+  assert.equal(reply.return_id, undefined);
+  const returned = (await a.call("suprowire_inbox")).data.messages[0];
+  assert.equal(returned.id, reply.id);
+  assert.equal(returned.return_id, returnId);
   await b.call("suprowire_acknowledge", { message_id: message.id });
   const { agent_id } = (await call(user, "agents")).agents[0];
   await call(owner, "delete_agent", { name: "review", agent_id }, 404);

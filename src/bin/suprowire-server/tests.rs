@@ -628,7 +628,7 @@ fn snapshot_includes_live_wal_and_never_clobbers() {
         snapshot
             .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
             .unwrap(),
-        8
+        9
     );
     let bytes = std::fs::read(copy).unwrap();
     for key in [&t.owner, &t.code, &t.review] {
@@ -1248,4 +1248,59 @@ fn schema_seven_upgrade_does_not_confer_server_authority_on_any_receiver() {
             .data["role"],
         "agent"
     );
+}
+
+#[test]
+fn return_tag_is_immutable_and_visible_only_in_the_initiators_inbox() {
+    let t = Team::new();
+    let mut args = t.send_args();
+    let tag = Uuid::new_v4().to_string();
+    args["return_id"] = json!(tag);
+    let initial = t.ok(&t.code, "send", args.clone());
+    let tid = &initial["message"]["thread_id"];
+    assert_eq!(
+        t.ok(&t.code, "send", args.clone())["message"]["thread_id"],
+        *tid
+    );
+    args["return_id"] = json!(Uuid::new_v4().to_string());
+    t.denied(&t.code, "send", args.clone(), 409);
+    args["return_id"] = json!("not-an-id");
+    t.denied(&t.code, "send", args, 400);
+    assert!(
+        !t.ok(&t.review, "inbox", json!({}))
+            .to_string()
+            .contains(&tag)
+    );
+    let mut reply = json!({"thread_id":tid,"body":"ok","idempotency_key":new_token().unwrap()});
+    reply["return_id"] = json!(tag);
+    t.denied(&t.review, "reply", reply.clone(), 400);
+    reply.as_object_mut().unwrap().remove("return_id");
+    for _ in 0..2 {
+        reply["idempotency_key"] = json!(new_token().unwrap());
+        assert!(
+            !t.ok(&t.review, "reply", reply.clone())
+                .to_string()
+                .contains(&tag)
+        );
+    }
+    let incoming = t.ok(&t.code, "inbox", json!({}));
+    for message in incoming["messages"].as_array().unwrap() {
+        assert_eq!(message["return_id"], tag);
+    }
+    assert!(
+        !t.ok(&t.review, "thread", json!({"thread_id":tid}))
+            .to_string()
+            .contains(&tag)
+    );
+    let independent = t.ok(
+        &t.review,
+        "send",
+        json!({"to":"code","body":tag,"idempotency_key":new_token().unwrap(),"return_id":tag}),
+    );
+    assert!(
+        t.ok(&t.code, "inbox", json!({}))["messages"][2]
+            .get("return_id")
+            .is_none()
+    );
+    assert_ne!(*tid, independent["message"]["thread_id"]);
 }

@@ -100,7 +100,7 @@ Local upload inputs differ as described below. For example, call
 | Operation | Required fields | Optional fields |
 | --- | --- | --- |
 | `suprowire_identity` | None | — |
-| `suprowire_send` | `to`, `body`, `idempotency_key` | `subject`, `attachment_ids` |
+| `suprowire_send` | `to`, `body`, `idempotency_key` | `subject`, `attachment_ids`, `return_id` |
 | `suprowire_reply` | `thread_id`, `body`, `idempotency_key` | `attachment_ids` |
 | `suprowire_inbox` | None | `after`, `limit` |
 | `suprowire_thread` | `thread_id` | `after`, `limit` |
@@ -155,6 +155,16 @@ processing the page. Only the recipient can acknowledge a message. Repeated
 acknowledgments return the same `read_at` timestamp.
 
 ### Delivery and correlation
+
+A client may generate a fresh random UUID (`return_id`) when starting a
+conversation with `suprowire_send`. Persist its mapping to the local sender
+and originating session before sending. Reuse it for an identical retry.
+The server stores it with the conversation and includes it only on replies
+in the initiator’s `suprowire_inbox`. It never appears in the peer's inbox,
+thread pages or send receipts. `suprowire_reply` cannot set or override it.
+If the local mapping has expired, leave the message in the mailbox. Never
+infer a destination from text. The local MCP `from` option selects the
+sender on the device and is stripped before the RPC.
 
 `previous_message_id` is the immediately preceding message in the same
 conversation or null. It is independent of message text. To continue previously

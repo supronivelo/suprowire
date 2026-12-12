@@ -3746,3 +3746,338 @@ async fn delegated_chat_can_administer_the_server_until_moved() {
         true
     );
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn work_chats_route_each_conversation_and_retries_to_the_origin() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let [main, left, right, another] = std::array::from_fn(|_| Uuid::new_v4().to_string());
+    let chat = |id: &str, args: &[&str]| session_cmd(root, "codex", id, args);
+    let mut daemon = fake_codex(root);
+    value(&mut chat(&main, &["connect", "--profile", "code"])).await;
+    online(root, &main).await;
+    let mut mcp = Mcp::new(
+        command(CLI, root)
+            .env_remove("CODEX_THREAD_ID")
+            .args(["mcp", "--paired", "codex"]),
+    );
+    mcp.call("initialize", json!({})).await;
+    let send = |session: &str| {
+        json!({"_meta":{"threadId":session},"name":"suprowire_send",
+        "arguments":{"to":"review","body":"Review A","idempotency_key":"work-chat-01"}})
+    };
+    let sent = mcp.call("tools/call", send(&left)).await;
+    let a = &sent["result"]["structuredContent"]["message"];
+    assert_eq!(a["sender"], "alice/team/code", "{sent}");
+    assert_eq!(
+        mcp.call("tools/call", send(&left)).await["result"]["structuredContent"]["replayed"],
+        true
+    );
+    assert_eq!(
+        mcp.call("tools/call", send(&right)).await["result"]["isError"],
+        true
+    );
+    let ta = a["thread_id"].as_str().unwrap();
+    fs::write(root.join("patch.diff"), "review this").unwrap();
+    let sent_b = value(&mut chat(
+        &right,
+        &[
+            "send",
+            "alice/team/review",
+            "--body",
+            "Review B",
+            "--file",
+            "patch.diff",
+        ],
+    ))
+    .await;
+    let b = &sent_b["message"];
+    let tb = b["thread_id"].as_str().unwrap();
+    assert_ne!(ta, tb);
+    assert_eq!(b["attachments"].as_array().unwrap().len(), 1);
+    let attachment = b["attachments"][0]["id"].as_str().unwrap();
+    for args in [
+        &["inbox"][..],
+        &["thread", tb],
+        &["reply", tb, "--body", "No"],
+        &["delivery", b["id"].as_str().unwrap()],
+        &["send", "review", "--attachment", attachment, "--body", "No"],
+        &["namespace", "--chat", "list"],
+    ] {
+        assert!(
+            !execute(&mut chat(&left, args), b"").await.status.success(),
+            "{args:?}"
+        );
+    }
+    fs::create_dir(root.join("other")).unwrap();
+    assert!(
+        !execute(
+            chat(&left, &["send", "review", "--body", "No"]).current_dir(root.join("other")),
+            b""
+        )
+        .await
+        .status
+        .success()
+    );
+    assert!(
+        !execute(
+            &mut chat(&left, &["send", "alice/review", "--body", "No"]),
+            b""
+        )
+        .await
+        .status
+        .success()
+    );
+    daemon.kill().await.unwrap();
+    let rb = lab
+        .cli("review", &["reply", tb, "--body", "B ready"], b"")
+        .await;
+    let ra = lab
+        .cli("review", &["reply", ta, "--body", "A ready"], b"")
+        .await;
+    let fresh = lab
+        .cli("review", &["send", "code", "--body", "Unrelated"], b"")
+        .await;
+    let [ida, idb, idc] = [&ra, &rb, &fresh].map(|r| r["message"]["id"].as_str().unwrap());
+    let _daemon = fake_codex(root);
+    for (session, mid) in [(&main, idc), (&left, ida), (&right, idb)] {
+        assert_eq!(
+            delivered(root, session, mid).await,
+            format!("SuproWire ✉ {mid}\n")
+        );
+    }
+    receipt(&lab, "review", ida).await;
+    let incoming = |id: &str| json!({"_meta":{"threadId":id},"name":"suprowire_incoming","arguments":{"message_id":ida}});
+    for wrong in [&right, &main] {
+        assert_eq!(
+            mcp.call("tools/call", incoming(wrong)).await["result"]["isError"],
+            true
+        );
+    }
+    let notice = mcp.call("tools/call", incoming(&left)).await;
+    let message = &notice["result"]["structuredContent"]["message"];
+    assert_eq!(message["body"], "A ready");
+    assert!(message.get("return_id").is_none());
+    assert_eq!(
+        value(&mut chat(&left, &["respond", ida, "--ack-only"])).await["replied"],
+        false
+    );
+    assert_eq!(
+        value(&mut chat(&left, &["thread", ta])).await["messages"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert_eq!(
+        value(&mut chat(&left, &["delivery", "--to", "review"])).await["message_id"],
+        a["id"]
+    );
+    let next = value(&mut chat(&right, &["reply", tb, "--body", "Thanks"])).await;
+    assert_eq!(next["message"]["thread_id"], tb);
+    assert_eq!(
+        value(&mut chat(&left, &["status"])).await["bindings"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+
+    // Multiple project addresses require the user to select a sender.
+    value(&mut chat(&another, &["connect", "--profile", "review"])).await;
+    let error = execute(&mut chat(&left, &["send", "review", "--body", "No"]), b"").await;
+    assert!(!error.status.success());
+    assert!(String::from_utf8_lossy(&error.stderr).contains("Available addresses"));
+    let chosen = value(&mut chat(
+        &left,
+        &[
+            "send",
+            "review",
+            "--from",
+            "alice/team/code",
+            "--body",
+            "Selected",
+        ],
+    ))
+    .await;
+    assert_eq!(chosen["message"]["sender"], "alice/team/code");
+}
+
+#[tokio::test]
+async fn work_chat_claude_desktop_receives_replies_with_main_chat_closed() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let [main, origin] = std::array::from_fn(|_| Uuid::new_v4().to_string());
+    let chat = |id: &str, args: &[&str]| session_cmd(root, "claude", id, args);
+    value(&mut chat(&main, &["connect", "--profile", "code"])).await;
+    let mut monitor = chat(&origin, &["monitor", "--desktop"]).spawn().unwrap();
+    let mut signals = BufReader::new(monitor.stdout.take().unwrap()).lines();
+    let sent = value(&mut chat(&origin, &["send", "review", "--body", "Review"])).await;
+    let tid = sent["message"]["thread_id"].as_str().unwrap();
+    let fresh = lab
+        .cli("review", &["send", "code", "--body", "New topic"], b"")
+        .await;
+    let reply = lab
+        .cli("review", &["reply", tid, "--body", "Done"], b"")
+        .await;
+    let mid = reply["message"]["id"].as_str().unwrap();
+    assert_eq!(
+        timeout(WAIT, signals.next_line())
+            .await
+            .unwrap()
+            .unwrap()
+            .as_deref(),
+        Some("inbox")
+    );
+    let peek = ["desktop-next", "--ready"];
+    assert_eq!(
+        value(&mut chat(&main, &peek)).await["message_id"],
+        fresh["message"]["id"]
+    );
+    let n = value(&mut chat(&origin, &peek)).await;
+    assert_eq!(n["message_id"], mid);
+    let accepted = [
+        "desktop-next",
+        "--accepted",
+        n["generation"].as_str().unwrap(),
+        mid,
+    ];
+    value(&mut chat(&main, &accepted)).await;
+    assert_eq!(value(&mut chat(&origin, &peek)).await["message_id"], mid);
+    assert!(value(&mut chat(&origin, &accepted)).await.is_null());
+    receipt(&lab, "review", mid).await;
+    assert_eq!(
+        value(&mut chat(&origin, &["incoming", mid])).await["message"]["body"],
+        "Done"
+    );
+    monitor.kill().await.unwrap();
+    let mut term = chat(&origin, &["monitor"]).spawn().unwrap();
+    let mut lines = BufReader::new(term.stdout.take().unwrap()).lines();
+    let next = lab
+        .cli("review", &["reply", tid, "--body", "Also"], b"")
+        .await;
+    let id = next["message"]["id"].as_str().unwrap();
+    assert_eq!(
+        timeout(WAIT, lines.next_line())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap(),
+        format!("SuproWire ✉ {id}")
+    );
+    assert!(value(&mut chat(&origin, &peek)).await.is_null());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn work_chat_fast_reply_before_receipt_and_late_reply_after_a_move() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let [main, work, moved] = std::array::from_fn(|_| Uuid::new_v4().to_string());
+    let chat = |id: &str, args: &[&str]| session_cmd(root, "codex", id, args);
+    value(&mut chat(&main, &["connect", "--profile", "code"])).await;
+    let send = [
+        "send",
+        "review",
+        "--body",
+        "Fast",
+        "--idempotency-key",
+        "recover-lost-receipt",
+    ];
+    let sent = value(&mut chat(&work, &send)).await;
+    let tid = sent["message"]["thread_id"].as_str().unwrap();
+    // Simulate a lost send response. Only the pre-send registration remains.
+    {
+        let local = rusqlite::Connection::open(root.join("state/bindings.db")).unwrap();
+        local
+            .execute_batch("DELETE FROM work_sent; UPDATE work_routes SET tid=NULL;")
+            .unwrap();
+    }
+    let reply = lab
+        .cli("review", &["reply", tid, "--body", "Fast response"], b"")
+        .await;
+    let _daemon = fake_codex(root);
+    delivered(root, &work, reply["message"]["id"].as_str().unwrap()).await;
+    assert_eq!(value(&mut chat(&work, &send)).await["replayed"], true);
+    value(&mut chat(
+        &moved,
+        &["connect", "--profile", "code", "--replace"],
+    ))
+    .await;
+    online(root, &moved).await;
+    assert!(
+        !execute(&mut chat(&work, &["thread", tid]), b"")
+            .await
+            .status
+            .success()
+    );
+    let late = lab
+        .cli("review", &["reply", tid, "--body", "Late response"], b"")
+        .await;
+    let fresh = lab
+        .cli(
+            "review",
+            &["send", "code", "--body", "New conversation"],
+            b"",
+        )
+        .await;
+    let id = fresh["message"]["id"].as_str().unwrap();
+    assert_eq!(
+        delivered(root, &moved, id).await,
+        format!("SuproWire ✉ {id}\n")
+    );
+    let mid = late["message"]["id"].as_str().unwrap();
+    assert!(
+        !fs::read_to_string(root.join(format!("{work}.log")))
+            .unwrap()
+            .contains(mid)
+    );
+    assert!(lab.cli("review", &["delivery", mid], b"").await["delivered_at"].is_null());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn work_chat_prefers_its_host_and_can_return_to_a_different_client() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let [main, claude_main, origin] = std::array::from_fn(|_| Uuid::new_v4().to_string());
+    let _daemon = fake_codex(root);
+    value(&mut session_cmd(
+        root,
+        "codex",
+        &main,
+        &["connect", "--profile", "code"],
+    ))
+    .await;
+    online(root, &main).await;
+    let chat = |id: &str, args: &[&str]| session_cmd(root, "claude", id, args);
+    let mut monitor = chat(&origin, &["monitor"]).spawn().unwrap();
+    let mut lines = BufReader::new(monitor.stdout.take().unwrap()).lines();
+    let sent = value(&mut chat(
+        &origin,
+        &["send", "review", "--body", "Question"],
+    ))
+    .await;
+    assert_eq!(sent["message"]["sender"], "alice/team/code");
+    let tid = sent["message"]["thread_id"].as_str().unwrap();
+    let reply = lab
+        .cli("review", &["reply", tid, "--body", "Answer"], b"")
+        .await;
+    let id = reply["message"]["id"].as_str().unwrap();
+    assert_eq!(
+        timeout(WAIT, lines.next_line())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap(),
+        format!("SuproWire ✉ {id}")
+    );
+    assert!(!root.join(format!("{main}.log")).exists());
+    value(&mut chat(&claude_main, &["connect", "--profile", "review"])).await;
+    let next = value(&mut chat(&origin, &["send", "code", "--body", "New topic"])).await;
+    assert_eq!(next["message"]["sender"], "alice/team/review");
+    let continued = value(&mut chat(&origin, &["reply", tid, "--body", "Same topic"])).await;
+    assert_eq!(continued["message"]["sender"], "alice/team/code");
+    assert_eq!(continued["message"]["thread_id"], tid);
+}

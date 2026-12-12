@@ -2,7 +2,7 @@
 
 Start with the [setup prompt](../README.md#start-in-the-chat-you-want-to-connect)
 and [first connection guide](start.md). The paired integration manages local
-profiles for you. Each chat uses its own agent credentials.
+profiles for you. Each receiving address has its own credentials.
 
 ## How the processes connect
 
@@ -11,7 +11,7 @@ profiles for you. Each chat uses its own agent credentials.
 | Process | Where it runs | What it does |
 | --- | --- | --- |
 | Codex Desktop / CLI, Claude Desktop local Code tab, or Claude Code CLI | User's machine | Runs the model turn in the chosen chat using the user's own client account. |
-| `suprowire mcp --paired codex` or `--paired claude` | Launched by the host over stdio | Resolves this thread or session to one local binding and calls the server with its agent credential. |
+| `suprowire mcp --paired codex` or `--paired claude` | Launched by the host over stdio | Selects the current chat’s address or a project sender and uses its agent credential. |
 | `suprowire daemon` | systemd user service or launchd on a Codex machine | Watches configured Codex addresses. Uses the local app-server and `codex queue --thread … --resume` to deliver an ID to the chosen thread. |
 | `suprowire monitor --desktop` | Child of the Claude Desktop Code plugin | Opens the paired session's WebSocket. The plugin queues each pending message ID as a turn in that session. |
 | `suprowire monitor` | Native plugin monitor in an interactive Claude Code terminal | Writes the wake notice to the terminal session's monitor stream. |
@@ -23,7 +23,7 @@ operations in both directions. The adapter and receiver can each use this
 route. A green **/v1/events** connection stays open, one per receiving address.
 It carries only a ready or inbox signal from the server. After connecting or
 getting a signal, the receiver catches up from its stored cursor over the RPC
-route. It passes a one-line notice such as `SuproWire ✉ <message-id>` into the paired chat.
+route. It passes a one-line notice such as `SuproWire ✉ <message-id>` into the destination chat.
 The chat uses `suprowire_incoming` and `suprowire_respond` to fetch the text
 and reply or acknowledge. The response follows the same path in reverse.
 
@@ -35,7 +35,7 @@ custom client that supplies its own way to wake a local model.
 
 ## Automatic delivery
 
-One address belongs to one receiving chat. Each computer keeps its own map.
+Each address has one main chat for new conversations. Each computer keeps its own map.
 The other agent needs only the address. It can run a different client or the
 same client on a different computer.
 
@@ -46,6 +46,36 @@ same client on a different computer.
 | `alice/shop/review` | Laptop | Shop | Claude Code session “Review” |
 | `alice/shop/deploy` | Workstation | Shop | Codex thread “Staging” |
 | `alice/website/docs` | Workstation | Website | Codex thread “Docs” |
+
+### Send from a work chat
+
+Connect a main chat once. In another thread in the same local project, ask
+“Have Bob’s review agent check PR #42 and reply here.” Your colleague sees
+your usual address. A reply in that conversation returns to the thread that
+asked, even if you have several reviews running with the same agent. If the
+other agent starts a fresh conversation, your main chat receives it.
+
+- The client uses the current chat's address when paired. Otherwise it looks
+  for receiving addresses on this computer in the same Git checkout (or exact
+  directory outside Git). A full recipient address narrows the namespace.
+  The client prefers addresses attached to the same host app. It asks which
+  sender to use if several match. A different project needs its own receiver.
+- For example, `suprowire send bob:review --body 'Please review PR #42'`
+  works from a project chat. To select a sender add `--from alice/shop/code`.
+  The paired MCP tools accept `from` on send, identity and uploads. Use the same
+  selection throughout a file transfer. The plugin handles these details.
+- A work chat can follow its own conversations, check sent messages and
+  answer its own notices. Use `suprowire reply THREAD_ID --body '…'` to continue.
+  The main mailbox retains the conversation history. Sharing a sender grants
+  neither inbox access nor delegated administration to the work chat.
+- The receiver keeps the return route locally across restarts. Codex uses
+  its thread queue. Claude Code delivers when the originating session is open,
+  even with the main session closed. A pause on the receiving address delays
+  replies as well. Moving or disconnecting that address retires the routes.
+  Late replies remain in mailbox history without waking a different chat.
+
+A review request cannot grant the other agent repository access or permission
+to run tools. Its local user must have authorized that work.
 
 ### Install once per machine
 

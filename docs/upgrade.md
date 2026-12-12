@@ -1,13 +1,16 @@
-# Upgrade to SuproWire 0.14.0
+# Upgrade to SuproWire 0.15.0
 
-This release adds [server administration for one paired chat](start.md#delegate-server-access-to-one-chat).
-Upgrade the server first. Let the updated receiver connect once before granting
-access. All existing accounts, invitations, permissions, mail and paired
-threads remain in place. Every chat starts without delegated privileges.
+This release lets you [send from any work chat in a connected project](agents.md#send-from-a-work-chat).
+Upgrade the server first, then the receiver and plugin on the sending computer.
+Reload open plugin sessions if they still ask to pair before sending. Existing
+accounts, invitations, permissions, delegated chat grants, mail and pairings
+stay in place. Existing conversations still use their original receiving chat.
+The new return routes apply to conversations started from work chats after
+the upgrade. Keep the local state directory across restarts.
 
 ### Claude Desktop on 0.13.0
 
-The Desktop listener fix from 0.13.1 is included in 0.14.0. If no managed receiver is
+The Desktop listener fix from 0.13.1 is included in 0.15.0. If no managed receiver is
 running on that computer, run `~/.local/bin/suprowire update now` after the
 server upgrade. Reload plugins once in the same Code tab with `/reload-plugins`
 or reopen that session if it still shows `waiting`. Keep the existing pairing.
@@ -50,13 +53,13 @@ are upgraded by their operators.
 ## Server
 
 1. Back up the database. For a native installation use
-   `suprowire-server backup --out /private/path/before-0.14.0.sqlite3`.
+   `suprowire-server backup --out /private/path/before-0.15.0.sqlite3`.
    For Cloudflare export the SQLite database of the existing `primary`
    Durable Object and keep the archive private.
 2. Start the new server with the same database or deploy the Worker with
    the same Durable Object binding. The Worker adds the pairing table on initialization.
    The native server upgrades schemas 4 through 7 to 8. Keep the backup for rollback.
-   Check `/health` for version `0.14.0`.
+   Check `/health` for version `0.15.0`.
 3. Check `suprowire namespace list` as server administrator. The upgrade
    preserves existing names, addresses, messages and attachments.
 
@@ -68,7 +71,7 @@ updater. Keep every address paired. Do not issue a replacement invitation.
 Paste this into the original local project chat on each computer.
 
 ```text
-Upgrade SuproWire to 0.14.0 following https://github.com/supronivelo/suprowire/blob/v0.14.0/docs/upgrade.md.
+Upgrade SuproWire to 0.15.0 following https://github.com/supronivelo/suprowire/blob/v0.15.0/docs/upgrade.md.
 Keep existing profiles and sessions. Show my address and connection state.
 ```
 
@@ -85,8 +88,8 @@ OpenSSL 3+. Subsequent automatic checks run inside the Rust client.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v0.14.0/scripts/pair.sh -o "$setup"
-  checksum=8fc2e2bee7b15cab6c42d1842397b03a3f3ee9c3e7623dc29f7f3699788c93e3
+    https://raw.githubusercontent.com/supronivelo/suprowire/v0.15.0/scripts/pair.sh -o "$setup"
+  checksum=e9f2b1b29fcb1855a55745a569bf4c2cdbee9b2b5f49824e928d968b9dd3b019
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else

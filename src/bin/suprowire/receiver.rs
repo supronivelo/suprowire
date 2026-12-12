@@ -2,7 +2,10 @@
 use crate::{
     client::{Client, bad_response},
     mcp::Output,
-    pairing::{Binding, Host},
+    pairing::{
+        Binding, Host,
+        work::{self, Destination},
+    },
 };
 use futures_util::{SinkExt, StreamExt};
 use rusqlite::{Connection, OpenFlags, params};
@@ -200,6 +203,66 @@ impl Ledger {
         Ok(())
     }
 
+    async fn handoff(
+        &mut self,
+        target: &Target,
+        item: &Value,
+        mid: &str,
+        tid: &str,
+        seq: i64,
+    ) -> Result<bool> {
+        let mut work_chat = None;
+        if let Target::Paired {
+            binding, output, ..
+        } = target
+        {
+            match work::destination(binding, item, tid)? {
+                // A moved address cannot claim the previous machine's work.
+                Destination::Retired => return Ok(false),
+                Destination::Claude => {
+                    // Only the originating Claude process can submit to its session.
+                    binding.record(mid, tid, seq, true)?;
+                    return Ok(false);
+                }
+                Destination::Codex(session) => {
+                    let program = codex_path()?;
+                    #[cfg(unix)]
+                    ensure_daemon(&program).await?;
+                    work_chat = Some((program, session));
+                }
+                Destination::Main => match output {
+                    PairedOutput::Desktop | PairedOutput::Spool => {
+                        binding.record(mid, tid, seq, true)?;
+                        return target.deliver(mid, tid).await;
+                    }
+                    PairedOutput::Codex(program) => {
+                        #[cfg(unix)]
+                        ensure_daemon(program).await?;
+                    }
+                    PairedOutput::Monitor => {}
+                },
+            }
+            binding.record(mid, tid, seq, false)?;
+        } else if item.get("return_id").is_some() {
+            return Ok(false);
+        }
+
+        // Persist uncertainty before crossing a non-idempotent process boundary.
+        self.db.execute(
+            "UPDATE progress SET pending_id=?,pending_seq=? WHERE id=1",
+            params![mid, seq],
+        )?;
+        let result = if let Some((program, session)) = work_chat {
+            queue(&program, &session, &paired_notice(mid), true).await
+        } else {
+            target.deliver(mid, tid).await
+        };
+        if result.is_err() {
+            self.cursor()?;
+        }
+        result
+    }
+
     async fn catch_up(&mut self, client: &Client, target: &Target) -> Result<()> {
         let mut cursor = self.cursor()?;
         loop {
@@ -226,51 +289,11 @@ impl Ledger {
                 let tid = item["thread_id"].as_str().ok_or_else(bad_response)?;
                 validate_id(mid)?;
                 validate_id(tid)?;
-                let mut confirmed = false;
-                match item.get("read_at") {
-                    Some(Value::Null) => {
-                        let desktop = matches!(
-                            target,
-                            Target::Paired {
-                                output: PairedOutput::Desktop,
-                                ..
-                            }
-                        );
-                        if let Target::Paired {
-                            binding, output, ..
-                        } = target
-                        {
-                            // Failures before the handoff are safe to retry after login or restart.
-                            #[cfg(unix)]
-                            if let PairedOutput::Codex(program) = output {
-                                ensure_daemon(program).await?;
-                            }
-                            binding.record(mid, tid, seq, desktop)?;
-                        }
-                        // Persist uncertainty before crossing the process boundary.
-                        if !desktop {
-                            self.db.execute(
-                                "UPDATE progress SET pending_id=?,pending_seq=? WHERE id=1",
-                                params![mid, seq],
-                            )?;
-                        }
-                        match target.deliver(mid, tid).await {
-                            Ok(true) => confirmed = true,
-                            Ok(false) => {}
-                            Err(_) if desktop => {
-                                return Err(Error::local(
-                                    "desktop_closed",
-                                    "Claude Desktop closed its receiver.",
-                                ));
-                            }
-                            Err(_) => {
-                                self.cursor()?;
-                            }
-                        }
-                    }
-                    Some(Value::String(_)) => {}
+                let confirmed = match item.get("read_at") {
+                    Some(Value::Null) => self.handoff(target, item, mid, tid, seq).await?,
+                    Some(Value::String(_)) => false,
                     _ => return Err(bad_response()),
-                }
+                };
                 self.db.execute(
                     "UPDATE progress SET cursor=?,pending_id=NULL,pending_seq=NULL WHERE id=1",
                     [seq],
@@ -302,6 +325,7 @@ pub enum PairedOutput {
     Codex(PathBuf),
     Monitor,
     Desktop,
+    Spool,
 }
 
 pub enum Target {
@@ -321,7 +345,7 @@ pub fn paired_notice(mid: &str) -> String {
     format!("SuproWire ✉ {mid}")
 }
 
-fn desktop_signal() -> Result<()> {
+pub fn desktop_signal() -> Result<()> {
     use std::io::Write;
     let mut out = std::io::stdout().lock();
     writeln!(out, "inbox")?;
@@ -366,7 +390,16 @@ impl Target {
             Self::Paired {
                 output: PairedOutput::Desktop,
                 ..
-            } => desktop_signal().map(|_| false),
+            } => {
+                desktop_signal().map_err(|_| {
+                    Error::local("desktop_closed", "Claude Desktop closed its receiver.")
+                })?;
+                Ok(false)
+            }
+            Self::Paired {
+                output: PairedOutput::Spool,
+                ..
+            } => Ok(false),
             Self::Paired {
                 output: PairedOutput::Monitor,
                 ..
@@ -623,6 +656,7 @@ fn codex_path() -> Result<PathBuf> {
 pub async fn paired(
     binding: &Binding,
     desktop: bool,
+    spool: bool,
     stop: std::sync::Arc<tokio::sync::Notify>,
 ) -> Result<()> {
     validate_id(&binding.session)?;
@@ -634,6 +668,10 @@ pub async fn paired(
             let program = codex_path()?;
             binding.route(crate::codex_check::check(&program, &binding.session).await)?;
             PairedOutput::Codex(program)
+        }
+        Host::Claude if spool => {
+            binding.route("desktop_waiting")?;
+            PairedOutput::Spool
         }
         Host::Claude if desktop => {
             binding.route("desktop_waiting")?;

@@ -1,0 +1,426 @@
+//! A project chat borrows one local sender for a conversation. Bind the
+//! return path before network I/O so a fast reply can beat the send receipt.
+use super::{Binding, Host, SELECT_ALL, bad_response, current, db, not_paired, path_str, project};
+use rusqlite::{Connection, OptionalExtension, params};
+use serde_json::{Value, json};
+use suprowire::{Address, Error, Result, canonical_id, sha256};
+use uuid::Uuid;
+
+pub struct Sender {
+    pub binding: Binding,
+    work: Option<(Host, String)>,
+}
+
+fn denied() -> Error {
+    Error::local(
+        "wrong_chat",
+        "This conversation does not belong to this chat.",
+    )
+}
+
+fn by_generation(conn: &Connection, generation: &str) -> Result<Binding> {
+    conn.query_row(
+        &format!("{SELECT_ALL} WHERE generation=? AND session IS NOT NULL AND state<>'disabled'"),
+        [generation],
+        Binding::row,
+    )
+    .optional()?
+    .ok_or_else(denied)
+}
+
+/// Look up the destination from the local notice. A message UUID supplied
+/// by another chat or extracted from the body is never sufficient.
+pub fn notice(host: Host, meta: Option<&str>, mid: &str) -> Result<Binding> {
+    if !canonical_id(mid) {
+        return Err(Error::invalid("message ID"));
+    }
+    let session = host.session(meta)?;
+    let conn = db()?;
+    let generation = conn
+        .query_row(
+            "SELECT generation FROM notice_targets WHERE host=? AND session=? AND mid=?",
+            params![host.key(), session, mid],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()?
+        .ok_or_else(denied)?;
+    by_generation(&conn, &generation)
+}
+
+fn project_sender(
+    conn: &Connection,
+    host: Host,
+    from: Option<&str>,
+    to: Option<&str>,
+) -> Result<Binding> {
+    let namespace = to.and_then(Address::parse).map(|a| a.namespace);
+    if from.is_some_and(|s| Address::parse(s).is_none()) {
+        return Err(Error::invalid("full sender address"));
+    }
+    let mut candidates = conn
+        .prepare(&format!(
+            "{SELECT_ALL}
+        WHERE project=?1 AND session IS NOT NULL AND state<>'disabled'
+        AND (?2 IS NULL OR agent=?2) AND (?3 IS NULL OR namespace=?3) ORDER BY agent"
+        ))?
+        .query_map(
+            params![path_str(&project()?)?, from, namespace],
+            Binding::row,
+        )?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    if candidates.iter().any(|b| b.host == host) {
+        candidates.retain(|b| b.host == host);
+    }
+    match candidates.len() {
+        0 => Err(Error::local(
+            "no_project_sender",
+            "No matching receiving address in this project. Connect a main chat here first.",
+        )),
+        1 => Ok(candidates.pop().unwrap()),
+        _ => Err(Error::local(
+            "ambiguous_sender",
+            format!(
+                "Choose the sender with from. Available addresses: {}.",
+                candidates
+                    .iter()
+                    .map(|b| b.agent.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        )),
+    }
+}
+
+fn sent_to(conn: &Connection, host: Host, session: &str, to: &str) -> Result<String> {
+    if !suprowire::recipient(to) {
+        return Err(Error::invalid("recipient"));
+    }
+    let mut stmt = conn.prepare(
+        "SELECT s.mid,s.recipient,s.generation FROM work_sent s
+        JOIN work_routes w USING(generation,tid) JOIN bindings b USING(generation)
+        WHERE w.host=? AND w.session=? AND b.project=? ORDER BY s.seq DESC",
+    )?;
+    let mut rows = stmt.query(params![host.key(), session, path_str(&project()?)?])?;
+    let mut found: Option<(String, String, String)> = None;
+    while let Some(row) = rows.next()? {
+        let address = row.get::<_, String>(1)?;
+        let generation = row.get::<_, String>(2)?;
+        let a = Address::parse(&address).ok_or_else(bad_response)?;
+        if address == to || a.agent == to || to.split_once(':') == Some((a.owner, a.agent)) {
+            if let Some((_, prior, source)) = &found {
+                if prior != &address || source != &generation {
+                    return Err(Error::local(
+                        "ambiguous_recipient",
+                        "Several conversations match. Use the original message ID.",
+                    ));
+                }
+            } else {
+                found = Some((row.get(0)?, address, generation));
+            }
+        }
+    }
+    found.map(|f| f.0).ok_or_else(denied)
+}
+
+pub fn resolve(host: Host, meta: Option<&str>, tool: &str, args: &mut Value) -> Result<Sender> {
+    if matches!(tool, "suprowire_incoming" | "suprowire_respond") {
+        let id = args["message_id"]
+            .as_str()
+            .ok_or_else(|| Error::invalid("message ID"))?;
+        return Ok(Sender {
+            binding: notice(host, meta, id)?,
+            work: None,
+        });
+    }
+    let session = host.session(meta)?;
+    let from = args.as_object_mut().and_then(|v| v.remove("from"));
+    let from = from
+        .as_ref()
+        .map(|s| s.as_str().ok_or_else(|| Error::invalid("sender")))
+        .transpose()?;
+    let paired = match current(host, meta) {
+        Ok(b) => Some(b),
+        Err(e) if e.code == "not_paired" => None,
+        Err(e) => return Err(e),
+    };
+    let conn = db()?;
+    // Replies and receipts stay with the original conversation, including
+    // when the work chat has since acquired a different mailbox.
+    if tool == "suprowire_delivery"
+        && paired.is_none()
+        && let Some(to) = args["to"].as_str()
+    {
+        if args.get("message_id").is_some() {
+            return Err(Error::invalid("message ID or recipient"));
+        }
+        *args = json!({"message_id":sent_to(&conn,host,&session,to)?});
+    }
+    if matches!(
+        tool,
+        "suprowire_thread" | "suprowire_reply" | "suprowire_delivery"
+    ) {
+        let tid = args["thread_id"].as_str();
+        let mid = args["message_id"].as_str();
+        let generation = conn
+            .query_row(
+                "SELECT w.generation FROM work_routes w JOIN bindings b USING(generation)
+             WHERE w.host=? AND w.session=? AND b.project=? AND (w.tid=? OR EXISTS
+                (SELECT 1 FROM work_sent s
+                 WHERE s.generation=w.generation AND s.tid=w.tid AND s.mid=?))",
+                params![host.key(), session, path_str(&project()?)?, tid, mid],
+                |r| r.get::<_, String>(0),
+            )
+            .optional()?;
+        if let Some(generation) = generation {
+            return Ok(Sender {
+                binding: by_generation(&conn, &generation)?,
+                work: Some((host, session)),
+            });
+        }
+        if paired.is_none() {
+            return Err(denied());
+        }
+    }
+    if let Some(binding) = paired {
+        if from.is_some_and(|s| s != binding.agent) {
+            return Err(denied());
+        }
+        return Ok(Sender {
+            binding,
+            work: None,
+        });
+    }
+    if !matches!(
+        tool,
+        "suprowire_identity"
+            | "suprowire_send"
+            | "suprowire_upload_image"
+            | "suprowire_upload_file"
+    ) {
+        return Err(not_paired());
+    }
+    let binding = project_sender(&conn, host, from, args["to"].as_str())?;
+    Ok(Sender {
+        binding,
+        work: Some((host, session)),
+    })
+}
+
+impl Sender {
+    pub fn uploaded(&self, result: &Value) -> Result<()> {
+        if let Some((host, session)) = &self.work {
+            let id = result["attachment"]["id"]
+                .as_str()
+                .filter(|s| canonical_id(s))
+                .ok_or_else(bad_response)?;
+            db()?.execute(
+                "INSERT OR IGNORE INTO work_files VALUES(?,?,?,?)",
+                params![self.binding.generation, host.key(), session, id],
+            )?;
+        }
+        Ok(())
+    }
+
+    pub fn prepare(&self, tool: &str, args: &mut Value) -> Result<()> {
+        let Some((host, session)) = &self.work else {
+            return Ok(());
+        };
+        let generation = &self.binding.generation;
+        let mut conn = db()?;
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let active = tx.prepare(
+            "SELECT 1 FROM bindings WHERE generation=? AND session IS NOT NULL AND state<>'disabled'",
+        )?.exists([generation])?;
+        if !active {
+            return Err(denied());
+        }
+        if let Some(ids) = args["attachment_ids"].as_array() {
+            let mut owned = tx.prepare(
+                "SELECT 1 FROM work_files WHERE generation=? AND host=? AND session=? AND id=?",
+            )?;
+            for id in ids {
+                if !owned.exists(params![generation, host.key(), session, id.as_str()])? {
+                    return Err(denied());
+                }
+            }
+        }
+        if tool == "suprowire_send" {
+            let key = args["idempotency_key"]
+                .as_str()
+                .ok_or_else(|| Error::invalid("idempotency_key"))?;
+            suprowire::attachment::key(key)?;
+            let hash = sha256(key);
+            tx.execute(
+                "INSERT INTO work_routes(generation,host,session,request_key,return_id)
+                 VALUES(?,?,?,?,?) ON CONFLICT(generation,request_key) DO NOTHING",
+                params![
+                    generation,
+                    host.key(),
+                    session,
+                    hash,
+                    Uuid::new_v4().to_string()
+                ],
+            )?;
+            let tag = tx
+                .query_row(
+                    "SELECT return_id FROM work_routes
+                 WHERE generation=? AND host=? AND session=? AND request_key=?",
+                    params![generation, host.key(), session, hash],
+                    |r| r.get::<_, String>(0),
+                )
+                .optional()?
+                .ok_or_else(denied)?;
+            args["return_id"] = json!(tag);
+        } else if !tx
+            .prepare(
+                "SELECT 1 FROM work_routes WHERE generation=? AND host=? AND session=? AND tid=?",
+            )?
+            .exists(params![
+                generation,
+                host.key(),
+                session,
+                args["thread_id"].as_str()
+            ])?
+        {
+            return Err(denied());
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn sent(&self, tag: Option<&str>, result: &Value) -> Result<()> {
+        let Some((host, session)) = &self.work else {
+            return Ok(());
+        };
+        let msg = &result["message"];
+        let tid = msg["thread_id"]
+            .as_str()
+            .filter(|s| canonical_id(s))
+            .ok_or_else(bad_response)?;
+        let mid = msg["id"]
+            .as_str()
+            .filter(|s| canonical_id(s))
+            .ok_or_else(bad_response)?;
+        let seq = msg["sequence"].as_i64().ok_or_else(bad_response)?;
+        let recipient = msg["recipient"].as_str().ok_or_else(bad_response)?;
+        let mut conn = db()?;
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let generation = &self.binding.generation;
+        if let Some(tag) = tag {
+            bind(&tx, generation, tag, tid)?;
+        }
+        if !tx
+            .prepare(
+                "SELECT 1 FROM work_routes WHERE generation=? AND host=? AND session=? AND tid=?",
+            )?
+            .exists(params![generation, host.key(), session, tid])?
+        {
+            return Err(denied());
+        }
+        tx.execute(
+            "INSERT OR IGNORE INTO work_sent VALUES(?,?,?,?,?)",
+            params![generation, tid, mid, seq, recipient],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+}
+
+fn bind(conn: &Connection, generation: &str, tag: &str, tid: &str) -> Result<()> {
+    let changed = conn.execute(
+        "UPDATE work_routes SET tid=?1
+         WHERE generation=?2 AND return_id=?3 AND (tid IS NULL OR tid=?1)",
+        params![tid, generation, tag],
+    )?;
+    if changed != 1 {
+        return Err(denied());
+    }
+    Ok(())
+}
+
+pub enum Destination {
+    Main,
+    Codex(String),
+    Claude,
+    Retired,
+}
+
+/// Only an authenticated inbox response carries a return ID. Never parse mail
+/// text for routing. If the pairing was moved, leave the reply unread.
+pub fn destination(binding: &Binding, item: &Value, tid: &str) -> Result<Destination> {
+    let Some(tag) = item.get("return_id") else {
+        return Ok(Destination::Main);
+    };
+    let tag = tag
+        .as_str()
+        .filter(|s| canonical_id(s))
+        .ok_or_else(bad_response)?;
+    let mut conn = db()?;
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let Some((host, session)) = tx
+        .query_row(
+            "SELECT host,session FROM work_routes
+             WHERE generation=? AND return_id=? AND (tid IS NULL OR tid=?)",
+            params![binding.generation, tag, tid],
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+        )
+        .optional()?
+    else {
+        return Ok(Destination::Retired);
+    };
+    bind(&tx, &binding.generation, tag, tid)?;
+    tx.commit()?;
+    match host.as_str() {
+        "codex" if canonical_id(&session) => Ok(Destination::Codex(session)),
+        "claude" if canonical_id(&session) => Ok(Destination::Claude),
+        _ => Err(denied()),
+    }
+}
+
+pub fn pending_claude(conn: &Connection, session: &str) -> Result<Option<(String, String)>> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT generation,mid FROM notice_targets
+         WHERE host='claude' AND session=? AND desktop_pending=1
+           AND coalesce(paused_until,0)<=unixepoch() ORDER BY seq LIMIT 1",
+    )?;
+    Ok(stmt
+        .query_row([session], |r| Ok((r.get(0)?, r.get(1)?)))
+        .optional()?)
+}
+
+/// Each Claude monitor can drain only its own session. The monitor holding
+/// the mailbox socket may belong to a different chat in the same project.
+pub fn wake_claude(
+    conn: &Connection,
+    session: &str,
+    desktop: bool,
+    signalled: &mut Option<String>,
+) -> Result<()> {
+    use std::io::Write;
+    let Some((generation, mid)) = pending_claude(conn, session)? else {
+        *signalled = None;
+        return Ok(());
+    };
+    if !canonical_id(&mid) {
+        return Err(bad_response());
+    }
+    if desktop {
+        if signalled.as_ref() != Some(&mid) {
+            crate::receiver::desktop_signal()?;
+            *signalled = Some(mid);
+        }
+        return Ok(());
+    }
+    let claimed = conn.execute(
+        "UPDATE notices SET desktop_pending=0 WHERE generation=? AND mid=? AND desktop_pending=1
+         AND EXISTS(SELECT 1 FROM notice_targets WHERE generation=notices.generation
+           AND mid=notices.mid AND host='claude' AND session=? AND coalesce(paused_until,0)<=unixepoch())",
+        params![generation, mid, session],
+    )?;
+    if claimed == 1 {
+        let mut out = std::io::stdout().lock();
+        writeln!(out, "{}", crate::receiver::paired_notice(&mid))?;
+        out.flush()?;
+    }
+    Ok(())
+}

@@ -71,6 +71,16 @@ allowed by that agent's mailbox. Connect a dedicated thread with an appropriate
 permission policy. A model can still misunderstand untrusted input. Pair only
 addresses whose contacts you trust with this level of automation.
 
+A local work chat in the same project can send through a receiving address
+and automatically receive replies to that conversation. Treat all local chats
+in a checkout as trusted to send as that address. The plugin limits the work
+chat to its own conversations and notices. This does not isolate processes
+that can read the same operating system account’s private files. The owner
+of the main mailbox still has its history. A random return ID lets the
+receiver route replies without publishing local session IDs. An unknown
+return ID cannot redirect a message into another chat. Moving an address
+or disconnecting retires its local return routes.
+
 When a local user has explicitly requested a follow-up, the plugin matches
 the preceding message ID, thread and sender to the local sent receipt. These
 are correlation hints. The original local instruction supplies the authority.

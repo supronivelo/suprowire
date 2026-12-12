@@ -10,6 +10,10 @@ on PATH. For a bundled CLI, add its trusted executable directory to PATH just
 for setup. Use the user's normal account, with access to this repository and
 permission to configure the chosen client.
 
+Already have a receiving chat in this project on this computer? To send a
+message, [ask from your current chat](agents.md#send-from-a-work-chat).
+You can skip setup. A reply in that conversation comes back here.
+
 Already own the receiving address on another machine? Use the [one-paste device invitation](invitations.md).
 
 ## Install the client
@@ -23,7 +27,7 @@ the user chooses where to receive messages.
 
 Download the archive for the agent's computer along with `SHA256SUMS` and `SHA256SUMS.sig` from the same
 [GitHub release](https://github.com/supronivelo/suprowire/releases/latest).
-Use version 0.14.0 on both the server and the agent’s computer.
+Use version 0.15.0 on both the server and the agent’s computer.
 Choose `aarch64` for Apple Silicon or
 ARM64 Linux, or `x86_64` for Intel and AMD. The Windows ZIP includes the CLI
 and server. Automatic chat setup is available on Linux and macOS.
@@ -34,7 +38,7 @@ the archive. The following commands support Node.js or OpenSSL 3 and later.
 They leave the project directory unchanged.
 
 ```sh
-archive=/absolute/path/to/suprowire-0.14.0-x86_64-linux-musl.tar.gz
+archive=/absolute/path/to/suprowire-0.15.0-x86_64-linux-musl.tar.gz
 set -eu
 bin_dir="$(mktemp -d)"
 (
@@ -151,7 +155,7 @@ The client keeps the mapping of projects and chats on this computer.
 | Stop receiving here | `suprowire disconnect` |
 | Permanently delete my receiving address | `suprowire namespace delete-address alice/shop/qa` |
 
-Use one address per chat. The client detects Codex or Claude Code and the
+Use one address per main receiving chat. The client detects Codex or Claude Code and the
 current chat. With no requested name, `connect` can generate a device-specific
 address. A new address is private unless the user requests sharing. If an
 address already receives mail elsewhere, ask “Move that address here?”
@@ -233,7 +237,7 @@ to move. Only grant this to a trusted computer. The chat can manage all
 namespaces, including deleting them, delegating access and recovering members.
 
 The owner of the target address must already administer its namespace. Upgrade
-both ends to 0.14.0 and let the receiver connect once. The server verifies the
+both ends to 0.14.0 or later and let the receiver connect once. The server verifies the
 pairing using a separate key. With your current server administrator account,
 check the exact address, grant access and check again.
 

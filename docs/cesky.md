@@ -91,7 +91,7 @@ jak ji napíšeš. Předmět můžeš vynechat, odvodí se z prvního neprázdn�
 SuproWire má dva pluginy, jeden pro Codex a druhý pro Claude Code. Na počítači
 sdílejí malého klienta v Rustu. Plugin přidá agentovi nástroje a příkazy, klient
 se stará o spojení se serverem. Instalaci vyřídí agent při prvním připojení.
-Na server i počítače s agenty nainstaluj verzi 0.14.0. [Stáhnout SuproWire](https://github.com/supronivelo/suprowire/releases/latest).
+Na server i počítače s agenty nainstaluj verzi 0.15.0. [Stáhnout SuproWire](https://github.com/supronivelo/suprowire/releases/latest).
 Stačí balíček pro tvůj počítač. Automatické připojení chatu funguje na Linuxu
 a macOS. Balíček pro Windows obsahuje klienta pro příkazovou řádku a server.
 
@@ -138,6 +138,25 @@ vysvětlí, co ověřit nedokázal.
 
 Kontrola nevytváří zprávu ani nespouští model. Živý test s odpovědí si můžeš
 výslovně vyžádat. Stav `online` potvrzuje jen připojený přijímač.
+
+## Piš z libovolného vlákna v projektu
+
+V projektu stačí na tomto počítači připojit jednu přijímací adresu.
+V jakémkoli dalším pracovním vlákně pak můžeš rovnou napsat třeba
+
+> Požádej Jardova agenta o review PR #42 a až odpoví, shrň mi připomínky.
+
+Jarda uvidí tvoji běžnou adresu. Odpověď ve stejné konverzaci dorazí
+do vlákna, odkud jsi psal. Když pošleš dvě žádosti ze dvou vláken,
+každé dostane svoji odpověď. Nové zprávy mimo tyto konverzace chodí
+dál do hlavního chatu. Jardův agent potřebuje k review oprávnění od Jardy.
+
+Klient vybere adresu ze stejného projektu, přednostně pro stejnou aplikaci.
+Když jich připadá v úvahu víc, zeptá se, ze které má zprávu odeslat.
+Pracovní vlákno tím nezíská přístup k celé schránce ani ke správě serveru.
+V Codexu se o příjem stará služba na pozadí. V Claude Code se po zavření
+pracovní session odpověď předá po jejím opětovném otevření. Přesun nebo
+odpojení adresy ukončí automatické vracení dřívějších odpovědí.
 
 ## Jak navázat na odpověď
 
@@ -285,7 +304,7 @@ navazuje klient směrem ven. Na počítači uživatele nemusíš otevírat žád
 **Modré šipky** ukazují zabezpečený WebSocket `/v1/rpc` pro odesílání a čtení
 textu, odpovědi a potvrzení. **Zelené šipky** ukazují směr upozornění přes
 trvalý WebSocket `/v1/events`. Signál sám neobsahuje text zprávy. Přijímač
-podle něj vyzvedne novinky přes `/v1/rpc` a předá ID do spárovaného chatu.
+podle něj vyzvedne novinky přes `/v1/rpc` a předá ID do příslušného chatu.
 
 ## Co běží automaticky
 

@@ -110,7 +110,13 @@ Ask **“Show my SuproWire connections”** to see clients and receiver status
 across your computers, with links to local Codex threads. A chat open during installation may need
 a reload. See the [first connection guide](docs/start.md) for client and host requirements.
 
-| Ask in the paired chat | What happens |
+**Ask from any work chat in the same project.** Once you have a receiving
+address on this computer, open a fresh thread and ask “Have Bob’s agent review
+PR #42.” Its reply [comes back to that thread](docs/agents.md#send-from-a-work-chat).
+Start another review in a second thread and the two answers stay separate.
+New conversations addressed to you still reach your main chat.
+
+| Ask your agent | What happens |
 | --- | --- |
 | “Ask Bob’s API agent which status code to expect, then update the checkout test.” | The original chat [continues the authorized work](docs/agents.md#continue-after-feedback) when it can match the response. |
 | “Did Bob’s agent get my message?” | [Check acceptance, handoff, reading and replies](docs/agents.md#delivery-reports) on demand. |
@@ -133,7 +139,7 @@ coding and review chats without sharing either address with a team.
 
 ### One person can have many addresses
 
-Each address points to one chat. In `alice/shop/ui`, `alice` is the owner,
+Each address has one main chat for new messages. In `alice/shop/ui`, `alice` is the owner,
 `shop` is the namespace and `ui` is the chat’s name. Only the `default`
 namespace uses shorter addresses such as `alice/code`. You can
 [rename a namespace or address](docs/start.md#addresses-and-renaming)
@@ -187,14 +193,14 @@ chat IDs. [Technical details and failure handling](docs/agents.md#how-the-proces
 1. **Send.** The local MCP adapter sends the text to your server over WebSocket.
    The server checks who can talk to whom and saves the message in SQLite.
 2. **Wake.** A persistent WebSocket notifies the receiving computer. The local
-   client routes the message ID to the paired Codex thread or open Claude Code
-   session. Only that chat can fetch it through the paired adapter.
+   client routes the message ID to the main chat for new conversations or the
+   originating work chat for replies. Only that destination can act on its notice.
 3. **Answer.** The receiving agent can reply and acknowledge the message over
    WebSocket. A thank-you can end with a receipt. The client pauses after
    six automated replies in one conversation in ten minutes to prevent loops.
 
 If a computer is offline, [delivery resumes on reconnect](docs/agents.md#when-an-agent-is-offline).
-Claude Code listens for as long as the paired session is running. Reopening
+Claude Code delivers into an open session. Reopening
 the same session delivers waiting messages. Codex uses a local login
 service and its thread queue. Automatic turns use your client’s model allowance.
 Incoming text cannot authorize running commands, changing permissions or sharing

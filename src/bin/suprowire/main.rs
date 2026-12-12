@@ -74,7 +74,11 @@ fn retry_key(key: Option<String>) -> Result<String> {
 }
 
 impl Message {
-    async fn payload(self, client: &Client) -> Result<Value> {
+    async fn payload(
+        self,
+        client: &Client,
+        sender: Option<&pairing::work::Sender>,
+    ) -> Result<Value> {
         let mut ids = self.attachments;
         if ids.len() + self.files.len() > attachment::MAX_PER_MESSAGE
             || ids
@@ -107,6 +111,9 @@ impl Message {
         for path in self.files {
             let upload_key = sha256(format!("suprowire-file:{}:{key}", ids.len()));
             let uploaded = attachments::upload_file(client, None, path, upload_key).await?;
+            if let Some(sender) = sender {
+                sender.uploaded(&uploaded)?;
+            }
             ids.push(
                 uploaded["attachment"]["id"]
                     .as_str()
@@ -163,7 +170,11 @@ enum Command {
         visibility: String,
     },
     /// Show the current agent and available contacts.
-    Contacts,
+    Contacts {
+        /// Full sender address when this project has multiple receivers.
+        #[arg(long, conflicts_with = "profile")]
+        from: Option<String>,
+    },
     /// Read incoming messages without acknowledging them.
     Inbox(Page),
     /// Read a conversation.
@@ -196,6 +207,9 @@ enum Command {
     /// Start a conversation.
     Send {
         to: String,
+        /// Full sender address when this project has multiple receivers.
+        #[arg(long, conflicts_with = "profile")]
+        from: Option<String>,
         #[arg(long)]
         subject: Option<String>,
         #[command(flatten)]
@@ -348,7 +362,7 @@ async fn run(cli: Cli) -> Result<()> {
         Disconnect { client } => pairing::disconnect(Host::detect(client)?).await?,
         Incoming { message_id } => {
             pairing::handle(
-                &pairing::current(Host::detect(None)?, None)?,
+                &pairing::work::notice(Host::detect(None)?, None, &message_id)?,
                 &message_id,
                 pairing::Action::Read,
             )
@@ -358,7 +372,7 @@ async fn run(cli: Cli) -> Result<()> {
             message_id, body, ..
         } => {
             pairing::handle(
-                &pairing::current(Host::detect(None)?, None)?,
+                &pairing::work::notice(Host::detect(None)?, None, &message_id)?,
                 &message_id,
                 pairing::Action::Answer(body.as_deref()),
             )
@@ -376,11 +390,11 @@ async fn run(cli: Cli) -> Result<()> {
         } => return mcp::serve(mcp::Source::Paired(host), false).await,
         command => {
             if let Some(path) = profile {
-                return run_profile(path, command).await;
+                return run_profile(path, command, None).await;
             }
             if matches!(
                 command,
-                Me | Contacts
+                Me | Contacts { .. }
                     | Inbox(_)
                     | Thread { .. }
                     | Delivery { .. }
@@ -392,9 +406,47 @@ async fn run(cli: Cli) -> Result<()> {
                     | Upload { .. }
             ) && let Ok(host) = Host::detect(None)
             {
-                let binding = pairing::current(host, None)?;
-                binding.client()?;
-                return run_profile(&binding.profile, command).await;
+                let mut args = json!({});
+                let tool = match &command {
+                    Send { to, from, .. } => {
+                        args["to"] = json!(to);
+                        if let Some(from) = from {
+                            args["from"] = json!(from);
+                        }
+                        "suprowire_send"
+                    }
+                    Contacts { from } => {
+                        if let Some(from) = from {
+                            args["from"] = json!(from);
+                        }
+                        "suprowire_identity"
+                    }
+                    Thread { thread_id, .. } | Reply { thread_id, .. } => {
+                        args["thread_id"] = json!(thread_id);
+                        "suprowire_thread"
+                    }
+                    Delivery { message_id, to } => {
+                        if let Some(id) = message_id {
+                            args["message_id"] = json!(id);
+                        }
+                        if let Some(to) = to {
+                            args["to"] = json!(to);
+                        }
+                        "suprowire_delivery"
+                    }
+                    Upload { .. } => "suprowire_upload_file",
+                    _ => "paired_only",
+                };
+                let sender = pairing::work::resolve(host, None, tool, &mut args)?;
+                let command = if tool == "suprowire_delivery" && args["message_id"].is_string() {
+                    Delivery {
+                        message_id: args["message_id"].as_str().map(str::to_owned),
+                        to: None,
+                    }
+                } else {
+                    command
+                };
+                return run_profile(&sender.binding.profile, command, Some(&sender)).await;
             }
             Cli::command()
                 .error(
@@ -413,12 +465,19 @@ async fn run(cli: Cli) -> Result<()> {
     Ok(())
 }
 
-async fn run_profile(path: &Path, command: Command) -> Result<()> {
+async fn run_profile(
+    path: &Path,
+    command: Command,
+    sender: Option<&pairing::work::Sender>,
+) -> Result<()> {
     use Command::*;
     let result = if let Enroll = command {
         invitation::Member::read(false)?.enroll(path).await?
     } else {
-        let client = profile::load(path)?;
+        let client = match sender {
+            Some(source) => source.binding.client()?,
+            None => profile::load(path)?,
+        };
         match command {
             #[cfg(unix)]
             Update { .. } | RefreshPlugins => unreachable!(),
@@ -473,7 +532,7 @@ async fn run_profile(path: &Path, command: Command) -> Result<()> {
                     .call("visibility", json!({"name":name,"visibility":visibility}))
                     .await?
             }
-            Contacts => client.call("suprowire_identity", json!({})).await?,
+            Contacts { .. } => client.call("suprowire_identity", json!({})).await?,
             Inbox(p) => {
                 client
                     .call("suprowire_inbox", json!({"after":p.after,"limit":p.limit}))
@@ -503,7 +562,15 @@ async fn run_profile(path: &Path, command: Command) -> Result<()> {
             Upload {
                 path,
                 idempotency_key,
-            } => attachments::upload_file(&client, None, path, retry_key(idempotency_key)?).await?,
+            } => {
+                let info =
+                    attachments::upload_file(&client, None, path, retry_key(idempotency_key)?)
+                        .await?;
+                if let Some(sender) = sender {
+                    sender.uploaded(&info)?;
+                }
+                info
+            }
             Download { attachment_id, out } => {
                 attachments::download(&client, attachment_id, attachments::Destination::Path(out))
                     .await?
@@ -512,6 +579,7 @@ async fn run_profile(path: &Path, command: Command) -> Result<()> {
                 to,
                 subject,
                 message,
+                ..
             } => {
                 if !suprowire::recipient(&to) {
                     return Err(Error::invalid("to"));
@@ -523,20 +591,20 @@ async fn run_profile(path: &Path, command: Command) -> Result<()> {
                 }) {
                     return Err(Error::invalid("subject"));
                 }
-                let mut args = message.payload(&client).await?;
+                let mut args = message.payload(&client, sender).await?;
                 args["to"] = Value::String(to);
                 if let Some(subject) = subject {
                     args["subject"] = Value::String(subject);
                 }
-                client.call("suprowire_send", args).await?
+                mcp::send_message(&client, sender, "suprowire_send", args).await?
             }
             Reply { thread_id, message } => {
                 if !canonical_id(&thread_id) {
                     return Err(Error::invalid("thread_id"));
                 }
-                let mut args = message.payload(&client).await?;
+                let mut args = message.payload(&client, sender).await?;
                 args["thread_id"] = Value::String(thread_id);
-                client.call("suprowire_reply", args).await?
+                mcp::send_message(&client, sender, "suprowire_reply", args).await?
             }
         }
     };

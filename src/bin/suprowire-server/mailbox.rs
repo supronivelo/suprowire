@@ -90,15 +90,16 @@ fn metadata(row: &Row<'_>, i: usize) -> db::Result<Value> {
 }
 
 // Apply the page limit before joining attachments. Never read attachment blobs on a page.
-fn messages(db: &Connection, filter: &str, values: impl Params) -> Result<Vec<Value>> {
+fn messages(db: &Connection, filter: &str, values: impl Params, inbox: bool) -> Result<Vec<Value>> {
     let sql = format!(
         "SELECT m.id,m.sequence,m.thread_id,t.subject,m.body,m.created_at,m.read_at,
         a.address,b.address,d.delivered_at,
         (SELECT prev.id FROM messages prev WHERE prev.thread_id=m.thread_id
-         AND prev.sequence<m.sequence ORDER BY prev.sequence DESC LIMIT 1),{ATTACHMENT_FIELDS}
+         AND prev.sequence<m.sequence ORDER BY prev.sequence DESC LIMIT 1),{ATTACHMENT_FIELDS},r.return_id
         FROM (SELECT * FROM messages WHERE {filter}) m
         JOIN threads t ON t.id=m.thread_id JOIN agent_directory a ON a.id=m.sender_id
         JOIN agent_directory b ON b.id=m.recipient_id
+        LEFT JOIN thread_returns r ON r.thread_id=t.id AND m.recipient_id=t.first_id
         LEFT JOIN delivery_receipts d ON d.message_id=m.id
         LEFT JOIN message_images mi ON mi.message_id=m.id
         LEFT JOIN images i ON i.id=mi.image_id ORDER BY m.sequence,mi.position"
@@ -125,6 +126,9 @@ fn messages(db: &Connection, filter: &str, values: impl Params) -> Result<Vec<Va
                 "previous_message_id": r.get::<_, Option<String>>(10)?,
                 "attachments": [],
             }));
+            if inbox && let Some(tag) = r.get::<_, Option<String>>(17)? {
+                result.last_mut().unwrap()["return_id"] = json!(tag);
+            }
         }
         if r.get::<_, Option<String>>(11)?.is_some() {
             result.last_mut().unwrap()["attachments"]
@@ -157,12 +161,14 @@ fn page(
             db,
             "thread_id=? AND sequence>? ORDER BY sequence LIMIT ?",
             params![tid, cursor, limit as i64 + 1],
+            false,
         )?
     } else {
         messages(
             db,
             "recipient_id=? AND sequence>? ORDER BY sequence LIMIT ?",
             params![a.id, cursor, limit as i64 + 1],
+            true,
         )?
     };
     let more = items.len() > limit;
@@ -178,6 +184,7 @@ fn page(
 }
 
 struct Letter {
+    return_id: Option<String>,
     to: String,
     subject: Option<String>,
     thread_id: String,
@@ -293,6 +300,7 @@ fn send(db: &Connection, a: &Agent, letter: Letter) -> Result<Value> {
         body,
         ids,
         key: request_key,
+        return_id,
     } = letter;
     attachment::key(&request_key)?;
     text(&body, "body", 16_000)?;
@@ -312,6 +320,10 @@ fn send(db: &Connection, a: &Agent, letter: Letter) -> Result<Value> {
         }
         if !suprowire::recipient(&to) {
             return Err(Error::invalid("to"));
+        }
+        if let Some(tag) = &return_id {
+            uuid(tag)?;
+            normalized["return_id"] = json!(tag);
         }
         normalized["to"] = json!(to);
         normalized["subject"] = json!(s);
@@ -354,6 +366,12 @@ fn send(db: &Connection, a: &Agent, letter: Letter) -> Result<Value> {
                 "INSERT INTO threads(id,first_id,second_id,subject) VALUES(?,?,?,?)",
                 params![thread_id, a.id, recipient, subject],
             )?;
+            if let Some(tag) = return_id {
+                db.execute(
+                    "INSERT INTO thread_returns(thread_id,return_id) VALUES(?,?)",
+                    [&thread_id, &tag],
+                )?;
+            }
         }
         let mid = id();
         let sequence: i64 = db.query_row(
@@ -386,7 +404,9 @@ fn send(db: &Connection, a: &Agent, letter: Letter) -> Result<Value> {
         }
         mid
     };
-    let message = messages(db, "id=?", [mid])?.pop().ok_or_else(missing)?;
+    let message = messages(db, "id=?", [mid], false)?
+        .pop()
+        .ok_or_else(missing)?;
     Ok(json!({"message":message,"replayed":replayed}))
 }
 
@@ -583,6 +603,7 @@ enum Request {
         message_id: String,
     },
     Send {
+        return_id: Option<String>,
         to: String,
         subject: Option<String>,
         body: String,
@@ -650,6 +671,7 @@ pub fn dispatch(db: &Connection, a: &Agent, action: &str, args: Value) -> Result
             Ok(json!({"message_id":message_id,"read_at":read}))
         }
         Request::Send {
+            return_id,
             to,
             subject,
             body,
@@ -659,6 +681,7 @@ pub fn dispatch(db: &Connection, a: &Agent, action: &str, args: Value) -> Result
             db,
             a,
             Letter {
+                return_id,
                 to,
                 subject: Some(subject.unwrap_or_else(|| subject_from_body(&body))),
                 thread_id: id(),
@@ -680,6 +703,7 @@ pub fn dispatch(db: &Connection, a: &Agent, action: &str, args: Value) -> Result
                 db,
                 a,
                 Letter {
+                    return_id: None,
                     to: to.as_str().unwrap().into(),
                     subject: None,
                     thread_id,

@@ -1,5 +1,6 @@
 //! The network routes to an agent. Only this machine knows the local destination.
 //! Store profile paths and opaque message IDs here, never keys or message bodies.
+pub mod work;
 use crate::{
     client::{Client, bad_response},
     profile, receiver,
@@ -108,6 +109,14 @@ fn db() -> Result<Connection> {
     {
         let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         tx.execute_batch(include_str!("chat.sql"))?;
+        tx.commit()?;
+    }
+    if !conn
+        .prepare("SELECT 1 FROM sqlite_schema WHERE name='notice_targets'")?
+        .exists([])?
+    {
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        tx.execute_batch(include_str!("pairing/work.sql"))?;
         tx.commit()?;
     }
     Ok(conn)
@@ -552,23 +561,15 @@ pub fn desktop_next(accepted: &[String], ready: bool, blocked: bool) -> Result<V
         [generation, mid] if canonical_id(generation) && canonical_id(mid) => {
             if tx.execute(
                 "UPDATE notices SET desktop_pending=0 WHERE mid=? AND generation=? AND desktop_pending=1 AND generation IN
-                 (SELECT generation FROM bindings WHERE host='claude' AND session=?)",
-                params![mid, generation, session],
+                 (SELECT generation FROM notice_targets WHERE host='claude' AND session=? AND mid=?)",
+                params![mid, generation, session,mid],
             )?==1 {
                 tx.execute("INSERT OR IGNORE INTO pending_receipts VALUES(?,?)",params![generation,mid])?;
             }
         }
         _ => return Err(Error::invalid("desktop delivery receipt")),
     }
-    let next: Option<(String, String)> = tx
-        .query_row(
-            "SELECT generation,mid FROM notices JOIN bindings USING(generation) LEFT JOIN chat_state USING(generation)
-         WHERE host='claude' AND session=? AND desktop_pending=1
-         AND coalesce(paused_until,0)<=unixepoch() ORDER BY seq LIMIT 1",
-            [session],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .optional()?;
+    let next = work::pending_claude(&tx, &session)?;
     tx.commit()?;
     match next {
         Some((generation, mid)) if canonical_id(&generation) && canonical_id(&mid) => Ok(
@@ -1621,7 +1622,12 @@ pub async fn handle(binding: &Binding, mid: &str, action: Action<'_>) -> Result<
         return Err(not_paired());
     }
     let Action::Answer(body) = action else {
-        return Ok(json!({"message":message}));
+        let mut visible = message.clone();
+        visible
+            .as_object_mut()
+            .ok_or_else(bad_response)?
+            .remove("return_id");
+        return Ok(json!({"message":visible}));
     };
     if body.is_some_and(|s| s.trim().is_empty() || s.contains('\0') || s.chars().count() > 16000) {
         return Err(Error::invalid("body"));
@@ -1647,7 +1653,8 @@ pub async fn handle(binding: &Binding, mid: &str, action: Action<'_>) -> Result<
 }
 
 // One supervisor per machine for Codex. Claude starts a monitor in each interactive
-// session. An unpaired session never opens a profile or a network connection.
+// session. Only a paired chat or the origin of a work conversation may
+// hold a mailbox socket. A shared lock always elects a single listener.
 pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
     use std::collections::HashMap;
     use tokio::{
@@ -1689,10 +1696,17 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
         HashMap::new();
     let mut reports: HashMap<String, JoinHandle<()>> = HashMap::new();
     let mut tick = interval(Duration::from_secs(1));
+    let mut signalled = None;
     loop {
         tick.tick().await;
+        if let Some(session) = session.as_deref() {
+            work::wake_claude(&conn, session, desktop, &mut signalled)?;
+        }
         let mut stmt = conn.prepare_cached(&format!(
-            "{SELECT_ALL} WHERE session IS NOT NULL AND state<>'disabled' AND host=?1 AND (?2 IS NULL OR session=?2)"
+            "{SELECT_ALL} WHERE session IS NOT NULL AND state<>'disabled' AND
+             ((host=?1 AND (?2 IS NULL OR session=?2)) OR
+              (host='claude' AND EXISTS (SELECT 1 FROM work_routes w WHERE w.generation=bindings.generation
+                AND w.host=?1 AND (?2 IS NULL OR w.session=?2))))"
         ))?;
         let rows = stmt
             .query_map(params![host.key(), session], Binding::row)?
@@ -1729,11 +1743,13 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
                 }
                 continue;
             }
+            let spool =
+                binding.host == Host::Claude && session.as_deref() != Some(&binding.session);
             tasks.entry(binding.generation.clone()).or_insert_with(|| {
                 let stop = std::sync::Arc::new(tokio::sync::Notify::new());
                 let signal = stop.clone();
                 let task = tokio::spawn(async move {
-                    if let Err(e) = receiver::paired(&binding, desktop, signal).await {
+                    if let Err(e) = receiver::paired(&binding, desktop, spool, signal).await {
                         if e.code == "receiver_stopped" {
                             return;
                         }
@@ -1742,8 +1758,8 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
                         }
                         if e.code != "in_use" {
                             let _ = binding.state(&e.code);
+                            eprintln!("SuproWire {}: {}", binding.agent, e);
                         }
-                        eprintln!("SuproWire {}: {}", binding.agent, e);
                         // A previous Claude monitor or the server may still be releasing a socket.
                         let retry = if e.code == "in_use" || e.status == 409 {
                             1
