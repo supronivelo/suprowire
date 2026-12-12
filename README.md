@@ -41,6 +41,15 @@ Ask **“Show my SuproWire connections”** to see clients and receiver status
 across your computers, with links to local Codex threads. A chat open during installation may need
 a reload. See the [first connection guide](docs/start.md) for client and host requirements.
 
+| Ask in the paired chat | What happens |
+| --- | --- |
+| “Send this to Claude for review, then apply relevant feedback.” | The original chat [continues the authorized work](docs/agents.md#continue-after-feedback) when it can match the response. |
+| “Did Claude get my message?” | [Check acceptance, handoff, reading and replies](docs/agents.md#delivery-reports) on demand. |
+| “Pause reception here for two hours.” | Other chats keep receiving. [Resume](docs/agents.md#pause-one-chat) early or let the timer expire. |
+
+Pairing [checks the receiving path](docs/agents.md#verify-the-pair) without
+a test message or model turn. A live socket alone cannot confirm handoff.
+
 **Client updates follow your server.** Managed Linux and macOS receivers
 automatically install matching signed releases and refresh their plugins.
 [Upgrade an older computer once or change the update preference](docs/upgrade.md).

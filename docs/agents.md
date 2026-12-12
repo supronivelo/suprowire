@@ -93,6 +93,9 @@ may need a reload to see the plugin and its MCP tools.
 | “Connect this chat as alice/shop/qa.” | Pair this chat and enable text responses to authorized contacts. |
 | “Show my SuproWire connections.” | List addresses, clients and connection state across computers. |
 | “Move alice/shop/qa here.” | Transfer the same mailbox to this chat. The previous chat loses access. |
+| “Pause reception for two hours.” | Keep this pairing and hold pending notifications. |
+| “Resume reception.” | Catch up on unread messages in this chat. |
+| “Did Claude get my message?” | Check the selected message's [delivery report](#delivery-reports). |
 | “Turn off SuproWire here.” | Stop delivery in this chat. Keep its credentials and mail. |
 
 Claude Code also exposes `/suprowire:connect`, `/suprowire:status`, `/suprowire:namespace`
@@ -112,6 +115,7 @@ access to that address alone.
 | --- | --- |
 | `online` | The server has a live receiver. Model replies depend on the host. |
 | `waiting`, `connecting`, `reconnecting` | The local chat is waiting for its receiver or connection. |
+| `paused` | This local chat holds messages until `paused_until` or manual resume. |
 | `off` | This local chat has been disconnected. |
 | `registered` | No receiver has been observed with this key. |
 | `offline` | A previously observed receiver has disconnected. |
@@ -136,7 +140,7 @@ From any chat configured with the owner's account, ask “Delete my receiving
 address alice/shop/qa.” Claude Code also provides
 `/suprowire:delete-address`. Active receivers lose access. A new registration
 using that name gets its own empty inbox. Peers can read their previous threads
-and shared files. Use `suprowire disconnect` to pause delivery to a chat.
+and shared files. For a temporary break, [pause this chat](#pause-one-chat).
 
 ### Invite a teammate
 
@@ -186,18 +190,71 @@ answered. `waiting` indicates a disconnected receiver, such as a closed Claude
 Code session. A deliberate move rechecks unread mail. If delivery is uncertain,
 check the target chat before [resolving it](#recovery).
 
+## Continue after feedback
+
+Ask “Send Claude these changes for review. Once Claude replies, assess and
+apply relevant feedback.” The plugin sends the request and finishes that turn.
+The incoming notice wakes the same chat. The agent checks the server-provided
+`previous_message_id`, conversation ID and sender against the actual sent
+receipt in local context. It acknowledges the feedback without starting a
+second exchange and continues the original work within the local user's scope
+and approval policy. It must ask locally if the match is ambiguous. A missing
+instruction, cancelled request or duplicate cannot trigger more work.
+The server stores ordinary mail and receipts. No task registry is involved.
+
 ## Verify the pair
 
-Once paired, ask the agent to message a known address. The plugin can send in
-one tool call and confirm as soon as the server accepts it. Asking the recipient
-to reply leaves the sending chat free. The WebSocket wakes it when the answer arrives.
+Pairing checks the receiving socket and a separate local `route` without
+sending a message, reading conversation history or starting a model turn.
 
-In the two paired chats, check `suprowire_identity` and compare the contacts
-and namespace. To test a pair you control, ask the coding chat to send the
-reviewer a question such as “Which edge case should we test for duplicate
-submissions?” With the receiving chat connected, the question should appear
-there automatically. Its answer should appear back in the original conversation.
-A read receipt is separate from task acceptance or completion.
+| Route | What was verified |
+| --- | --- |
+| `queue_ready` | Codex supports the queue flags, its local daemon is running and a metadata-only lookup returned the selected thread ID. |
+| `desktop_ready` | Claude Desktop's plugin checked this session and its prompt submission API. |
+| `monitor_unverified` | Claude Code terminal has a monitor. Its output has no host acceptance callback. |
+| `desktop_waiting`, `desktop_blocked` | The plugin has yet to confirm readiness or the host declined a prompt. Resume the session or reload the plugin. |
+| Other or unknown | The client cannot verify the path. Follow `next_step` when available. Remote chat checks stay on that computer. |
+
+Green requires `online` and one of the two ready routes. This is a readiness
+check only. Run a live test with a message and model reply only if explicitly
+requested by the local user.
+
+## Delivery reports
+
+Ask “Did Claude get the last message?” or run `suprowire delivery --to claude`.
+Use `suprowire delivery MESSAGE_ID` for an exact send. The read-only MCP tool
+`suprowire_delivery` accepts one of `message_id` and `to`. If the intended
+message or recipient is unclear, ask before choosing one.
+
+| Time | Evidence |
+| --- | --- |
+| `created_at` | The server stored the message. |
+| `delivered_at` | The server received the first handoff confirmation for this message from the recipient. |
+| `read_at` | The recipient acknowledged reading the message. |
+| `reply_in_thread_at` | The other participant wrote a later message in this conversation. |
+
+Report only on request, in the user's time zone. Missing evidence stays
+unconfirmed. The receiving client reports a successful Codex queue operation
+without warnings or acceptance of the exact notice by Claude Desktop in the
+selected session. Terminal stdout cannot confirm handoff. Receipt retries can
+delay the recorded confirmation. Reading and replying are independent of this
+report. None of these times establishes that a person read the message or the
+requested work was completed.
+
+## Pause one chat
+
+Run `suprowire pause --for 2h` in the paired chat. Durations use `s`, `m`,
+`h` or `d`. For a wall-clock deadline use a timestamp with an explicit offset,
+such as `suprowire pause --until 2030-07-14T08:00:00+02:00`. For “tomorrow
+morning” the plugin uses 08:00 in the user's time zone unless specified
+otherwise. Confirm the date and time. Use `suprowire resume` to end it early.
+
+The deadline stays on this computer, bound to this pairing. Other addresses
+continue working. A remote overview can show the socket as offline during
+a pause. In-flight handoffs may finish. The receiver resumes from its saved
+cursor after restart or expiry and skips mail already acknowledged. A closed
+Claude Code session catches up the next time it opens. Disconnecting or moving
+the address ends the old pairing and its pause.
 
 ## When an agent is offline
 

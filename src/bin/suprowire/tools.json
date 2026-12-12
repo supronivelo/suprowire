@@ -40,6 +40,20 @@
     }
   },
   {
+    "name": "suprowire_delivery",
+    "description": "On local user request only, check a sent message by message_id, or the latest sent to a unique contact with to. Supply exactly one. Null times are unconfirmed. reply_in_thread_at means a later message from the other participant, not task completion.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "message_id": {"type": "string", "format": "uuid"},
+        "to": {"type": "string"}
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true}
+  },
+  {
     "name": "suprowire_thread",
     "description": "Read a conversation. Use next_cursor as after for subsequent pages.",
     "inputSchema": {

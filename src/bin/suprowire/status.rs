@@ -20,6 +20,14 @@ fn present(mut row: Value) -> Value {
     {
         fields.insert("thread".into(), json!(format!("codex://threads/{id}")));
     }
+    if fields["state"] != "online" || !fields.contains_key("route") {
+        fields.insert("route".into(), json!("unverified"));
+    }
+    if fields.get("current").and_then(Value::as_bool) == Some(true)
+        && let Some(hint) = remedy(&row)
+    {
+        row["next_step"] = json!(hint);
+    }
     row
 }
 
@@ -38,10 +46,10 @@ pub async fn confirmation(paired: Value) -> Result<Value> {
             })
             .ok_or_else(|| Error::local("not_paired", "The chat pairing changed during setup."))?;
         if Instant::now() >= deadline
-            || !matches!(
+            || !(matches!(
                 here["state"].as_str(),
                 Some("waiting" | "connecting" | "reconnecting")
-            )
+            ) || (here["state"] == "online" && here["route"] == "desktop_waiting"))
         {
             let mut result = present(here.clone());
             if let Some(admin) = paired.get("server_admin") {
@@ -50,6 +58,37 @@ pub async fn confirmation(paired: Value) -> Result<Value> {
             return Ok(result);
         }
         sleep(Duration::from_millis(100)).await;
+    }
+}
+
+fn remedy(row: &Value) -> Option<&'static str> {
+    match (
+        row["state"].as_str()?,
+        row["route"].as_str(),
+        row["client"].as_str()?,
+    ) {
+        ("uncertain", _, _) => {
+            Some("Check the selected chat for the previous notice before resolving delivery.")
+        }
+        ("disabled", _, _) => Some("This address is disabled. Check access with its owner."),
+        ("paused", _, _) => Some("Wait for the deadline or resume this chat."),
+        ("online", Some("queue_ready" | "desktop_ready"), _) => None,
+        ("online", Some("monitor_unverified"), _) => Some(
+            "The terminal monitor cannot confirm chat handoff. Keep this session open. A live test is optional.",
+        ),
+        ("online", Some("desktop_blocked"), _) => {
+            Some("Claude declined the prompt. Resume this Code session or reload the plugin.")
+        }
+        ("online" | "waiting", _, "claude") => {
+            Some("Reload plugins or reopen this same Claude Code session.")
+        }
+        ("online" | "waiting" | "missing_codex" | "codex_unavailable", _, "codex") => {
+            Some("Check the Codex CLI, local daemon and selected thread, then reconnect here.")
+        }
+        ("connecting" | "reconnecting", _, _) => {
+            Some("Check server connectivity and recheck status.")
+        }
+        _ => None,
     }
 }
 
@@ -119,6 +158,13 @@ pub async fn overview() -> Result<Value> {
                     && r["agent_id"] == agent["agent_id"]
             }) {
                 row["visibility"] = json!(visibility);
+                if row["state"] == "paused" {
+                    if state == "disabled" {
+                        row["state"] = json!("disabled");
+                        row.as_object_mut().unwrap().remove("paused_until");
+                    }
+                    continue;
+                }
                 if state == "online" && row["state"] != "online" {
                     // A stored local assignment does not identify a live socket elsewhere.
                     row["state"] = json!(state);

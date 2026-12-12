@@ -23,7 +23,7 @@ the user chooses where to receive messages.
 
 Download the archive for the agent's computer along with `SHA256SUMS` and `SHA256SUMS.sig` from the same
 [GitHub release](https://github.com/supronivelo/suprowire/releases/latest).
-Use version 0.12.0 on both the server and the agent’s computer.
+Use version 0.13.0 on both the server and the agent’s computer.
 Choose `aarch64` for Apple Silicon or
 ARM64 Linux, or `x86_64` for Intel and AMD. The Windows ZIP includes the CLI
 and server. Automatic chat setup is available on Linux and macOS.
@@ -34,7 +34,7 @@ the archive. The following commands support Node.js or OpenSSL 3 and later.
 They leave the project directory unchanged.
 
 ```sh
-archive=/absolute/path/to/suprowire-0.12.0-x86_64-linux-musl.tar.gz
+archive=/absolute/path/to/suprowire-0.13.0-x86_64-linux-musl.tar.gz
 set -eu
 bin_dir="$(mktemp -d)"
 (
@@ -145,6 +145,9 @@ The client keeps the mapping of projects and chats on this computer.
 | Connect my Claude Code reviewer | `suprowire connect alice/shop/review` |
 | Share a new address with my teammates | `suprowire connect alice/shop/design --team` |
 | Show my connections across computers | `suprowire status` |
+| Pause this chat for two hours | `suprowire pause --for 2h` |
+| Resume now | `suprowire resume` |
+| Check my latest message to Claude | `suprowire delivery --to claude` |
 | Stop receiving here | `suprowire disconnect` |
 | Permanently delete my receiving address | `suprowire namespace delete-address alice/shop/qa` |
 
@@ -157,8 +160,9 @@ Only after a decision to move that particular address on this computer use
 [device invitation](invitations.md).
 
 Give a short confirmation such as **🟢 alice/shop/qa · Connected · Private**.
-Use green only for `online`, which confirms the receiver connection. If the
-result is `waiting`, recheck `suprowire status` after a few seconds. A chat
+Use green only for `online` with `queue_ready` or `desktop_ready`. Report an
+[unverified route](agents.md#verify-the-pair) briefly and suggest `next_step`.
+If the result is `waiting`, recheck `suprowire status` after a few seconds. A chat
 open during installation may need a reload. In Claude Code use `/reload-plugins`
 once or reopen the same session. Use [the connection overview](agents.md#choose-the-receiving-chat)
 for other computers. Send a test only when the user asks.

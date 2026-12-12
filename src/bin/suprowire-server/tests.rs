@@ -102,6 +102,8 @@ fn short_recipients_use_only_visible_contacts_and_retries_keep_the_original_targ
     );
     let err = t.denied(&t.code, "send", send("review"), 409);
     assert_eq!(err.code, "ambiguous_recipient");
+    t.denied(&t.code, "delivery", json!({"to":"review"}), 409);
+    t.denied(&t.code, "delivery", json!({"to":"bob/else/review"}), 404);
     t.denied(&t.code, "send", send("bob/review"), 404);
     t.denied(&t.code, "send", send("bob/else/review"), 404);
     t.denied(&t.review, "send", send("bob:review"), 404);
@@ -412,6 +414,68 @@ fn idempotency_receipts_pagination_and_acknowledgement() {
 }
 
 #[test]
+fn delivery_is_a_recipient_report_and_never_implies_read_or_reply() {
+    let t = Team::new();
+    let first = t.ok(&t.code, "send", t.send_args())["message"].clone();
+    let query = json!({"message_id":first["id"]});
+    let status = || t.ok(&t.code, "delivery", query.clone());
+    let before = status();
+    assert_eq!(before["created_at"], first["created_at"]);
+    assert_eq!(before, t.ok(&t.code, "delivery", json!({"to":"review"})));
+    for field in ["delivered_at", "read_at", "reply_in_thread_at"] {
+        assert_eq!(before.get(field), Some(&Value::Null));
+    }
+    assert!(first["previous_message_id"].is_null());
+    t.denied(&t.code, "delivered", query.clone(), 404);
+    t.denied(&t.review, "delivery", query.clone(), 404);
+    t.denied(
+        &t.review,
+        "delivered",
+        json!({"message_id":first["id"],"delivered_at":"fake"}),
+        400,
+    );
+    t.denied(
+        &t.code,
+        "delivery",
+        json!({"message_id":first["id"],"to":"review"}),
+        400,
+    );
+    t.denied(&t.code, "delivery", json!({}), 400);
+    let at = t.ok(&t.review, "delivered", query.clone());
+    assert!(at["delivered_at"].is_string());
+    assert_eq!(at, t.ok(&t.review, "delivered", query.clone()));
+    assert_eq!(status()["delivered_at"], at["delivered_at"]);
+    assert!(status()["read_at"].is_null());
+    let tid = &first["thread_id"];
+    let next = t.ok(
+        &t.code,
+        "reply",
+        json!({"thread_id":tid,"body":"Details","idempotency_key":"additional"}),
+    );
+    assert_eq!(next["message"]["previous_message_id"], first["id"]);
+    assert!(status()["reply_in_thread_at"].is_null());
+    let ack = t.ok(&t.review, "acknowledge", query.clone());
+    assert_eq!(status()["read_at"], ack["read_at"]);
+    let reply = t.ok(
+        &t.review,
+        "reply",
+        json!({"thread_id":tid,"body":"OK","idempotency_key":"reviewed"}),
+    );
+    assert_eq!(
+        reply["message"]["previous_message_id"],
+        next["message"]["id"]
+    );
+    assert_eq!(
+        status()["reply_in_thread_at"],
+        reply["message"]["created_at"]
+    );
+    assert_eq!(
+        t.ok(&t.code, "delivery", json!({"to":"alice:review"}))["message_id"],
+        next["message"]["id"]
+    );
+}
+
+#[test]
 fn reject_invalid_schemas_and_spoofing() {
     let t = Team::new();
     for arg in [
@@ -564,12 +628,37 @@ fn snapshot_includes_live_wal_and_never_clobbers() {
         snapshot
             .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
             .unwrap(),
-        6
+        7
     );
     let bytes = std::fs::read(copy).unwrap();
     for key in [&t.owner, &t.code, &t.review] {
         assert!(!bytes.windows(key.len()).any(|s| s == key.as_bytes()))
     }
+}
+
+#[test]
+fn upgrades_version_six_without_manufacturing_delivery_receipts() {
+    let team = Team::new();
+    let msg = team.ok(&team.code, "send", team.send_args())["message"].clone();
+    let id = json!({"message_id":msg["id"]});
+    let ack = team.ok(&team.review, "acknowledge", id.clone());
+    let path = team.root.path().join("v6.sqlite");
+    storage::backup(&team.db(), &path).unwrap();
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch(
+            "DROP TABLE delivery_receipts; DROP INDEX sent_order; PRAGMA user_version=6;",
+        )
+        .unwrap();
+    let db = storage::initialize(&path, false).unwrap();
+    let upgraded = Store::new(path, db);
+    let status = upgraded
+        .call(&sha256(&team.code), "delivery", id)
+        .unwrap()
+        .data;
+    assert_eq!(status["created_at"], msg["created_at"]);
+    assert_eq!(status["read_at"], ack["read_at"]);
+    assert!(status["delivered_at"].is_null());
 }
 
 #[test]

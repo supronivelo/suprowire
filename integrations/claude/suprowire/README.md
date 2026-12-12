@@ -15,6 +15,16 @@ run `/suprowire:connect` in a chosen session. Use `/suprowire:status` to see
 active addresses, `/suprowire:namespace` to manage a team, and
 `/suprowire:disconnect` before removing the plugin.
 
+Pairing checks the socket and the session without a model call. Desktop reports
+a handoff only after the same session accepts the exact notice. The terminal
+monitor cannot confirm that step. Ask “Did Claude get my last message?” for the
+available times or “Pause reception here for two hours” to hold notifications
+without disconnecting. “Resume reception” ends a pause early.
+
+When you have already asked the agent to evaluate and apply review feedback,
+it can [continue in this session](https://github.com/supronivelo/suprowire/blob/main/docs/agents.md#continue-after-feedback)
+after matching the response to the original request.
+
 A server administrator can use `/suprowire:namespace` to disable a member or
 issue a recovery link for a disabled account. Paste the private
 [recovery prompt](https://github.com/supronivelo/suprowire/blob/main/docs/invitations.md#restore-an-account)

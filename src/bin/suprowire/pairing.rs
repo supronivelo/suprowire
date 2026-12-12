@@ -102,6 +102,14 @@ fn db() -> Result<Connection> {
         tx.execute_batch("PRAGMA user_version=6;")?;
         tx.commit()?;
     }
+    if !conn
+        .prepare("SELECT 1 FROM sqlite_schema WHERE name='chat_state'")?
+        .exists([])?
+    {
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        tx.execute_batch(include_str!("chat.sql"))?;
+        tx.commit()?;
+    }
     Ok(conn)
 }
 
@@ -363,6 +371,8 @@ pub struct Binding {
     credential: String,
     namespace_id: Option<i64>,
     agent_id: Option<i64>,
+    paused: bool,
+    reporting: bool,
 }
 impl Binding {
     fn row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
@@ -381,6 +391,8 @@ impl Binding {
             credential: row.get(7)?,
             namespace_id: row.get(8)?,
             agent_id: row.get(9)?,
+            paused: row.get(10)?,
+            reporting: row.get(11)?,
         })
     }
     pub fn client(&self) -> Result<Client> {
@@ -449,40 +461,106 @@ impl Binding {
         }
         Ok(())
     }
+    pub fn route(&self, route: &str) -> Result<()> {
+        if db()?.execute(
+            "INSERT INTO chat_state(generation,route)
+            SELECT generation,? FROM bindings WHERE generation=? AND session IS NOT NULL
+            ON CONFLICT(generation) DO UPDATE SET route=excluded.route",
+            params![route, self.generation],
+        )? == 0
+        {
+            return Err(not_paired());
+        }
+        Ok(())
+    }
+
+    pub fn confirmed(&self, mid: &str) -> Result<()> {
+        db()?.execute(
+            "INSERT OR IGNORE INTO pending_receipts
+            SELECT generation,mid FROM notices JOIN bindings USING(generation)
+            WHERE generation=? AND mid=?",
+            params![self.generation, mid],
+        )?;
+        Ok(())
+    }
+
+    // Only the receipt is retried. Never requeue the host notice on a failed RPC.
+    async fn report(&self) -> Result<()> {
+        let client = self.client()?;
+        let ids = db()?
+            .prepare("SELECT mid FROM pending_receipts WHERE generation=? ORDER BY rowid LIMIT 50")?
+            .query_map([&self.generation], |r| r.get::<_, String>(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        for id in ids {
+            let receipt = client
+                .call("suprowire_delivered", json!({"message_id":id}))
+                .await?;
+            if receipt["message_id"] != id || !receipt["delivered_at"].is_string() {
+                return Err(bad_response());
+            }
+            db()?.execute(
+                "DELETE FROM pending_receipts WHERE generation=? AND mid=?",
+                params![self.generation, id],
+            )?;
+        }
+        Ok(())
+    }
+
     pub fn record(&self, mid: &str, tid: &str, seq: i64, desktop: bool) -> Result<()> {
         let changed = db()?.execute(
             "INSERT INTO notices(generation,mid,tid,seq,desktop_pending)
-             SELECT generation,?,?,?,? FROM bindings WHERE generation=? AND session IS NOT NULL
+             SELECT generation,?,?,?,? FROM bindings LEFT JOIN chat_state USING(generation)
+             WHERE generation=? AND session IS NOT NULL AND coalesce(paused_until,0)<=unixepoch()
              ON CONFLICT(generation,mid) DO UPDATE SET seq=excluded.seq",
             params![mid, tid, seq, desktop, self.generation],
         )?;
         if changed == 0 {
-            return Err(not_paired());
+            return Err(stopped());
         }
         Ok(())
     }
 }
 
+pub fn stopped() -> Error {
+    Error::local(
+        "receiver_stopped",
+        "This chat paused or changed while waiting for mail.",
+    )
+}
+
 /// The desktop host confirms queue acceptance separately from reading or answering mail.
-pub fn desktop_next(accepted: &[String]) -> Result<Value> {
+pub fn desktop_next(accepted: &[String], ready: bool, blocked: bool) -> Result<Value> {
     let session = Host::Claude.session(None)?;
     let mut conn = db()?;
     let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    if ready || blocked {
+        tx.execute("INSERT INTO chat_state(generation,route)
+            SELECT generation,? FROM bindings WHERE host='claude' AND session=?
+            ON CONFLICT(generation) DO UPDATE SET route=excluded.route WHERE route IS NOT excluded.route",
+            params![if blocked {"desktop_blocked"} else {"desktop_ready"},session])?;
+    }
+    if blocked {
+        tx.commit()?;
+        return Ok(Value::Null);
+    }
     match accepted {
         [] => {}
         [generation, mid] if canonical_id(generation) && canonical_id(mid) => {
-            tx.execute(
-                "UPDATE notices SET desktop_pending=0 WHERE mid=? AND generation=? AND generation IN
+            if tx.execute(
+                "UPDATE notices SET desktop_pending=0 WHERE mid=? AND generation=? AND desktop_pending=1 AND generation IN
                  (SELECT generation FROM bindings WHERE host='claude' AND session=?)",
                 params![mid, generation, session],
-            )?;
+            )?==1 {
+                tx.execute("INSERT OR IGNORE INTO pending_receipts VALUES(?,?)",params![generation,mid])?;
+            }
         }
         _ => return Err(Error::invalid("desktop delivery receipt")),
     }
     let next: Option<(String, String)> = tx
         .query_row(
-            "SELECT generation,mid FROM notices JOIN bindings USING(generation)
-         WHERE host='claude' AND session=? AND desktop_pending=1 ORDER BY seq LIMIT 1",
+            "SELECT generation,mid FROM notices JOIN bindings USING(generation) LEFT JOIN chat_state USING(generation)
+         WHERE host='claude' AND session=? AND desktop_pending=1
+         AND coalesce(paused_until,0)<=unixepoch() ORDER BY seq LIMIT 1",
             [session],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
@@ -516,7 +594,10 @@ fn not_paired() -> Error {
         "SuproWire is off in this chat. Ask to connect it here first.",
     )
 }
-const SELECT_ALL: &str = "SELECT host,coalesce(session,''),profile,generation,agent,origin,namespace,credential,namespace_id,agent_id FROM bindings";
+const SELECT_ALL: &str = "SELECT host,coalesce(session,''),profile,generation,agent,origin,namespace,credential,namespace_id,agent_id,
+    coalesce(paused_until>unixepoch(),0),
+    EXISTS(SELECT 1 FROM pending_receipts r WHERE r.generation=bindings.generation)
+    FROM bindings LEFT JOIN chat_state USING(generation)";
 
 pub fn current(host: Host, meta: Option<&str>) -> Result<Binding> {
     let session = host.session(meta)?;
@@ -606,8 +687,9 @@ pub fn origins() -> Result<Vec<String>> {
 pub fn status() -> Result<Value> {
     let conn = db()?;
     let mut stmt = conn.prepare(
-        "SELECT project,host,session,visibility,namespace,agent,origin,state,agent_id
-        FROM bindings ORDER BY namespace,project,host,agent",
+        "SELECT project,host,session,visibility,namespace,agent,origin,state,agent_id,
+        CASE WHEN paused_until>unixepoch() THEN strftime('%Y-%m-%dT%H:%M:%SZ',paused_until,'unixepoch') END,route
+        FROM bindings LEFT JOIN chat_state USING(generation) ORDER BY namespace,project,host,agent",
     )?;
     let dir = receiver::state_dir(None)?;
     let mut rows = stmt.query([])?;
@@ -639,9 +721,22 @@ pub fn status() -> Result<Value> {
             .file_name()
             .and_then(|s| s.to_str())
             .unwrap_or("project");
-        items.push(json!({"project":short,"client":host,"session":session,
+        let until: Option<String> = row.get(9)?;
+        if until.is_some() && state != "disabled" {
+            state = "paused".into();
+        }
+        let route = if state == "online" {
+            row.get::<_, Option<String>>(10)?
+        } else {
+            None
+        };
+        let mut item = json!({"project":short,"client":host,"session":session,
            "visibility":row.get::<_,Option<String>>(3)?,"namespace":row.get::<_,String>(4)?,"agent":row.get::<_,String>(5)?,
-           "server":row.get::<_,String>(6)?,"state":state,"current":here,"agent_id":row.get::<_,Option<i64>>(8)?}));
+           "server":row.get::<_,String>(6)?,"state":state,"current":here,"agent_id":row.get::<_,Option<i64>>(8)?,"route":route.as_deref().unwrap_or("unverified")});
+        if state == "paused" {
+            item["paused_until"] = json!(until);
+        }
+        items.push(item);
     }
     let accounts=conn.prepare("SELECT namespace,origin,username,preferred FROM accounts ORDER BY preferred DESC,namespace")?
         .query_map([],|r|Ok(json!({"namespace":r.get::<_,String>(0)?,"server":r.get::<_,String>(1)?,
@@ -1146,6 +1241,23 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
     )
 }
 
+pub fn set_pause(host: Host, until: Option<i64>) -> Result<Value> {
+    let chat = current(host, None)?;
+    let changed = db()?.execute(
+        "INSERT INTO chat_state(generation,paused_until)
+        SELECT generation,? FROM bindings WHERE generation=? AND session=? AND state<>'disabled'
+        ON CONFLICT(generation) DO UPDATE SET paused_until=excluded.paused_until",
+        params![until, chat.generation, chat.session],
+    )?;
+    if changed == 0 {
+        return Err(not_paired());
+    }
+    Ok(
+        json!({"agent":chat.agent,"client":host.key(),"paused":until.is_some(),
+       "paused_until":until.map(crate::pause::timestamp).transpose()?}),
+    )
+}
+
 pub fn disconnect(host: Host) -> Result<Value> {
     let session = host.session(None)?;
     let _guard = receiver::lock(&receiver::state_dir(None)?.join("pairing.lock"))?;
@@ -1495,7 +1607,9 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
             }
         }
     });
-    let mut tasks: HashMap<String, JoinHandle<()>> = HashMap::new();
+    let mut tasks: HashMap<String, (JoinHandle<()>, std::sync::Arc<tokio::sync::Notify>)> =
+        HashMap::new();
+    let mut reports: HashMap<String, JoinHandle<()>> = HashMap::new();
     let mut tick = interval(Duration::from_secs(1));
     loop {
         tick.tick().await;
@@ -1508,18 +1622,43 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
         // A moved address must release the old ledger and socket before its
         // replacement attempts to claim them, even on a single-threaded runtime.
         let retired: Vec<_> = tasks
-            .extract_if(|generation, task| {
+            .extract_if(|generation, (task, _)| {
                 task.is_finished() || !rows.iter().any(|b| &b.generation == generation)
             })
             .collect();
-        for (_, task) in retired {
+        for (_, (task, _)) in retired {
             task.abort();
             let _ = task.await;
         }
+        reports.retain(|_, task| !task.is_finished());
         for binding in rows {
+            if binding.reporting {
+                reports
+                    .entry(binding.generation.clone())
+                    .or_insert_with(|| {
+                        let reporter = binding.clone();
+                        tokio::spawn(async move {
+                            if reporter.report().await.is_err() {
+                                sleep(Duration::from_secs(30)).await;
+                            }
+                        })
+                    });
+            }
+            if binding.paused {
+                // Finish any handoff already crossing the process boundary.
+                if let Some((_, stop)) = tasks.get(&binding.generation) {
+                    stop.notify_one();
+                }
+                continue;
+            }
             tasks.entry(binding.generation.clone()).or_insert_with(|| {
-                tokio::spawn(async move {
-                    if let Err(e) = receiver::paired(&binding, desktop).await {
+                let stop = std::sync::Arc::new(tokio::sync::Notify::new());
+                let signal = stop.clone();
+                let task = tokio::spawn(async move {
+                    if let Err(e) = receiver::paired(&binding, desktop, signal).await {
+                        if e.code == "receiver_stopped" {
+                            return;
+                        }
                         if e.status == 410 && retire_binding(&binding, &e).await.is_ok() {
                             return;
                         }
@@ -1535,7 +1674,8 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
                         };
                         sleep(Duration::from_secs(retry)).await;
                     }
-                })
+                });
+                (task, stop)
             });
         }
     }

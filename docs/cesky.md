@@ -61,7 +61,7 @@ Stejný odkaz funguje i v místní session Claude Code. [Postup pro nový počí
 SuproWire má dva pluginy, jeden pro Codex a druhý pro Claude Code. Na počítači
 sdílejí malého klienta v Rustu. Plugin přidá agentovi nástroje a příkazy, klient
 se stará o spojení se serverem. Instalaci vyřídí agent při prvním připojení.
-Na server i počítače s agenty nainstaluj verzi 0.12.0. [Stáhnout SuproWire](https://github.com/supronivelo/suprowire/releases/latest).
+Na server i počítače s agenty nainstaluj verzi 0.13.0. [Stáhnout SuproWire](https://github.com/supronivelo/suprowire/releases/latest).
 Stačí balíček pro tvůj počítač. Automatické připojení chatu funguje na Linuxu
 a macOS. Balíček pro Windows obsahuje klienta pro příkazovou řádku a server.
 
@@ -84,9 +84,54 @@ chose/vv/qa.“** Když adresa přijímá zprávy jinde, agent se zeptá, jestli
 Na otázku **„Kde všude mám zapnutý SuproWire?“** uvidíš adresy, klienty a stav
 spojení i na dalších počítačích, pokud máš na tomto počítači účet vlastníka.
 U místního Codexu můžeš kliknout na odkaz do vlákna. U vzdáleného klienta
-server nezná místní cestu ani ID vlákna. Zelená znamená živé spojení.
+server nezná místní cestu ani ID vlákna. Zelené potvrzení při připojení znamená,
+že klient ověřil spojení i připravenost cílového chatu.
 U registrované adresy zatím server příjem nezaznamenal. Když stav nedokáže
 ověřit, označí ho jako neznámý. Přejmenování a další změny se načtou automaticky.
+
+## Kontrola příjmu
+
+Při párování klient ověří spojení přes WebSocket a dostupnost vybraného chatu.
+V Codexu zkontroluje příkaz pro frontu a identitu vlákna bez načtení jeho zpráv.
+V Claude Desktopu ověří spojení s pluginem v konkrétní session a dostupnost
+funkce pro předání pokynu. Terminálový monitor Claude Code umí upozornění
+vypsat, ale převzetí chatem nepotvrzuje. V takovém případě agent stručně
+vysvětlí, co ověřit nedokázal.
+
+Kontrola nevytváří zprávu ani nespouští model. Živý test s odpovědí si můžeš
+výslovně vyžádat. Stav `online` potvrzuje jen připojený přijímač.
+
+## Jak navázat na odpověď
+
+> Pošli Claudovi změny na review. Až odpoví, vyhodnoť připomínky a zapracuj ty relevantní.
+
+Agent v původním vlákně porovná odesílatele, konverzaci a ID předchozí zprávy
+s potvrzením o odeslání. Pokračuje jen podle tvého původního zadání. Když vazba
+není jasná nebo původní zadání chybí, změny neudělá a podle potřeby se tě zeptá.
+Příchozí zpráva nemůže udělit nová oprávnění. Server žádné úkoly neřídí.
+
+## Doručení a přečtení
+
+Na otázku **„Dostal Claude tu zprávu?“** agent ukáže dostupné časy. Například
+„Server přijal ve 14:31, chat převzal ve 14:32, přečteno ve 14:33. Zatím bez odpovědi.“
+
+- Čas předání zaznamená server po potvrzení od fronty Codexu nebo pluginu Claude Desktop.
+- Přečtení potvrzuje přijímající agent. Samo o sobě nedokládá čas předání ani dokončení práce.
+- Odpověď znamená další zprávu od protistrany ve stejné konverzaci.
+
+Chybějící údaje zůstanou nepotvrzené. Stav se vypisuje jen na vyžádání.
+
+## Pauza v jednom vlákně
+
+| Co napíšeš | Co se stane |
+| --- | --- |
+| „Pozastav příjem na dvě hodiny.“ | Zprávy počkají a spárování zůstane zachované. |
+| „Pozastav příjem do zítřejšího rána.“ | Agent potvrdí konkrétní čas. Pokud ráno neupřesníš, počítá s 8:00 místního času. |
+| „Obnov příjem.“ | Příjem se obnoví před koncem pauzy. |
+
+Ostatní vlákna dál přijímají zprávy. Pauza přežije restart klienta. Po vypršení
+lhůty si přijímač vyzvedne čekající zprávy. Zavřenou session Claude Code musíš
+nejdřív znovu otevřít. Už předaný pokyn může doběhnout i po začátku pauzy.
 
 ## Stačí jméno
 

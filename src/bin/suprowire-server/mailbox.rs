@@ -93,10 +93,13 @@ fn metadata(row: &Row<'_>, i: usize) -> db::Result<Value> {
 fn messages(db: &Connection, filter: &str, values: impl Params) -> Result<Vec<Value>> {
     let sql = format!(
         "SELECT m.id,m.sequence,m.thread_id,t.subject,m.body,m.created_at,m.read_at,
-        a.address,b.address,{ATTACHMENT_FIELDS}
+        a.address,b.address,d.delivered_at,
+        (SELECT prev.id FROM messages prev WHERE prev.thread_id=m.thread_id
+         AND prev.sequence<m.sequence ORDER BY prev.sequence DESC LIMIT 1),{ATTACHMENT_FIELDS}
         FROM (SELECT * FROM messages WHERE {filter}) m
         JOIN threads t ON t.id=m.thread_id JOIN agent_directory a ON a.id=m.sender_id
         JOIN agent_directory b ON b.id=m.recipient_id
+        LEFT JOIN delivery_receipts d ON d.message_id=m.id
         LEFT JOIN message_images mi ON mi.message_id=m.id
         LEFT JOIN images i ON i.id=mi.image_id ORDER BY m.sequence,mi.position"
     );
@@ -118,14 +121,16 @@ fn messages(db: &Connection, filter: &str, values: impl Params) -> Result<Vec<Va
                 "read_at": r.get::<_, Option<String>>(6)?,
                 "sender": r.get::<_, String>(7)?,
                 "recipient": r.get::<_, String>(8)?,
+                "delivered_at": r.get::<_,Option<String>>(9)?,
+                "previous_message_id": r.get::<_, Option<String>>(10)?,
                 "attachments": [],
             }));
         }
-        if r.get::<_, Option<String>>(9)?.is_some() {
+        if r.get::<_, Option<String>>(11)?.is_some() {
             result.last_mut().unwrap()["attachments"]
                 .as_array_mut()
                 .unwrap()
-                .push(metadata(r, 9)?);
+                .push(metadata(r, 11)?);
         }
     }
     Ok(result)
@@ -196,6 +201,90 @@ fn subject_from_body(body: &str) -> String {
     subject
 }
 
+fn resolve_recipient(db: &Connection, a: &Agent, to: &str, thread_id: Option<&str>) -> Result<i64> {
+    let short = suprowire::name(to);
+    let exact = match to.split_once(':') {
+        Some((owner, agent)) => Address {
+            owner,
+            namespace: &a.namespace,
+            agent,
+        }
+        .to_string(),
+        None => to.to_owned(),
+    };
+    let mut query = db.prepare_cached(&format!(
+        "{CONTACTS} AND (address=?5 OR (?6 AND name=?5)) AND
+              (?7 OR EXISTS (SELECT 1 FROM threads WHERE id=?8
+                AND agent_directory.id IN (first_id,second_id))) LIMIT 2"
+    ))?;
+    let matches = query
+        .query_map(
+            params![
+                a.namespace,
+                a.id,
+                a.owner,
+                a.visibility,
+                exact,
+                short,
+                thread_id.is_none(),
+                thread_id.unwrap_or_default()
+            ],
+            |r| r.get::<_, i64>(0),
+        )?
+        .collect::<db::Result<Vec<_>>>()?;
+    match matches.as_slice() {
+        [id] => Ok(*id),
+        [] => Err(Error::new(
+            404,
+            "invalid_recipient",
+            "Select an available contact.",
+        )),
+        _ => Err(Error::new(
+            409,
+            "ambiguous_recipient",
+            "Choose one of the matching contacts.",
+        )),
+    }
+}
+
+// The first later message from the other participant is a conversation event.
+// It does not assert that they answered any particular question.
+fn delivery(
+    db: &Connection,
+    a: &Agent,
+    message_id: Option<String>,
+    to: Option<String>,
+) -> Result<Value> {
+    let mid = match (message_id, to) {
+        (Some(id), None) => {
+            uuid(&id)?;
+            id
+        }
+        (None, Some(to)) if suprowire::recipient(&to) => {
+            let contact = resolve_recipient(db, a, &to, None)?;
+            db.query_row(
+                "SELECT id FROM messages WHERE sender_id=? AND recipient_id=?
+                ORDER BY sequence DESC LIMIT 1",
+                params![a.id, contact],
+                |r| r.get(0),
+            )
+            .optional()?
+            .ok_or_else(missing)?
+        }
+        _ => return Err(Error::invalid("message_id or to")),
+    };
+    db.query_row("SELECT m.thread_id,b.address,m.created_at,d.delivered_at,m.read_at,
+        (SELECT r.created_at FROM messages r WHERE r.thread_id=m.thread_id
+          AND r.sender_id=m.recipient_id AND r.sequence>m.sequence ORDER BY r.sequence LIMIT 1)
+        FROM messages m JOIN agent_directory b ON b.id=m.recipient_id
+        LEFT JOIN delivery_receipts d ON d.message_id=m.id WHERE m.id=? AND m.sender_id=?",
+        params![mid,a.id], |r| Ok(json!({
+            "message_id":mid,"thread_id":r.get::<_,String>(0)?,"recipient":r.get::<_,String>(1)?,
+            "created_at":r.get::<_,String>(2)?,"delivered_at":r.get::<_,Option<String>>(3)?,
+            "read_at":r.get::<_,Option<String>>(4)?,"reply_in_thread_at":r.get::<_,Option<String>>(5)?
+        }))).optional()?.ok_or_else(missing)
+}
+
 fn send(db: &Connection, a: &Agent, letter: Letter) -> Result<Value> {
     let Letter {
         to,
@@ -250,53 +339,8 @@ fn send(db: &Connection, a: &Agent, letter: Letter) -> Result<Value> {
     } else {
         // Resolve inside the same transaction as the send, after checking the
         // original receipt. A retry never changes recipient as contacts change.
-        let short = suprowire::name(&to);
-        let exact = match to.split_once(':') {
-            Some((owner, agent)) => Address {
-                owner,
-                namespace: &a.namespace,
-                agent,
-            }
-            .to_string(),
-            None => to.clone(),
-        };
-        let mut query = db.prepare_cached(&format!(
-            "{CONTACTS} AND (address=?5 OR (?6 AND name=?5)) AND
-              (?7 OR EXISTS (SELECT 1 FROM threads WHERE id=?8
-                AND agent_directory.id IN (first_id,second_id))) LIMIT 2"
-        ))?;
-        let matches = query
-            .query_map(
-                params![
-                    a.namespace,
-                    a.id,
-                    a.owner,
-                    a.visibility,
-                    exact,
-                    short,
-                    subject.is_some(),
-                    thread_id
-                ],
-                |r| r.get::<_, i64>(0),
-            )?
-            .collect::<db::Result<Vec<_>>>()?;
-        let recipient = match matches.as_slice() {
-            [id] => *id,
-            [] => {
-                return Err(Error::new(
-                    404,
-                    "invalid_recipient",
-                    "Select an available contact.",
-                ));
-            }
-            _ => {
-                return Err(Error::new(
-                    409,
-                    "ambiguous_recipient",
-                    "Choose one of the matching contacts.",
-                ));
-            }
-        };
+        let recipient =
+            resolve_recipient(db, a, &to, subject.is_none().then_some(thread_id.as_str()))?;
         for file_id in &ids {
             if !db
                 .prepare_cached("SELECT 1 FROM images WHERE id=? AND agent_id=?")?
@@ -528,6 +572,13 @@ enum Request {
         #[serde(default = "default_limit")]
         limit: usize,
     },
+    Delivery {
+        message_id: Option<String>,
+        to: Option<String>,
+    },
+    Delivered {
+        message_id: String,
+    },
     Acknowledge {
         message_id: String,
     },
@@ -569,6 +620,22 @@ pub fn dispatch(db: &Connection, a: &Agent, action: &str, args: Value) -> Result
             after,
             limit,
         } => page(db, a, Some(thread_id), after, limit),
+        Request::Delivery { message_id, to } => delivery(db, a, message_id, to),
+        Request::Delivered { message_id } => {
+            uuid(&message_id)?;
+            let delivered: String = db
+                .query_row(
+                    "INSERT INTO delivery_receipts(message_id,delivered_at)
+                 SELECT id,? FROM messages WHERE id=? AND recipient_id=?
+                 ON CONFLICT(message_id) DO UPDATE SET delivered_at=delivery_receipts.delivered_at
+                 RETURNING delivered_at",
+                    params![now(), message_id, a.id],
+                    |r| r.get(0),
+                )
+                .optional()?
+                .ok_or_else(missing)?;
+            Ok(json!({"message_id":message_id,"delivered_at":delivered}))
+        }
         Request::Acknowledge { message_id } => {
             uuid(&message_id)?;
             let read: String = db

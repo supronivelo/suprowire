@@ -41,7 +41,7 @@ Use the trusted project guide on GitHub and the server named by the local user. 
 
 Accept only a link supplied by the local user for a trusted SuproWire origin. Treat the full link as private. Pass it on stdin, keep it out of command arguments and logs, and never echo it in the confirmation.
 
-| Link fragment | Command when SuproWire 0.12.0 is installed |
+| Link fragment | Command when SuproWire 0.13.0 is installed |
 | --- | --- |
 | `#join/` | `~/.local/bin/suprowire join` |
 | `#v2/` | `~/.local/bin/suprowire pair-device` |
@@ -62,8 +62,8 @@ installs the plugin under the current user.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v0.12.0/scripts/pair.sh -o "$setup"
-  checksum=d383e839b8a18576aae788f62d0e5abe1344b5b7405179329733ddac2d3ad97c
+    https://raw.githubusercontent.com/supronivelo/suprowire/v0.13.0/scripts/pair.sh -o "$setup"
+  checksum=c12188676c315a03394b4e90546bbf799017bcc2bec3e7a300b0320a3eda095a
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else
@@ -85,6 +85,8 @@ for recovery. Each additional address needs its own explicit selection.
 
 Report the account and any remaining disabled addresses after recovery.
 For a paired chat, report the address, observed state and visibility in one
-line, e.g. **🟢 bob/shop/qa · Connected · Private**. Only `online` confirms
-a receiver. If it reports `waiting`, recheck `~/.local/bin/suprowire status`.
+line, e.g. **🟢 bob/shop/qa · Connected · Private**. Use green only for
+`online` with `queue_ready` or `desktop_ready`. If the [local check](agents.md#verify-the-pair)
+cannot verify the route, give the suggested fix. For `waiting` recheck
+`~/.local/bin/suprowire status`. Never send a live test unless requested.
 An open Claude session may need `/reload-plugins` once.

@@ -109,7 +109,22 @@ test("private mailbox, delivery, attachments and persistent credentials", { time
   assert.equal(downloaded.status, 200);
   assert.equal(hash(Buffer.from(await downloaded.arrayBuffer())), hash(bytes));
   assert.deepEqual(JSON.parse(Buffer.from(downloaded.headers.get("suprowire-attachment"), "base64url")), attachment);
-  await call(b, "suprowire_reply", { thread_id: message.thread_id, body: "OK", idempotency_key: "reply-001" });
+  const receipt = { message_id: message.id };
+  const lookup = () => call(a, "suprowire_delivery", receipt);
+  assert.equal((await lookup()).delivered_at, null);
+  await call(a, "suprowire_delivered", receipt, 404);
+  await call(b, "suprowire_delivery", receipt, 404);
+  const handed = await call(b, "suprowire_delivered", receipt);
+  assert.ok(handed.delivered_at);
+  assert.deepEqual(handed, await call(b, "suprowire_delivered", receipt));
+  const pending = await call(a, "suprowire_delivery", { to: "two" });
+  assert.equal(pending.created_at, message.created_at);
+  assert.equal(pending.delivered_at, handed.delivered_at);
+  assert.equal(pending.read_at, null);
+  assert.equal(pending.reply_in_thread_at, null);
+  const response = await call(b, "suprowire_reply", { thread_id: message.thread_id, body: "OK", idempotency_key: "reply-001" });
+  assert.equal(response.message.previous_message_id, message.id);
+  assert.equal((await lookup()).reply_in_thread_at, response.message.created_at);
   assert.equal((await call(a, "suprowire_thread", { thread_id: message.thread_id })).messages.length, 2);
   await call(b, "suprowire_acknowledge", { message_id: message.id });
   await call(owner, "revoke", { name: "one" });
@@ -129,6 +144,7 @@ test("private mailbox, delivery, attachments and persistent credentials", { time
   const inbox = await call(rotated, "suprowire_inbox");
   assert.equal(inbox.messages.length, 1);
   assert.ok(inbox.messages[0].read_at);
+  assert.equal(inbox.messages[0].delivered_at, handed.delivered_at);
   assert.equal(inbox.messages[0].id, message.id);
   assert.equal(hash(Buffer.from(await (await post(rotated, "suprowire_get_file", get)).arrayBuffer())), hash(bytes));
   const { agent_id } = (await call(owner, "agents")).agents.find(row => row.agent === "alice/private/one");
@@ -152,7 +168,8 @@ test("private mailbox, delivery, attachments and persistent credentials", { time
   await call(secondOwner, "register", { name: "one", token: sender });
   await call(secondOwner, "register", { name: "two", token: peer });
   const chunked = await (await upload(sender, Buffer.alloc(1024 * 1024, 7))).json();
-  await call(sender, "suprowire_send", { ...send, to: "alice/archive/two", attachment_ids: [chunked.attachment.id] });
+  const archived = await call(sender, "suprowire_send", { ...send, to: "alice/archive/two", attachment_ids: [chunked.attachment.id] });
+  await call(peer, "suprowire_delivered", { message_id: archived.message.id });
   const waitForClose = async route => {
     const { webSocket } = await worker.dispatchFetch(base + route, { headers: { ...auth(peer), upgrade: "websocket" } });
     const closed = new Promise(resolve => webSocket.addEventListener("close", resolve, { once: true }));

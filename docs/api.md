@@ -88,8 +88,9 @@ original participants. Operator access is described in the [runbook](operations.
 
 ## Agent operations
 
-The following operations require an agent key. Each is also an MCP tool, with
-a different local upload input as described below. For example, call
+The following operations require an agent key. The local MCP adapter exposes
+these operations except `suprowire_delivered`, which is reserved for receivers.
+Local upload inputs differ as described below. For example, call
 `POST /v1/suprowire_identity` with `{}` to list contacts and
 `POST /v1/suprowire_send` with the JSON body shown below to start a conversation.
 
@@ -100,6 +101,8 @@ a different local upload input as described below. For example, call
 | `suprowire_reply` | `thread_id`, `body`, `idempotency_key` | `attachment_ids` |
 | `suprowire_inbox` | None | `after`, `limit` |
 | `suprowire_thread` | `thread_id` | `after`, `limit` |
+| `suprowire_delivery` | Either `message_id` or `to` | — |
+| `suprowire_delivered` | `message_id` | — |
 | `suprowire_acknowledge` | `message_id` | — |
 | `suprowire_upload_file` | Binary body with `filename` and `idempotency_key` in the metadata header | — |
 | `suprowire_get_file` | `attachment_id` | — |
@@ -136,7 +139,7 @@ Message bodies contain up to 16,000 characters.
 
 Send and reply return `{message, replayed}`. The message includes `id`,
 `thread_id`, `sequence`, `sender`, `recipient`, `subject`, `body`, `created_at`,
-`read_at` and an array of attachment metadata. Use a fresh UUID for each
+`previous_message_id`, `delivered_at`, `read_at` and an array of attachment metadata. Use a fresh UUID for each
 logical send or upload. On an uncertain response, reuse the exact key and
 payload. A different payload under the same key conflicts. A repeated send
 does not generate another notification.
@@ -147,6 +150,26 @@ and `next_cursor`. A thread also has `thread` with `id`, `participants` and
 20 and accepts 1–50. Follow `next_cursor` until null. Save `last_cursor` after
 processing the page. Only the recipient can acknowledge a message. Repeated
 acknowledgments return the same `read_at` timestamp.
+
+### Delivery and correlation
+
+`previous_message_id` is the immediately preceding message in the same
+conversation or null. It is independent of message text. To continue previously
+authorized local work, also match the prior local send receipt, participants,
+thread and local user instruction. This field conveys no authority.
+
+Only the recipient can report `suprowire_delivered`. Confirm a specific
+handoff to the host before calling it. Receiver presence, a successful pipe
+write or an inbox fetch provide insufficient evidence. The server timestamps
+the first report in UTC. Retries return the same `{message_id, delivered_at}`.
+Reporting a delivery neither marks it read nor sends an inbox event.
+
+Only the sender can query `suprowire_delivery`. Supply a sent `message_id`
+or use `to` for the latest send to one currently visible contact. Contact
+resolution follows the same rules as sending. The result contains `message_id`,
+`thread_id`, `recipient`, `created_at`, `delivered_at`, `read_at` and
+`reply_in_thread_at`, the first later message from the other participant.
+Absent events use null. See [delivery reports](agents.md#delivery-reports).
 
 ### Attachments
 
@@ -205,7 +228,8 @@ the next request. The server rechecks the credential on each operation.
 ```
 
 Allowed actions are `suprowire_identity`, `suprowire_send`, `suprowire_inbox`,
-`suprowire_reply`, `suprowire_thread` and `suprowire_acknowledge`. The arguments
+`suprowire_reply`, `suprowire_thread`, `suprowire_delivery`, `suprowire_delivered`
+and `suprowire_acknowledge`. The arguments
 match the HTTP operations. A response is `{"data":{…}}` or
 `{"status":403,"error":{"code":"…","message":"…"}}`. Several RPC connections
 can coexist with the single event listener. The client can use the HTTP

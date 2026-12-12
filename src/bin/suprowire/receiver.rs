@@ -226,6 +226,7 @@ impl Ledger {
                 let tid = item["thread_id"].as_str().ok_or_else(bad_response)?;
                 validate_id(mid)?;
                 validate_id(tid)?;
+                let mut confirmed = false;
                 match item.get("read_at") {
                     Some(Value::Null) => {
                         let desktop = matches!(
@@ -235,7 +236,10 @@ impl Ledger {
                                 ..
                             }
                         );
-                        if let Target::Paired { binding, output } = target {
+                        if let Target::Paired {
+                            binding, output, ..
+                        } = target
+                        {
                             // Failures before the handoff are safe to retry after login or restart.
                             #[cfg(unix)]
                             if let PairedOutput::Codex(program) = output {
@@ -250,15 +254,18 @@ impl Ledger {
                                 params![mid, seq],
                             )?;
                         }
-                        if target.deliver(mid, tid).await.is_err() {
-                            if desktop {
-                                // The pending row is replayable on the host's next connection.
+                        match target.deliver(mid, tid).await {
+                            Ok(true) => confirmed = true,
+                            Ok(false) => {}
+                            Err(_) if desktop => {
                                 return Err(Error::local(
                                     "desktop_closed",
                                     "Claude Desktop closed its receiver.",
                                 ));
                             }
-                            self.cursor()?;
+                            Err(_) => {
+                                self.cursor()?;
+                            }
                         }
                     }
                     Some(Value::String(_)) => {}
@@ -269,6 +276,18 @@ impl Ledger {
                     [seq],
                 )?;
                 cursor = seq;
+                if confirmed {
+                    if let Target::Paired { binding, .. } = target {
+                        binding.confirmed(mid)?;
+                    } else {
+                        // A fixed-profile queue has no paired supervisor.
+                        let _ = timeout(
+                            Duration::from_secs(3),
+                            client.call("suprowire_delivered", json!({"message_id":mid})),
+                        )
+                        .await;
+                    }
+                }
             }
             match page.get("next_cursor") {
                 Some(Value::Null) => return Ok(()),
@@ -290,6 +309,7 @@ pub enum Target {
     Paired {
         binding: Binding,
         output: PairedOutput,
+        stop: std::sync::Arc<tokio::sync::Notify>,
     },
     Codex {
         program: PathBuf,
@@ -310,7 +330,15 @@ fn desktop_signal() -> Result<()> {
 }
 
 impl Target {
-    async fn deliver(&self, mid: &str, tid: &str) -> Result<()> {
+    async fn stopped(&self) {
+        match self {
+            Self::Paired { stop, .. } => stop.notified().await,
+            _ => std::future::pending().await,
+        }
+    }
+
+    /// True only for a host-confirmed handoff. Pipes and wake-up signals do not count.
+    async fn deliver(&self, mid: &str, tid: &str) -> Result<bool> {
         match self {
             Self::Channel(output) => {
                 output
@@ -318,20 +346,36 @@ impl Target {
                         json!({"jsonrpc":"2.0","method":"notifications/claude/channel",
                             "params":{"content":notice(mid, tid)?,"meta":{"message_id":mid,"thread_id":tid}}}),
                     )
-                    .await
+                    .await?;
+                Ok(false)
             }
-            Self::Codex { program, session } => queue(program, session, &notice(mid, tid)?, false).await,
+            Self::Codex { program, session } => {
+                queue(program, session, &notice(mid, tid)?, false).await
+            }
             Self::Paired {
                 binding,
                 output: PairedOutput::Codex(program),
-            } => queue(program, &binding.session, &paired_notice(mid), true).await,
-            Self::Paired { output: PairedOutput::Desktop, .. } => desktop_signal(),
-            Self::Paired { output: PairedOutput::Monitor, .. } => {
+                ..
+            } => {
+                let confirmed = queue(program, &binding.session, &paired_notice(mid), true).await?;
+                if !confirmed {
+                    let _ = binding.route("queue_unverified");
+                }
+                Ok(confirmed)
+            }
+            Self::Paired {
+                output: PairedOutput::Desktop,
+                ..
+            } => desktop_signal().map(|_| false),
+            Self::Paired {
+                output: PairedOutput::Monitor,
+                ..
+            } => {
                 use std::io::Write;
                 let mut out = std::io::stdout().lock();
                 writeln!(out, "{}", paired_notice(mid))?;
                 out.flush()?;
-                Ok(())
+                Ok(false)
             }
         }
     }
@@ -363,7 +407,7 @@ async fn ensure_daemon(program: &Path) -> Result<()> {
     ))
 }
 
-async fn queue(program: &Path, session: &str, content: &str, resume: bool) -> Result<()> {
+async fn queue(program: &Path, session: &str, content: &str, resume: bool) -> Result<bool> {
     let mut command = Command::new(program);
     command.args(["queue", "--thread", session, "--message", content]);
     if resume {
@@ -371,17 +415,20 @@ async fn queue(program: &Path, session: &str, content: &str, resume: bool) -> Re
         #[cfg(unix)]
         command.args(["--remote", "unix://"]);
     }
-    let mut child = command
+    let output = command
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .kill_on_drop(true)
-        .spawn()?;
-    if matches!(timeout(Duration::from_secs(45),child.wait()).await,Ok(Ok(status)) if status.success())
+        .spawn()?
+        .wait_with_output();
+    if let Ok(Ok(out)) = timeout(Duration::from_secs(45), output).await
+        && out.status.success()
     {
-        return Ok(());
+        // A failed --resume can warn and still exit successfully. Do not retry
+        // an accepted queue entry or claim an unverified chat handoff.
+        return Ok(out.stderr.is_empty());
     }
-    let _ = child.kill().await;
     Err(Error::local(
         "queue_failed",
         "Codex did not confirm queue acceptance.",
@@ -413,6 +460,7 @@ async fn connected(
     let mut probing = false;
     loop {
         let frame = tokio::select! {
+            _ = target.stopped() => return Err(crate::pairing::stopped()),
             _ = refresh.tick() => {
                 ledger.catch_up(client, target).await?;
                 continue;
@@ -552,25 +600,38 @@ fn codex_path() -> Result<PathBuf> {
         })
         .ok_or_else(|| Error::local("missing_codex", "Cannot find the Codex CLI on PATH."))
 }
-pub async fn paired(binding: &Binding, desktop: bool) -> Result<()> {
+pub async fn paired(
+    binding: &Binding,
+    desktop: bool,
+    stop: std::sync::Arc<tokio::sync::Notify>,
+) -> Result<()> {
     validate_id(&binding.session)?;
     let _guard =
         lock(&state_dir(None)?.join(format!("{}-{}.lock", binding.host.key(), binding.session)))?;
     binding.state("connecting")?;
     let output = match binding.host {
-        Host::Codex => PairedOutput::Codex(codex_path()?),
+        Host::Codex => {
+            let program = codex_path()?;
+            binding.route(crate::codex_check::check(&program, &binding.session).await)?;
+            PairedOutput::Codex(program)
+        }
         Host::Claude if desktop => {
+            binding.route("desktop_waiting")?;
             // A previous host may have closed between the signal and queue acceptance.
             desktop_signal()?;
             PairedOutput::Desktop
         }
-        Host::Claude => PairedOutput::Monitor,
+        Host::Claude => {
+            binding.route("monitor_unverified")?;
+            PairedOutput::Monitor
+        }
     };
     watch(
         binding.client()?,
         Target::Paired {
             binding: binding.clone(),
             output,
+            stop,
         },
         None,
     )

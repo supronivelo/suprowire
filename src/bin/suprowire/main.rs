@@ -1,11 +1,13 @@
 mod attachments;
 mod client;
+mod codex_check;
 mod device;
 mod install;
 mod invitation;
 mod mcp;
 mod onboarding;
 mod pairing;
+mod pause;
 use pairing::Host;
 mod profile;
 mod receiver;
@@ -170,6 +172,13 @@ enum Command {
         #[command(flatten)]
         page: Page,
     },
+    /// Show delivery, read and reply times for one sent message or the latest sent to a contact.
+    Delivery {
+        #[arg(required_unless_present = "to", conflicts_with = "to")]
+        message_id: Option<String>,
+        #[arg(long)]
+        to: Option<String>,
+    },
     /// Mark a received message as read.
     Ack { message_id: String },
     /// Upload a file privately and return its attachment ID (up to 16 MiB).
@@ -233,6 +242,13 @@ enum Command {
         #[arg(long)]
         diagnostic: bool,
     },
+    /// Pause automatic delivery in this chat until a deadline. Keep the pairing.
+    Pause(pause::Pause),
+    /// Resume this chat and let its receiver catch up.
+    Resume {
+        #[arg(long)]
+        client: Option<Host>,
+    },
     /// Stop automatic delivery to the calling chat without deleting mail or keys.
     Disconnect {
         #[arg(long)]
@@ -265,6 +281,10 @@ enum Command {
     DesktopNext {
         #[arg(long, num_args=2, value_names=["GENERATION","MESSAGE_ID"])]
         accepted: Vec<String>,
+        #[arg(long)]
+        ready: bool,
+        #[arg(long,conflicts_with_all=["ready","accepted"])]
+        blocked: bool,
     },
     /// Run the local stdio MCP server, optionally with Claude Code notices.
     Mcp {
@@ -323,6 +343,8 @@ async fn run(cli: Cli) -> Result<()> {
         Connect { destination, .. } => pairing::connect(destination, profile).await?,
         Status { diagnostic: true } => pairing::status()?,
         Status { diagnostic: false } => status::overview().await?,
+        Pause(opts) => opts.run()?,
+        Resume { client } => pairing::set_pause(Host::detect(client)?, None)?,
         Disconnect { client } => pairing::disconnect(Host::detect(client)?)?,
         Incoming { message_id } => {
             pairing::handle(
@@ -344,7 +366,11 @@ async fn run(cli: Cli) -> Result<()> {
         }
         Daemon => return pairing::supervise(Host::Codex, false).await,
         Monitor { desktop } => return pairing::supervise(Host::Claude, desktop).await,
-        DesktopNext { accepted } => pairing::desktop_next(&accepted)?,
+        DesktopNext {
+            accepted,
+            ready,
+            blocked,
+        } => pairing::desktop_next(&accepted, ready, blocked)?,
         Mcp {
             paired: Some(host), ..
         } => return mcp::serve(mcp::Source::Paired(host), false).await,
@@ -357,6 +383,7 @@ async fn run(cli: Cli) -> Result<()> {
                 Me | Contacts
                     | Inbox(_)
                     | Thread { .. }
+                    | Delivery { .. }
                     | Ack { .. }
                     | Send { .. }
                     | Reply { .. }
@@ -405,6 +432,8 @@ async fn run_profile(path: &Path, command: Command) -> Result<()> {
             | Setup { .. }
             | Connect { .. }
             | Status { .. }
+            | Pause(_)
+            | Resume { .. }
             | Disconnect { .. }
             | Incoming { .. }
             | Respond { .. }
@@ -457,6 +486,14 @@ async fn run_profile(path: &Path, command: Command) -> Result<()> {
                         json!({"thread_id":thread_id,"after":p.after,"limit":p.limit}),
                     )
                     .await?
+            }
+            Delivery { message_id, to } => {
+                let args = match (message_id, to) {
+                    (Some(id), None) if canonical_id(&id) => json!({"message_id":id}),
+                    (None, Some(to)) if suprowire::recipient(&to) => json!({"to":to}),
+                    _ => return Err(Error::invalid("message ID or recipient")),
+                };
+                client.call("suprowire_delivery", args).await?
             }
             Ack { message_id } => {
                 client

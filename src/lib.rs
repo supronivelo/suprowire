@@ -284,6 +284,8 @@ pub fn realtime(action: &str) -> bool {
             | "suprowire_inbox"
             | "suprowire_thread"
             | "suprowire_acknowledge"
+            | "suprowire_delivery"
+            | "suprowire_delivered"
     )
 }
 

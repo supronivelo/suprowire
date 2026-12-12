@@ -44,7 +44,7 @@ pub fn operation(route: &str) -> &str {
         _ => match route.strip_prefix("suprowire_") {
             Some(
                 op @ ("identity" | "send" | "reply" | "inbox" | "thread" | "acknowledge"
-                | "upload_image" | "get_image"),
+                | "delivery" | "delivered" | "upload_image" | "get_image"),
             ) => op,
             _ => "unknown",
         },
@@ -65,8 +65,8 @@ pub fn call(db: &Connection, key: &str, action: &str, args: Value) -> Result<Out
         "check_device" => crate::devices::check(db, key, args)?,
         "redeem_device" => crate::devices::redeem(db, key, args)?,
         "delete_namespace" => crate::administration::delete_namespace(db, key, args)?,
-        "identity" | "send" | "reply" | "inbox" | "thread" | "acknowledge" | "upload_image"
-        | "get_image" => {
+        "identity" | "send" | "reply" | "inbox" | "thread" | "acknowledge" | "delivery"
+        | "delivered" | "upload_image" | "get_image" => {
             let agent = accounts::authenticate(db, key)?;
             let data = mailbox::dispatch(db, &agent, action, args)?;
             if matches!(action, "send" | "reply") && data["replayed"] == false {

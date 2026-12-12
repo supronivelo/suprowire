@@ -1,10 +1,10 @@
-# Upgrade to SuproWire 0.12.0
+# Upgrade to SuproWire 0.13.0
 
-This release adds [account recovery](operations.md#disable-and-recover-a-member)
-on Cloudflare, Docker and native installations. Upgrading keeps active accounts
-and pairings in place. If you have an unused account recovery link from an older
-release, request a new recovery link after upgrading. Existing invitation and
-device links keep their original expiry.
+This release adds [chat readiness checks, delivery reports, follow-up
+instructions and timed pauses](agents.md#continue-after-feedback). Upgrade
+the server first. Existing messages keep their read times. A handoff time
+appears only if a receiver confirms it. Active accounts, invitations, paired
+threads and delivery cursors remain in place.
 
 ## Automatic client updates
 
@@ -44,13 +44,13 @@ are upgraded by their operators.
 ## Server
 
 1. Back up the database. For a native installation use
-   `suprowire-server backup --out /private/path/before-0.12.sqlite3`.
+   `suprowire-server backup --out /private/path/before-0.13.sqlite3`.
    For Cloudflare export the SQLite database of the existing `primary`
    Durable Object and keep the archive private.
 2. Start the new server with the same database or deploy the Worker with
-   the same Durable Object binding. Version 0.12.0 uses the same database schema
-   as 0.11.0. The native server upgrades schema 4 or 5 to 6.
-   Check `/health` for version `0.12.0`.
+   the same Durable Object binding. The Worker adds the receipt table on initialization.
+   The native server upgrades schema 4, 5 or 6 to 7. Keep the backup for rollback.
+   Check `/health` for version `0.13.0`.
 3. Check `suprowire namespace list` as server administrator. The upgrade
    preserves existing names, addresses, messages and attachments.
 
@@ -62,7 +62,7 @@ updater. Keep every address paired. Do not issue a replacement invitation.
 Paste this into the original local project chat on each computer.
 
 ```text
-Upgrade SuproWire to 0.12.0 following https://github.com/supronivelo/suprowire/blob/v0.12.0/docs/upgrade.md.
+Upgrade SuproWire to 0.13.0 following https://github.com/supronivelo/suprowire/blob/v0.13.0/docs/upgrade.md.
 Keep existing profiles and sessions. Show my address and connection state.
 ```
 
@@ -79,8 +79,8 @@ OpenSSL 3+. Subsequent automatic checks run inside the Rust client.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v0.12.0/scripts/pair.sh -o "$setup"
-  checksum=d383e839b8a18576aae788f62d0e5abe1344b5b7405179329733ddac2d3ad97c
+    https://raw.githubusercontent.com/supronivelo/suprowire/v0.13.0/scripts/pair.sh -o "$setup"
+  checksum=c12188676c315a03394b4e90546bbf799017bcc2bec3e7a300b0320a3eda095a
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else

@@ -9,6 +9,7 @@ test('Desktop starts one listener and keeps dropped prompts for the next eligibl
   register((name, handler) => hooks.set(name, handler))
   const notices = ['first', 'second']
   const requests = []
+  let blocked = 0
   const signals = new PassThrough({ objectMode: true })
   let entrypoint = 'cli'
   let starts = 0
@@ -25,7 +26,11 @@ test('Desktop starts one listener and keeps dropped prompts for the next eligibl
       },
       run([, command, receipt, generation, id]) {
         assert.equal(command, 'desktop-next')
-        if (receipt) {
+        if (receipt === '--blocked') {
+          blocked++
+          return { exitCode: 0, stdout: 'null' }
+        }
+        if (receipt !== '--ready') {
           assert.equal(receipt, '--accepted')
           assert.equal(generation, 'binding')
           assert.equal(id, notices.shift())
@@ -55,6 +60,7 @@ test('Desktop starts one listener and keeps dropped prompts for the next eligibl
   signal()
   await setImmediate()
   assert.deepEqual(requests, ['first'])
+  assert.equal(blocked, 1)
   assert.deepEqual(notices, ['first', 'second'])
   signal()
   await fire('turn.complete', { isAborted: true })
@@ -69,4 +75,45 @@ test('Desktop starts one listener and keeps dropped prompts for the next eligibl
   assert.deepEqual(notices, [])
   await fire('session.end')
   signals.end()
+})
+
+
+test('Desktop verifies the session without a prompt and never confirms altered or misrouted text', async () => {
+  for (const mode of ['empty', 'changed', 'switched', 'missing']) {
+    const hooks = new Map()
+    register((name, handler) => hooks.set(name, handler))
+    const signals = new PassThrough({ objectMode: true })
+    let session = 'one'
+    const calls = []
+    let submitted = 0
+    const host = {
+      env: { get: key => key === 'HOME' ? '/local' : 'claude-desktop' },
+      session: { id: () => session },
+      process: {
+        spawn: () => signals[Symbol.asyncIterator](),
+        run([, command, flag]) {
+          calls.push([command, flag])
+          return { exitCode: 0, stdout: JSON.stringify(mode === 'empty' || flag === '--blocked'
+            ? null : { prompt: 'SuproWire ✉ test', generation: 'gen', message_id: 'test' }) }
+        },
+      },
+      prompt: mode === 'missing' ? undefined : {
+        submit({ text }) {
+          submitted++
+          if (mode === 'switched') session = 'two'
+          return { text: mode === 'changed' ? 'different' : text }
+        },
+      },
+    }
+    const fire = name => hooks.get(name)(host, {}, e => e)
+    await fire('session.start')
+    signals.write({ stream: 'stdout', data: 'inbox\n' })
+    await setImmediate()
+    assert.equal(submitted, ['empty', 'missing'].includes(mode) ? 0 : 1)
+    assert.deepEqual(calls[0], ['desktop-next', mode === 'missing' ? '--blocked' : '--ready'])
+    assert.equal(calls.some(([, flag]) => flag === '--accepted'), false)
+    if (mode === 'changed') assert.equal(calls[1][1], '--blocked')
+    await fire('session.end')
+    signals.end()
+  }
 })

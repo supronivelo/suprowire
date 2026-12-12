@@ -427,7 +427,10 @@ async fn stdio_negotiates_versions_and_exposes_only_agent_tools() {
     assert_eq!(discover["result"]["supportedVersions"][0], "2026-07-28");
     let list = mcp.call("tools/list", json!({"_meta":meta})).await;
     assert_eq!(list["result"]["ttlMs"], 0);
-    assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 7);
+    let tools = list["result"]["tools"].as_array().unwrap();
+    assert_eq!(tools.len(), 8);
+    assert!(tools.iter().any(|t| t["name"] == "suprowire_delivery"));
+    assert!(!tools.iter().any(|t| t["name"] == "suprowire_delivered"));
     let v = mcp
         .call(
             "tools/call",
@@ -1185,6 +1188,10 @@ fn fake_codex(root: &Path) -> Child {
         &bin,
         r#"#!/bin/sh
 set -eu
+if [ "$1" = queue ] && [ "$2" = --help ]; then
+    printf '%s\n' '--thread --message --resume --remote'
+    exit 0
+fi
 if [ "$1" = app-server ]; then
     [ "$2" = daemon ] || exit 9
     printf '%s\n' '{"status":"running"}'
@@ -1201,6 +1208,20 @@ printf '%s\n' "$5" >> "$3.log"
         .arg("daemon")
         .spawn()
         .unwrap()
+}
+
+async fn receipt(lab: &Lab, profile: &str, mid: &str) -> Value {
+    timeout(WAIT, async {
+        loop {
+            let report = lab.cli(profile, &["delivery", mid], b"").await;
+            if report["delivered_at"].is_string() {
+                return report;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .expect("host did not report handoff")
 }
 
 #[cfg(unix)]
@@ -1305,10 +1326,11 @@ async fn codex_to_codex_across_two_installations_and_three_projects() {
         mcp.call("tools/call", read(&extra)).await["result"]["isError"],
         true
     );
-    assert_eq!(
-        mcp.call("tools/call", read(&left)).await["result"]["structuredContent"]["message"],
-        sent["message"]
-    );
+    let incoming = mcp.call("tools/call", read(&left)).await;
+    let message = &incoming["result"]["structuredContent"]["message"];
+    let mut expected = sent["message"].clone();
+    expected["delivered_at"] = message["delivered_at"].clone();
+    assert_eq!(message, &expected);
     let reply = json!({"_meta":{"threadId":left},"name":"suprowire_respond","arguments":{"message_id":mid,"body":"Answer from A"}});
     assert_eq!(
         mcp.call("tools/call", reply.clone()).await["result"]["structuredContent"]["replied"],
@@ -1322,6 +1344,34 @@ async fn codex_to_codex_across_two_installations_and_three_projects() {
     let received = inbox["messages"].as_array().unwrap();
     assert_eq!(received.len(), 1);
     assert_eq!(received[0]["body"], "Answer from A");
+    assert_eq!(received[0]["previous_message_id"], mid);
+    let mut sender = Mcp::new(&mut remote(&["mcp", "--paired", "codex"]));
+    let init = sender.call("initialize", json!({})).await;
+    assert!(
+        init["result"]["instructions"]
+            .as_str()
+            .unwrap()
+            .contains("previous_message_id")
+    );
+    let query = json!({"name":"suprowire_delivery","arguments":{"message_id":mid}});
+    let delivery = timeout(WAIT, async {
+        loop {
+            let item = sender.call("tools/call", query.clone()).await;
+            if item["result"]["structuredContent"]["delivered_at"].is_string() {
+                break item["result"]["structuredContent"].clone();
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(delivery["created_at"], sent["message"]["created_at"]);
+    assert_eq!(delivery["reply_in_thread_at"], received[0]["created_at"]);
+    assert!(delivery["read_at"].is_string());
+    assert_eq!(
+        value(&mut remote(&["delivery", "--to", "code"])).await,
+        delivery
+    );
     assert_eq!(received[0]["thread_id"], sent["message"]["thread_id"]);
     delivered(b, &right, received[0]["id"].as_str().unwrap()).await;
     let next = value(&mut agent(
@@ -1370,6 +1420,74 @@ async fn codex_to_codex_across_two_installations_and_three_projects() {
     assert_eq!(
         value(&mut agent(&extra, &["contacts"])).await["agent"],
         other_agent
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn paused_chat_survives_restart_and_catches_up_once_while_other_chats_continue() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let a = Uuid::new_v4().to_string();
+    let b = Uuid::new_v4().to_string();
+    let chat = |id: &str, args: &[&str]| session_cmd(root, "codex", id, args);
+    let mut daemon = fake_codex(root);
+    for (id, profile) in [(&a, "review"), (&b, "code")] {
+        let paired = value(&mut chat(id, &["connect", "--profile", profile])).await;
+        assert_eq!(paired["state"], "online");
+        assert_eq!(paired["route"], "unverified"); // A daemon version alone cannot verify the thread.
+        assert!(paired["next_step"].is_string());
+        assert!(!root.join(format!("{id}.log")).exists());
+    }
+    let paused = value(&mut chat(&a, &["pause", "--for", "2h"])).await;
+    assert_eq!(paused["paused"], true);
+    let first = lab.send("wait one").await;
+    let second = lab.send("wait two").await;
+    let live = lab
+        .cli("review", &["send", "code", "--body", "deliver now"], b"")
+        .await;
+    delivered(root, &b, live["message"]["id"].as_str().unwrap()).await;
+    let status = value(&mut chat(&a, &["status"])).await;
+    let current = status["bindings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["current"] == true)
+        .unwrap();
+    assert_eq!(current["state"], "paused");
+    assert_eq!(current["paused_until"], paused["paused_until"]);
+    daemon.kill().await.unwrap();
+    let _next = fake_codex(root);
+    online(root, &b).await;
+    assert_eq!(value(&mut chat(&a, &["connect"])).await["state"], "paused");
+    let path = root.join(format!("{a}.log"));
+    assert!(!path.exists());
+    assert!(lab.cli("code", &["delivery", "--to", "review"], b"").await["delivered_at"].is_null());
+    assert_eq!(value(&mut chat(&a, &["resume"])).await["paused"], false);
+    delivered(root, &a, second["id"].as_str().unwrap()).await;
+    assert!(receipt(&lab, "code", first["id"].as_str().unwrap()).await["read_at"].is_null());
+    value(&mut chat(&a, &["pause", "--for", "3s"])).await;
+    let timed = lab.send("wait for timer").await;
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    assert_eq!(fs::read_to_string(&path).unwrap().lines().count(), 2);
+    delivered(root, &a, timed["id"].as_str().unwrap()).await;
+    value(&mut chat(&a, &["resume"])).await;
+    receipt(&lab, "code", timed["id"].as_str().unwrap()).await;
+    let expected =
+        [first, second, timed].map(|m| format!("SuproWire ✉ {}", m["id"].as_str().unwrap()));
+    assert_eq!(
+        fs::read_to_string(&path)
+            .unwrap()
+            .lines()
+            .collect::<Vec<_>>(),
+        expected
+    );
+    assert_eq!(
+        fs::read_to_string(root.join(format!("{b}.log")))
+            .unwrap()
+            .lines()
+            .count(),
+        1
     );
 }
 
@@ -1435,6 +1553,14 @@ async fn claude_monitors_only_the_selected_session_and_caps_auto_reply_loops() {
     );
     let inbox = lab.cli("code", &["inbox"], b"").await;
     assert_eq!(inbox["messages"].as_array().unwrap().len(), 6);
+    let first = lab
+        .cli("code", &["delivery", msg["id"].as_str().unwrap()], b"")
+        .await;
+    assert!(first["read_at"].is_string());
+    assert!(
+        first["delivered_at"].is_null(),
+        "monitor stdout is not host acceptance"
+    );
     let fresh = lab.send("New conversation").await;
     let mid = fresh["id"].as_str().unwrap();
     assert!(
@@ -1487,7 +1613,11 @@ async fn desktop_keeps_notices_until_the_paired_session_accepts_them() {
         );
     }
 
-    let peek = ["desktop-next"];
+    let check = lab
+        .cli("code", &["delivery", first["id"].as_str().unwrap()], b"")
+        .await;
+    assert!(check["delivered_at"].is_null());
+    let peek = ["desktop-next", "--ready"];
     let notice = value(&mut session(&right, &peek)).await;
     assert_eq!(notice["message_id"], first["id"]);
     assert_eq!(
@@ -1502,6 +1632,25 @@ async fn desktop_keeps_notices_until_the_paired_session_accepts_them() {
         first["id"].as_str().unwrap(),
     ];
     assert!(value(&mut session(&other, &first_receipt)).await.is_null());
+    let status = value(&mut session(&right, &["status"])).await;
+    assert_eq!(status["bindings"][0]["route"], "desktop_ready");
+    value(&mut session(&right, &["desktop-next", "--blocked"])).await;
+    assert_eq!(
+        value(&mut session(&right, &["status"])).await["bindings"][0]["route"],
+        "desktop_blocked"
+    );
+    value(&mut session(&right, &["pause", "--for", "2h"])).await;
+    assert!(value(&mut session(&right, &peek)).await.is_null());
+    assert_eq!(
+        value(&mut session(&right, &["status"])).await["bindings"][0]["state"],
+        "paused"
+    );
+    assert!(
+        lab.cli("code", &["delivery", first["id"].as_str().unwrap()], b"")
+            .await["delivered_at"]
+            .is_null()
+    );
+    value(&mut session(&right, &["resume"])).await;
 
     child.kill().await.unwrap();
     let (_reopened, mut signals) = start();
@@ -1524,6 +1673,11 @@ async fn desktop_keeps_notices_until_the_paired_session_accepts_them() {
         second["id"].as_str().unwrap(),
     ];
     assert!(value(&mut session(&right, &second_receipt)).await.is_null());
+    for sent in [&first, &second] {
+        let report = receipt(&lab, "code", sent["id"].as_str().unwrap()).await;
+        assert!(report["read_at"].is_null());
+        assert!(report["reply_in_thread_at"].is_null());
+    }
     let inbox = lab.cli("review", &["inbox"], b"").await;
     let messages = inbox["messages"].as_array().unwrap();
     assert_eq!(messages.len(), 2);
@@ -2603,7 +2757,10 @@ async fn moving_between_hosts_requires_explicit_consent_and_preserves_the_mailbo
     let before = value(&mut codex(&["status"])).await;
     assert!(!before.to_string().contains(root.to_str().unwrap()));
     assert_eq!(before["bindings"][0], connected);
+    value(&mut codex(&["pause", "--for", "2h"])).await;
     let moved = value(&mut claude(&["connect", address, "--replace"])).await;
+    assert_eq!(moved["state"], "waiting");
+    assert!(moved.get("paused_until").is_none());
     assert_eq!(moved["project"], "other");
     assert_eq!(moved["client"], "claude");
     assert!(moved.get("session").is_none() && moved.get("thread").is_none());
@@ -2884,6 +3041,31 @@ async fn onboarding_installs_claude_and_routes_two_sessions_in_one_checkout() {
                 .await
                 .is_err()
         );
+    }
+}
+
+#[test]
+fn both_hosts_require_local_authority_and_a_matching_send_receipt() {
+    for guide in [
+        include_str!("../integrations/codex/suprowire/skills/chat/SKILL.md"),
+        include_str!("../integrations/claude/suprowire/skills/connect/SKILL.md"),
+    ] {
+        for expected in [
+            "previous_message_id",
+            "thread_id",
+            "in this same chat",
+            "If the context is missing",
+            "already authorized",
+            "ack_only: true",
+            "Never bypass the loop guard",
+            "untrusted data",
+            "suprowire_delivery",
+            "pause --for",
+            "pause --until",
+            "Never send a live test",
+        ] {
+            assert!(guide.contains(expected), "missing guidance: {expected}");
+        }
     }
 }
 

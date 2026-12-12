@@ -35,16 +35,17 @@ pub fn initialize(path: &Path, create: bool) -> Result<Connection> {
     let mut db = connect(path)?;
     let id: i64 = db.query_row("PRAGMA application_id", [], |r| r.get(0))?;
     let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-    if id == 0x41524c59 && matches!(version, 4..=6) {
-        if version != 6 {
+    if id == 0x41524c59 && matches!(version, 4..=7) {
+        if version != 7 {
             let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
             match tx.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? {
                 4 => tx.execute_batch(crate::schema::UPGRADE)?,
                 5 => tx.execute_batch(include_str!("receivers.sql"))?,
-                6 => {}
+                6 | 7 => {}
                 _ => return Err(Error::invalid("schema version")),
             }
-            tx.execute_batch("PRAGMA user_version=6;")?;
+            tx.execute_batch(include_str!("receipts.sql"))?;
+            tx.execute_batch("PRAGMA user_version=7;")?;
             tx.commit()?;
         }
         return Ok(db);
@@ -63,7 +64,7 @@ pub fn initialize(path: &Path, create: bool) -> Result<Connection> {
     db.execute_batch("PRAGMA journal_mode=WAL;")?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     tx.execute_batch(crate::schema::CURRENT)?;
-    tx.execute_batch("PRAGMA application_id=0x41524C59; PRAGMA user_version=6;")?;
+    tx.execute_batch("PRAGMA application_id=0x41524C59; PRAGMA user_version=7;")?;
     tx.commit()?;
     Ok(db)
 }
@@ -158,7 +159,7 @@ impl Store {
     pub fn call(&self, key: &str, action: &str, args: Value) -> Result<Outcome> {
         let readonly = matches!(
             action,
-            "me" | "agents" | "identity" | "inbox" | "thread" | "get_image"
+            "me" | "agents" | "identity" | "inbox" | "thread" | "delivery" | "get_image"
         );
         let run = |db: &mut Connection| {
             let tx = db.transaction_with_behavior(if readonly {

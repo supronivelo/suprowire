@@ -15,11 +15,14 @@ async function drain($, receiver) {
   try {
     while (active === receiver && receiver.signalled) {
       receiver.signalled = false
+      if (await $.session.id() !== receiver.id || active !== receiver) return
+      const ready = typeof $.prompt?.submit === 'function'
       const read = await $.process.run(
-        [receiver.bin, 'desktop-next', ...receiver.receipt],
+        [receiver.bin, 'desktop-next', ...(ready ? [...receiver.receipt, '--ready'] : ['--blocked'])],
         { env: receiver.env },
       )
       if (read.exitCode !== 0) throw new Error('SuproWire queue read failed')
+      if (!ready) return
       receiver.receipt = []
       const notice = JSON.parse(read.stdout)
       if (!notice || active !== receiver) continue
@@ -31,11 +34,12 @@ async function drain($, receiver) {
       try {
         accepted = await $.prompt.submit({ text: notice.prompt })
       } catch {
-        receiver.paused = true
-        return
+        accepted = undefined
       }
-      if (typeof accepted?.text !== 'string') {
+      if (active !== receiver || await $.session.id() !== receiver.id) return
+      if (accepted?.text !== notice.prompt) {
         receiver.paused = true
+        await $.process.run([receiver.bin, 'desktop-next', '--blocked'], { env: receiver.env })
         return
       }
       receiver.receipt = ['--accepted', notice.generation, notice.message_id]

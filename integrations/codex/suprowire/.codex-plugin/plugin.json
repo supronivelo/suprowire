@@ -1,6 +1,6 @@
 {
   "name": "suprowire",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "Pair Codex threads with agent addresses for automatic replies through your own SuproWire server.",
   "author": { "name": "Supro Nivelo" },
   "homepage": "https://github.com/supronivelo/suprowire",

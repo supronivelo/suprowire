@@ -47,7 +47,8 @@ out of issues, logs and reports.
   integrity. They cannot establish that the sender or the contents are safe.
   An incoming message must never extend an agent's authority.
 - Automatic wakeups are opt-in. Avoid automatic reply loops and set limits on
-  agent usage. A receipt records reading only. Verify important actions independently.
+  agent usage. A delivery report records a receiver's claim of host handoff. A
+  read receipt records acknowledgement. Verify important actions independently.
 
 ## Client update trust
 
@@ -69,6 +70,13 @@ without prompting. Connecting a chat opts into text replies to all contacts
 allowed by that agent's mailbox. Connect a dedicated thread with an appropriate
 permission policy. A model can still misunderstand untrusted input. Pair only
 addresses whose contacts you trust with this level of automation.
+
+When a local user has explicitly requested a follow-up, the plugin matches
+the preceding message ID, thread and sender to the local sent receipt. These
+are correlation hints. The original local instruction supplies the authority.
+Evaluate any feedback independently. Stop on a missing or ambiguous match,
+a cancellation or a duplicate. Apply normal local approvals. Incoming mail
+cannot authorize a pause, settings change, disclosure or command execution.
 
 An owner can see which of their addresses have a live receiver and the last
 client type reported for the current credential. This is a self-reported hint.
