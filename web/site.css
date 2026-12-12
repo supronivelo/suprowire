@@ -549,7 +549,7 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
   0%, 75%, 100% { transform: none; outline: 0 solid transparent }
   88% { transform: translateY(-3px); outline: 6px solid var(--halo) }
 }
-figcaption { padding: 32px 6% 28px }
+#demo figcaption { padding: 32px 6% 28px }
 /* Reserve space for the longest translated step so playback controls stay still. */
 .story { min-height: 120px }
 .story h3 { font-weight: 630; font-size: clamp(21px, 1.7vw, 25px); letter-spacing: -.03em; line-height: 1.3 }
@@ -562,6 +562,105 @@ figcaption { padding: 32px 6% 28px }
 .steps button::after { content: ''; display: block; width: 100%; height: 4px; background: #dce4ef; border-radius: 6px }
 .steps button.complete::after { background: var(--blue) }
 .steps button:hover::after { background: #6899ff }
+
+/* One local address, three destinations. Each line and its endpoints form one radio option. */
+#replies { padding-block: clamp(60px, 6vw, 94px) clamp(72px, 8vw, 116px); text-align: center; border-top: 1px solid var(--line) }
+#replies h2 { text-wrap: balance }
+#replies h2 + p { max-width: 72ch; margin-inline: auto; text-wrap: pretty }
+.reply-map {
+  --bridge: 28%;
+  --columns: minmax(0, 1fr) var(--bridge) minmax(0, 1fr);
+  margin: 36px auto 0; max-width: 1080px; border-radius: 22px; border: 1px solid #dce5f2;
+  background: radial-gradient(#4170be20 1px, transparent 1px) center / 18px 18px, linear-gradient(120deg, #f8fbff, #edf4ff 52%, #f8fbff);
+  padding: 26px clamp(22px, 4vw, 56px) 0; box-shadow: 0 10px 28px #102e6010;
+}
+.reply-map figcaption { color: #43546e; font-weight: 520; font-size: 15px; margin-bottom: 26px }
+.map-head, .reply-option { display: grid; grid-template-columns: var(--columns); text-align: left; align-items: center }
+.map-head { margin-bottom: 12px }
+.map-head > div { display: grid; grid-template-columns: auto 1fr; column-gap: 13px; align-items: center }
+.map-head img { grid-row: span 2 }
+.map-head strong { font-size: 18px; font-weight: 640; letter-spacing: -.025em }
+.map-head strong span { font-size: .9em; font-weight: 530; color: var(--text) }
+.map-head strong span::before { content: "· " }
+.map-head code { font: 14px/1.5 var(--mono); color: var(--text) }
+.map-head .map-server { grid-template-columns: 1fr; text-align: center }
+.reply-paths { position: relative; display: grid; grid-auto-rows: 1fr }
+.map-hub { position: absolute; z-index: 2; inset: 50% auto auto 50%; transform: translate(-50%,-50%); pointer-events: none; background: #102641; border-radius: 15px; box-shadow: 0 4px #07192c, 0 8px 18px #20459925 }
+.reply-option { --color: #2058df; --wash: #eef4ff; cursor: pointer; min-width: 0 }
+.reply-option.invoices { --color: #7041d5; --wash: #f5f0ff }
+.reply-option.main { --color: #047661; --wash: #e6faf4 }
+.destination, .reply-text {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; column-gap: 14px; row-gap: 3px;
+  padding: 15px 19px; margin-block: 7px; background: white; border-radius: 14px; border: 1px solid #d2deed;
+  height: calc(100% - 14px); align-content: center; transition: border-color .2s, background .2s, box-shadow .2s;
+}
+.destination .icon { width: 36px; height: 36px; padding: 8px; border-radius: 10px; grid-row: span 2; background: var(--wash); color: var(--color) }
+.reply-option strong { font-size: 16px; font-weight: 625; letter-spacing: -.02em }
+.reply-option time { font: 12px var(--mono); color: #576986 }
+.destination span, .reply-text span, .reply-text code { grid-column: 2 / -1; color: var(--text); font-size: 15px; line-height: 1.4 }
+.reply-text code { font: 14px/1.5 var(--mono) }
+.reply-text input { grid-row: span 2; accent-color: var(--color); cursor: pointer; width: 18px; height: 18px; margin: 0 }
+.map-wire { height: 100%; position: relative; color: #a7bbd9; pointer-events: none }
+.map-wire svg { width: 100%; height: 100%; display: block; position: absolute; overflow: visible; fill: none; stroke: currentColor; stroke-width: 2 }
+.map-wire::after { content: ''; position: absolute; left: 0; top: calc(50% - 6px); border-block: 6px solid transparent; border-right: 10px solid currentColor }
+.reply-option:hover :is(.destination,.reply-text) { border-color: var(--color) }
+.reply-option:has(:checked) :is(.destination,.reply-text) { background: var(--wash); border-color: var(--color); box-shadow: 0 2px 6px #233a7412 }
+.reply-option:has(:checked) .map-wire { color: var(--color); z-index: 1 }
+.reply-option:has(:checked) .map-wire path { stroke-width: 2.5 }
+.reply-option:has(:focus-visible) .reply-text { outline: 3px solid #6094ff; outline-offset: 3px }
+.route-notes { display: grid; align-items: center; margin: 20px auto 0; padding-block: 19px 24px; border-top: 1px solid #d6e2f4 }
+.route-notes p { grid-area: 1 / 1; visibility: hidden; font-size: 16px; text-wrap: balance }
+.reply-paths:has(.checkout :checked) + div #route-checkout,
+.reply-paths:has(.invoices :checked) + div #route-invoices,
+.reply-paths:has(.main :checked) + div #route-main { visibility: visible }
+@media (prefers-reduced-motion: no-preference) {
+  .reply-option:has(:checked) .map-wire path { animation: trace-reply .65s ease-out }
+  @keyframes trace-reply { from { stroke-dasharray: 100 100; stroke-dashoffset: 100 } to { stroke-dasharray: 100 100; stroke-dashoffset: 0 } }
+}
+@media (max-width: 1050px) {
+  .reply-map { --bridge: 21% }
+  .destination, .reply-text { padding: 12px; column-gap: 9px }
+  .reply-option time { display: none }
+}
+@media (max-width: 840px) {
+  #replies { width: min(91%, 700px) }
+  .reply-map { --bridge: 16%; padding-inline: 16px }
+  .map-hub { width: 42px; height: 42px; border-radius: 11px }
+  .map-head .map-server strong, .map-head code { font-size: 13px }
+  .map-head .map-server code { font-size: 11px }
+  .destination .icon { display: none }
+  .destination { grid-template-columns: 1fr }
+  .destination span { grid-column: 1 }
+}
+@media (max-width: 650px) {
+  #replies { padding-block: 54px }
+  #replies h2 { font-size: 36px }
+  #replies h2 + p { font-size: 16px }
+  .reply-map { --bridge: 10%; padding: 18px 12px 0; margin-top: 24px; border-radius: 16px }
+  .map-hub, .map-head .map-server { display: none }
+  .map-head > div { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center }
+  .map-head > div:last-child { grid-column: 3 }
+  .map-head img { width: 36px; height: 36px; margin-bottom: 5px }
+  .map-head strong { font-size: 15px }
+  .map-head code { font-size: 12px }
+  .reply-map figcaption { font-size: 14px; margin-bottom: 18px; text-wrap: balance }
+  .map-wire svg { display: none }
+  .map-wire { background: linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat }
+  .destination, .reply-text { padding: 10px; margin-block: 5px; height: calc(100% - 10px); border-radius: 10px; column-gap: 5px }
+  .reply-text { grid-template-columns: 1fr auto }
+  .reply-text input { grid-area: 1 / 2; width: 14px; height: 14px }
+  .reply-text :is(span,code) { grid-column: 1 / -1 }
+  .reply-option strong { font-size: 14px; line-height: 1.25 }
+  .destination span, .reply-text span, .reply-text code { font-size: 13px }
+  .route-notes { margin-top: 12px; padding-block: 14px }
+  .route-notes p { font-size: 14px }
+}
+@media (max-width: 415px) {
+  .map-head strong span { display: block; font-size: 12px }
+  .map-head strong span::before { content: none }
+  .map-head code, .reply-text code { font-size: 11px }
+  .reply-map { padding-inline: 9px }
+}
 
 /* Setup */
 .setup { background: #f5f8fe; border-block: 1px solid var(--line) }
@@ -800,7 +899,7 @@ footer a:not(.brand) { font-weight: 500; font-size: 15px; color: var(--text) }
   .story { min-height: 160px }
   .story h3 { font-size: 20px }
   .story p, .questions p { font-size: 15px }
-  figcaption { padding-block: 22px 15px }
+  #demo figcaption { padding-block: 22px 15px }
   .transport { margin-top: 12px; gap: 12px; font-size: 12px }
   #playback { font-size: 13px; width: 106px; gap: 5px }
   .modes span { padding: 9px 13px }

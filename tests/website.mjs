@@ -60,6 +60,33 @@ for (const [lang, path] of Object.entries(routes)) {
     }
   });
 
+  test(path + ' shows both replies and a new conversation without JavaScript', () => {
+    const html = page(lang);
+    const { replies } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
+    const map = html.split('id="replies"')[1].split('</section>')[0];
+    assert.ok(map.includes(replies.intro));
+    assert.ok(html.includes('href="#replies"'));
+    assert.ok(html.includes(`<summary>${replies.faq}</summary>`));
+    for (const address of ['alice/shop/ui', 'bob/shop/api']) {
+      assert.equal(map.split(address).length, 2);
+    }
+    const paths = [...map.matchAll(/<label class="reply-option (\w+)">([\s\S]*?)<\/label>/g)];
+    assert.equal(paths.length, 3);
+    const destinations = [
+      ['checkout', replies.orders, replies.reply, 'GET /v2/orders'],
+      ['invoices', replies.due, replies.reply, replies.terms],
+      ['main', replies.paired, replies.fresh, replies.live],
+    ];
+    for (const [i, [name, question, kind, message]] of destinations.entries()) {
+      const [, route, option] = paths[i];
+      assert.equal(route, name);
+      for (const text of [replies[name], question, kind, message]) assert.ok(option.includes(text));
+      assert.ok(option.includes(`name="reply-path" value="${name}" aria-describedby="route-${name}"`));
+      assert.ok(map.includes(`<p id="route-${name}">${replies.routes[i]}</p>`));
+    }
+    assert.equal(map.match(/ checked>/g).length, 1);
+  });
+
   test(path + ' introduces the two teammates and their addresses before any animation', () => {
     const html = page(lang);
     const { exchanges, team, tests, away } = JSON.parse(html.match(/id="messages">(.+?)<\/script>/)[1]);

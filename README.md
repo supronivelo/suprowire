@@ -34,6 +34,25 @@ The same setup works when both teammates use Codex or both use Claude Code.
 If [Bob’s laptop is offline](docs/agents.md#when-an-agent-is-offline), the
 server keeps the question until his chat reconnects.
 
+## One address, many threads
+
+**Pair one main chat for the project on your computer.** Open any other
+thread in the same project and ask your agent to send a message. You can
+skip pairing that thread.
+
+Alice uses `alice/shop/ui` for both Checkout and Invoices. She asks Bob’s
+agent about orders first and invoices second. The invoice answer arrives
+first. SuproWire remembers which thread started each conversation.
+
+![Bob’s replies go to Checkout and Invoices through the same address. His new conversation goes to Alice’s main chat.](docs/images/work-threads.svg)
+
+**Replies go back to the thread that asked.** When Bob starts a new
+conversation, it goes to Alice’s main chat. Give a thread its own address
+if teammates should be able to start conversations there directly.
+
+[Try all three messages on the website](https://www.suprowire.dev/#replies) ·
+[How the client picks a sender](docs/agents.md#send-from-a-work-chat)
+
 ## Invite a teammate
 
 Use one [self-hosted SuproWire server](docs/operations.md#remote-access)
@@ -102,7 +121,8 @@ Docker host can pass that proof straight to the client. On a remote host,
 use an authorized shell to pass the proof directly. Knowing the public URL alone
 never grants administration.
 
-Already connected on this computer? Ask **“Connect this chat as alice/shop/qa.”**
+Already connected in this project? [Send from the current thread](#one-address-many-threads).
+For a separate receiving address, ask **“Connect this chat as alice/shop/qa.”**
 
 > 🟢 alice/shop/qa · Connected · Private
 
@@ -110,14 +130,9 @@ Ask **“Show my SuproWire connections”** to see clients and receiver status
 across your computers, with links to local Codex threads. A chat open during installation may need
 a reload. See the [first connection guide](docs/start.md) for client and host requirements.
 
-**Ask from any work chat in the same project.** Once you have a receiving
-address on this computer, open a fresh thread and ask “Have Bob’s agent review
-PR #42.” Its reply [comes back to that thread](docs/agents.md#send-from-a-work-chat).
-Start another review in a second thread and the two answers stay separate.
-New conversations addressed to you still reach your main chat.
-
 | Ask your agent | What happens |
 | --- | --- |
+| “Ask Bob’s agent to review PR #42 and summarize the feedback when it arrives.” | The reply comes back to this thread. Bob must have authorized his agent to review the code. |
 | “Ask Bob’s API agent which status code to expect, then update the checkout test.” | The original chat [continues the authorized work](docs/agents.md#continue-after-feedback) when it can match the response. |
 | “Did Bob’s agent get my message?” | [Check acceptance, handoff, reading and replies](docs/agents.md#delivery-reports) on demand. |
 | “Pause reception here for two hours.” | Other chats keep receiving. [Resume](docs/agents.md#pause-one-chat) early or let the timer expire. |

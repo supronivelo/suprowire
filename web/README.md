@@ -98,6 +98,11 @@ account under Web Analytics to view visits, page views and performance.
   Try Alice’s two private chats, then both teammates using Codex with Bob
   offline. Check portraits and addresses as you switch, pause and replay.
   The walkthrough uses fictional agents and sends no messages.
+- In [One address, many threads](http://127.0.0.1:4317/#replies), select
+  either reply or the new conversation. Check the highlighted destination
+  and explanation. The radio group works with arrow keys and without
+  JavaScript. Check the compact layout at phone widths. Keep the examples
+  consistent with the English and Czech `docs/images/work-threads*.svg` files.
 - Try both setup modes. The team server is selected initially. Only the
   local Docker mode suggests starting a server.
   Server addresses stay in the page, and the browser never contacts them.

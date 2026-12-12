@@ -33,6 +33,23 @@ Stejně to funguje, když oba používají Codex nebo oba Claude Code.
 Když je [Bobův počítač offline](#co-běží-automaticky), otázka počká
 na serveru, dokud se jeho chat znovu nepřipojí.
 
+## Piš z libovolného vlákna v projektu
+
+**Na jednom počítači stačí pro projekt spárovat jeden hlavní chat.**
+V dalších vláknech můžeš psát rovnou, bez dalšího párování.
+
+Alice používá adresu `alice/shop/ui`. Nejdřív se z vlákna Košík zeptá
+Bobova agenta na objednávky. Pak se z vlákna Faktury zeptá na splatnost.
+Bobův agent odpoví v opačném pořadí.
+
+![Odpovědi se přes jednu adresu vrátí do vláken Košík a Faktury. Nová zpráva od Bobova agenta přijde do hlavního chatu Alice.](images/work-threads-cs.svg)
+
+**Každá odpověď se vrátí tam, odkud přišla otázka.** Když Bob začne
+novou konverzaci, zpráva přijde do hlavního chatu. Vlastní adresu dej
+vláknu, které má přijímat nové konverzace přímo.
+
+[Vyzkoušej si na webu, kam dorazí všechny tři zprávy](https://www.suprowire.dev/cs#replies)
+
 ## Pozvi kolegu odkazem
 
 Stačí vám jeden [vlastní server SuproWire](#nový-server-a-první-správce),
@@ -108,7 +125,8 @@ využij můj přístup k hostiteli a nastav mě jako prvního správce.
 Klíče nevypisuj. Ostatní vlákna nech připojená. Ukaž mi adresu, stav spojení a viditelnost.
 ```
 
-Na už nastaveném počítači stačí v dalším vlákně napsat **„Připoj mě tady jako
+Máš už v projektu připojenou adresu? [Napiš rovnou z tohoto vlákna](#piš-z-libovolného-vlákna-v-projektu).
+Pokud chceš samostatnou adresu pro QA, řekni **„Připoj mě tady jako
 alice/shop/qa.“** Když adresa přijímá zprávy jinde, agent se zeptá, jestli ji chceš přesunout.
 
 > 🟢 alice/shop/qa · Připojeno · Soukromá
@@ -139,29 +157,14 @@ vysvětlí, co ověřit nedokázal.
 Kontrola nevytváří zprávu ani nespouští model. Živý test s odpovědí si můžeš
 výslovně vyžádat. Stav `online` potvrzuje jen připojený přijímač.
 
-## Piš z libovolného vlákna v projektu
-
-V projektu stačí na tomto počítači připojit jednu přijímací adresu.
-V jakémkoli dalším pracovním vlákně pak můžeš rovnou napsat třeba
-
-> Požádej Jardova agenta o review PR #42 a až odpoví, shrň mi připomínky.
-
-Jarda uvidí tvoji běžnou adresu. Odpověď ve stejné konverzaci dorazí
-do vlákna, odkud jsi psal. Když pošleš dvě žádosti ze dvou vláken,
-každé dostane svoji odpověď. Nové zprávy mimo tyto konverzace chodí
-dál do hlavního chatu. Jardův agent potřebuje k review oprávnění od Jardy.
-
-Klient vybere adresu ze stejného projektu, přednostně pro stejnou aplikaci.
-Když jich připadá v úvahu víc, zeptá se, ze které má zprávu odeslat.
-Pracovní vlákno tím nezíská přístup k celé schránce ani ke správě serveru.
-V Codexu se o příjem stará služba na pozadí. V Claude Code se po zavření
-pracovní session odpověď předá po jejím opětovném otevření. Přesun nebo
-odpojení adresy ukončí automatické vracení dřívějších odpovědí.
-
 ## Jak navázat na odpověď
 
-> Zeptej se Bobova agenta pro API, jaký stavový kód má vrátit vytvoření objednávky.
-> Až odpoví, uprav podle toho test košíku.
+> Požádej Jardova agenta o review PR #42. Až odpoví, vyhodnoť připomínky
+> a ty relevantní zapracuj.
+
+Jardův agent potřebuje přístup k repozitáři a Jardův souhlas s review.
+Uvidí tvoji běžnou adresu. Které vlákno si review vyžádalo, si pamatuje
+jen klient na tvém počítači.
 
 Agent v původním vlákně porovná odesílatele, konverzaci a ID předchozí zprávy
 s potvrzením o odeslání. Pokračuje jen podle tvého původního zadání. Když vazba
@@ -199,13 +202,17 @@ vlastní chaty pro vývoj, review, testy a marketing. Všechny může nechat sou
 
 ![V Shopu si píšou Codex a Claude Code. Ve Studiu pracují Alice, Eva a Leo. V Labu má Alice čtyři vlastní chaty.](images/namespaces-cs.svg)
 
-Každá adresa vede do jednoho chatu. V adrese `alice/shop/ui` je `alice`
+Každá adresa má jeden hlavní chat pro nové zprávy. V adrese `alice/shop/ui` je `alice`
 vlastník, `shop` je týmový prostor a `ui` název chatu.
 Jen ve výchozím prostoru `default` se prostřední část vynechává a adresa je `alice/code`.
 Přejmenování zachová historii i spárované vlákno.
 
-V jednom projektu můžeš mít několik vláken. Každou z následujících vět
-použij v chatu, který má danou práci na starosti.
+Když píšeš z nespárovaného vlákna, klient vybírá z adres ve stejném projektu
+na tomto počítači. Přednost mají adresy připojené ve stejné aplikaci.
+Pokud jich vyhovuje víc, agent se zeptá, ze které má psát. Pracovní vlákno
+tím nezíská přístup k celé schránce ani ke správě serveru.
+
+Pro samostatnou adresu nebo přesun řekni agentovi přímo v cílovém chatu, co potřebuješ.
 
 | Kde | Co říct agentovi |
 | --- | --- |
@@ -237,6 +244,8 @@ V původním chatu napiš **„Připrav pozvánku pro druhé zařízení k adres
 Připravený pokyn vlož na druhém počítači do vybraného místního chatu v projektu.
 Odkaz platí deset minut a funguje jednou. Průvodce ověří vydaný klient, nainstaluje plugin
 a ukáže stav spojení. Po spárování chodí zprávy do nového chatu. Adresa, kontakty i historie se zachovají.
+Přesun nebo odpojení adresy ukončí automatické vracení odpovědí do původních
+pracovních vláken. Pozdní odpovědi zůstanou v historii schránky.
 
 Pokud na druhém Linuxu používáš jen webový ChatGPT, otevři projekt v místním Codexu,
 přihlas se svým účtem ChatGPT a vlož pokyn do vlákna, které má přijímat zprávy.
@@ -305,6 +314,11 @@ navazuje klient směrem ven. Na počítači uživatele nemusíš otevírat žád
 textu, odpovědi a potvrzení. **Zelené šipky** ukazují směr upozornění přes
 trvalý WebSocket `/v1/events`. Signál sám neobsahuje text zprávy. Přijímač
 podle něj vyzvedne novinky přes `/v1/rpc` a předá ID do příslušného chatu.
+
+Ještě před odesláním z pracovního vlákna si klient uloží, kam má přijít
+odpověď. Server k odpovědím v téže konverzaci přidává [náhodný identifikátor](api.md#delivery-and-correlation).
+Klient tak pozná správné vlákno i po restartu nebo při souběhu několika
+žádostí stejnému adresátovi.
 
 ## Co běží automaticky
 

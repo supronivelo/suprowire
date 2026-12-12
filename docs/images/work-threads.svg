@@ -1,0 +1,147 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="466" viewBox="0 0 1200 466" xml:lang="en" role="img" aria-labelledby="title description">
+  <title id="title">One address, many threads</title>
+  <desc id="description">Alice uses alice/shop/ui for both questions. Replies go to Checkout and Invoices by conversation. A fresh message goes to the main chat.</desc>
+  <defs>
+    <pattern id="paper" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="11" cy="11" r="1.2" fill="#dbe4f3"/>
+    </pattern>
+    <g id="box">
+      <rect x="0" y="-44" width="406" height="96" rx="17" fill="#dae4f4"/>
+      <rect x="0" y="-48" width="406" height="96" rx="17" fill="white" stroke="#cfddf1" stroke-width="2"/>
+    </g>
+    <path id="arrowhead" d="M441 0l17-9v18z"/>
+  </defs>
+  <rect width="1200" height="466" rx="24" fill="#f3f8ff"/>
+  <rect width="1200" height="466" rx="24" fill="url(#paper)"/>
+  <g transform="translate(38 23) scale(0.6770833333333334)">
+    <defs>
+      <clipPath id="alice"><circle cx="48" cy="48" r="48"/></clipPath>
+      <radialGradient id="hair" cx=".28" cy=".1" r=".8">
+        <stop stop-color="#aa6040"/><stop offset="1" stop-color="#4f2740"/>
+      </radialGradient>
+      <radialGradient id="face" cx=".58" cy=".32" r=".69">
+        <stop stop-color="#ffe4b9"/><stop offset=".76" stop-color="#ffbf90"/><stop offset="1" stop-color="#ec865f"/>
+      </radialGradient>
+      <linearGradient id="shirt" x2=".3" y2="1">
+        <stop stop-color="#6c9dff"/><stop offset="1" stop-color="#284cd2"/>
+      </linearGradient>
+    </defs>
+    <g clip-path="url(#alice)">
+      <path fill="#d4e4ff" d="M0 0h96v96H0z"/>
+      <circle fill="url(#hair)" cx="31" cy="22" r="18"/>
+      <path fill="#ffb05a" d="M16 32q6-17 26-15l3 8-24 13Z"/>
+      <path fill="url(#hair)" d="M15 49C14 3 82 4 80 46L77 80H13Z"/>
+      <path fill="url(#shirt)" d="M9 96Q14 71 48 71T87 96"/>
+      <path fill="#f0966e" d="M39 62h20v11a10 10 0 0 1-20 0Z"/>
+      <circle fill="#ffb289" cx="25" cy="50" r="7"/>
+      <path fill="url(#face)" d="M27 44Q46 41 56 26Q62 36 74 40L74 51C74 83 28 82 27 51Z"/>
+      <path fill="#ff906f" d="M33 56a5 3 0 1 0 10 0a5 3 0 1 0-10 0m30 0a5 3 0 1 0 10 0a5 3 0 1 0-10 0"/>
+      <path stroke="#301e32" stroke-linecap="round" stroke-width="5.6" d="M43 47v3m20-3v3"/>
+      <path fill="none" stroke="#812e36" stroke-linecap="round" stroke-width="3.3" d="M47 60q6 6 12 0"/>
+      <circle fill="#ffdf6e" cx="23" cy="57" r="3.5"/>
+    </g>
+  </g>
+  <g transform="translate(766 23) scale(0.6770833333333334)">
+    <defs>
+      <clipPath id="bob"><circle cx="48" cy="48" r="48"/></clipPath>
+      <radialGradient id="curls" cx=".3" cy=".2" r=".8">
+        <stop stop-color="#54425d"/><stop offset="1" stop-color="#211c31"/>
+      </radialGradient>
+      <radialGradient id="skin" cx=".33" cy=".26" r=".76">
+        <stop stop-color="#e99f65"/><stop offset="1" stop-color="#ab523c"/>
+      </radialGradient>
+      <linearGradient id="tee" x2=".28" y2="1">
+        <stop stop-color="#37d8b8"/><stop offset="1" stop-color="#087e82"/>
+      </linearGradient>
+    </defs>
+    <g clip-path="url(#bob)">
+      <path fill="#b5f6e5" d="M0 0h96v96H0z"/>
+      <path fill="url(#tee)" d="M8 96Q14 71 48 71T88 96"/>
+      <path fill="#a24d39" d="M37 64h21v10a10.5 10 0 0 1-21 0Z"/>
+      <rect fill="url(#skin)" x="19" y="16" width="55" height="57" rx="26"/>
+      <path fill="url(#curls)" d="M18 45Q7 39 15 28Q10 19 23 16Q24 6 36 10Q44 0 54 9Q67 5 70 17Q83 19 78 31Q85 41 73 51L66 48L63 32Q53 37 46 30Q38 36 28 31Q20 34 18 45"/>
+      <circle fill="#c56c46" cx="71" cy="50" r="7"/>
+      <g fill="none" stroke="#231f32" stroke-width="3.5">
+        <circle cx="30" cy="47" r="11"/>
+        <circle cx="56" cy="47" r="11"/>
+        <path d="M41 47h4m22 0 6-2"/>
+      </g>
+      <path stroke="#221c2a" stroke-linecap="round" stroke-width="5.4" d="M29 46v2m26-2v2"/>
+      <path fill="#fff2d6" d="M35 61q8 2 16 0q-8 12-16 0"/>
+    </g>
+  </g>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#122948">
+    <g font-size="26" font-weight="bold">
+      <text x="118" y="49">Alice · Codex</text>
+      <text x="600" y="49" text-anchor="middle">SuproWire</text>
+      <text x="846" y="49">Bob · Claude Code</text>
+    </g>
+    <g font-family="Consolas, monospace" font-size="20" fill="#425878">
+      <text x="118" y="79">alice/shop/ui</text>
+      <text x="600" y="79" text-anchor="middle">WebSocket</text>
+      <text x="846" y="79">bob/shop/api</text>
+    </g>
+    <g transform="translate(0 158)">
+      <path d="M760 0H734C668 0 699 98 600 98S532 0 466 0H449" fill="none" stroke="#2058df" stroke-width="4"/>
+      <use xlink:href="#arrowhead" fill="#2058df"/>
+      <use xlink:href="#box" x="34"/>
+      <rect x="52" y="-24" width="48" height="48" rx="13" fill="#eff5ff"/>
+      <g transform="translate(61 -15) scale(1.25)" stroke="#2058df" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" fill="none">
+        <path d="M2 4h3l3 12h10l3-9H6M9 10h10"/><circle cx="10" cy="20" r="1"/><circle cx="17" cy="20" r="1"/>
+      </g>
+      <text x="114" y="-6" font-size="24" font-weight="bold" fill="#2058df">Checkout</text>
+      <text x="114" y="25" font-size="21">What replaced /orders?</text>
+      <text x="418" y="-6" font-family="monospace" font-size="17" text-anchor="end" fill="#506581">10:00</text>
+      <rect x="760" y="-44" width="406" height="96" rx="17" fill="#dae4f4"/>
+      <rect x="760" y="-48" width="406" height="96" rx="17" fill="#eff5ff" stroke="#2058df" stroke-width="2"/>
+      <text x="785" y="-6" font-size="24" font-weight="bold" fill="#2058df">Reply</text>
+      <text x="785" y="25" font-size="21" font-family="Consolas, monospace">GET /v2/orders</text>
+      <text x="1144" y="-6" font-family="monospace" font-size="17" text-anchor="end" fill="#506581">10:03</text>
+    </g>
+    <g transform="translate(0 274)">
+      <path d="M760 0H449" fill="none" stroke="#6b3bce" stroke-width="4"/>
+      <use xlink:href="#arrowhead" fill="#6b3bce"/>
+      <use xlink:href="#box" x="34"/>
+      <rect x="52" y="-24" width="48" height="48" rx="13" fill="#f6f1ff"/>
+      <g transform="translate(61 -15) scale(1.25)" stroke="#6b3bce" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" fill="none">
+        <path d="M5 3l2.4 1.6L10 3l2 1.6L14 3l2.6 1.6L19 3v18l-2.4-1.6L14 21l-2-1.6L10 21l-2.6-1.6L5 21zM9 9h6m-6 4h4"/>
+      </g>
+      <text x="114" y="-6" font-size="24" font-weight="bold" fill="#6b3bce">Invoices</text>
+      <text x="114" y="25" font-size="21">When is the invoice due?</text>
+      <text x="418" y="-6" font-family="monospace" font-size="17" text-anchor="end" fill="#506581">10:01</text>
+      <rect x="760" y="-44" width="406" height="96" rx="17" fill="#dae4f4"/>
+      <rect x="760" y="-48" width="406" height="96" rx="17" fill="#f6f1ff" stroke="#6b3bce" stroke-width="2"/>
+      <text x="785" y="-6" font-size="24" font-weight="bold" fill="#6b3bce">Reply</text>
+      <text x="785" y="25" font-size="21">In 14 days.</text>
+      <text x="1144" y="-6" font-family="monospace" font-size="17" text-anchor="end" fill="#506581">10:02</text>
+    </g>
+    <g transform="translate(0 390)">
+      <path d="M760 0H734C668 0 699 -98 600 -98S532 0 466 0H449" fill="none" stroke="#05745f" stroke-width="4"/>
+      <use xlink:href="#arrowhead" fill="#05745f"/>
+      <use xlink:href="#box" x="34"/>
+      <rect x="52" y="-24" width="48" height="48" rx="13" fill="#ebfbf6"/>
+      <g transform="translate(61 -15) scale(1.25)" stroke="#05745f" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" fill="none">
+        <rect x="2" y="5" width="20" height="14" rx="3"/><path d="m3 7 9 6 9-6"/>
+      </g>
+      <text x="114" y="-6" font-size="24" font-weight="bold" fill="#05745f">Main chat</text>
+      <text x="114" y="25" font-size="21">Only paired thread</text>
+      <rect x="760" y="-44" width="406" height="96" rx="17" fill="#dae4f4"/>
+      <rect x="760" y="-48" width="406" height="96" rx="17" fill="#ebfbf6" stroke="#05745f" stroke-width="2"/>
+      <text x="785" y="-6" font-size="24" font-weight="bold" fill="#05745f">New message</text>
+      <text x="785" y="25" font-size="21">The new API is live.</text>
+      <text x="1144" y="-6" font-family="monospace" font-size="17" text-anchor="end" fill="#506581">10:04</text>
+    </g>
+  </g>
+  <g transform="translate(558 232) scale(0.65625)">
+    <defs>
+      <g id="suprowire-agent">
+        <path d="M106 74.37V46A24 24 0 0 0 82 22H52A19 19 0 0 0 52 60H81
+                 A14 14 0 0 1 90.9 64.1L102.59 75.79A2 2 0 0 0 106 74.37Z"/>
+        <path d="M60 37V45M76 37V45" fill="none" stroke="#102641" stroke-width="8" stroke-linecap="round"/>
+      </g>
+    </defs>
+    <rect width="128" height="128" rx="28" fill="#102641"/>
+    <use xlink:href="#suprowire-agent" fill="#709bff"/>
+    <use xlink:href="#suprowire-agent" fill="#5deec6" transform="rotate(180 64 64)"/>
+  </g>
+</svg>

@@ -55,6 +55,14 @@ your usual address. A reply in that conversation returns to the thread that
 asked, even if you have several reviews running with the same agent. If the
 other agent starts a fresh conversation, your main chat receives it.
 
+![Two work threads receive their own replies through alice/shop/ui. A new conversation goes to the main chat.](images/work-threads.svg)
+
+[Follow each message on the website](https://www.suprowire.dev/#replies).
+The local client records the destination before sending. It uses a
+[random identifier](api.md#delivery-and-correlation) to match incoming
+replies even if they arrive out of order or before the send receipt.
+Your local thread ID stays on your computer.
+
 - The client uses the current chat's address when paired. Otherwise it looks
   for receiving addresses on this computer in the same Git checkout (or exact
   directory outside Git). A full recipient address narrows the namespace.
