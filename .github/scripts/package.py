@@ -71,7 +71,12 @@ def package(version, target):
                     raise RuntimeError(f"Wrong executable version: {reported}")
             checksum = hashlib.sha256(data).hexdigest()
             print(f"{checksum}  bin/{filename}", file=sums)
-    shutil.make_archive(f"dist/archives/{name}", "zip" if windows else "gztar", "target/bundle", name)
+    archive = Path(shutil.make_archive(f"dist/archives/{name}", "zip" if windows else "gztar", "target/bundle", name))
+    # Compute on the build runner, before the artifact is uploaded.
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    archive.with_name(archive.name + ".sha256").write_text(
+        f"{digest}  {archive.name}\n", encoding="ascii", newline="\n"
+    )
 
 
 if __name__ == "__main__":

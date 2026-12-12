@@ -21,7 +21,7 @@ jobs:
       - run: cargo +stable fmt --all -- --check
       - run: cargo +stable clippy --locked --all-targets -- -D warnings
       - run: cargo +stable test --locked
-      - run: node --test tests/claude_desktop.mjs
+      - run: node --test tests/claude_desktop.mjs tests/website.mjs
       - name: Validate hooks with the Claude Code runtime
         run: |
           set -euo pipefail
@@ -32,6 +32,15 @@ jobs:
           tar -xzf "$package" -C "$RUNNER_TEMP" package/claude
           CLAUDE_CONFIG_DIR="$RUNNER_TEMP/claude-config" "$RUNNER_TEMP/package/claude" plugin validate integrations/claude/suprowire
       - run: cargo +stable build --release --locked --bins
+
+  worker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/check-worker
 
   container:
     runs-on: ubuntu-latest
