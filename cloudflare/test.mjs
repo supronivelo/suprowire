@@ -286,13 +286,33 @@ test("device invitation moves one existing address and its socket", { timeout: 3
   assert.equal((await review()).state, "registered");
   const sent = await call(peer, "suprowire_send", { to: "review", body: "Ready?", idempotency_key: "device-test-01" });
   assert.equal(sent.message.subject, "Ready?");
-  const socket = await worker.dispatchFetch(base + "events", { headers: { ...auth(previous), upgrade: "websocket", "suprowire-client": "codex" } });
+  const chat = token();
+  const socket = await worker.dispatchFetch(base + "events", { headers: {
+    ...auth(previous), upgrade: "websocket", "suprowire-client": "codex", "suprowire-pairing": hash(chat),
+  } });
   assert.equal(socket.status, 101);
   socket.webSocket.accept();
   const closed = new Promise(resolve => socket.webSocket.addEventListener("close", resolve, { once: true }));
   assert.equal((await review()).state, "online");
   assert.equal((await review()).client, "codex");
-  const { invitation } = await call(owner, "invite_device", { agent: "alice/private/review" });
+  const target = { agent: "alice/private/review" };
+  await call(owner, "chat_role", target, 404);
+  assert.equal((await call(chat, "confirm_chat")).server_admin, false);
+  const { pairing_id } = await call(owner, "chat_role", target);
+  await call(chat, "namespaces", {}, 401);
+  await call(previous, "chat_role", { ...target, pairing_id, enabled: true }, 401);
+  await call(owner, "chat_role", { ...target, pairing_id: "stale", enabled: true }, 409);
+  const grant = { ...target, pairing_id, enabled: true };
+  await call(owner, "chat_role", grant);
+  assert.equal((await call(chat, "me")).server_admin, true);
+  await call(chat, "namespaces");
+  await call(previous, "namespaces", {}, 401);
+  await call(peer, "namespaces", {}, 401);
+  await call(chat, "suprowire_inbox", {}, 401);
+  await call(owner, "chat_role", { ...grant, enabled: false });
+  await call(chat, "namespaces", {}, 401);
+  await call(owner, "chat_role", grant);
+  const { invitation } = await call(owner, "invite_device", target);
   const scope = { namespace: "private", agent: "alice/private/review" };
   assert.deepEqual(await call(invitation, "check_device", scope), scope);
   const args = { namespace: "private", agent: "alice/private/review", token: next };
@@ -311,6 +331,10 @@ test("device invitation moves one existing address and its socket", { timeout: 3
   assert.equal((await review()).state, "registered");
   assert.equal((await review()).client, null);
   assert.equal((await call(previous, "me", {}, 410)).error.code, "agent_transferred");
+  await call(owner, "chat_role", grant, 404);
+  await call(chat, "namespaces", {}, 401);
+  await call(active, "namespaces", {}, 401);
+  assert.equal((await call(owner, "me")).server_admin, true);
   assert.equal((await call(active, "suprowire_inbox")).messages[0].id, sent.message.id);
   await call(active, "suprowire_reply", { thread_id: sent.message.thread_id, body: "OK", idempotency_key: "device-test-02" });
   assert.equal((await call(peer, "suprowire_inbox")).messages[0].body, "OK");

@@ -628,7 +628,7 @@ fn snapshot_includes_live_wal_and_never_clobbers() {
         snapshot
             .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
             .unwrap(),
-        7
+        8
     );
     let bytes = std::fs::read(copy).unwrap();
     for key in [&t.owner, &t.code, &t.review] {
@@ -681,6 +681,10 @@ fn upgrades_version_four_with_referenced_participants_and_attachment_data() {
     legacy.execute_batch(
         "PRAGMA foreign_keys=OFF;
          BEGIN;
+         DROP VIEW paired_chats;
+         DROP TRIGGER demote_admin_chats;
+         DROP TRIGGER clear_chat_access;
+         DROP TABLE chat_access;
          DROP VIEW agent_directory;
          DROP TRIGGER register_namespace;
          DROP INDEX live_namespaces;
@@ -1044,4 +1048,204 @@ fn remote_recovery_requires_a_disabled_claim_and_expires_without_changing_roles(
         false
     );
     t.denied(&bob, "me", json!({}), 401);
+}
+
+#[test]
+fn server_authority_is_bound_to_one_confirmed_receiver_not_a_mailbox_or_owner() {
+    let t = Team::new();
+    t.db()
+        .execute("INSERT INTO server_admins VALUES('team','alice')", [])
+        .unwrap();
+    let owner = new_token().unwrap();
+    let shop = t.ok(
+        &t.owner,
+        "create_namespace",
+        json!({"namespace":"shop","token":owner}),
+    );
+    let mailbox = t.register(&owner, "code", "private");
+    let other = t.register(&owner, "review", "private");
+    let agent = "alice/shop/code";
+    let target = json!({"agent":agent});
+    let chat = new_token().unwrap();
+    let observe = |key: &str| {
+        t.store
+            .observe(&sha256(&mailbox), "codex", Some(&sha256(key)))
+    };
+    observe(&chat).unwrap();
+    t.denied(&t.owner, "chat_role", target.clone(), 404);
+    t.denied(&mailbox, "confirm_chat", json!({}), 401);
+    assert_eq!(
+        t.ok(&chat, "confirm_chat", json!({}))["server_admin"],
+        false
+    );
+    let status = t.ok(&t.owner, "chat_role", target.clone());
+    let change =
+        |enabled| json!({"agent":agent,"pairing_id":status["pairing_id"],"enabled":enabled});
+    t.denied(&owner, "chat_role", change(true), 403);
+    t.denied(&chat, "chat_role", change(true), 401);
+    t.denied(
+        &t.owner,
+        "chat_role",
+        json!({"agent":agent,"enabled":true}),
+        400,
+    );
+    assert_eq!(t.ok(&t.owner, "chat_role", change(true))["changed"], true);
+    assert_eq!(t.ok(&t.owner, "chat_role", change(true))["changed"], false);
+    for key in [&mailbox, &other, &t.code] {
+        t.denied(key, "namespaces", json!({}), 401);
+    }
+    t.denied(&owner, "namespaces", json!({}), 403);
+    t.denied(&chat, "agents", json!({}), 401);
+    t.denied(&chat, "inbox", json!({}), 401);
+    t.denied(
+        &chat,
+        "rotate",
+        json!({"name":"review","token":new_token().unwrap()}),
+        401,
+    );
+    assert_eq!(t.ok(&owner, "me", json!({}))["server_admin"], false);
+    assert_eq!(t.ok(&t.owner, "me", json!({}))["server_admin"], true);
+    assert_eq!(t.ok(&chat, "me", json!({}))["server_admin"], true);
+    assert_eq!(
+        t.ok(&chat, "members", json!({"namespace":"team"}))["namespace"],
+        "team"
+    );
+    assert_eq!(
+        t.ok(&chat, "namespaces", json!({}))["namespaces"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    let scratch = t.ok(
+        &chat,
+        "create_namespace",
+        json!({"namespace":"temp","token":new_token().unwrap()}),
+    );
+    let deletion = |ns: &str, id: &Value| json!({"namespace":ns,"namespace_id":id});
+    t.denied(
+        &chat,
+        "delete_namespace",
+        deletion("team", &t.ok(&t.owner, "me", json!({}))["namespace_id"]),
+        409,
+    );
+    t.ok(
+        &chat,
+        "delete_namespace",
+        deletion("temp", &scratch["namespace_id"]),
+    );
+    t.ok(&t.owner, "chat_role", change(false));
+    t.denied(&chat, "namespaces", json!({}), 401);
+    t.ok(&t.owner, "chat_role", change(true));
+    observe(&chat).unwrap();
+    assert_eq!(t.ok(&chat, "me", json!({}))["server_admin"], true);
+    assert!(observe(&other).is_err());
+    assert_eq!(t.ok(&chat, "me", json!({}))["server_admin"], true);
+    let next = new_token().unwrap();
+    observe(&next).unwrap();
+    t.denied(&chat, "me", json!({}), 401);
+    assert_eq!(
+        t.ok(&next, "confirm_chat", json!({}))["server_admin"],
+        false
+    );
+    assert!(observe(&chat).is_err());
+    t.denied(&t.owner, "chat_role", change(true), 409);
+    let id = t.ok(&t.owner, "chat_role", target.clone())["pairing_id"].clone();
+    t.ok(
+        &t.owner,
+        "chat_role",
+        json!({"agent":agent,"pairing_id":id,"enabled":true}),
+    );
+    t.ok(
+        &owner,
+        "rename_agent",
+        json!({"agent":agent,"agent_id":status["agent_id"],"new_name":"renamed"}),
+    );
+    t.ok(
+        &t.owner,
+        "rename_namespace",
+        json!({"namespace":"shop","namespace_id":shop["namespace_id"],"new_name":"market"}),
+    );
+    let after = t.ok(&next, "me", json!({}));
+    assert_eq!(after["agent"], "alice/market/renamed");
+    assert_eq!(after["server_admin"], true);
+    t.ok(
+        &owner,
+        "rotate",
+        json!({"name":"renamed","token":new_token().unwrap()}),
+    );
+    t.denied(&next, "namespaces", json!({}), 401);
+    t.denied(
+        &t.owner,
+        "chat_role",
+        json!({"agent":"alice/market/renamed"}),
+        404,
+    );
+    assert_eq!(t.ok(&t.owner, "me", json!({}))["server_admin"], true);
+}
+
+#[test]
+fn losing_namespace_admin_removes_grants_and_cannot_revoke_the_last_owner() {
+    let t = Team::new();
+    t.db()
+        .execute("INSERT INTO server_admins VALUES('team','alice')", [])
+        .unwrap();
+    let bob = t.member();
+    let mailbox = t.register(&bob, "code", "private");
+    let chat = new_token().unwrap();
+    t.store
+        .observe(&sha256(&mailbox), "claude", Some(&sha256(&chat)))
+        .unwrap();
+    t.ok(&chat, "confirm_chat", json!({}));
+    let agent = "bob/team/code";
+    let id = t.ok(&t.owner, "chat_role", json!({"agent":agent}))["pairing_id"].clone();
+    let grant = json!({"agent":agent,"pairing_id":id,"enabled":true});
+    t.denied(&t.owner, "chat_role", grant.clone(), 403);
+    let admin = json!({"owner":"bob","role":"admin"});
+    t.ok(&t.owner, "set_role", admin.clone());
+    t.ok(&t.owner, "chat_role", grant.clone());
+    t.denied(
+        &chat,
+        "server_role",
+        json!({"owner":"alice","enabled":false}),
+        409,
+    );
+    t.ok(&t.owner, "set_role", json!({"owner":"bob","role":"member"}));
+    t.ok(&t.owner, "set_role", admin);
+    t.denied(&chat, "namespaces", json!({}), 401);
+    t.ok(&t.owner, "chat_role", grant);
+    t.ok(&chat, "forget_chat", json!({}));
+    t.denied(&chat, "me", json!({}), 401);
+    t.denied(&t.owner, "chat_role", json!({"agent":agent}), 404);
+}
+
+#[test]
+fn schema_seven_upgrade_does_not_confer_server_authority_on_any_receiver() {
+    let t = Team::new();
+    let path = t.root.path().join("v7.sqlite");
+    storage::backup(&t.db(), &path).unwrap();
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch(
+            "DROP VIEW paired_chats;
+        DROP TRIGGER demote_admin_chats; DROP TRIGGER clear_chat_access;
+        DROP TABLE chat_access; PRAGMA user_version=7;",
+        )
+        .unwrap();
+    let db = storage::initialize(&path, false).unwrap();
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM chat_access", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+    let store = Store::new(path, db);
+    store.observe(&sha256(&t.review), "codex", None).unwrap();
+    assert_eq!(
+        store
+            .call(&sha256(&t.review), "me", json!({}))
+            .unwrap()
+            .data["role"],
+        "agent"
+    );
 }

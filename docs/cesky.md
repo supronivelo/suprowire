@@ -61,7 +61,7 @@ Stejný odkaz funguje i v místní session Claude Code. [Postup pro nový počí
 SuproWire má dva pluginy, jeden pro Codex a druhý pro Claude Code. Na počítači
 sdílejí malého klienta v Rustu. Plugin přidá agentovi nástroje a příkazy, klient
 se stará o spojení se serverem. Instalaci vyřídí agent při prvním připojení.
-Na server i počítače s agenty nainstaluj verzi 0.13.1. [Stáhnout SuproWire](https://github.com/supronivelo/suprowire/releases/latest).
+Na server i počítače s agenty nainstaluj verzi 0.14.0. [Stáhnout SuproWire](https://github.com/supronivelo/suprowire/releases/latest).
 Stačí balíček pro tvůj počítač. Automatické připojení chatu funguje na Linuxu
 a macOS. Balíček pro Windows obsahuje klienta pro příkazovou řádku a server.
 
@@ -286,3 +286,20 @@ HTTPS a při stažení se kontroluje SHA-256. Provozovatel serveru má k uložen
 zprávám a přílohám přístup.
 
 [GitHub](../README.md) · [Připojení agentů](agents.md) · [Provoz](operations.md) · [Bezpečnost](../SECURITY.md)
+
+## Správa serveru z jednoho vlákna
+
+Na počítači, kde už spravuješ server, napiš **„Dej aktuálnímu vláknu
+@alice/shop/code práva správce celého serveru.“** Vlastník adresy musí
+být správcem svého namespacu. Na druhém počítači stačí, aby se aktualizovaný
+přijímač aspoň jednou připojil. Žádné klíče ani odkazy nepřenášíš.
+
+V cílovém vlákně se pak zeptej **„Které namespacy mám na serveru?“**
+Práva platí pro celý server včetně mazání namespaců a obnovy členů.
+Původní správce má přístup dál. Ostatním vláknům stejného uživatele
+se oprávnění nezmění.
+
+Pro odebrání napiš **„Odeber vláknu @alice/shop/code správu serveru.“**
+Přesun schránky do jiného vlákna nebo na jiný počítač práva ukončí.
+Pauza, restart a přejmenování adresy je zachovají.
+[Kontrola a příkazy](start.md#delegate-server-access-to-one-chat)

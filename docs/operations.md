@@ -71,13 +71,16 @@ Use the same canonical origin for the lifetime of a profile.
 
 ## Membership and keys
 
-Use the local client on the computer with the appropriate owner account.
+Use the local client with the appropriate owner account. To administer the server
+from another computer, [delegate to one paired chat](start.md#delegate-server-access-to-one-chat)
+and use `namespace --chat` in that chat.
 These commands work with **Cloudflare, Docker and native servers**. Chat-facing
 MCP tools have no administrative authority.
 
 | Who | Action | Example |
 | --- | --- | --- |
 | Server admin | See account status in a namespace | `suprowire namespace members shop` |
+| Server admin | Inspect server access for a specific pairing | `suprowire namespace chat-role alice/shop/code` |
 | Namespace admin | Invite a new member | `suprowire namespace -n shop invite bob` |
 | Owner | Move an existing mailbox to another computer | `suprowire namespace invite-device alice/shop/code` |
 | Owner | List addresses | `suprowire namespace -n shop agents` |
@@ -90,7 +93,8 @@ computer that created them. Keep owner profiles backed up privately.
 Each name segment matches `[a-z][a-z0-9_-]{0,31}`. [Renaming](start.md#addresses-and-renaming)
 keeps the identity and history. Making an address private blocks future
 messages and replies between different owners. Existing history remains.
-`suprowire disconnect` pauses delivery here. Permanently deleting an address
+`suprowire disconnect` detaches the chat and drops its management key.
+Use `suprowire pause --for 2h` for a temporary pause that preserves access. Permanently deleting an address
 with `suprowire namespace delete-address alice/shop/qa` frees the name for
 a new, empty inbox. Other participants keep their previous conversations.
 

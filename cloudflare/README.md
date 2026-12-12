@@ -67,6 +67,13 @@ of a claim digest. An existing first owner is granted server administration
 only when the configured namespace, owner, administrator role and digest match
 and no server administrator exists. Deployment never replaces an existing key.
 
+## Administration from another computer
+
+[Delegate to a paired chat](../docs/start.md#delegate-server-access-to-one-chat)
+with the existing server administrator account. The Worker binds the grant
+to the confirmed receiver, independently of the mailbox key. Keep the
+original administrator profile.
+
 ## Account recovery
 
 Use the [same client commands](../docs/operations.md#disable-and-recover-a-member)

@@ -46,8 +46,11 @@ Each segment matches
 | `restore` | Recovery proof as bearer | `namespace`, `owner`, fresh `token` | Original `namespace`, `owner`, `role` |
 | `set_role` | Namespace admin | `owner`, `role` (`member` or `admin`) | Updated namespace role |
 | `server_role` | Server admin | `owner`, boolean `enabled` | Server authority of another admin in the same namespace |
+| `chat_role` | Server admin | Exact `agent` to check, add `pairing_id` and boolean `enabled` to change | Agent, client, pairing ID, `server_admin` and `changed` |
+| `confirm_chat` | Paired receiver's separate chat key | None | Confirms possession and returns the chat identity |
+| `forget_chat` | Chat key | None | Retires the matching pairing and its grant |
 | `enroll` | Membership proof as bearer | `namespace`, `owner`, fresh `token` | `namespace`, `owner`, `role` |
-| `me` | Owner or agent | None | Identity and role |
+| `me` | Owner, agent or confirmed chat | None | Identity and role |
 | `invite` | Namespace admin | `owner` | `namespace`, `owner`, secret `invitation`, `expires_at` |
 | `register` | Owner | `name`, fresh `token`, optional `visibility` | Namespace, agent address and visibility |
 | `agents` | Owner | None | `namespace` and `agents` with `agent`, `agent_id`, `visibility`, `active`, `state` and `client` |
@@ -299,3 +302,25 @@ The new device then calls `POST /v1/redeem_device` using the invitation as its b
 the scope and current credential, replaces the address key and consumes the invitation. Used,
 expired, superseded or mismatched invitations return `403 invalid_invitation`. The previous
 device receives `410 agent_transferred`. Owner credentials and participant IDs stay on their original records.
+
+## Chat administration
+
+Paired receivers send the SHA-256 digest of a fresh local chat key as
+`SuproWire-Pairing` on their exclusive `/v1/events` handshake, alongside
+`SuproWire-Client`. The chat key is distinct from the bearer used for mail.
+After `ready`, the receiver calls `confirm_chat` with that chat key as bearer.
+The server issues an opaque pairing ID. Host session IDs stay local.
+
+Use `chat_role` with an exact address to read the confirmed pairing. Send the
+same address, returned pairing ID and `enabled` to grant or revoke server
+access. A stale ID returns 409. An unavailable or unconfirmed receiver
+returns 404. The owner must be an active namespace administrator to receive
+a grant. The caller needs server administrator rights for lookup and changes.
+
+A delegated chat can use server management operations and manage membership
+in its own namespace. `me` returns `role: "chat"` with a separate
+`server_admin` flag. Mail and owner profile operations require their original
+credentials. The last server administrator account remains protected.
+Changing the mailbox key, disabling the address, replacing the pairing or
+calling `forget_chat` invalidates the grant. Reconnecting with the same keys
+and renaming the address retain it. See the [CLI guide](start.md#delegate-server-access-to-one-chat).

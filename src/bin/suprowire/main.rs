@@ -345,7 +345,7 @@ async fn run(cli: Cli) -> Result<()> {
         Status { diagnostic: false } => status::overview().await?,
         Pause(opts) => opts.run()?,
         Resume { client } => pairing::set_pause(Host::detect(client)?, None)?,
-        Disconnect { client } => pairing::disconnect(Host::detect(client)?)?,
+        Disconnect { client } => pairing::disconnect(Host::detect(client)?).await?,
         Incoming { message_id } => {
             pairing::handle(
                 &pairing::current(Host::detect(None)?, None)?,

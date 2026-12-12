@@ -1,5 +1,6 @@
 mod accounts;
 mod administration;
+mod chat_access;
 mod devices;
 mod http;
 mod mailbox;

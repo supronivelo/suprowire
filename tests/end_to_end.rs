@@ -3634,3 +3634,115 @@ async fn recovery_link_restores_the_original_chat_without_reviving_other_keys() 
             .any(|a| a["agent"] == "bob/team/tools" && a["state"] == "disabled")
     );
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn delegated_chat_can_administer_the_server_until_moved() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    success(
+        execute(
+            command(SERVER, root).args(["grant-admin", "team", "alice"]),
+            b"",
+        )
+        .await,
+    );
+    let initial = Uuid::new_v4().to_string();
+    let replacement = Uuid::new_v4().to_string();
+    let chat = |id: &str, args: &[&str]| session_cmd(root, "codex", id, args);
+    let _daemon = fake_codex(root);
+    value(&mut chat(&initial, &["connect", "--profile", "review"])).await;
+    online(root, &initial).await;
+    let me = ["namespace", "--chat", "me"];
+    let list = ["namespace", "--chat", "list"];
+    let grant = ["namespace", "chat-role", "@alice/team/review", "grant"];
+    assert_eq!(value(&mut chat(&initial, &me)).await["server_admin"], false);
+    assert!(
+        !execute(&mut chat(&initial, &list), b"")
+            .await
+            .status
+            .success()
+    );
+    let granted = lab.cli("owner", &grant, b"").await;
+    assert_eq!(
+        value(&mut chat(&initial, &["namespace", "list"])).await["namespaces"][0]["namespace"],
+        "team"
+    );
+    assert!(
+        !execute(
+            &mut chat(&initial, &["namespace", "-n", "team", "list"]),
+            b""
+        )
+        .await
+        .status
+        .success()
+    );
+    assert_eq!(granted["server_admin"], true);
+    assert_eq!(granted["agent"], "alice/team/review");
+    assert!(granted.get("pairing_id").is_none());
+    assert_eq!(
+        value(&mut chat(&initial, &list)).await["namespaces"][0]["namespace"],
+        "team"
+    );
+    assert!(
+        !execute(&mut chat(&replacement, &list), b"")
+            .await
+            .status
+            .success()
+    );
+    assert!(
+        !execute(&mut lab.cmd("review", &["namespace", "list"]), b"")
+            .await
+            .status
+            .success()
+    );
+    value(&mut chat(&initial, &["connect", "--profile", "review"])).await;
+    assert_eq!(value(&mut chat(&initial, &me)).await["server_admin"], true);
+    value(&mut chat(
+        &replacement,
+        &["connect", "--profile", "review", "--replace"],
+    ))
+    .await;
+    online(root, &replacement).await;
+    assert_eq!(
+        value(&mut chat(&replacement, &me)).await["server_admin"],
+        false
+    );
+    assert!(
+        !execute(&mut chat(&initial, &list), b"")
+            .await
+            .status
+            .success()
+    );
+    lab.cli("owner", &grant, b"").await;
+    let revoked = value(&mut chat(
+        &replacement,
+        &[
+            "namespace",
+            "--chat",
+            "chat-role",
+            "alice/team/review",
+            "revoke",
+        ],
+    ))
+    .await;
+    assert_eq!(revoked["server_admin"], false);
+    assert!(
+        !execute(&mut chat(&replacement, &list), b"")
+            .await
+            .status
+            .success()
+    );
+    lab.cli("owner", &grant, b"").await;
+    value(&mut chat(&replacement, &["disconnect"])).await;
+    assert!(
+        !execute(&mut lab.cmd("owner", &grant[..3]), b"")
+            .await
+            .status
+            .success()
+    );
+    assert_eq!(
+        lab.cli("owner", &["namespace", "me"], b"").await["server_admin"],
+        true
+    );
+}

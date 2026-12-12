@@ -8,7 +8,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use suprowire::{Error, Result};
 
-fn forbidden() -> Error {
+pub(crate) fn forbidden() -> Error {
     Error::new(
         403,
         "forbidden",
@@ -85,8 +85,13 @@ pub fn delete_namespace(db: &Connection, key: &str, args: Value) -> Result<Value
             [key],
             |r| r.get::<_, bool>(0),
         )
-        .optional()?
-        .ok_or_else(unauthorized)?;
+        .optional()?;
+    let admin = match admin {
+        Some(role) => role,
+        None => {
+            crate::chat_access::identity(db, key)?.ok_or_else(unauthorized)?["server_admin"] == true
+        }
+    };
     if !admin {
         return Err(forbidden());
     }
@@ -334,6 +339,11 @@ enum Request {
         owner: String,
         role: String,
     },
+    ChatRole {
+        agent: String,
+        pairing_id: Option<String>,
+        enabled: Option<bool>,
+    },
     ServerRole {
         owner: String,
         enabled: bool,
@@ -344,13 +354,10 @@ pub fn manage(
     db: &Connection,
     ws: &str,
     user: &str,
-    admin: bool,
+    server_authority: bool,
     action: &str,
     args: Value,
 ) -> Result<Value> {
-    if !admin {
-        return Err(forbidden());
-    }
     let req: Request =
         serde_json::from_value(Value::Object([(action.into(), args)].into_iter().collect()))
             .map_err(|_| Error::invalid("request"))?;
@@ -359,7 +366,7 @@ pub fn manage(
         Request::SetRole { .. } => true,
         _ => false,
     };
-    if !local && !server_admin(db, ws, user)? {
+    if !local && !server_authority {
         return Err(forbidden());
     }
     match req {
@@ -456,6 +463,11 @@ pub fn manage(
             }
             Ok(json!({"namespace":ws,"owner":owner,"role":role}))
         }
+        Request::ChatRole {
+            agent,
+            pairing_id,
+            enabled,
+        } => crate::chat_access::role(db, &agent, pairing_id, enabled),
         Request::ServerRole { owner, enabled } => {
             valid_name(&owner)?;
             if owner == user {
@@ -470,6 +482,20 @@ pub fn manage(
                     [ws, &owner],
                 )?;
             } else {
+                // A delegated chat must never remove the last independent administrator.
+                if !db
+                    .prepare(
+                        "SELECT 1 FROM server_admins JOIN owners USING(namespace,owner)
+                    WHERE role='admin' AND token_hash IS NOT NULL AND (namespace<>? OR owner<>?)",
+                    )?
+                    .exists([ws, &owner])?
+                {
+                    return Err(Error::new(
+                        409,
+                        "last_server_admin",
+                        "Keep an active administrator account.",
+                    ));
+                }
                 db.execute(
                     "DELETE FROM server_admins WHERE namespace=? AND owner=?",
                     [ws, &owner],

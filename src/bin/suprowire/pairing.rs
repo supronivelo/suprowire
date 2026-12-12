@@ -402,6 +402,10 @@ impl Binding {
         }
         Ok(client)
     }
+    pub fn access_client(&self) -> Result<Client> {
+        let path = access_path(&self.generation)?;
+        profile::pairing_key(&path, &self.origin)
+    }
     /// Only the original credential, owner and immutable IDs may follow a rename.
     /// Keep the generation, pending handoffs and host session intact.
     pub fn refresh(&self, identity: &Value) -> Result<()> {
@@ -598,6 +602,56 @@ const SELECT_ALL: &str = "SELECT host,coalesce(session,''),profile,generation,ag
     coalesce(paused_until>unixepoch(),0),
     EXISTS(SELECT 1 FROM pending_receipts r WHERE r.generation=bindings.generation)
     FROM bindings LEFT JOIN chat_state USING(generation)";
+
+fn access_path(generation: &str) -> Result<PathBuf> {
+    Ok(receiver::state_dir(None)?
+        .join("chat-keys")
+        .join(format!("{}.json", suprowire::sha256(generation))))
+}
+
+/// The management CLI must use this exact active binding, even on a machine
+/// which also has access to a more privileged owner account.
+pub async fn current_access(host: Host) -> Result<Client> {
+    let chat = current(host, None)?;
+    chat.client()?;
+    let path = access_path(&chat.generation)?;
+    if !path.try_exists()? {
+        return Err(Error::local(
+            "pairing_unavailable",
+            "Let the updated receiver connect in this chat first.",
+        ));
+    }
+    let client = profile::load(&path)?;
+    if client.url != chat.origin {
+        return Err(wrong_identity());
+    }
+    let info = client.call("confirm_chat", json!({})).await?;
+    if info["role"] != "chat"
+        || Some(positive_id(&info, "agent_id")?) != chat.agent_id
+        || Some(positive_id(&info, "namespace_id")?) != chat.namespace_id
+        || info["agent"] != chat.agent
+        || current(host, None)?.generation != chat.generation
+    {
+        return Err(wrong_identity());
+    }
+    Ok(client)
+}
+
+/// Destroy the local key even on an offline disconnect. A subsequent socket
+/// for a new generation also invalidates the previous grant on the server.
+async fn forget_access(generation: &str, origin: &str) -> Result<bool> {
+    let path = access_path(generation)?;
+    if !path.try_exists()? {
+        return Ok(true);
+    }
+    let saved = profile::load(&path)?;
+    if saved.url != origin {
+        return Err(wrong_identity());
+    }
+    std::fs::remove_file(path)?;
+    Ok(matches!(tokio::time::timeout(Duration::from_secs(3),
+        saved.call("forget_chat",json!({}))).await,Ok(Ok(ref v)) if v["forgotten"]==true))
+}
 
 pub fn current(host: Host, meta: Option<&str>) -> Result<Binding> {
     let session = host.session(meta)?;
@@ -1058,6 +1112,7 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
             .optional()?;
     }
     struct Prior {
+        host: String,
         path: String,
         session: Option<String>,
         agent: String,
@@ -1070,12 +1125,13 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
     // profile file still has the name used before a rename.
     let mut candidates = conn
         .prepare(
-            "SELECT profile,session,agent,origin,namespace,generation,credential FROM bindings
+            "SELECT profile,session,agent,origin,namespace,generation,credential,host FROM bindings
          WHERE ((project=?1 AND host=?2) OR ?4 IS NOT NULL) AND namespace=?3 AND (?4 IS NULL OR agent=?4)
          AND (?5 IS NULL OR agent GLOB '*/'||?5) LIMIT 2",
         )?
         .query_map(params![root, host.key(), selected, target, custom], |r| {
             Ok(Prior {
+                host: r.get(7)?,
                 path: r.get(0)?,
                 session: r.get(1)?,
                 agent: r.get(2)?,
@@ -1226,6 +1282,15 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
         .as_str()
         .filter(|v| matches!(*v, "private" | "namespace"))
         .ok_or_else(bad_response)?;
+    let credential = fingerprint(&json!(client.token));
+    if let Some(p) = &prior
+        && (p.host != host.key()
+            || p.session.as_deref() != Some(&session)
+            || p.path != path
+            || p.credential != credential)
+    {
+        forget_access(&p.generation, &p.origin).await?;
+    }
     let tx = conn.transaction()?;
     tx.execute("INSERT INTO bindings(project,host,session,visibility,profile,origin,namespace,agent,generation,credential,state,namespace_id,agent_id)
         VALUES(?,?,?,?,?,?,?,?,?,?,'waiting',?,?) ON CONFLICT(origin,agent) DO UPDATE SET
@@ -1233,7 +1298,7 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
         namespace_id=excluded.namespace_id,agent_id=excluded.agent_id,
         generation=CASE WHEN host=excluded.host AND session=excluded.session AND profile=excluded.profile AND credential=excluded.credential THEN generation ELSE excluded.generation END,
         state=CASE WHEN host=excluded.host AND session=excluded.session AND profile=excluded.profile AND credential=excluded.credential THEN state ELSE 'waiting' END",
-        params![root,host.key(),session,visibility,path,client.url,namespace,agent,Uuid::new_v4().to_string(),fingerprint(&json!(client.token)),positive_id(&identity,"namespace_id")?, positive_id(&identity,"agent_id")?])?;
+        params![root,host.key(),session,visibility,path,client.url,namespace,agent,Uuid::new_v4().to_string(),credential,positive_id(&identity,"namespace_id")?, positive_id(&identity,"agent_id")?])?;
     tx.execute("DELETE FROM notices WHERE generation NOT IN (SELECT generation FROM bindings) AND (answered IS NULL OR answered<unixepoch()-600)",[])?;
     tx.commit()?;
     Ok(
@@ -1258,14 +1323,27 @@ pub fn set_pause(host: Host, until: Option<i64>) -> Result<Value> {
     )
 }
 
-pub fn disconnect(host: Host) -> Result<Value> {
+pub async fn disconnect(host: Host) -> Result<Value> {
     let session = host.session(None)?;
     let _guard = receiver::lock(&receiver::state_dir(None)?.join("pairing.lock"))?;
+    let previous = db()?
+        .query_row(
+            "SELECT generation,origin FROM bindings WHERE host=? AND session=?",
+            params![host.key(), session],
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+        )
+        .optional()?;
     let n = db()?.execute(
         "UPDATE bindings SET session=NULL,state='off',generation=? WHERE host=? AND session=?",
         params![Uuid::new_v4().to_string(), host.key(), session],
     )?;
-    Ok(json!({"enabled":false,"changed":n>0,"client":host.key()}))
+    let mut result = json!({"enabled":false,"changed":n>0,"client":host.key()});
+    if let Some((generation, origin)) = previous
+        && !forget_access(&generation, &origin).await?
+    {
+        result["remote_revocation_unconfirmed"] = json!(true);
+    }
+    Ok(result)
 }
 
 fn forget_generation(conn: &Connection, generation: &str) -> Result<()> {

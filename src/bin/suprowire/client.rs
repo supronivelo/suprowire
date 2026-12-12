@@ -241,7 +241,7 @@ impl Client {
         {
             socket
         } else {
-            match self.socket("rpc", MAX_RESPONSE, None).await {
+            match self.socket("rpc", MAX_RESPONSE, None, None).await {
                 Ok(ws) => ws,
                 // Older servers support authenticated HTTP and only the events socket.
                 // A new edge Worker forwarding an upgrade to an older Durable
@@ -277,10 +277,16 @@ impl Client {
             .ok_or_else(bad_response)? as u16;
         Err(rejection(status, &response))
     }
-    pub async fn events(&self, client: &str) -> Result<Events> {
-        self.socket("events", 4096, Some(client)).await
+    pub async fn events(&self, client: &str, pairing: Option<&str>) -> Result<Events> {
+        self.socket("events", 4096, Some(client), pairing).await
     }
-    async fn socket(&self, route: &str, limit: usize, client: Option<&str>) -> Result<Events> {
+    async fn socket(
+        &self,
+        route: &str,
+        limit: usize,
+        client: Option<&str>,
+        pairing: Option<&str>,
+    ) -> Result<Events> {
         let url = format!("{}/v1/{route}", self.url.replacen("http", "ws", 1));
         let mut req = url.into_client_request().map_err(|_| network())?;
         req.headers_mut()
@@ -289,6 +295,12 @@ impl Client {
             req.headers_mut().insert(
                 "suprowire-client",
                 kind.parse().map_err(|_| Error::invalid("client"))?,
+            );
+        }
+        if let Some(digest) = pairing {
+            req.headers_mut().insert(
+                "suprowire-pairing",
+                digest.parse().map_err(|_| Error::invalid("pairing"))?,
             );
         }
         let config = WebSocketConfig::default()
@@ -333,6 +345,9 @@ fn rejection(status: u16, error: &Value) -> Error {
         "ambiguous_recipient" => {
             "Several contacts match. Check contacts and ask which address to use.".to_owned()
         }
+        "pairing_unavailable" => "No confirmed chat for this address. Check the address and let the updated receiver connect.".to_owned(),
+        "pairing_changed" => "The chat changed. Verify the current pairing before granting access.".to_owned(),
+        "namespace_admin_required" => "The chat must belong to an active namespace administrator.".to_owned(),
         "invalid_recipient" => "No available contact matches this address.".to_owned(),
         "invalid_invitation" => "The link is invalid, expired or already used.".to_owned(),
         _ => format!("SuproWire rejected the request ({status}, {code})."),

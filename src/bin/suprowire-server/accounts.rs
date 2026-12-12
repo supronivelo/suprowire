@@ -267,7 +267,7 @@ fn find_agent(db: &Connection, key: &str) -> Result<Option<Agent>> {
     Ok(result.map(|(agent, _)| agent))
 }
 
-pub fn observe(db: &Connection, key: &str, client: &str) -> Result<()> {
+pub fn observe(db: &Connection, key: &str, client: &str, pairing: Option<&str>) -> Result<()> {
     let kind = match client {
         "codex" | "claude" => client,
         _ => "unknown",
@@ -279,7 +279,7 @@ pub fn observe(db: &Connection, key: &str, client: &str) -> Result<()> {
          WHERE credential<>excluded.credential OR client<>excluded.client",
         [key, kind],
     )?;
-    Ok(())
+    crate::chat_access::observe(db, key, pairing.filter(|_| kind != "unknown"))
 }
 
 pub fn authenticate(db: &Connection, key: &str) -> Result<Agent> {
@@ -358,6 +358,12 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
             owner_info,
         )
         .optional()?;
+    // A chat key only selects administrative operations. It never becomes
+    // an owner profile, even if the owner already administers this server.
+    let identity = match identity {
+        Some(owner) => Some(owner),
+        None => crate::chat_access::identity(db, key)?,
+    };
     let Some(identity) = identity else {
         if db
             .prepare("SELECT 1 FROM retired_namespace_owners WHERE token_hash=?")?
@@ -373,6 +379,15 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
     };
     let ws = identity["namespace"].as_str().unwrap();
     let user = identity["owner"].as_str().unwrap();
+    let chat = identity["role"] == "chat";
+    if chat {
+        if action == "me" && args.as_object().is_some_and(|o| o.is_empty()) {
+            return Ok(identity);
+        }
+        if identity["server_admin"] != true {
+            return Err(unauthorized());
+        }
+    }
     if matches!(
         action,
         "namespaces"
@@ -383,15 +398,22 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
             | "recover_member"
             | "set_role"
             | "server_role"
+            | "chat_role"
     ) {
+        if !chat && identity["role"] != "admin" {
+            return Err(crate::administration::forbidden());
+        }
         return crate::administration::manage(
             db,
             ws,
             user,
-            identity["role"] == "admin",
+            chat || crate::administration::server_admin(db, ws, user)?,
             action,
             args,
         );
+    }
+    if chat && action != "invite" {
+        return Err(unauthorized());
     }
     if !matches!(
         action,
@@ -440,7 +462,7 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
         }
         Manage::InviteDevice { agent } => return crate::devices::invite(db, ws, user, agent),
         Manage::Invite { owner } => {
-            if identity["role"] != "admin" {
+            if !chat && identity["role"] != "admin" {
                 return Err(Error::new(
                     403,
                     "forbidden",

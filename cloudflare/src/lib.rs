@@ -3,6 +3,8 @@
 mod accounts;
 #[path = "../../src/bin/suprowire-server/administration.rs"]
 mod administration;
+#[path = "../../src/bin/suprowire-server/chat_access.rs"]
+mod chat_access;
 #[path = "../../src/bin/suprowire-server/schema.rs"]
 mod database_schema;
 mod db;
@@ -53,8 +55,13 @@ pub fn subscriber(sql: Function, key: &str) -> std::result::Result<String, JsVal
 }
 
 #[wasm_bindgen]
-pub fn observe(sql: Function, key: &str, client: &str) -> std::result::Result<(), JsValue> {
-    accounts::observe(&Connection(sql), key, client).map_err(failure)
+pub fn observe(
+    sql: Function,
+    key: &str,
+    client: &str,
+    pairing: Option<String>,
+) -> std::result::Result<(), JsValue> {
+    accounts::observe(&Connection(sql), key, client, pairing.as_deref()).map_err(failure)
 }
 
 #[wasm_bindgen]

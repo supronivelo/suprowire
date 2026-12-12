@@ -396,7 +396,7 @@ impl Reservation {
             .await
             .is_ok_and(|a| a == self.address)
     }
-    async fn run(mut self, mut ws: WebSocket, client: String) {
+    async fn run(mut self, mut ws: WebSocket, client: String, pairing: Option<String>) {
         if !self.valid().await {
             close(&mut ws, 1008).await;
             return;
@@ -404,7 +404,7 @@ impl Reservation {
         let store = self.state.store.clone();
         let key = self.key.clone();
         if !matches!(
-            spawn_blocking(move || store.observe(&key, &client)).await,
+            spawn_blocking(move || store.observe(&key, &client, pairing.as_deref())).await,
             Ok(Ok(()))
         ) {
             close(&mut ws, 1011).await;
@@ -512,6 +512,10 @@ async fn events(
         .and_then(|v| v.to_str().ok())
         .unwrap_or("unknown")
         .to_owned();
+    let pairing = headers
+        .get("suprowire-pairing")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned);
     let reserved = Reservation {
         state,
         address,
@@ -520,7 +524,7 @@ async fn events(
     };
     ws.max_message_size(1024)
         .max_frame_size(1024)
-        .on_upgrade(move |socket| reserved.run(socket, client))
+        .on_upgrade(move |socket| reserved.run(socket, client, pairing))
 }
 
 async fn post_action(

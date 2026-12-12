@@ -452,7 +452,13 @@ async fn connected(
         Target::Channel(_) => "claude",
         Target::Codex { .. } => "codex",
     };
-    let mut socket = client.events(kind).await?;
+    // A standalone mailbox integration cannot advertise a paired chat.
+    let mut access = match target {
+        Target::Paired { binding, .. } => Some(binding.access_client()?),
+        _ => None,
+    };
+    let digest = access.as_ref().map(|c| suprowire::sha256(&c.token));
+    let mut socket = client.events(kind, digest.as_deref()).await?;
     let mut refresh = interval(Duration::from_secs(240));
     refresh.tick().await;
     // A hibernating server can answer control frames without waking its
@@ -489,6 +495,20 @@ async fn connected(
                     Some("ready") => {
                         if let Target::Paired { binding, .. } = target {
                             binding.state("online")?;
+                            // Permission checks must never stall mail delivery.
+                            if let Some(chat) = access.take() {
+                                tokio::spawn(async move {
+                                    for delay in [0, 2, 10, 30] {
+                                        if delay > 0 {
+                                            sleep(Duration::from_secs(delay)).await;
+                                        }
+                                        match chat.call("confirm_chat", json!({})).await {
+                                            Err(e) if transient(&e) => continue,
+                                            _ => break,
+                                        }
+                                    }
+                                });
+                            }
                         }
                     }
                     Some("inbox") => *delay = 1,

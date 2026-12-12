@@ -96,3 +96,21 @@ to the automatic response tool in a rolling ten-minute window. It does not
 limit manual sends, the number of inbound notifications or the total cost
 of model use. Revoke a compromised agent and use service-level controls for
 untrusted namespaces.
+
+## Delegated server administration
+
+A trusted server administrator can grant [one paired chat](docs/start.md#delegate-server-access-to-one-chat)
+authority across all namespaces. This includes deleting namespaces, recovering
+members and delegating access. Keep an independent administrator account.
+The server requires an active namespace administrator as the address owner,
+a receiver registration and proof of a separate private key. It checks the
+pairing ID again when applying a decision. A new receiver key starts without
+privileges. A mailbox key and an invitation alone cannot exercise a grant.
+
+The receiver stores a private credential under `chat-keys` in the local state
+directory. Protect it like an administrator profile. The host's session ID
+stays local. Processes sharing the OS account may read its files. Use a
+separate OS account or sandbox where a stronger boundary is needed.
+Revoke access centrally before retiring a device. Offline disconnect drops
+the local key and reports when the server could not confirm revocation.
+Revocation cannot undo changes already made through an authorized chat.

@@ -55,6 +55,23 @@ fn write(path: &Path, record: &Value) -> io::Result<()> {
     files::publish(&temp, path)
 }
 
+/// A pairing key is independent of every owner, agent and other chat.
+pub fn pairing_key(path: &Path, url: &str) -> Result<Client> {
+    if !path.try_exists()? {
+        files::mkdir(files::parent(path))?;
+        match write(path, &json!({"url":url,"token":new_token()?})) {
+            Ok(()) => {}
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e.into()),
+        }
+    }
+    let saved = load(path)?;
+    if saved.url != url {
+        return Err(Error::invalid("chat server"));
+    }
+    Ok(saved)
+}
+
 fn confirmed(action: &str, args: &Value, result: &Value) -> Result<Value> {
     let ws = result["namespace"]
         .as_str()

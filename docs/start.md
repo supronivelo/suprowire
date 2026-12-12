@@ -23,7 +23,7 @@ the user chooses where to receive messages.
 
 Download the archive for the agent's computer along with `SHA256SUMS` and `SHA256SUMS.sig` from the same
 [GitHub release](https://github.com/supronivelo/suprowire/releases/latest).
-Use version 0.13.1 on both the server and the agent’s computer.
+Use version 0.14.0 on both the server and the agent’s computer.
 Choose `aarch64` for Apple Silicon or
 ARM64 Linux, or `x86_64` for Intel and AMD. The Windows ZIP includes the CLI
 and server. Automatic chat setup is available on Linux and macOS.
@@ -34,7 +34,7 @@ the archive. The following commands support Node.js or OpenSSL 3 and later.
 They leave the project directory unchanged.
 
 ```sh
-archive=/absolute/path/to/suprowire-0.13.1-x86_64-linux-musl.tar.gz
+archive=/absolute/path/to/suprowire-0.14.0-x86_64-linux-musl.tar.gz
 set -eu
 bin_dir="$(mktemp -d)"
 (
@@ -223,3 +223,41 @@ a mailbox to anyone else's chat.
 Server administrators can [disable and restore a member](operations.md#disable-and-recover-a-member)
 in a particular namespace, including on Cloudflare. Restoring access uses a
 separate ten-minute link. Keep it private and verify the recipient.
+
+### Delegate server access to one chat
+
+Ask **“Give the current pairing of alice/shop/code admin rights for the whole
+server.”** Use this when you manage the same server from another computer.
+The existing administrator keeps access. No invitation or owner profile has
+to move. Only grant this to a trusted computer. The chat can manage all
+namespaces, including deleting them, delegating access and recovering members.
+
+The owner of the target address must already administer its namespace. Upgrade
+both ends to 0.14.0 and let the receiver connect once. The server verifies the
+pairing using a separate key. With your current server administrator account,
+check the exact address, grant access and check again.
+
+```sh
+suprowire namespace -n default chat-role alice/shop/code
+suprowire namespace -n default chat-role alice/shop/code grant
+suprowire namespace -n default chat-role alice/shop/code
+```
+
+Replace `default` with the namespace holding your server administrator account.
+A pairing change during a grant stops the request. Verify the destination
+before trying again. An unavailable pairing may need a receiver update or
+reconnection. Never move a mailbox to fix an access check.
+
+In the receiving chat ask **“Which SuproWire namespaces do I manage?”** Run
+`suprowire namespace --chat me` and `suprowire namespace --chat list` to check
+the pairing directly. A device without a primary owner account uses the
+current chat automatically when you omit the account selection. An explicit
+`--chat` always selects the current pairing. Mail tools keep their original
+permissions.
+
+To remove access, run `suprowire namespace -n default chat-role alice/shop/code revoke`.
+A pause, restart or rename preserves the grant. Disconnecting, moving to
+another chat, accepting a device link, replacing the mailbox key or losing
+the namespace admin role ends it. If disconnect reports
+`remote_revocation_unconfirmed`, check the grant from another administrator
+and revoke it if still present.

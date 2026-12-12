@@ -203,7 +203,8 @@ export class Mailbox extends DurableObject {
       return failure(409, "already_connected", "An active receiver owns this address.");
     }
     const [client, server] = Object.values(new WebSocketPair());
-    observe(this.query, key, req.headers.get("suprowire-client") ?? "unknown");
+    this.ctx.storage.transactionSync(() => observe(this.query, key, req.headers.get("suprowire-client") ?? "unknown",
+      req.headers.get("suprowire-pairing")));
     this.ctx.acceptWebSocket(server, [tag]);
     server.serializeAttachment(key);
     server.send('{"type":"ready"}');

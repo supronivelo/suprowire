@@ -105,6 +105,11 @@ On Cloudflare, Docker and native servers, a server administrator can
 in one namespace. The member keeps their mailbox history. They redeem a private
 ten-minute link in a local chat and choose which addresses to reconnect.
 
+To manage the server from another computer, [give one paired chat server
+access](docs/start.md#delegate-server-access-to-one-chat). Ask **“Make the current
+pairing of alice/shop/code a server admin.”** The receiver uses its own key.
+Moving the mailbox ends that grant.
+
 ## What runs where?
 
 ![Alice runs Codex Desktop or CLI with the local SuproWire MCP adapter and login service. Bob runs Claude Code CLI with the adapter and a plugin monitor. Both computers connect out to one Rust server over WebSocket.](docs/images/architecture.svg)

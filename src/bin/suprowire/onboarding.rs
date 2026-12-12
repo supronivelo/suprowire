@@ -111,6 +111,12 @@ pub struct Namespace {
     /// Local owner account to use. Defaults to the primary namespace.
     #[arg(short, long, conflicts_with = "profile")]
     namespace: Option<String>,
+    /// Use only this paired chat's separate management credential.
+    #[arg(long,conflicts_with_all=["profile","namespace"])]
+    chat: bool,
+    /// Host of this chat when automatic detection is ambiguous.
+    #[arg(long, requires = "chat")]
+    client: Option<Host>,
     #[command(subcommand)]
     command: Management,
 }
@@ -171,6 +177,12 @@ enum Management {
         #[arg(value_parser=["grant","revoke"])]
         permission: String,
     },
+    /// Check or change server authority for one currently paired address.
+    ChatRole {
+        address: String,
+        #[arg(value_parser=["grant","revoke"])]
+        permission: Option<String>,
+    },
 }
 
 pub async fn manage(options: Namespace, explicit: Option<&Path>) -> Result<Value> {
@@ -191,11 +203,24 @@ pub async fn manage(options: Namespace, explicit: Option<&Path>) -> Result<Value
         }
         _ => options.namespace.as_deref(),
     };
-    let path = match explicit {
-        Some(p) => profile::expand(p),
-        None => pairing::owner_path(scope)?,
+    let client = if options.chat {
+        pairing::current_access(Host::detect(options.client)?).await?
+    } else if let Some(p) = explicit {
+        profile::load(p)?
+    } else {
+        match pairing::owner_path(scope) {
+            Ok(path) => profile::load(&path)?,
+            // A device-link installation may have no local owner at all.
+            // Never substitute a chat for an explicitly selected account.
+            Err(e) if e.code == "no_owner" && scope.is_none() => {
+                let Ok(host) = Host::detect(None) else {
+                    return Err(e);
+                };
+                pairing::current_access(host).await?
+            }
+            Err(e) => return Err(e),
+        }
     };
-    let client = profile::load(&path)?;
     match options.command {
         Management::Me => client.call("me", json!({})).await,
         Management::Agents => client.call("agents", json!({})).await,
@@ -262,6 +287,17 @@ pub async fn manage(options: Namespace, explicit: Option<&Path>) -> Result<Value
                 .call("set_role", json!({"owner":owner,"role":role}))
                 .await
         }
+        Management::ChatRole {
+            address,
+            permission,
+        } => {
+            chat_role(
+                &client,
+                address.strip_prefix('@').unwrap_or(&address),
+                permission.as_deref(),
+            )
+            .await
+        }
         Management::ServerRole { owner, permission } => {
             client
                 .call(
@@ -295,6 +331,51 @@ pub async fn manage(options: Namespace, explicit: Option<&Path>) -> Result<Value
         }
         Management::Invite { owner } => crate::invitation::invite(&client, &owner).await,
     }
+}
+
+async fn chat_role(client: &Client, agent: &str, permission: Option<&str>) -> Result<Value> {
+    suprowire::Address::parse(agent).ok_or_else(|| Error::invalid("full address"))?;
+    let lookup = json!({"agent":agent});
+    let mut info = client.call("chat_role", lookup.clone()).await?;
+    if info["agent"] != agent
+        || !info["server_admin"].is_boolean()
+        || !info["pairing_id"]
+            .as_str()
+            .is_some_and(suprowire::canonical_id)
+    {
+        return Err(bad_response());
+    }
+    if let Some(permission) = permission {
+        let enabled = permission == "grant";
+        let result = client
+            .call(
+                "chat_role",
+                json!({"agent":agent,"pairing_id":info["pairing_id"],"enabled":enabled}),
+            )
+            .await?;
+        // A chat which just revoked itself can still check its own identity.
+        let verified = match client.call("chat_role", lookup).await {
+            Err(e) if !enabled && e.status == 401 => client.call("me", json!({})).await?,
+            response => response?,
+        };
+        if result["agent"] != agent
+            || result["pairing_id"] != info["pairing_id"]
+            || result["server_admin"] != enabled
+            || verified["agent"] != agent
+            || verified["agent_id"] != info["agent_id"]
+            || verified["server_admin"] != enabled
+            || (verified["role"] != "chat" && verified["pairing_id"] != info["pairing_id"])
+        {
+            return Err(Error::local(
+                "pairing_changed",
+                "Access could not be verified. Check the pairing again.",
+            ));
+        }
+        info = result;
+    }
+    Ok(
+        json!({"server":client.url,"agent":agent,"client":info["client"],"server_admin":info["server_admin"],"changed":info["changed"]}),
+    )
 }
 
 async fn change_access(

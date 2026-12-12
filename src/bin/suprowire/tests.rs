@@ -155,7 +155,7 @@ async fn never_follow_http_or_event_redirects() {
     let app = Router::new().fallback(|| async { Redirect::temporary("/elsewhere") });
     let c = Client::new(&server(app).await, new_token().unwrap()).unwrap();
     assert_eq!(c.call("me", json!({})).await.unwrap_err().code, "redirect");
-    assert_eq!(c.events("codex").await.unwrap_err().code, "redirect");
+    assert_eq!(c.events("codex", None).await.unwrap_err().code, "redirect");
 }
 
 #[cfg(unix)]
