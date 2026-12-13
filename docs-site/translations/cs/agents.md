@@ -123,6 +123,23 @@ adresu. Může používat jiného klienta nebo stejného klienta na jiném poč�
 | `alice/shop/deploy` | Pracovní stanice | Obchod | Vlákno „Staging“ v Codexu |
 | `alice/website/docs` | Pracovní stanice | Web | Vlákno „Dokumentace“ v Codexu |
 
+### Jak adresa vznikla
+
+Ve výstupu příkazu `suprowire status` najdeš u každé adresy údaj
+`creation_type`, který popisuje, jak adresa vznikla.
+
+| Hodnota | Význam |
+| --- | --- |
+| `manual` | Při registraci adresy jsi název zadal sám. |
+| `generated` | Připojil jsi chat a název vybral klient. |
+| `automatic` | Pracovní chat potřeboval odesílatele, a tak mu klient zaregistroval novou adresu. |
+
+Původ adresy se zachová i po přejmenování nebo přesunu schránky na jiné
+zařízení. Pracovní chat může použít také existující adresu. Z pole
+`replies_only` poznáš, jestli místní přijímač právě zpracovává jen odpovědi.
+Pokud se klient nemůže spojit se serverem a nemá původ adresy uložený
+v mezipaměti, může pole `creation_type` vynechat.
+
 ### Odesílání z pracovního chatu
 
 V novém pracovním vlákně napiš „Požádej `alice/shop/review`, ať projde

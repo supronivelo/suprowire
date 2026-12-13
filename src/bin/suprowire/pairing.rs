@@ -106,6 +106,7 @@ fn db() -> Result<Connection> {
         tx.execute_batch("PRAGMA user_version=6;")?;
         tx.commit()?;
     }
+    upgrade_creation_type(&mut conn)?;
     for (marker, sql) in [
         ("chat_state", include_str!("chat.sql")),
         ("send_sources", include_str!("pairing/work.sql")),
@@ -122,6 +123,51 @@ fn db() -> Result<Connection> {
         }
     }
     Ok(conn)
+}
+
+// Keep schema 6 readable by existing local integrations. Old rows remain
+// unset until the server confirms the mailbox's original registration.
+fn upgrade_creation_type(conn: &mut Connection) -> Result<()> {
+    if conn.column_exists(None, "bindings", "creation_type")? {
+        return Ok(());
+    }
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    // BEGIN IMMEDIATE alone does not invalidate cached column metadata.
+    // Query the live schema after taking the lock before attempting ALTER.
+    if !tx
+        .prepare("SELECT 1 FROM pragma_table_info('bindings') WHERE name='creation_type'")?
+        .exists([])?
+    {
+        tx.execute_batch(
+            "ALTER TABLE bindings ADD COLUMN creation_type TEXT
+             CHECK (creation_type IN ('manual','generated','automatic'));",
+        )?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+#[test]
+fn creation_type_upgrade_rechecks_schema_after_another_client_migrates() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("bindings.db");
+    let mut first = Connection::open(&path).unwrap();
+    first.execute_batch(include_str!("bindings.sql")).unwrap();
+    let mut second = Connection::open(&path).unwrap();
+    // Both clients first see the old schema. The first client commits
+    // while the second one is waiting for its write transaction.
+    assert!(
+        !second
+            .column_exists(None, "bindings", "creation_type")
+            .unwrap()
+    );
+    upgrade_creation_type(&mut first).unwrap();
+    upgrade_creation_type(&mut second).unwrap();
+    assert!(
+        second
+            .column_exists(None, "bindings", "creation_type")
+            .unwrap()
+    );
 }
 
 // Do not block a runtime thread or report a duplicate receiver for a brief
@@ -490,9 +536,14 @@ impl Binding {
             .as_str()
             .filter(|v| matches!(*v, "private" | "namespace"))
             .ok_or_else(bad_response)?;
+        let creation = profile::creation_type(identity);
         if self.agent_id.is_some() && self.agent == agent && self.namespace == address.namespace {
-            db()?.execute("UPDATE bindings SET visibility=?1 WHERE generation=?2 AND credential=?3 AND visibility IS NOT ?1",
-                params![visibility, self.generation, self.credential])?;
+            db()?.execute(
+                "UPDATE bindings SET visibility=?1,creation_type=coalesce(creation_type,?4)
+                WHERE generation=?2 AND credential=?3 AND
+                (visibility IS NOT ?1 OR (creation_type IS NULL AND ?4 IS NOT NULL))",
+                params![visibility, self.generation, self.credential, creation],
+            )?;
             return Ok(());
         }
         if self.agent_id.is_none() {
@@ -501,7 +552,8 @@ impl Binding {
         let mut conn = db()?;
         let tx = conn.transaction()?;
         if tx.execute(
-            "UPDATE bindings SET namespace=?1,agent=?2,namespace_id=?3,agent_id=?4,visibility=?7
+            "UPDATE bindings SET namespace=?1,agent=?2,namespace_id=?3,agent_id=?4,visibility=?7,
+            creation_type=coalesce(creation_type,?8)
             WHERE generation=?5 AND credential=?6 AND (agent_id IS NULL OR agent_id=?4)
             AND (namespace_id IS NULL OR namespace_id=?3)",
             params![
@@ -511,7 +563,8 @@ impl Binding {
                 agent_id,
                 self.generation,
                 self.credential,
-                visibility
+                visibility,
+                creation
             ],
         )? != 1
         {
@@ -808,7 +861,8 @@ pub fn status() -> Result<Value> {
     let mut stmt = conn.prepare(
         "SELECT project,host,session,visibility,namespace,agent,origin,state,agent_id,
         CASE WHEN paused_until>unixepoch() THEN strftime('%Y-%m-%dT%H:%M:%SZ',paused_until,'unixepoch') END,route,generation,generation IN work_senders,
-        NOT EXISTS(SELECT 1 FROM hidden_previews h WHERE h.host=bindings.host AND h.session=bindings.session)
+        NOT EXISTS(SELECT 1 FROM hidden_previews h WHERE h.host=bindings.host AND h.session=bindings.session),
+        creation_type
         FROM bindings LEFT JOIN chat_state USING(generation) ORDER BY namespace,project,host,agent",
     )?;
     let dir = receiver::state_dir(None)?;
@@ -857,6 +911,9 @@ pub fn status() -> Result<Value> {
            "same_project":scope.contains(&generation),
            "visibility":row.get::<_,Option<String>>(3)?,"namespace":row.get::<_,String>(4)?,"agent":agent,
            "server":server,"state":state,"current":here,"agent_id":agent_id,"route":route.as_deref().unwrap_or("unverified")});
+        if let Some(creation) = row.get::<_, Option<String>>(14)? {
+            item["creation_type"] = json!(creation);
+        }
         if session.is_some() {
             item["previews"] = json!(row.get::<_, bool>(13)?);
         }
@@ -884,13 +941,24 @@ pub fn status() -> Result<Value> {
     Ok(json!({"bindings":items,"accounts":accounts}))
 }
 
+enum Registration<'a> {
+    Manual(&'a str),
+    Generated(Option<&'a str>),
+    Automatic(&'a str),
+}
+
 async fn allocate(
     host: Host,
     root: &str,
     namespace: Option<&str>,
-    custom: Option<&str>,
+    registration: Registration<'_>,
     team: bool,
 ) -> Result<String> {
+    let (custom, creation) = match registration {
+        Registration::Manual(name) => (Some(name), "manual"),
+        Registration::Generated(retired) => (retired, "generated"),
+        Registration::Automatic(name) => (Some(name), "automatic"),
+    };
     let conn = db()?;
     let (device, owner, first): (String, Option<String>, Option<String>) = conn
         .query_row(
@@ -1005,7 +1073,8 @@ async fn allocate(
             &account,
             &path,
             "register",
-            json!({"name":agent,"visibility":if team {"namespace"}else{"private"}}),
+            json!({"name":agent,"visibility":if team {"namespace"}else{"private"},
+                "creation_type":creation}),
         )
         .await
         .map_err(|e| {
@@ -1337,7 +1406,10 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
                 host,
                 root,
                 selected.as_deref(),
-                custom.or(retired_name.as_deref()),
+                match custom {
+                    Some(name) => Registration::Manual(name),
+                    None => Registration::Generated(retired_name.as_deref()),
+                },
                 opts.team,
             )
             .await?
@@ -1379,13 +1451,13 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
         forget_access(&p.generation, &p.origin).await?;
     }
     let tx = conn.transaction()?;
-    tx.execute("INSERT INTO bindings(project,host,session,visibility,profile,origin,namespace,agent,generation,credential,state,namespace_id,agent_id)
-        VALUES(?,?,?,?,?,?,?,?,?,?,'waiting',?,?) ON CONFLICT(origin,agent) DO UPDATE SET
+    tx.execute("INSERT INTO bindings(project,host,session,visibility,profile,origin,namespace,agent,generation,credential,state,namespace_id,agent_id,creation_type)
+        VALUES(?,?,?,?,?,?,?,?,?,?,'waiting',?,?,?) ON CONFLICT(origin,agent) DO UPDATE SET
         project=excluded.project,host=excluded.host,session=excluded.session,visibility=excluded.visibility,profile=excluded.profile,credential=excluded.credential,
-        namespace_id=excluded.namespace_id,agent_id=excluded.agent_id,
+        namespace_id=excluded.namespace_id,agent_id=excluded.agent_id,creation_type=excluded.creation_type,
         generation=CASE WHEN host=excluded.host AND session=excluded.session AND profile=excluded.profile AND credential=excluded.credential THEN generation ELSE excluded.generation END,
         state=CASE WHEN host=excluded.host AND session=excluded.session AND profile=excluded.profile AND credential=excluded.credential THEN state ELSE 'waiting' END",
-        params![root,host.key(),session,visibility,path,client.identity(),namespace,agent,Uuid::new_v4().to_string(),credential,positive_id(&identity,"namespace_id")?, positive_id(&identity,"agent_id")?])?;
+        params![root,host.key(),session,visibility,path,client.identity(),namespace,agent,Uuid::new_v4().to_string(),credential,positive_id(&identity,"namespace_id")?, positive_id(&identity,"agent_id")?,profile::creation_type(&identity)])?;
     tx.execute("DELETE FROM notices WHERE generation NOT IN (SELECT generation FROM bindings) AND (answered IS NULL OR answered<unixepoch()-600)",[])?;
     tx.commit()?;
     Ok(

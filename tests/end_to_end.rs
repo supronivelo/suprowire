@@ -597,7 +597,8 @@ async fn mcp_send_can_recover_a_lost_receipt_without_duplicate_mail() {
     lab.post(
         "register",
         &lab.key("owner"),
-        &json!({"name":"proxy","token":key,"visibility":"private"}).to_string(),
+        &json!({"name":"proxy","token":key,"visibility":"private","creation_type":"manual"})
+            .to_string(),
         &[],
         200,
     )
@@ -2974,7 +2975,8 @@ async fn remote_deletion_removes_the_receiver_and_allows_explicit_pairing_again(
     assert!(identity["agent_id"].as_i64().is_some_and(|id| id > 0));
     value(&mut chat(&["disconnect"])).await;
     assert_eq!(value(&mut elsewhere).await["changed"], true);
-    value(&mut chat(&["connect"])).await;
+    let recreated = value(&mut chat(&["connect"])).await;
+    assert_eq!(recreated["creation_type"], "generated");
     online(root, &session).await;
     assert_eq!(
         value(&mut chat(&["contacts"])).await["agent"],
@@ -3056,6 +3058,60 @@ async fn pairing_requires_real_session_metadata_and_distinct_mailboxes() {
 }
 
 #[tokio::test]
+async fn creation_type_survives_rename_and_an_offline_local_status() {
+    let mut lab = Lab::new().await;
+    let root = lab.root.path();
+    lab.cli("owner", &["setup"], b"").await;
+    let id = Uuid::new_v4().to_string();
+    let chat = |args: &[&str]| session_cmd(root, "codex", &id, args);
+    let connected = value(&mut chat(&["connect"])).await;
+    assert_eq!(connected["creation_type"], "generated");
+    let old = connected["agent"].as_str().unwrap();
+    lab.cli(
+        "owner",
+        &["namespace", "rename-address", old, "backend"],
+        b"",
+    )
+    .await;
+    // An explicitly chosen name can have the exact shape of a generated name.
+    let second = Uuid::new_v4().to_string();
+    let manual = value(&mut session_cmd(
+        root,
+        "codex",
+        &second,
+        &["connect", "--name", "codex-0123456789"],
+    ))
+    .await;
+    assert_eq!(manual["creation_type"], "manual");
+    // Simulate a v6 client upgrading with bindings but no creation metadata.
+    // Local diagnostics must not infer the origin from either current name.
+    rusqlite::Connection::open(root.join("state/bindings.db"))
+        .unwrap()
+        .execute_batch("ALTER TABLE bindings DROP COLUMN creation_type")
+        .unwrap();
+    let upgraded = value(&mut chat(&["status", "--diagnostic"])).await;
+    for row in upgraded["bindings"].as_array().unwrap() {
+        assert!(row.get("creation_type").is_none());
+    }
+    let overview = value(&mut chat(&["status"])).await;
+    let backend = overview["bindings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["agent"] == "alice/team/backend")
+        .unwrap();
+    assert_eq!(backend["creation_type"], "generated");
+    lab._server.kill().await.unwrap();
+    let local = value(&mut chat(&["status", "--diagnostic"])).await;
+    let bindings = local["bindings"].as_array().unwrap();
+    assert_eq!(bindings.len(), 2);
+    assert_eq!(bindings[0]["agent"], "alice/team/backend");
+    assert_eq!(bindings[0]["creation_type"], "generated");
+    assert_eq!(bindings[1]["agent"], "alice/team/codex-0123456789");
+    assert_eq!(bindings[1]["creation_type"], "manual");
+}
+
+#[tokio::test]
 async fn same_checkout_on_two_devices_gets_different_default_addresses() {
     let lab = Lab::new().await;
     let root = lab.root.path();
@@ -3070,6 +3126,7 @@ async fn same_checkout_on_two_devices_gets_different_default_addresses() {
         };
         value(&mut cmd(&["setup", "--profile", "owner"])).await;
         let first = value(&mut cmd(&["connect"])).await;
+        assert_eq!(first["creation_type"], "generated");
         value(&mut cmd(&["disconnect"])).await;
         assert_eq!(first, value(&mut cmd(&["connect"])).await);
         assert!(
@@ -3555,6 +3612,7 @@ async fn three_named_threads_in_the_same_project_route_independently() {
         .await;
         assert!(data.get("slot").is_none());
         assert_eq!(data["agent"], format!("alice/team/{role}"));
+        assert_eq!(data["creation_type"], "manual");
         destinations.push((role, id));
     }
     let _reader = codex_reader(
@@ -3790,6 +3848,7 @@ async fn agent_only_setup_does_not_hide_a_working_receiver() {
     online(root, &session).await;
     let status = value(command(CLI, root).arg("status")).await;
     assert_eq!(status["bindings"][0]["state"], "online");
+    assert_eq!(status["bindings"][0]["creation_type"], "manual");
     assert!(status.get("unavailable_accounts").is_none());
 }
 
@@ -3805,6 +3864,7 @@ async fn owner_overview_distinguishes_remote_receivers_from_registration_and_unr
     for row in agents {
         assert_eq!(row["state"], "registered");
         assert_eq!(row["client"], "unknown");
+        assert_eq!(row["creation_type"], "manual");
     }
     let mut req = lab.ws("review");
     req.headers_mut()
@@ -3825,6 +3885,7 @@ async fn owner_overview_distinguishes_remote_receivers_from_registration_and_unr
     assert_eq!(row["agent"], "alice/team/review");
     assert_eq!(row["client"], "claude");
     assert_eq!(row["state"], "online");
+    assert_eq!(row["creation_type"], "manual");
     assert_eq!(live["bindings"][0]["state"], "registered");
     for key in ["agent_id", "server", "session", "project", "thread"] {
         assert!(row.get(key).is_none());
@@ -3935,6 +3996,7 @@ async fn upgrade_preserves_unused_profiles_and_default_destination() {
     let synced = value(command(CLI, root).args(["status", "--diagnostic"])).await;
     assert_eq!(synced["bindings"][0]["agent"], "alice/team/review");
     assert_eq!(synced["bindings"][0]["session"], session);
+    assert_eq!(synced["bindings"][0]["creation_type"], "manual");
     assert!(synced["bindings"][0].get("label").is_none());
     assert!(synced["bindings"][0].get("slot").is_none());
     let agent_id = lab.cli("review", &["contacts"], b"").await["agent_id"].clone();
@@ -4492,6 +4554,7 @@ async fn renames_preserve_paired_chats_receipts_and_history() {
             assert_eq!(binding[field], before["bindings"][i][field]);
         }
         assert_eq!(binding["namespace"], "shop");
+        assert_eq!(binding["creation_type"], "manual");
         assert_eq!(
             binding["agent"],
             if binding["client"] == "codex" {
@@ -5813,6 +5876,7 @@ async fn first_send_is_atomic_and_survives_connecting_a_main_chat() {
     let status = value(&mut chat(&session, &["status", "--diagnostic"])).await;
     assert_eq!(status["bindings"].as_array().unwrap().len(), 1);
     assert_eq!(status["bindings"][0]["replies_only"], true);
+    assert_eq!(status["bindings"][0]["creation_type"], "automatic");
     assert_eq!(status["bindings"][0]["visibility"], "private");
     assert_eq!(status["bindings"][0]["current"], false);
     for args in [&["inbox"][..], &["namespace", "--chat", "list"]] {
@@ -5856,6 +5920,7 @@ async fn first_send_is_atomic_and_survives_connecting_a_main_chat() {
         let rows = status["bindings"].as_array().unwrap();
         let row = rows.iter().find(|r| r["agent"] == sender).unwrap();
         assert_eq!(row["state"], "replies_only");
+        assert_eq!(row["creation_type"], "automatic");
         assert_eq!(row["route"], "replies_only");
         assert_eq!(row["held_messages"], 2);
         assert!(
@@ -5871,6 +5936,7 @@ async fn first_send_is_atomic_and_survives_connecting_a_main_chat() {
             .find(|r| r["agent"] == pairing["agent"])
             .unwrap();
         assert_eq!(connected["state"], "online");
+        assert_eq!(connected["creation_type"], "generated");
         assert!(connected.get("held_messages").is_none());
     }
     // Explicitly taking over this address retires the route. An uncertain
@@ -5879,6 +5945,7 @@ async fn first_send_is_atomic_and_survives_connecting_a_main_chat() {
     let _moved_reader = codex_reader(root, &[&moved]).await;
     let claimed = value(&mut chat(&moved, &["connect", sender])).await;
     assert_eq!(claimed["agent"], sender);
+    assert_eq!(claimed["creation_type"], "automatic");
     assert!(claimed.get("replies_only").is_none() && claimed.get("held_messages").is_none());
     // A later new message makes sure the scan has passed the old work reply.
     let fresh = lab
@@ -6011,6 +6078,7 @@ async fn first_send_uses_a_configured_claude_sender_and_routes_the_reply() {
         loop {
             let state = value(&mut chat(&["status", "--diagnostic"])).await;
             if state["bindings"][0]["state"] == "replies_only" {
+                assert_eq!(state["bindings"][0]["creation_type"], "manual");
                 break;
             }
             tokio::time::sleep(Duration::from_millis(40)).await;
@@ -6772,7 +6840,8 @@ async fn first_contact_without_keys_stops_before_uploading_message_and_rejects_p
     lab.post(
         "register",
         &lab.key("owner"),
-        &json!({"name":"legacy","token":token,"visibility":"private"}).to_string(),
+        &json!({"name":"legacy","token":token,"visibility":"private","creation_type":"manual"})
+            .to_string(),
         &[],
         200,
     )

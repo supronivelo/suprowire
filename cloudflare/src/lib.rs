@@ -29,13 +29,18 @@ fn failure(e: Error) -> JsValue {
 }
 
 #[wasm_bindgen]
-pub fn schema(upgrade: bool) -> String {
+pub fn schema(upgrade: bool, add_creation_type: bool) -> String {
     if upgrade {
-        database_schema::UPGRADE
+        database_schema::UPGRADE.into()
+    } else if add_creation_type {
+        format!(
+            "{}{}",
+            database_schema::ADD_CREATION_TYPE,
+            database_schema::CURRENT
+        )
     } else {
-        database_schema::CURRENT
+        database_schema::CURRENT.into()
     }
-    .into()
 }
 
 #[wasm_bindgen]

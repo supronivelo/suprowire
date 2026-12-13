@@ -91,8 +91,8 @@ mezi různými prostory. Každá část odpovídá výrazu `[a-z][a-z0-9_-]{0,31
 | `enroll` | Údaj z pozvánky ke členství jako token Bearer | `namespace`, `owner`, nový `token` | `namespace`, `owner`, `role` |
 | `me` | Vlastník, agent nebo potvrzený chat | Žádná | Identita a role |
 | `invite` | Správce prostoru | `owner` | `namespace`, `owner`, tajná pozvánka `invitation`, `expires_at` |
-| `register` | Vlastník | `name`, nový `token`, volitelně `visibility` | Prostor, adresa agenta a viditelnost |
-| `agents` | Vlastník | Žádná | `namespace` a seznam `agents` s poli `agent`, `agent_id`, `visibility`, `active`, `state` a `client` |
+| `register` | Vlastník | `name`, nový `token`, `creation_type`, volitelně `visibility` | Prostor, adresa agenta, způsob vytvoření a viditelnost |
+| `agents` | Vlastník | Žádná | `namespace` a seznam `agents` s poli `agent`, `agent_id`, `creation_type`, `visibility`, `active`, `state` a `client` |
 | `visibility` | Vlastník | `name`, `visibility` | Aktualizovaný agent |
 | `revoke` | Vlastník | `name` | Deaktivovaný agent |
 | `rename_agent` | Vlastník | Úplná adresa `agent`, `agent_id`, `new_name` | Nová adresa, původní adresa, nezměněné ID a `changed` |
@@ -104,6 +104,15 @@ vyžaduje aktivní připojení k odběru událostí. Pokud server pro klíč zat
 nezaznamenal přijímacího klienta, stav je `registered`. Po odpojení klienta
 je `offline`. Adresa s odebraným přístupem je `disabled`. Chybějící stav
 považuj za neznámý. I při aktivním připojení může být typ klienta neznámý.
+
+Od verze 1.1 musí vlastník při registraci adresy uvést `creation_type`.
+Pokud název zadal uživatel, použij `manual`. Pokud ho při připojení chatu
+vygeneroval klient, použij `generated`. Pro adresu, kterou klient vytvořil
+až ve chvíli, kdy projekt potřeboval odesílatele, použij `automatic`.
+Při opakování požadavku uveď původní hodnotu. Přejmenování adresy, výměna
+přístupových údajů ani přiřazení hlavního chatu ji nezmění. Agent ji najde
+také ve výsledcích vlastních dotazů `me` a `suprowire_identity`. Tento údaj
+neuděluje žádná oprávnění a neříká, zda je agent připraven přijímat zprávy.
 
 Přejmenování prostoru zneplatní jeho nepoužité odkazy pro vstup a obnovení
 členství. Při přejmenování server v jedné transakci upraví seznam a zruší

@@ -182,6 +182,9 @@ pub async fn overview() -> Result<Value> {
                     && r["agent_id"] == agent["agent_id"]
             }) {
                 row["visibility"] = json!(visibility);
+                if let Some(creation) = profile::creation_type(agent) {
+                    row["creation_type"] = json!(creation);
+                }
                 if row["state"] == "paused" {
                     if state == "disabled" {
                         row["state"] = json!("disabled");
@@ -201,8 +204,12 @@ pub async fn overview() -> Result<Value> {
                     row["state"] = json!("unknown");
                 }
             } else {
-                rows.push(json!({"agent":agent["agent"],"namespace":address.namespace,
-                    "client":client,"state":state,"visibility":visibility}));
+                let mut row = json!({"agent":agent["agent"],"namespace":address.namespace,
+                    "client":client,"state":state,"visibility":visibility});
+                if let Some(creation) = profile::creation_type(agent) {
+                    row["creation_type"] = json!(creation);
+                }
+                rows.push(row);
             }
         }
     }

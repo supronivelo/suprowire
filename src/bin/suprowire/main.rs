@@ -599,7 +599,7 @@ async fn run_profile(
                     &client,
                     &out,
                     "register",
-                    json!({"name":name,"visibility":visibility}),
+                    json!({"name":name,"visibility":visibility,"creation_type":"manual"}),
                 )
                 .await?
             }

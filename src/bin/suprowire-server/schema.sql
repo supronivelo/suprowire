@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS agents (
     active INTEGER NOT NULL CHECK (active IN (0, 1)),
     token_hash TEXT UNIQUE REFERENCES issued_keys(digest),
     deleted INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1) AND (deleted=0 OR active=0)),
+    creation_type TEXT NOT NULL CHECK (creation_type IN ('manual', 'generated', 'automatic')),
     FOREIGN KEY (namespace, owner) REFERENCES owners(namespace, owner)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS registered_addresses ON agents(namespace,owner,name) WHERE deleted=0;

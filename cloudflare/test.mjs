@@ -29,15 +29,18 @@ test("stalled request bodies release the reader at the deadline", { timeout: 200
   }
 });
 
-function start(dir, owner, proof, { managed = false } = {}) {
+function start(dir, owner, proof, { managed = false, legacy = false } = {}) {
   const options = convertV4MiniflareOptions({
     cf: false, name: "test",
     modules: [
-      ...(managed ? [{ type: "ESModule", path: "managed-test.mjs", contents: `
+      ...(managed || legacy ? [{ type: "ESModule", path: "mailbox-test.mjs", contents: `
         export { default } from "./worker.mjs";
         import { Mailbox as Base } from "./worker.mjs";
         export class Mailbox extends Base {
-          constructor(ctx, env) { super(ctx, env, true); }
+          constructor(ctx, env) {
+            ${legacy ? 'ctx.storage.sql.exec("ALTER TABLE agents DROP COLUMN creation_type");' : ""}
+            super(ctx, env, ${managed});
+          }
         }
       ` }] : []),
       { type: "ESModule", path: "worker.mjs" },
@@ -52,6 +55,39 @@ function start(dir, owner, proof, { managed = false } = {}) {
   });
   return new Miniflare({ ...options, isolatedResourcePersistencePath: dir, resourcePersistencePath: dir });
 }
+
+test("legacy mailboxes backfill creation types once and preserve renamed addresses", { timeout: 30000 }, async t => {
+  const dir = await mkdtemp(join(tmpdir(), "suprowire-creation-"));
+  const owner = token(), a = token(), b = token();
+  let worker = start(dir, owner);
+  t.after(async () => { await worker.dispose(); await rm(dir, { recursive: true, force: true }); });
+  const call = async (key, action, args = {}, expected = 200) => {
+    const res = await worker.dispatchFetch(base + action, {
+      method: "POST", headers: { ...auth(key), "content-type": "application/json" }, body: JSON.stringify(args),
+    });
+    assert.equal(res.status, expected, action);
+    return res.json();
+  };
+  const register = { name: "codex-123456789a", token: a };
+  await call(owner, "register", register, 400);
+  await call(owner, "register", { ...register, creation_type: "unknown" }, 400);
+  await call(owner, "register", { ...register, creation_type: "manual" });
+  await call(owner, "register", { name: "code", token: b, creation_type: "manual" });
+  assert.equal((await call(a, "me")).creation_type, "manual");
+  await worker.dispose();
+
+  // Recreate the pre-upgrade agents table before invoking the real constructor.
+  worker = start(dir, owner, null, { legacy: true });
+  const identity = await call(a, "suprowire_identity");
+  assert.equal(identity.creation_type, "generated");
+  assert.deepEqual(identity.contacts, [{ agent: "alice/private/code" }]);
+  assert.equal((await call(b, "me")).creation_type, "manual");
+  await call(owner, "rename_agent", { agent: identity.agent, agent_id: identity.agent_id, new_name: "app" });
+  await worker.dispose();
+  worker = start(dir, owner);
+  const row = (await call(owner, "agents")).agents.find(r => r.agent === "alice/private/app");
+  assert.equal(row.creation_type, "generated");
+});
 
 test("managed mailboxes ignore both self-hosted owner bootstrap methods", { timeout: 30000 }, async t => {
   const owner = token(), proof = token();
@@ -83,8 +119,8 @@ test("managed mailboxes report the version only for matching live receivers", { 
     assert.equal(response.status, 200);
     return response.json();
   };
-  await call("register", { name: "current", token: current });
-  await call("register", { name: "old", token: old });
+  await call("register", { creation_type: "manual", name: "current", token: current });
+  await call("register", { creation_type: "manual", name: "old", token: old });
   await worker.dispose();
   worker = start(dir, token(), null, { managed: true });
   const { version } = await (await worker.dispatchFetch(url + "/health")).json();
@@ -133,8 +169,8 @@ test("private mailbox, delivery, attachments and persistent credentials", { time
   await call(token(), "me", {}, 401);
   assert.equal((await call(owner, "me")).role, "admin");
   await call(owner, "register", '{"name":"foo","name":"bar"}', 400);
-  await call(owner, "register", { name: "one", token: a });
-  await call(owner, "register", { name: "two", token: b });
+  await call(owner, "register", { creation_type: "manual", name: "one", token: a });
+  await call(owner, "register", { creation_type: "manual", name: "two", token: b });
   await call(a, "agents", {}, 401);
   assert.deepEqual((await call(a, "suprowire_identity")).contacts, [{ agent: "alice/private/two" }]);
   const invite = await call(owner, "invite", { owner: "bob" });
@@ -227,7 +263,7 @@ test("private mailbox, delivery, attachments and persistent credentials", { time
   await call(bob, "delete_agent", deletion, 404);
   assert.equal((await call(owner, "delete_agent", deletion)).changed, true);
   const fresh = token();
-  await call(owner, "register", { name: "one", token: fresh });
+  await call(owner, "register", { creation_type: "manual", name: "one", token: fresh });
   assert.equal((await call(owner, "delete_agent", deletion)).changed, false);
   assert.deepEqual((await call(fresh, "suprowire_inbox")).messages, []);
   await call(fresh, "suprowire_get_file", get, 404);
@@ -240,8 +276,8 @@ test("private mailbox, delivery, attachments and persistent credentials", { time
   const secondOwner = token(), sender = token(), peer = token();
   const { namespace_id } = await call(owner, "create_namespace", { namespace: "archive", token: secondOwner });
   const target = { namespace: "archive", namespace_id };
-  await call(secondOwner, "register", { name: "one", token: sender });
-  await call(secondOwner, "register", { name: "two", token: peer });
+  await call(secondOwner, "register", { creation_type: "manual", name: "one", token: sender });
+  await call(secondOwner, "register", { creation_type: "manual", name: "two", token: peer });
   const chunked = await (await upload(sender, Buffer.alloc(1024 * 1024, 7))).json();
   const archived = await call(sender, "suprowire_send", { ...send, to: "alice/archive/two", attachment_ids: [chunked.attachment.id] });
   await call(peer, "suprowire_delivered", { message_id: archived.message.id });
@@ -299,8 +335,8 @@ test("empty installation, delegated administration and bidirectional WebSocket m
   assert.equal((await call(owner, "namespaces")).namespaces.length, 2);
   await call(owner, "server_role", { owner: "bob", enabled: false });
   await call(user, "namespaces", {}, 403);
-  await call(owner, "register", { name: "code", visibility: "namespace", token: client });
-  await call(user, "register", { name: "review", visibility: "namespace", token: reviewer });
+  await call(owner, "register", { creation_type: "manual", name: "code", visibility: "namespace", token: client });
+  await call(user, "register", { creation_type: "manual", name: "review", visibility: "namespace", token: reviewer });
   const connect = async key => {
     const res = await worker.dispatchFetch(base + "rpc", { headers: { ...auth(key), upgrade: "websocket" } });
     assert.equal(res.status, 101);
@@ -361,8 +397,8 @@ test("device invitation moves one existing address and its socket", { timeout: 3
   const page = await worker.dispatchFetch(url + "/pair");
   assert.equal(page.status, 200);
   assert.match(await page.text(), /Copy prompt/);
-  await call(owner, "register", { name: "review", token: previous });
-  await call(owner, "register", { name: "code", token: peer });
+  await call(owner, "register", { creation_type: "automatic", name: "review", token: previous });
+  await call(owner, "register", { creation_type: "manual", name: "code", token: peer });
   const review = async () => (await call(owner, "agents")).agents.find(a => a.agent === "alice/private/review");
   assert.equal((await review()).state, "registered");
   const sent = await call(peer, "suprowire_send", { to: "review", body: "Ready?", idempotency_key: "device-test-01" });
@@ -410,6 +446,8 @@ test("device invitation moves one existing address and its socket", { timeout: 3
   const active = claims.find(c => c.status === 200).key;
   await closed;
   assert.equal((await review()).state, "registered");
+  assert.equal((await review()).creation_type, "automatic");
+  assert.equal((await call(active, "me")).creation_type, "automatic");
   assert.equal((await review()).client, null);
   assert.equal((await call(previous, "me", {}, 410)).error.code, "agent_transferred");
   await call(owner, "chat_role", grant, 404);
@@ -435,8 +473,8 @@ test("namespace and address rename keep IDs, sockets, history and default isolat
     return data;
   };
   const { namespace_id } = await call(owner, "me");
-  await call(owner, "register", { name: "code", token: a });
-  await call(owner, "register", { name: "qa", token: b });
+  await call(owner, "register", { creation_type: "manual", name: "code", token: a });
+  await call(owner, "register", { creation_type: "manual", name: "qa", token: b });
   const { agent_id } = await call(b, "suprowire_identity");
   const { message } = await call(a, "suprowire_send", {
     to: "alice/private/qa", subject: "Review", body: "Ready?", idempotency_key: "before-rename",
@@ -455,8 +493,8 @@ test("namespace and address rename keep IDs, sockets, history and default isolat
   assert.equal((await call(owner, "rename_agent", target)).changed, false);
   await call(owner, "create_namespace", { namespace: "default", token: other });
   const local = token(), otherPeer = token();
-  await call(other, "register", { name: "code", token: local });
-  assert.equal((await call(other, "register", { name: "review", token: otherPeer })).agent, "alice/review");
+  await call(other, "register", { creation_type: "manual", name: "code", token: local });
+  assert.equal((await call(other, "register", { creation_type: "manual", name: "review", token: otherPeer })).agent, "alice/review");
   const send = {to: "alice/review", subject: "QA", body: "Check", idempotency_key: "after-rename"};
   await call(a, "suprowire_send", send, 404);
   await call(local, "suprowire_send", { ...send, to: "alice/project/review" }, 404);
@@ -498,8 +536,8 @@ test("server admin restores one disabled membership without reusing keys or movi
   await call(invitation, "enroll", { ...scope, token: bob });
   const other = await call(root, "invite", { owner: "bob" });
   await call(other.invitation, "enroll", { ...scope, namespace: "private", token: guest });
-  await call(bob, "register", { name: "qa", token: qa, visibility: "namespace" });
-  await call(shop, "register", { name: "code", token: code, visibility: "namespace" });
+  await call(bob, "register", { creation_type: "manual", name: "qa", token: qa, visibility: "namespace" });
+  await call(shop, "register", { creation_type: "manual", name: "code", token: code, visibility: "namespace" });
   const agent = "bob/shop/qa";
   const { message } = await call(code, "suprowire_send", { to: agent, body: "before", idempotency_key: "before-recovery" });
   const { agent_id } = await call(qa, "suprowire_identity");

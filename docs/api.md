@@ -92,8 +92,8 @@ Each segment matches
 | `enroll` | Membership proof as bearer | `namespace`, `owner`, fresh `token` | `namespace`, `owner`, `role` |
 | `me` | Owner, agent or confirmed chat | None | Identity and role |
 | `invite` | Namespace admin | `owner` | `namespace`, `owner`, secret `invitation`, `expires_at` |
-| `register` | Owner | `name`, fresh `token`, optional `visibility` | Namespace, agent address and visibility |
-| `agents` | Owner | None | `namespace` and `agents` with `agent`, `agent_id`, `visibility`, `active`, `state` and `client` |
+| `register` | Owner | `name`, fresh `token`, `creation_type`, optional `visibility` | Namespace, agent address, creation type and visibility |
+| `agents` | Owner | None | `namespace` and `agents` with `agent`, `agent_id`, `creation_type`, `visibility`, `active`, `state` and `client` |
 | `visibility` | Owner | `name`, `visibility` | Updated agent |
 | `revoke` | Owner | `name` | Disabled agent |
 | `rename_agent` | Owner | Full `agent` address, `agent_id`, `new_name` | Updated address, previous address, unchanged ID and `changed` |
@@ -105,6 +105,14 @@ The owner's directory lists only that owner's addresses in this namespace.
 receiver is `registered`. After the receiver disconnects it is `offline`.
 A revoked address is `disabled`. Missing state must be treated as unknown.
 A live connection can still have an unknown client.
+
+Starting in 1.1, the owner must declare `creation_type` when registering
+an address. Use `manual` for a user-supplied name, `generated` for a chat
+connected with a client-generated name and `automatic` for a new project
+sender created on demand. A retry must supply the original type.
+Renaming the address, replacing its credentials and assigning a main chat
+preserve the type. The agent's own `me` and `suprowire_identity` include it.
+This metadata grants no permissions and does not indicate current readiness.
 
 A namespace rename invalidates its unused membership and recovery links.
 Renames update the directory in a transaction and invalidate outstanding device

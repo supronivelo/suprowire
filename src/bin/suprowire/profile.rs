@@ -72,6 +72,13 @@ pub fn pairing_key(path: &Path, url: &str) -> Result<Client> {
     Ok(saved)
 }
 
+/// Creation is a property of the mailbox. Never infer it from its current name or pairing.
+pub fn creation_type(info: &Value) -> Option<&str> {
+    info["creation_type"]
+        .as_str()
+        .filter(|kind| matches!(*kind, "manual" | "generated" | "automatic"))
+}
+
 fn confirmed(action: &str, args: &Value, result: &Value) -> Result<Value> {
     let ws = result["namespace"]
         .as_str()
@@ -116,8 +123,37 @@ fn confirmed(action: &str, args: &Value, result: &Value) -> Result<Value> {
                 "SuproWire did not confirm the agent.",
             ));
         }
-        Ok(json!({"namespace":ws,"agent":result["agent"],"visibility":result["visibility"]}))
+        let kind = creation_type(result);
+        if action == "register" && (kind.is_none() || kind != creation_type(args)) {
+            return Err(bad_response());
+        }
+        // Rotation can already have replaced the old credential. An absent
+        // creation type must not prevent recovery of the new key.
+        let mut info =
+            json!({"namespace":ws,"agent":result["agent"],"visibility":result["visibility"]});
+        if let Some(kind) = kind {
+            info["creation_type"] = json!(kind);
+        }
+        Ok(info)
     }
+}
+
+#[test]
+fn rotation_preserves_creation_type_without_requiring_it_for_key_recovery() {
+    let args = json!({"name":"qa"});
+    let registration = json!({"name":"qa", "creation_type":"manual"});
+    let mut reply = json!({"namespace":"dev", "agent":"alice/dev/qa", "visibility":"private"});
+    let rotated = confirmed("rotate", &args, &reply).unwrap();
+    assert!(rotated.get("creation_type").is_none());
+    assert!(confirmed("register", &registration, &reply).is_err());
+    reply["creation_type"] = json!("automatic");
+    assert_eq!(
+        confirmed("rotate", &args, &reply).unwrap()["creation_type"],
+        "automatic"
+    );
+    assert!(confirmed("register", &registration, &reply).is_err());
+    reply["agent"] = json!("alice/dev/other");
+    assert!(confirmed("rotate", &args, &reply).is_err());
 }
 
 pub async fn rotate(

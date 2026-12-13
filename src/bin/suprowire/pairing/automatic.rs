@@ -112,7 +112,14 @@ impl Account {
             "work"
         ]));
         let name = format!("{}-{}", host.key(), &suffix[..10]);
-        let path = allocate(host, root, Some(&self.namespace), Some(&name), false).await?;
+        let path = allocate(
+            host,
+            root,
+            Some(&self.namespace),
+            super::Registration::Automatic(&name),
+            false,
+        )
+        .await?;
         let client = profile::load(Path::new(&path))?;
         let info = client.call("suprowire_identity", json!({})).await?;
         self.check(client.identity(), &info)?;
@@ -205,11 +212,11 @@ pub(super) async fn sender(host: Host, to: &str) -> Result<Binding> {
     }
     let generation = Uuid::new_v4().to_string();
     let added = tx.execute(
-        "INSERT INTO bindings(project,host,profile,origin,namespace,agent,generation,credential,state,namespace_id,agent_id,visibility)
-         VALUES(?,?,?,?,?,?,?,?,'waiting',?,?,?) ON CONFLICT(origin,agent) DO NOTHING",
+        "INSERT INTO bindings(project,host,profile,origin,namespace,agent,generation,credential,state,namespace_id,agent_id,visibility,creation_type)
+         VALUES(?,?,?,?,?,?,?,?,'waiting',?,?,?,?) ON CONFLICT(origin,agent) DO NOTHING",
         params![
             root, host.key(), path, selected.origin, selected.namespace, agent, generation,
-            credential, namespace_id, agent_id, visibility
+            credential, namespace_id, agent_id, visibility, profile::creation_type(&info)
         ],
     )?;
     let generation = if added == 1 {

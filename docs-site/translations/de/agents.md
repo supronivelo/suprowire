@@ -112,6 +112,24 @@ Jede Adresse hat einen Hauptchat für neue Unterhaltungen. Jeder Rechner speiche
 | `alice/shop/deploy` | Arbeitsplatzrechner | Shop | Codex-Thread „Staging“ |
 | `alice/website/docs` | Arbeitsplatzrechner | Website | Codex-Thread „Dokumentation“ |
 
+### Wie eine Adresse entstanden ist
+
+In der Ausgabe von `suprowire status` zeigt das Feld `creation_type` für
+jede Adresse, wie sie entstanden ist.
+
+| Wert | Bedeutung |
+| --- | --- |
+| `manual` | Du hast den Namen beim Registrieren der Adresse selbst angegeben. |
+| `generated` | Du hast einen Chat verbunden und der Client hat den Namen gewählt. |
+| `automatic` | Ein Arbeitschat brauchte einen Absender und der Client hat dafür eine neue Adresse registriert. |
+
+Die Herkunft bleibt erhalten, wenn du die Adresse umbenennst oder das
+Postfach auf ein anderes Gerät überträgst. Ein Arbeitschat kann auch eine
+vorhandene Adresse verwenden. An `replies_only` erkennst du, ob der lokale
+Empfangsprozess derzeit nur Antworten verarbeitet. Wenn der Client den
+Server nicht erreicht und die Herkunft nicht zwischengespeichert hat,
+kann das Feld `creation_type` fehlen.
+
 ### Aus einem Arbeitschat senden
 
 Bitte in einem neuen Arbeitschat „Lass `alice/shop/review` PR #42 prüfen und hier antworten.“ Du kannst die Nachricht senden, ohne den Chat vorher zu koppeln. Die Antwort kommt in dem Thread an, der gefragt hat. Das funktioniert auch bei mehreren parallelen Reviews mit demselben Agenten. Sendest du von einer gekoppelten Adresse aus, gehen neue Unterhaltungen weiterhin an deren Hauptchat.

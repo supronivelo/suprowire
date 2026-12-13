@@ -63,7 +63,8 @@ impl Team {
     }
     fn register(&self, owner: &str, name: &str, visibility: &str) -> String {
         let token = new_token().unwrap();
-        let args = json!({"name":name,"token":token,"visibility":visibility});
+        let args =
+            json!({"name":name,"token":token,"visibility":visibility,"creation_type":"manual"});
         let first = self.ok(owner, "register", args.clone());
         assert_eq!(self.ok(owner, "register", args), first);
         token
@@ -190,6 +191,67 @@ fn membership_links_are_scoped_single_use_expiring_and_replaceable() {
 }
 
 #[test]
+fn address_creation_type_is_required_and_follows_the_original_mailbox() {
+    let t = Team::new();
+    let token = new_token().unwrap();
+    let mut args = json!({"name":"qa","token":token});
+    t.denied(&t.owner, "register", args.clone(), 400);
+    for bad in [
+        json!(null),
+        json!("unknown"),
+        json!("Manual"),
+        json!(1),
+        json!({"manual":null}),
+    ] {
+        args["creation_type"] = bad;
+        t.denied(&t.owner, "register", args.clone(), 400);
+    }
+    args["creation_type"] = json!("automatic");
+    let registered = t.ok(&t.owner, "register", args.clone());
+    assert_eq!(registered["creation_type"], "automatic");
+    assert_eq!(t.ok(&t.owner, "register", args.clone()), registered);
+    args["creation_type"] = json!("manual");
+    t.denied(&t.owner, "register", args, 409);
+
+    let identity = t.ok(&token, "identity", json!({}));
+    assert_eq!(identity["creation_type"], "automatic");
+    assert_eq!(
+        identity["contacts"],
+        json!([{"agent":"alice/team/code"},{"agent":"alice/team/review"}])
+    );
+    let address = t.ok(
+        &t.owner,
+        "rename_agent",
+        json!({"agent":"alice/team/qa","agent_id":identity["agent_id"],"new_name":"renamed"}),
+    );
+    let rotated = new_token().unwrap();
+    t.ok(
+        &t.owner,
+        "rotate",
+        json!({"name":"renamed","token":rotated}),
+    );
+    assert_eq!(
+        t.ok(&rotated, "me", json!({}))["creation_type"],
+        "automatic"
+    );
+    let list = t.ok(&t.owner, "agents", json!({}));
+    let found = list["agents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["agent"] == address["agent"])
+        .unwrap();
+    assert_eq!(found["creation_type"], "automatic");
+    assert_eq!(found["agent_id"], identity["agent_id"]);
+    let reused = t.ok(
+        &t.owner,
+        "register",
+        json!({"name":"qa","token":new_token().unwrap(),"creation_type":"generated"}),
+    );
+    assert_eq!(reused["creation_type"], "generated");
+}
+
+#[test]
 fn revocation_and_rotation_do_not_resurrect_retired_keys() {
     let t = Team::new();
     t.denied(&t.code, "agents", json!({}), 401);
@@ -197,7 +259,7 @@ fn revocation_and_rotation_do_not_resurrect_retired_keys() {
     t.denied(
         &t.owner,
         "register",
-        json!({"name":"review","token":new_token().unwrap()}),
+        json!({"name":"review","token":new_token().unwrap(),"creation_type":"manual"}),
         409,
     );
     let key = new_token().unwrap();
@@ -214,7 +276,7 @@ fn revocation_and_rotation_do_not_resurrect_retired_keys() {
             t.denied(
                 &t.owner,
                 "register",
-                json!({"name":"other","token":used}),
+                json!({"name":"other","token":used,"creation_type":"manual"}),
                 409
             )
             .code,
@@ -649,12 +711,65 @@ fn snapshot_includes_live_wal_and_never_clobbers() {
         snapshot
             .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
             .unwrap(),
-        10
+        11
     );
     let bytes = std::fs::read(copy).unwrap();
     for key in [&t.owner, &t.code, &t.review] {
         assert!(!bytes.windows(key.len()).any(|s| s == key.as_bytes()))
     }
+}
+
+#[test]
+fn version_ten_backfills_only_generated_names_and_never_reclassifies() {
+    let t = Team::new();
+    let examples = [
+        ("codex-a0b1c2d3e4", "generated"),
+        ("claude-0000000000", "generated"),
+        ("codex-123456789", "manual"),
+        ("claude-abcdef12345", "manual"),
+        ("codex-abcdef123z", "manual"),
+        ("custom-0123456789", "manual"),
+    ];
+    for (name, _) in examples {
+        t.register(&t.owner, name, "private");
+    }
+    let path = t.root.path().join("v10.sqlite");
+    storage::backup(&t.db(), &path).unwrap();
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch("ALTER TABLE agents DROP COLUMN creation_type; PRAGMA user_version=10;")
+        .unwrap();
+    let db = storage::initialize(&path, false).unwrap();
+    for (name, expected) in examples {
+        let actual: String = db
+            .query_row(
+                "SELECT creation_type FROM agents WHERE name=?",
+                [name],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(actual, expected, "{name}");
+    }
+    assert!(
+        db.execute("UPDATE agents SET creation_type='bad'", [])
+            .is_err()
+    );
+    db.execute(
+        "UPDATE agents SET name='app' WHERE name='codex-a0b1c2d3e4'",
+        [],
+    )
+    .unwrap();
+    drop(db);
+    let db = storage::initialize(&path, false).unwrap();
+    assert_eq!(
+        db.query_row(
+            "SELECT creation_type FROM agents WHERE name='app'",
+            [],
+            |r| r.get::<_, String>(0)
+        )
+        .unwrap(),
+        "generated"
+    );
 }
 
 #[test]
@@ -683,7 +798,7 @@ fn upgrades_versions_five_eight_and_nine_preserve_the_mailbox_and_add_missing_ta
         assert_eq!(
             db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
                 .unwrap(),
-            10
+            11
         );
         for table in [
             "agent_public_keys",

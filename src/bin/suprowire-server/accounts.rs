@@ -11,6 +11,7 @@ pub struct Agent {
     pub owner: String,
     pub address: String,
     pub visibility: String,
+    pub creation_type: String,
 }
 
 pub fn now_utc() -> OffsetDateTime {
@@ -224,7 +225,7 @@ pub fn unauthorized() -> Error {
 fn find_agent(db: &Connection, key: &str) -> Result<Option<Agent>> {
     let result = db
         .prepare_cached(
-            "SELECT id,namespace,owner,address,visibility,deleted
+            "SELECT id,namespace,owner,address,visibility,deleted,creation_type
                FROM agent_directory WHERE token_hash=? AND (active=1 OR deleted=1)",
         )?
         .query_row([key], |r| {
@@ -235,6 +236,7 @@ fn find_agent(db: &Connection, key: &str) -> Result<Option<Agent>> {
                     owner: r.get(2)?,
                     address: r.get(3)?,
                     visibility: r.get(4)?,
+                    creation_type: r.get(6)?,
                 },
                 r.get::<_, bool>(5)?,
             ))
@@ -300,6 +302,7 @@ enum Manage {
     Register {
         name: String,
         token: String,
+        creation_type: String,
         #[serde(default = "private")]
         visibility: String,
     },
@@ -349,7 +352,8 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
         && let Some(a) = find_agent(db, key)?
     {
         return Ok(
-            json!({"namespace":a.namespace,"namespace_id":crate::administration::namespace_id(db,&a.namespace)?,"owner":a.owner,"role":"agent","agent":a.address}),
+            json!({"namespace":a.namespace,"namespace_id":crate::administration::namespace_id(db,&a.namespace)?,
+                "owner":a.owner,"role":"agent","agent":a.address,"creation_type":a.creation_type}),
         );
     }
     let identity = db
@@ -448,7 +452,7 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
         }
         Manage::Agents {} => {
             let mut query = db.prepare(
-                "SELECT address, visibility, active, id, r.client FROM agent_directory a
+                "SELECT address, visibility, active, id, r.client, a.creation_type FROM agent_directory a
                  LEFT JOIN receiver_clients r ON r.agent_id=a.id AND r.credential=a.token_hash
                  WHERE namespace=? AND owner=? AND deleted=0 ORDER BY name",
             )?;
@@ -460,7 +464,7 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
                     let client:Option<String> = r.get(4)?;
                     let state = if !active { "disabled" } else if client.is_some() { "offline" } else { "registered" };
                     Ok(json!({"agent":address,"visibility":visibility,"active":active,"agent_id":r.get::<_,i64>(3)?,
-                        "client":client,"state":state}))
+                        "client":client,"state":state,"creation_type":r.get::<_,String>(5)?}))
                 })?
                 .collect::<db::Result<Vec<_>>>()?;
             return Ok(json!({"namespace":ws,"agents":agents}));
@@ -561,7 +565,7 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
     .to_string();
     let row = db
         .query_row(
-            "SELECT id,visibility,token_hash,active FROM agents WHERE namespace=? AND owner=? AND name=? AND deleted=0",
+            "SELECT id,visibility,token_hash,active,creation_type FROM agents WHERE namespace=? AND owner=? AND name=? AND deleted=0",
             [ws, user, agent],
             |r| {
                 Ok((
@@ -569,18 +573,29 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
                     r.get::<_, String>(1)?,
                     r.get::<_, Option<String>>(2)?,
                     r.get::<_, bool>(3)?,
+                    r.get::<_, String>(4)?,
                 ))
             },
         )
         .optional()?;
-    let visibility = if let Manage::Register {
-        token, visibility, ..
+    let (visibility, creation_type) = if let Manage::Register {
+        token,
+        visibility,
+        creation_type,
+        ..
     } = &command
     {
         check_visibility(visibility)?;
+        if !matches!(creation_type.as_str(), "manual" | "generated" | "automatic") {
+            return Err(Error::invalid("creation_type"));
+        }
         let key = digest(token)?;
-        if let Some((_, old, prior, active)) = row {
-            if !active || prior.as_ref() != Some(&key) || &old != visibility {
+        if let Some((_, old, prior, active, original)) = row {
+            if !active
+                || prior.as_ref() != Some(&key)
+                || &old != visibility
+                || &original != creation_type
+            {
                 return Err(Error::new(
                     409,
                     "already_exists",
@@ -590,15 +605,15 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
         } else {
             issue(db, &key)?;
             // A retry of delete_agent must never be able to target a reused participant ID.
-            db.execute("INSERT INTO agents(id,namespace,owner,name,visibility,active,token_hash)
-                VALUES(max(coalesce((SELECT max(id) FROM agents),0),coalesce((SELECT max(id) FROM retired_namespace_agents),0))+1,?,?,?,?,1,?)",
-                params![ws,user,agent,visibility,key])?;
+            db.execute("INSERT INTO agents(id,namespace,owner,name,visibility,active,token_hash,creation_type)
+                VALUES(max(coalesce((SELECT max(id) FROM agents),0),coalesce((SELECT max(id) FROM retired_namespace_agents),0))+1,?,?,?,?,1,?,?)",
+                params![ws,user,agent,visibility,key,creation_type])?;
         }
-        visibility.clone()
+        (visibility.clone(), creation_type.clone())
     } else {
-        let (id, old, prior, active) =
+        let (id, old, prior, active, original) =
             row.ok_or_else(|| Error::new(404, "not_found", "No such agent under this account."))?;
-        match command {
+        let visibility = match command {
             Manage::Rotate {
                 token,
                 disabled_id,
@@ -661,7 +676,9 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
             }
             Manage::Revoke { .. } => {
                 db.execute("UPDATE agents SET active=0 WHERE id=?", [id])?;
-                return Ok(json!({"namespace":ws,"agent":address,"active":false}));
+                return Ok(
+                    json!({"namespace":ws,"agent":address,"active":false,"creation_type":original}),
+                );
             }
             Manage::Visibility { visibility, .. } => {
                 check_visibility(&visibility)?;
@@ -672,7 +689,10 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
                 visibility
             }
             _ => unreachable!(),
-        }
+        };
+        (visibility, original)
     };
-    Ok(json!({"namespace":ws,"agent":address,"visibility":visibility}))
+    Ok(
+        json!({"namespace":ws,"agent":address,"visibility":visibility,"creation_type":creation_type}),
+    )
 }

@@ -99,8 +99,8 @@ Namensräumen ab. Jeder Abschnitt entspricht `[a-z][a-z0-9_-]{0,31}`.
 | `enroll` | Mitgliedschaftsnachweis als Bearer-Token | `namespace`, `owner`, neuer `token` | `namespace`, `owner`, `role` |
 | `me` | Inhaber, Agent oder bestätigter Chat | Keine | Identität und Rolle |
 | `invite` | Administrator des Namensraums | `owner` | `namespace`, `owner`, geheimer Wert `invitation`, `expires_at` |
-| `register` | Inhaber | `name`, neuer `token`, optional `visibility` | Namensraum, Agentenadresse und Sichtbarkeit |
-| `agents` | Inhaber | Keine | `namespace` und `agents` mit `agent`, `agent_id`, `visibility`, `active`, `state` und `client` |
+| `register` | Inhaber | `name`, neuer `token`, `creation_type`, optional `visibility` | Namensraum, Agentenadresse, Art der Erstellung und Sichtbarkeit |
+| `agents` | Inhaber | Keine | `namespace` und `agents` mit `agent`, `agent_id`, `creation_type`, `visibility`, `active`, `state` und `client` |
 | `visibility` | Inhaber | `name`, `visibility` | Aktualisierter Agent |
 | `revoke` | Inhaber | `name` | Deaktivierter Agent |
 | `rename_agent` | Inhaber | Vollständige Adresse `agent`, `agent_id`, `new_name` | Neue und bisherige Adresse, unveränderte ID und `changed` |
@@ -114,6 +114,16 @@ lautet der Status `registered`. Nach dem Trennen der Verbindung lautet
 er `offline`. Eine gesperrte Adresse hat den Status `disabled`. Behandle
 einen fehlenden Status als unbekannt. Auch bei einer aktiven Verbindung
 kann der Clienttyp unbekannt sein.
+
+Ab Version 1.1 muss der Inhaber beim Registrieren einer Adresse `creation_type`
+angeben. Verwende `manual` für einen vom Benutzer gewählten Namen und `generated`
+für einen Namen, den der Client beim Verbinden eines Chats erzeugt hat. Verwende
+`automatic`, wenn der Client für ein Projekt bei Bedarf eine neue Absenderadresse
+angelegt hat. Wiederhole die Anfrage mit dem ursprünglichen Wert. Dieser bleibt
+beim Umbenennen der Adresse, beim Ersetzen der Zugangsdaten und beim Zuweisen
+eines Hauptchats erhalten. Der Agent erhält ihn auch über `me` und
+`suprowire_identity`. Der Wert gewährt keine Berechtigungen und sagt nichts
+über die aktuelle Empfangsbereitschaft aus.
 
 Beim Umbenennen eines Namensraums verfallen seine ungenutzten Beitritts-
 und Wiederherstellungslinks. Umbenennungen aktualisieren das Verzeichnis

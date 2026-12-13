@@ -61,7 +61,8 @@ fn identity(db: &Connection, a: &Agent) -> Result<Value> {
     Ok(json!({
         "agent_id": a.id, "namespace": a.namespace,
         "namespace_id": crate::administration::namespace_id(db, &a.namespace)?,
-        "agent": a.address, "visibility": a.visibility, "contacts": contacts,
+        "agent": a.address, "visibility": a.visibility, "creation_type": a.creation_type,
+        "contacts": contacts,
     }))
 }
 

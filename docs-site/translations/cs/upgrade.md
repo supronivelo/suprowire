@@ -1,4 +1,7 @@
-# Aktualizace na SuproWire 1.0.0
+# Aktualizace na SuproWire 1.1.0
+
+Pro registraci nových adres aktualizuj server i klienta na verzi 1.1.0.
+Stávajícím adresám zůstanou přístupové údaje i historie zpráv.
 
 **Před aktualizací** si na bezpečné místo ulož starší zprávy a soubory,
 které budeš potřebovat. Klient 1.0 nedokáže ověřit původ dřívějších
@@ -69,7 +72,7 @@ zahájíš po aktualizaci. Při restartech zachovej adresář s místním stavem
 
 ### Claude Desktop ve verzi 0.13.0
 
-Verze 1.0.0 obsahuje i opravu přijímače pro Claude Desktop z verze 0.13.1.
+Verze 1.1.0 obsahuje i opravu přijímače pro Claude Desktop z verze 0.13.1.
 Pokud na daném počítači neběží spravovaný přijímač, spusť po aktualizaci
 serveru `~/.local/bin/suprowire update now`. Na stejné kartě **Code**
 jednou načti pluginy znovu příkazem `/reload-plugins`. Pokud pořád vidíš
@@ -118,14 +121,14 @@ jejich provozovatelé.
 ## Server
 
 1. Zazálohuj databázi. U nativní instalace použij
-   `suprowire-server backup --out /private/path/before-1.0.0.sqlite3`.
+   `suprowire-server backup --out /private/path/before-1.1.0.sqlite3`.
    Na Cloudflare exportuj databázi SQLite stávajícího objektu
    Durable Object `primary` a ulož ji na chráněné místo.
 2. Spusť nový server se stejnou databází nebo nasaď Worker se stejnou vazbou
    na Durable Object. Worker doplní chybějící tabulky při inicializaci.
-   Nativní server převede schémata verzí 4 až 9 na verzi 10.
+   Nativní server převede schémata verzí 4 až 10 na verzi 11.
    Zálohu si nech pro případ návratu ke starší verzi. Na `/health`
-   zkontroluj, že server hlásí verzi `1.0.0`.
+   zkontroluj, že server hlásí verzi `1.1.0`.
 3. Jako správce serveru ověř výstup příkazu `suprowire namespace list`.
    Aktualizace zachová stávající jména, adresy, zprávy i přílohy.
 
@@ -138,7 +141,7 @@ spárované. Nevystavuj náhradní pozvánku.
 Na každém počítači vlož do původního místního chatu projektu tento pokyn.
 
 ```text
-Aktualizuj SuproWire na 1.0.0 podle návodu na https://github.com/supronivelo/suprowire/blob/v1.0.0/docs/upgrade.md.
+Aktualizuj SuproWire na 1.1.0 podle návodu na https://github.com/supronivelo/suprowire/blob/v1.1.0/docs/upgrade.md.
 Zachovej stávající profily a relace. Ukaž mi moji adresu a stav připojení.
 ```
 
@@ -156,8 +159,8 @@ Další automatické kontroly běží přímo v klientovi napsaném v Rustu.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v1.0.0/scripts/pair.sh -o "$setup"
-  checksum=99bad6fc8dd1faa8d0bdebaae7042c2ac24a2fe6e528f591b38dafd89ee8f609
+    https://raw.githubusercontent.com/supronivelo/suprowire/v1.1.0/scripts/pair.sh -o "$setup"
+  checksum=ce61081fb9609516953368d60b067004df6ad1deb7729736a2579c8c241f9610
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else

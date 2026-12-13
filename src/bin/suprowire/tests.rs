@@ -89,34 +89,50 @@ async fn uncertain_provision_reuses_key_and_publishes_only_confirmed_fields() {
     let pending = root.path().join("agent.pending");
     let seen = Arc::new(Mutex::new(Vec::new()));
     let log = seen.clone();
-    let app=Router::new().route("/v1/register",post(move|Json(args):Json<Value>| {
-        let log=log.clone();
-        async move {
-            let mut keys=log.lock().unwrap();
-            keys.push(args["token"].clone());
-            let agent=if keys.len()==1 {"alice/dev/other"} else {"alice/dev/code"};
-            Json(json!({"agent":agent,"namespace":"dev","visibility":"private","untrusted_echo":args["token"]}))
-        }
-    }));
+    let app = Router::new().route(
+        "/v1/register",
+        post(move |Json(args): Json<Value>| {
+            let log = log.clone();
+            async move {
+                let mut keys = log.lock().unwrap();
+                keys.push(args["token"].clone());
+                let agent = if keys.len() == 1 {
+                    "alice/dev/other"
+                } else {
+                    "alice/dev/code"
+                };
+                Json(
+                    json!({"agent":agent,"namespace":"dev","visibility":"private",
+                "creation_type":args["creation_type"],"untrusted_echo":args["token"]}),
+                )
+            }
+        }),
+    );
     let c = Client::new(&server(app).await, new_token().unwrap()).unwrap();
-    let args = json!({"name":"code","visibility":"private"});
+    let args = json!({"name":"code","visibility":"private","creation_type":"manual"});
     let err = profile::provision(&c, &profile, "register", args.clone())
         .await
         .unwrap_err();
-    assert!(err.message.contains("Repeat"));
+    assert!(err.message.contains("Repeat"), "{}", err.code);
     assert!(!profile.exists());
     assert!(profile::load(&pending).is_err());
     let record: Value = serde_json::from_slice(&fs::read(&pending).unwrap()).unwrap();
     assert_eq!(record["token"], seen.lock().unwrap()[0]);
     assert!(
-        profile::provision(&c, &profile, "register", json!({"name":"other"}))
-            .await
-            .is_err()
+        profile::provision(
+            &c,
+            &profile,
+            "register",
+            json!({"name":"other","creation_type":"manual"})
+        )
+        .await
+        .is_err()
     );
     let ok = profile::provision(&c, &profile, "register", args.clone())
         .await
         .unwrap();
     assert!(ok.get("untrusted_echo").is_none());
+    assert_eq!(ok["creation_type"], "manual");
     assert!(
         profile::provision(&c, &profile, "register", args)
             .await
@@ -127,6 +143,22 @@ async fn uncertain_provision_reuses_key_and_publishes_only_confirmed_fields() {
     let log = seen.lock().unwrap();
     assert_eq!(log.len(), 2);
     assert_eq!(log[0], log[1]);
+}
+
+#[test]
+fn creation_type_uses_only_registration_metadata() {
+    for kind in ["manual", "generated", "automatic"] {
+        let info =
+            json!({"creation_type":kind,"replies_only":true,"agent":"alice/team/codex-0123456789"});
+        assert_eq!(profile::creation_type(&info), Some(kind));
+    }
+    for info in [
+        json!({"agent":"alice/team/codex-0123456789","replies_only":true}),
+        json!({"creation_type":"renamed"}),
+        json!({"creation_type":false}),
+    ] {
+        assert_eq!(profile::creation_type(&info), None);
+    }
 }
 
 #[tokio::test]

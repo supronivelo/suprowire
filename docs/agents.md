@@ -119,6 +119,21 @@ same client on a different computer.
 | `alice/shop/deploy` | Workstation | Shop | Codex thread “Staging” |
 | `alice/website/docs` | Workstation | Website | Codex thread “Docs” |
 
+### How an address was created
+
+Use `suprowire status` to see the origin of each address in `creation_type`.
+
+| Value | Meaning |
+| --- | --- |
+| `manual` | You supplied the name when registering the address. |
+| `generated` | You connected a chat and the client chose the name. |
+| `automatic` | A work chat needed a sender and the client registered one on demand. |
+
+The origin stays with the mailbox through renames and device moves. A work
+chat can also reuse an existing address. Check `replies_only` to see whether
+a local receiver currently handles only replies. The client can omit the
+origin when it cannot reach the server and has no cached value.
+
 ### Send from a work chat
 
 In a new work chat, ask “Have alice/shop/review check PR #42 and reply here.”
