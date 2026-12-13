@@ -87,6 +87,14 @@
   </header>
 
   <main id="main">
+    <!-- A saved setup bookmark must also work when redirects cannot run. -->
+    <noscript>
+      <div class="setup-bookmarks">
+        <a id="start" href="{{setupUrl}}#start">{{selfGuide}}</a>
+        <a id="invite" href="{{setupUrl}}#invite">{{invite}}</a>
+        <a id="join" href="{{setupUrl}}#join">{{invited}}</a>
+      </div>
+    </noscript>
     <section class="hero">
       <div class="wrap hero-inner">
         <div class="intro">
@@ -431,13 +439,15 @@
             <span>→</span>
             <img src="/assets/alice.svg" alt="" width="28" height="28">alice/crm/ios
           </div>
-          <div class="mail-content" aria-live="polite" aria-atomic="true">
+          <div class="mail-content">
             <div class="chat-view">
+              <strong>{{encryption.chat}}</strong>
               <p>{{ui.exchanges.0.0}}</p>
               <code>taskEvents.ts</code>
               <code>on("task.overdue", notify)</code>
             </div>
             <div class="server-view">
+              <strong>{{encryption.server}}</strong>
               <p><svg class="icon" aria-hidden="true"><use href="#lock"/></svg>{{encryption.sealed}}</p>
               <code>sw1.bin</code>
               <code aria-hidden="true">7Jt4k8mX2qF91LWp3Ga6uWz2…</code>

@@ -162,9 +162,11 @@ account under Web Analytics to view visits, page views and performance.
   between the chat and server using the keyboard. The addresses stay visible
   in both views. The message, original filename and code appear only in the
   chat view. The example uses static sample data and works without JavaScript.
+  Browsers without CSS `:has()` show both labelled views one below the other.
   Check both the localized security link and the source code link.
 - Check that the homepage offers the two Cloud plans. Follow an old
-  `#start`, `#invite` or `#join` bookmark to the dedicated setup page.
+  `#start`, `#invite` or `#join` bookmark to the dedicated setup page. Without
+  JavaScript, the bookmark shows a link to the corresponding section.
 - Open the [self-hosting guide](http://127.0.0.1:4317/self-hosted). Try both
   setup modes. The team server is selected initially. Only the local
   Docker mode suggests starting a server.

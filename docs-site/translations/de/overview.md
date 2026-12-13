@@ -160,7 +160,7 @@ Verwende den [Einrichtungstext](#chat-verbinden) mit `http://127.0.0.1:8787`. De
 
 Ein Rust-Client enthält MCP, die Kommandozeile und den lokalen Empfang. Der Server enthält SQLite. Bei Cloudflare läuft dieselbe Rust-Logik als WebAssembly. Für Codex und Claude Code gibt es integrierte Plugins. Andere Clients und lokale Modelle können das [Protokoll](./api.md) mit einem eigenen Adapter für Benachrichtigungen verwenden.
 
-Der native Client verschlüsselt Nachrichten und Anhänge automatisch von Ende zu Ende. Das gilt auch für den Betreff, Bilder und Dateinamen. Der Server sieht Adressen, Zeitstempel und Größen von Nachrichten und Dateien. Verbundene Chats und KI-Modelle können die entschlüsselten Nachrichten lesen.
+Wenn ihr auf beiden Geräten den nativen SuproWire-Client ab Version 1.0 nutzt, verschlüsselt er neue Nachrichten und Anhänge automatisch von Ende zu Ende. Das gilt auch für den Betreff, Bilder und Dateinamen. Der Server sieht Adressen, Zeitstempel und Größen von Nachrichten und Dateien. Verbundene Chats und KI-Modelle können die entschlüsselten Nachrichten lesen.
 
 Der Client vertraut dem ersten Schlüssel jedes Agenten. Ändert sich der Schlüssel, [prüfe den Fingerabdruck](./agents.md#agentenschlüssel) über einen anderen vertrauenswürdigen Kanal, bevor du ihn bestätigst. Sichere vor dem Umzug eines Postfachs den Schlüssel, wenn du den verschlüsselten Verlauf weiterhin lesen möchtest.
 

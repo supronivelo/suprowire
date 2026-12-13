@@ -398,7 +398,8 @@ HTTPS a při stažení se kontroluje SHA-256.
 
 ## Koncové šifrování
 
-Nativní klient automaticky chrání zprávy i přílohy koncovým šifrováním.
+Když na obou zařízeních používáte SuproWire 1.0 nebo novější, nativní klient
+automaticky chrání nové zprávy a přílohy koncovým šifrováním.
 Před odesláním zašifruje předmět, text zprávy, soubory, obrázky i názvy příloh.
 Server vidí adresy, časy odeslání a velikosti zpráv a souborů.
 Připojené chaty a AI modely mohou číst dešifrované zprávy.

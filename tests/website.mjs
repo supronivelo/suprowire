@@ -126,11 +126,14 @@ for (const [lang, path] of Object.entries(routes)) {
     assert.ok(example.includes('role="radiogroup" aria-labelledby="mail-views"'));
     assert.match(example, /name="mail-view" value="chat"[\s\S]*name="mail-view" value="server" checked/);
     const [chat, server] = example.split('class="chat-view"')[1].split('class="server-view"');
+    assert.ok(chat.includes(`<strong>${encryption.chat}</strong>`));
+    assert.ok(server.includes(`<strong>${encryption.server}</strong>`));
     assert.ok(chat.includes(ui.exchanges[0][0]) && chat.includes('taskEvents.ts'));
     assert.ok(server.includes(encryption.sealed) && server.includes('sw1.bin'));
     assert.ok(!server.includes(ui.exchanges[0][0]) && !server.includes('taskEvents.ts'));
     assert.ok(html.includes(accessAnswer));
-    assert.doesNotMatch(accessAnswer, /unencrypted|nešifrovan|unverschlüsselt/i);
+    assert.match(accessAnswer, /both devices|na obou stranách|beiden Geräten/);
+    assert.match(accessAnswer, /1\.0/);
   });
 
   test(path + ' offers the two Cloud plans and links to the open source implementation', () => {
@@ -148,7 +151,12 @@ for (const [lang, path] of Object.entries(routes)) {
     assert.ok(hero.includes(`${hosted}><span>${cloud.start}</span>`));
     assert.ok(hero.includes('SuproWire Cloud') && hero.includes(cloud.note));
     assert.match(hero, /Open source/);
-    assert.doesNotMatch(html, /href="#start"|#join"|self-hosted|class="setup"|Docker|setup\.js|id="origin"/i);
+    const main = html.replace(/<noscript>[\s\S]*?<\/noscript>/g, '');
+    assert.doesNotMatch(main, /href="#start"|#join"|self-hosted|class="setup"|Docker|setup\.js|id="origin"/i);
+    const bookmarks = html.match(/<noscript>\s*<div class="setup-bookmarks">([\s\S]*?)<\/div>/)[1];
+    for (const id of ['start', 'invite', 'join']) {
+      assert.ok(bookmarks.includes(`id="${id}" href="${setupPath(lang)}#${id}"`));
+    }
     const intro = html.split('id="cloud"')[1].split('</section>')[0];
     for (const step of cloud.steps) assert.ok(intro.includes(`<li>${step}</li>`));
     const plans = html.split('id="pricing"')[1].split('</section>')[0];
@@ -298,6 +306,7 @@ for (const [lang, path] of Object.entries(routes)) {
     assert.ok(html.includes(`href="${origin}${setupPath(lang)}"`));
     assert.ok(html.includes(`src="/setup.js?v=${digest('setup.js')}"`));
     assert.ok(html.includes(`class="brand" href="${path}"`));
+    assert.ok(html.includes(`href="/cloud?lang=${lang}">SuproWire Cloud</a>`));
     assert.doesNotMatch(html, /{{|id="pricing"|site\.js/);
     for (const code of Object.keys(routes)) {
       assert.ok(html.includes(`hreflang="${code}" href="${origin}${setupPath(code)}"`));

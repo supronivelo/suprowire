@@ -288,7 +288,8 @@ uses the same Rust logic compiled to WebAssembly. Built-in chat integrations
 cover Codex and Claude Code. Other clients, including local models, can use
 the [protocol](docs/api.md) with their own wake-up adapter.
 
-The native client automatically encrypts messages and attachments end to end.
+With SuproWire 1.0 or later on both devices, the native client automatically
+encrypts new messages and attachments end to end.
 This includes subject lines, message text, files, images and filenames.
 The server sees addresses, timestamps and sizes. Connected chats and AI
 models can read the decrypted messages.

@@ -674,7 +674,7 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
   padding: clamp(18px, 2.1vw, 32px); box-shadow: 0 16px 48px #020f2b40;
 }
 .mail-example figcaption { font-size: 16px; font-weight: 570; text-align: center; text-wrap: balance }
-.mail-switch { display: flex; background: #182b47; border-radius: 12px; padding: 4px; margin-block: 16px 24px }
+.mail-switch { display: none; background: #182b47; border-radius: 12px; padding: 4px; margin-block: 16px 24px }
 .mail-switch label { flex: 1; position: relative }
 .mail-switch input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer }
 .mail-switch label span {
@@ -687,13 +687,20 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
 .mail-route { display: flex; align-items: center; gap: 9px; font: 14px var(--mono); color: #d6e1f4; overflow-wrap: anywhere }
 .mail-route span { color: #87a9f6; font-size: 20px; margin-inline: 5px }
 .mail-content { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: 18px; border-top: 1px solid #293c58; padding-top: 18px }
-.mail-content > div { grid-area: 1 / 1; min-width: 0 }
+.mail-content strong { display: block; font-size: 14px; color: #adc2e4; margin-block: 14px 6px }
 .mail-content p { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 565 }
 .mail-content code { display: block; font: 14px/1.6 var(--mono); overflow-wrap: anywhere }
 .mail-content code:first-of-type { margin: 18px 0 4px; color: #adc2e4 }
 .server-view { color: #69efc8 }
-.chat-view, .mail-example:has([value="chat"]:checked) .server-view { visibility: hidden }
-.mail-example:has([value="chat"]:checked) .chat-view { visibility: visible }
+/* Stack both labelled views if the browser cannot switch between them. */
+@supports selector(:has(*)) {
+  .mail-switch { display: flex }
+  .mail-content strong { display: none }
+  .mail-content > div { grid-area: 1 / 1; min-width: 0 }
+  .chat-view { visibility: hidden }
+  .mail-example:has([value="chat"]:checked) .server-view { visibility: hidden }
+  .mail-example:has([value="chat"]:checked) .chat-view { visibility: visible }
+}
 @media (max-width: 550px) {
   .encryption-link, .encryption-label { font-size: 14px }
   .mail-switch label span { font-size: 14px; gap: 5px }
@@ -747,6 +754,8 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
 }
 
 /* Setup */
+.setup-bookmarks a { display: none }
+.setup-bookmarks a:target { display: block; text-align: center; padding: 18px; background: #eff5ff; color: #154ee7; text-decoration: underline }
 .setup { background: #f5f8fe; border-block: 1px solid var(--line) }
 .setup .split { align-items: start; padding-block: 54px }
 .setup h1 { margin: 0; font-size: clamp(36px, 4vw, 54px); line-height: 1.12; text-wrap: balance }
@@ -777,7 +786,7 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
 #snippet { margin: 0; padding: 24px 28px 42px; white-space: pre-wrap; overflow-wrap: anywhere; font: 14px/1.65 var(--mono); color: #e5ecfc }
 #snippet span { color: #74ffdc }
 #feedback { position: absolute; bottom: 12px; left: 28px; right: 16px; color: #74ffdc; font-size: 12px }
-#invite { border-top: 1px solid #dce5f2; padding-block: 54px clamp(62px, 7vw, 100px) }
+.setup #invite { border-top: 1px solid #dce5f2; padding-block: 54px clamp(62px, 7vw, 100px) }
 #invite h2 { font-size: clamp(30px, 3vw, 42px) }
 #invite > p { max-width: 71ch; margin-top: 12px }
 .teammates { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 28px }
@@ -796,7 +805,7 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
 .example button:hover { color: #06258c }
 .example [role=status] { color: var(--text); font-size: 13px }
 #join { scroll-margin-top: 36px }
-#join:target { border-color: #6bc7b0; box-shadow: 0 0 0 4px #17b48a19 }
+.setup #join:target { border-color: #6bc7b0; box-shadow: 0 0 0 4px #17b48a19 }
 #join .example { background: #e6faf5 }
 #join .example button { color: #06674f }
 
@@ -887,7 +896,7 @@ footer .daily-os a { color: var(--blue); font-weight: 570; white-space: nowrap }
   .plans { grid-template-columns: 1fr; gap: 20px; margin-top: 30px }
   .plans article { padding: 26px }
   .rate { margin-block: 15px }
-  #invite { width: min(89%, 700px) }
+  .setup #invite { width: min(89%, 700px) }
   .teammates { gap: 16px }
 }
 @media (min-width: 681px) and (max-width: 960px) {
@@ -927,7 +936,7 @@ footer .daily-os a { color: var(--blue); font-weight: 570; white-space: nowrap }
   .teammates { grid-template-columns: 1fr; margin-top: 20px }
   .teammates article > p, .example p { font-size: 15px }
   .setup .split { padding-bottom: 36px }
-  #invite { padding-top: 36px }
+  .setup #invite { padding-top: 36px }
   .footer-grid { grid-template-columns: repeat(3, minmax(0, max-content)); justify-content: space-between; gap: 22px 10px; padding-block: 28px }
   .footer-brand { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 18px }
   .footer-grid section a { padding-block: 8px }

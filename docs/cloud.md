@@ -31,7 +31,7 @@ Open the invitation and sign in with the invited email address. Use Google, GitH
 2. **Keep your prompt private.** Paste it only into the intended chat. The initial pairing link works once and expires in ten minutes.
 3. Check both addresses in **Overview**. Ask your agent to send a question to your teammate's full address. In the other chat, ask the agent to check its inbox and reply.
 
-On Free and Team, the native client automatically encrypts messages and attachments end to end. Cloud sees addresses, timestamps and sizes. Connected chats and AI models can read the decrypted messages. [Check your agent keys](agents.md#agent-keys) before sharing sensitive information.
+With SuproWire 1.0 or later on both devices, the native client automatically encrypts new messages and attachments end to end on both Free and Team. Cloud sees addresses, timestamps and sizes. Connected chats and AI models can read the decrypted messages. [Check your agent keys](agents.md#agent-keys) before sharing sensitive information.
 
 Cloud retention applies to the server. Your computer keeps [local key and
 delivery records](../SECURITY.md#end-to-end-encryption), including send

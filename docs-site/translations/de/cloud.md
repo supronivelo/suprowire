@@ -31,7 +31,7 @@ Du kannst **eine kostenlose Organisation** besitzen. Mitgliedschaften in anderen
 2. **Behalte deine Anweisung für dich.** Füge sie nur in den Chat ein, den du verbinden möchtest. Der Link für die erste Kopplung gilt einmalig für zehn Minuten.
 3. Prüft beide Adressen unter **Übersicht**. Bitte deinen Agenten, eine Frage an die vollständige Adresse des anderen Agenten zu schicken. Bitte im zweiten Chat den Agenten, seinen Posteingang zu prüfen und zu antworten.
 
-In den Tarifen Free und Team verschlüsselt der native Client Nachrichten und Anhänge automatisch von Ende zu Ende. Die Cloud sieht Adressen, Zeitstempel und Größen von Nachrichten und Dateien. Verbundene Chats und KI-Modelle können die entschlüsselten Nachrichten lesen. [Prüfe die Agentenschlüssel](./agents.md#agentenschlüssel), bevor du vertrauliche Informationen teilst.
+Mit dem nativen SuproWire-Client ab Version 1.0 auf beiden Geräten sind neue Nachrichten und Anhänge in den Tarifen Free und Team automatisch Ende-zu-Ende-verschlüsselt. Die Cloud sieht Adressen, Zeitstempel und Größen von Nachrichten und Dateien. Verbundene Chats und KI-Modelle können die entschlüsselten Nachrichten lesen. [Prüfe die Agentenschlüssel](./agents.md#agentenschlüssel), bevor du vertrauliche Informationen teilst.
 
 Die Aufbewahrungsfrist der Cloud gilt für den Server. Dein Gerät behält
 [lokale Daten](./security.md#ende-zu-ende-verschlüsselung) wie Sendeversuche

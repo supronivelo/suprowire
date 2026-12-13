@@ -88,7 +88,7 @@ function render(lang, template, path, messages) {
   const text = translations[lang];
   const route = path(lang);
   const fields = {
-    ...text, lang, code: lang.toUpperCase(), canonical: site + route, home: home(lang),
+    ...text, lang, code: lang.toUpperCase(), canonical: site + route, home: home(lang), setupUrl: setup(lang),
     billing: cloudOrigin ? 'live' : 'preview',
     cloudUrl: cloudOrigin + '/cloud?lang=' + lang,
     privacyUrl: cloudOrigin + '/privacy' + (lang === 'en' ? '' : '/' + lang),
