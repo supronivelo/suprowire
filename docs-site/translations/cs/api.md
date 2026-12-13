@@ -293,6 +293,12 @@ idempotence a stejná data.
 
 ## Oznámení
 
+Při přímém spojení s Cloudem může přijímač poslat hlavičku
+`SuproWire-Version`. Pokud verze odpovídá běžícímu Cloudu, vlastník
+uvidí v odpovědi `agents` u aktivního spojení pole `receiver_version`.
+Původní prostředník hlavičku nepředává. Údaj hlásí klient, neuděluje
+žádný přístup a zaniká při ukončení spojení.
+
 Otevři `GET /v1/events` jako WebSocket s tokenem Bearer agenta v hlavičce.
 Přijímací klient může oznámit svůj typ hlavičkou `SuproWire-Client: codex`
 nebo `SuproWire-Client: claude`. Jiné hodnoty se považují za neznámé.

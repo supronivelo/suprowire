@@ -58,6 +58,14 @@ download URL, signing key or shell command. The release environment signs the
 exact checksum list, including versioned filenames. Keep its private key out
 of source control and restrict changes to workflows that can use it.
 
+For one retired SuproWire-operated hostname the signed client contains
+an exact source and Cloud destination pin in `cutover.rs`. Both URLs must
+match the same SHA-256 commitment. The numeric encoding of the organization
+ID only avoids publishing literal deployment identifiers. It provides no
+confidentiality. Old local pins remain stable inputs to delivery ledgers.
+Only the pinned Cloud endpoint receives the credentials. No network response
+can introduce or change this mapping. Never reassign a retired hostname.
+
 If signing is unavailable, leave receivers on their existing version. Key
 replacement requires a release trusted by the previous key or a separately
 verified local installation. To manage updates manually, run `suprowire update off`.

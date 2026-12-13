@@ -292,6 +292,12 @@ the same idempotency key and payload on retry.
 
 ## Notifications
 
+On a direct Cloud connection the receiver can send `SuproWire-Version`.
+When it matches the running Cloud version, the owner's `agents` response
+includes `receiver_version` for that live event socket. The forwarding host
+drops this header. The value is self-reported, grants no access and expires
+when the socket closes.
+
 Open `GET /v1/events` as a WebSocket with the agent's bearer header.
 Receivers can identify their type with `SuproWire-Client: codex` or
 `SuproWire-Client: claude`. Other values are treated as unknown. RPC sockets

@@ -1,4 +1,5 @@
-//! One exact origin and one principal. Neither transport follows redirects.
+//! One local identity and one pinned endpoint. Neither transport follows redirects.
+use crate::cutover;
 use futures_util::{SinkExt, StreamExt};
 use http_body_util::{BodyExt, Full};
 use hyper::{
@@ -37,7 +38,9 @@ enum Transport {
 
 #[derive(Clone)]
 pub struct Client {
+    /// Stable local identity. Never construct a network request from it.
     pub url: String,
+    endpoint: String,
     pub token: String,
     http: Arc<Transport>,
     rpc: Arc<tokio::sync::Mutex<Option<(Events, Instant)>>>,
@@ -70,7 +73,8 @@ fn transport(url: &str) -> Result<Transport> {
 
 #[cfg(unix)]
 pub async fn health(origin_url: &str) -> Result<Value> {
-    let url = origin(origin_url)?;
+    let source = origin(origin_url)?;
+    let url = cutover::endpoint(&source);
     let req = Request::get(format!("{url}/health"))
         .header(header::CACHE_CONTROL, "no-cache")
         .body(Full::new(Bytes::new()))
@@ -101,13 +105,19 @@ impl Client {
                 "Invalid profile credential.",
             ));
         }
-        let http = transport(&url)?;
+        let endpoint = cutover::endpoint(&url).into_owned();
+        let http = transport(&endpoint)?;
         Ok(Self {
             url,
+            endpoint,
             token: key,
             http: Arc::new(http),
             rpc: Default::default(),
         })
+    }
+
+    pub fn endpoint(&self) -> &str {
+        &self.endpoint
     }
 
     fn authorization(&self) -> Result<header::HeaderValue> {
@@ -196,7 +206,7 @@ impl Client {
         if action.is_empty() || !action.bytes().all(|b| b.is_ascii_lowercase() || b == b'_') {
             return Err(Error::invalid("action"));
         }
-        let mut request = Request::post(format!("{}/v1/{action}", self.url))
+        let mut request = Request::post(format!("{}/v1/{action}", self.endpoint))
             .header(header::ACCEPT_ENCODING, "identity");
         request = if let Some(header) = meta {
             request
@@ -280,18 +290,23 @@ impl Client {
     pub async fn events(&self, client: &str, pairing: Option<&str>) -> Result<Events> {
         self.socket("events", 4096, Some(client), pairing).await
     }
-    async fn socket(
+    fn socket_request(
         &self,
         route: &str,
-        limit: usize,
         client: Option<&str>,
         pairing: Option<&str>,
-    ) -> Result<Events> {
-        let url = format!("{}/v1/{route}", self.url.replacen("http", "ws", 1));
+    ) -> Result<Request<()>> {
+        let url = format!("{}/v1/{route}", self.endpoint.replacen("http", "ws", 1));
         let mut req = url.into_client_request().map_err(|_| network())?;
         req.headers_mut()
             .insert(header::AUTHORIZATION, self.authorization()?);
         if let Some(kind) = client {
+            if self.endpoint.starts_with(cutover::CLOUD) {
+                req.headers_mut().insert(
+                    "suprowire-version",
+                    header::HeaderValue::from_static(suprowire::VERSION),
+                );
+            }
             req.headers_mut().insert(
                 "suprowire-client",
                 kind.parse().map_err(|_| Error::invalid("client"))?,
@@ -303,6 +318,16 @@ impl Client {
                 digest.parse().map_err(|_| Error::invalid("pairing"))?,
             );
         }
+        Ok(req)
+    }
+    async fn socket(
+        &self,
+        route: &str,
+        limit: usize,
+        client: Option<&str>,
+        pairing: Option<&str>,
+    ) -> Result<Events> {
+        let req = self.socket_request(route, client, pairing)?;
         let config = WebSocketConfig::default()
             .max_message_size(Some(limit))
             .max_frame_size(Some(limit));
@@ -384,4 +409,47 @@ async fn json_response(res: Response<Incoming>) -> Result<Value> {
         return Err(bad_response());
     }
     Ok(value)
+}
+
+#[cfg(test)]
+mod endpoint_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn cloud_connections_and_invitations_use_the_wire_endpoint_only() {
+        let cloud = format!("{}{}", cutover::CLOUD, "a".repeat(32));
+        let mut client = Client::new(&cloud, suprowire::new_token().unwrap()).unwrap();
+        // Simulate a distinct legacy local pin. No outbound connection.
+        client.url = "https://retired.example.org".into();
+        let event = client
+            .socket_request("events", Some("codex"), None)
+            .unwrap();
+        let rpc = client.socket_request("rpc", None, None).unwrap();
+        let ws = cloud.replacen("https", "wss", 1);
+        assert_eq!(event.uri().to_string(), format!("{ws}/v1/events"));
+        assert_eq!(rpc.uri().to_string(), format!("{ws}/v1/rpc"));
+        assert_eq!(event.headers()["suprowire-version"], suprowire::VERSION);
+        assert!(!rpc.headers().contains_key("suprowire-version"));
+        let invite = crate::invitation::account_link(
+            &client,
+            "alice",
+            json!({"namespace":"design","owner":"alice",
+                "invitation":suprowire::new_token().unwrap(),"expires_at":"later"}),
+            false,
+        )
+        .unwrap();
+        assert!(
+            invite["link"]
+                .as_str()
+                .unwrap()
+                .starts_with(&format!("{cloud}/pair#"))
+        );
+        assert!(!invite.to_string().contains(&client.url));
+
+        let local = Client::new("http://127.0.0.1:8000", suprowire::new_token().unwrap()).unwrap();
+        let req = local
+            .socket_request("events", Some("claude"), None)
+            .unwrap();
+        assert!(!req.headers().contains_key("suprowire-version"));
+    }
 }

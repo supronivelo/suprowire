@@ -34,7 +34,10 @@ pub fn read(kind: &str) -> Result<(Client, String)> {
     if prefix != kind || !token(proof) || url.ends_with('/') {
         return Err(invalid());
     }
-    Ok((Client::new(url, proof.into())?, scope.into()))
+    Ok((
+        Client::new(&crate::cutover::setup_origin(url)?, proof.into())?,
+        scope.into(),
+    ))
 }
 
 pub async fn invite(client: &Client, owner: &str) -> Result<Value> {
@@ -48,7 +51,7 @@ pub fn account_link(client: &Client, owner: &str, info: Value, recovery: bool) -
     if info["owner"] != owner || !info["expires_at"].is_string() {
         return Err(bad_response());
     }
-    let link = member_link(&client.url, namespace, owner, proof, recovery)?;
+    let link = member_link(client.endpoint(), namespace, owner, proof, recovery)?;
     let target = if namespace == suprowire::DEFAULT_NAMESPACE {
         "SuproWire".to_owned()
     } else {

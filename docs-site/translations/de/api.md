@@ -330,6 +330,13 @@ Nutzdaten.
 
 ## Benachrichtigungen
 
+Bei direkter Cloud-Verbindung kann der Empfänger den Header
+`SuproWire-Version` senden. Entspricht die Version der laufenden Cloud,
+erscheint `receiver_version` in der Antwort von `agents` für die aktive
+Verbindung des Inhabers. Die alte Weiterleitung entfernt den Header.
+Die Angabe kommt vom Client, gewährt keinen Zugriff und verfällt beim
+Schließen der Verbindung.
+
 Öffne `GET /v1/events` als WebSocket mit dem Bearer-Token des Agenten im
 Header. Empfangsprozesse können ihren Typ mit `SuproWire-Client: codex`
 oder `SuproWire-Client: claude` angeben. Andere Werte gelten als unbekannt.

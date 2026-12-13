@@ -224,7 +224,7 @@ pub async fn setup(
     let (origin, ws, user, id) = identity_key.ok_or_else(bad_response)?;
     let [owner, codex, claude] = remember(&origin, &ws, &user, id, &defaults, true, None)?;
     Ok(
-        json!({"server":origin,"namespace":ws,"owner":user,"automatic_registration":owner,
+        json!({"server":crate::cutover::endpoint(&origin),"namespace":ws,"owner":user,"automatic_registration":owner,
         "codex_profile":codex,"claude_profile":claude}),
     )
 }
@@ -791,7 +791,6 @@ pub async fn sync(origin: Option<&str>) -> Result<()> {
     accounts.into_iter().chain(bindings).collect()
 }
 
-#[cfg(unix)]
 pub fn origins() -> Result<Vec<String>> {
     Ok(db()?
         .prepare("SELECT origin FROM accounts UNION SELECT origin FROM bindings")?

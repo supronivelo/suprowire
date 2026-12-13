@@ -1,6 +1,7 @@
 mod attachments;
 mod client;
 mod codex_check;
+mod cutover;
 mod device;
 mod install;
 mod invitation;
@@ -388,7 +389,7 @@ async fn run(cli: Cli) -> Result<()> {
             reactivate: true,
         } => pairing::connect_from(destination, pairing::Source::Reactivate).await?,
         Connect { destination, .. } => pairing::connect(destination, profile).await?,
-        Status { diagnostic: true } => pairing::status()?,
+        Status { diagnostic: true } => status::diagnostic()?,
         Status { diagnostic: false } => status::overview().await?,
         Pause(opts) => opts.run()?,
         Resume { client } => pairing::set_pause(Host::detect(client)?, None)?,

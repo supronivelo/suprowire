@@ -66,7 +66,7 @@ pub async fn invite(client: &Client, agent: &str) -> Result<Value> {
     if namespace != address.namespace || info["agent"] != agent || !info["expires_at"].is_string() {
         return Err(bad_response());
     }
-    let link = format!("{}/pair#v2/{agent}/{proof}", client.url);
+    let link = format!("{}/pair#v2/{agent}/{proof}", client.endpoint());
     let guide = invitation::GUIDE;
     let prompt = format!(
         "Pair this local project chat with {agent} using this single-use SuproWire link. Follow {guide} to install the verified client and plugin. Show the connection state.\n{link}"

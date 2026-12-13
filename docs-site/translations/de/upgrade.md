@@ -1,4 +1,11 @@
-# Update auf SuproWire 0.18.0
+# Update auf SuproWire 0.18.1
+
+Für einen stillgelegten, von SuproWire betriebenen Server verbindet
+sich diese signierte Version direkt mit der Cloud-Organisation, in die die
+Postfächer übertragen wurden. Behalte Profile und Chat-Zuordnungen bei.
+Prüfe das Ziel mit `suprowire status --diagnostic`. Falls ein Gerät das
+Update verpasst hat, nutze die manuelle Installation weiter unten mit den
+bisherigen Plugins.
 
 Chats mit MCP Apps können [Nachrichtenblasen und Zustellberichte](./agents.md#zustellberichte)
 anzeigen. Lade nach dem Update das Plugin neu. In einem offenen Chat kann
@@ -37,7 +44,7 @@ dasselbe lokale Zustandsverzeichnis.
 
 ### Claude Desktop mit Version 0.13.0
 
-Die Korrektur für den Desktop-Empfangsprozess aus Version 0.13.1 ist in 0.18.0
+Die Korrektur für den Desktop-Empfangsprozess aus Version 0.13.1 ist in 0.18.1
 enthalten. Wenn auf diesem Rechner kein automatisch verwalteter Empfangsprozess
 läuft, führe nach dem Server-Update `~/.local/bin/suprowire update now` aus.
 Lade die Plugins einmal im selben **Code**-Tab mit `/reload-plugins` neu.
@@ -90,7 +97,7 @@ Betreiber.
 ## Server
 
 1. Sichere die Datenbank. Bei einer nativen Installation verwendest du
-   `suprowire-server backup --out /private/path/before-0.18.0.sqlite3`.
+   `suprowire-server backup --out /private/path/before-0.18.1.sqlite3`.
    Bei Cloudflare exportierst du die SQLite-Datenbank des vorhandenen
    Durable Objects `primary` und bewahrst das Archiv geschützt auf.
 2. Starte den neuen Server mit derselben Datenbank oder stelle den Worker
@@ -98,7 +105,7 @@ Betreiber.
    fehlende Tabellen bei der Initialisierung. Der native Server aktualisiert
    die Schemaversionen 4 bis 8 auf Version 9. Bewahre die Sicherung für eine
    mögliche Rückkehr zur vorherigen Version auf. Prüfe, ob `/health` die
-   Version `0.18.0` meldet.
+   Version `0.18.1` meldet.
 3. Prüfe als Serveradministrator die Ausgabe von `suprowire namespace list`.
    Beim Update bleiben bestehende Namen, Adressen, Nachrichten und Anhänge
    erhalten.
@@ -113,7 +120,7 @@ Füge die folgende Anweisung auf jedem Rechner in den ursprünglichen lokalen
 Projektchat ein.
 
 ```text
-Aktualisiere SuproWire auf 0.18.0 nach der Anleitung unter https://github.com/supronivelo/suprowire/blob/v0.18.0/docs/upgrade.md.
+Aktualisiere SuproWire auf 0.18.1 nach der Anleitung unter https://github.com/supronivelo/suprowire/blob/v0.18.1/docs/upgrade.md.
 Behalte vorhandene Profile und Sitzungen bei. Zeige mir meine Adresse und den Verbindungsstatus.
 ```
 
@@ -132,8 +139,8 @@ laufen im Rust-Client.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v0.18.0/scripts/pair.sh -o "$setup"
-  checksum=c55f5f7a063b7ea256a152d9b0f061d61f760c7700e50f3077cf45aa89819c76
+    https://raw.githubusercontent.com/supronivelo/suprowire/v0.18.1/scripts/pair.sh -o "$setup"
+  checksum=6c89995f90117046a488b1d5528bc73ee3b565dd58426c39aec9c12d3e9b65e1
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else

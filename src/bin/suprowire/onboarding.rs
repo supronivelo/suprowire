@@ -1,6 +1,6 @@
 //! A local-only setup path. No owner action is part of the chat-facing MCP catalog.
 use crate::{
-    client::{Client, bad_response, origin},
+    client::{Client, bad_response},
     install,
     pairing::{self, Destination, Host},
     profile,
@@ -40,7 +40,7 @@ pub(crate) fn private_dir(url: &str) -> Result<PathBuf> {
     Ok(base.join("suprowire").join(&sha256(url)[..16]))
 }
 pub async fn onboard(mut opts: Onboard) -> Result<Value> {
-    let url = origin(&opts.url)?;
+    let url = crate::cutover::setup_origin(&opts.url)?;
     let host = Host::detect(opts.destination.client)?;
     host.session(None)?;
     let address = opts.destination.requested()?;
@@ -373,7 +373,7 @@ async fn chat_role(client: &Client, agent: &str, permission: Option<&str>) -> Re
         info = result;
     }
     Ok(
-        json!({"server":client.url,"agent":agent,"client":info["client"],"server_admin":info["server_admin"],"changed":info["changed"]}),
+        json!({"server":client.endpoint(),"agent":agent,"client":info["client"],"server_admin":info["server_admin"],"changed":info["changed"]}),
     )
 }
 

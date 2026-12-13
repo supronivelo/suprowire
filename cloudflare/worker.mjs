@@ -5,6 +5,8 @@ import compiled from "./pkg/core_bg.wasm";
 
 initSync({ module: compiled });
 const metadata = "suprowire-attachment";
+const receiverVersion = version();
+const receiverTag = "receiver:" + receiverVersion;
 const MiB = 1024 * 1024;
 
 function unavailable() {
@@ -47,6 +49,7 @@ export default {
 export class Mailbox extends DurableObject {
   constructor(ctx, env, managed = false) {
     super(ctx, env);
+    this.managed = managed === true;
     const sql = ctx.storage.sql;
     this.query = (statement, values) => {
       const cursor = sql.exec(statement, ...values);
@@ -60,7 +63,7 @@ export class Mailbox extends DurableObject {
                 part INTEGER NOT NULL, data BLOB NOT NULL,
                 PRIMARY KEY (image_id, part))`);
       // Hosted tenants provision identities through their control plane.
-      if (managed === true) return;
+      if (this.managed) return;
       // A deploy or object restart must never reset an existing owner's key.
       if (sql.exec("SELECT 1 FROM owners LIMIT 1").toArray().length) {
         // Upgrade the explicitly configured original administrator only. Never
@@ -128,14 +131,19 @@ export class Mailbox extends DurableObject {
         const result = tx(() => this.checkResult(JSON.parse(request(this.query, key, route, body)), route));
         if (route === "disable_member") this.closeRevoked();
         if (route === "agents") {
+          // The authenticated directory contains only this owner's agents.
           for (const agent of result.data.agents) {
+            if (!agent.active) continue;
             const tag = result.data.namespace + "/" + agent.agent;
-            const connected = this.ctx.getWebSockets(tag).some(ws => {
+            const connected = this.ctx.getWebSockets(tag).find(ws => {
               if (ws.readyState !== WebSocket.OPEN) return false;
               try { return subscriber(this.query, ws.deserializeAttachment()) === tag; }
               catch { return false; }
             });
-            if (connected && agent.active) agent.state = "online";
+            if (!connected) continue;
+            agent.state = "online";
+            if (this.managed && this.ctx.getTags(connected).includes(receiverTag))
+              agent.receiver_version = receiverVersion;
           }
         }
         this.hints(result);
@@ -189,7 +197,11 @@ export class Mailbox extends DurableObject {
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.storage.transactionSync(() => observe(this.query, key, req.headers.get("suprowire-client") ?? "unknown",
       req.headers.get("suprowire-pairing")));
-    this.ctx.acceptWebSocket(server, [tag]);
+    // Keep only a current-version match for the life of this event socket.
+    // The legacy forwarding alias omits the header. It grants no privileges.
+    const tags = [tag];
+    if (this.managed && req.headers.get("suprowire-version") === receiverVersion) tags.push(receiverTag);
+    this.ctx.acceptWebSocket(server, tags);
     server.serializeAttachment(key);
     server.send('{"type":"ready"}');
     return new Response(null, { status: 101, webSocket: client, headers });

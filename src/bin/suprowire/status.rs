@@ -108,6 +108,20 @@ async fn directory(account: &Value) -> Result<Value> {
     owner.call("agents", json!({})).await
 }
 
+/// Internal joins use the stable pin. Show the effective destination only at
+/// the CLI boundary, after computing receiver state from the original ledger.
+pub fn diagnostic() -> Result<Value> {
+    let mut result = pairing::status()?;
+    for group in ["accounts", "bindings"] {
+        for row in result[group].as_array_mut().unwrap() {
+            if let Some(url) = row["server"].as_str() {
+                row["server"] = json!(crate::cutover::endpoint(url));
+            }
+        }
+    }
+    Ok(result)
+}
+
 pub async fn overview() -> Result<Value> {
     // A failed refresh must not hide a different server's working receivers.
     let budget = Duration::from_secs(4);
