@@ -90,6 +90,13 @@ function handoffThreshold(height, viewport) {
   return .45 * Math.min(1, viewport / height);
 }
 
+// While the demo is below the visibility threshold the first click must play it.
+function handoffState(time, end, paused, canPlay) {
+  if (time === end) return { running: false, action: 'replay' };
+  if (canPlay && !paused) return { running: true, action: 'pause' };
+  return { running: false, action: time ? 'resume' : 'play' };
+}
+
 // Both desktop chats, code edits, tests and delivery checks share one timeline.
 // Without scripts the two conversations show the completed exchange.
 function animateHandoff() {
@@ -97,6 +104,10 @@ function animateHandoff() {
   const workspace = stage.querySelector('.workspace');
   const controls = stage.querySelector('.chapters');
   const toggle = stage.querySelector('#run-handoff');
+  const watch = document.querySelector('#watch');
+  const watchLabel = watch.querySelector('span');
+  const playLabel = watchLabel.textContent;
+  const narration = stage.querySelector('.narration');
   const announcement = stage.querySelector('.announcement');
   const chapters = [...controls.querySelectorAll('[data-start]')];
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -108,7 +119,7 @@ function animateHandoff() {
   let visible = false;
   let paused = false;
   let announce = false;
-  let previous, frame, lastCue;
+  let state, previous, frame, lastCue;
   const times = [...new Set(cues.flatMap(cue => [cue.start, cue.stop]).concat(end))].sort((a, b) => a - b);
 
   function draw() {
@@ -129,10 +140,12 @@ function animateHandoff() {
     for (const { element, start, stop } of cues) {
       element.toggleAttribute('hidden', time < start || time >= stop);
     }
-    const caption = stage.querySelector('.narration p:not([hidden])');
+    const caption = narration.querySelector('p:not([hidden])');
     if (caption) {
       workspace.dataset.view = caption.dataset.view;
       if (announce && announcement.textContent !== caption.textContent) {
+        // After manual interaction, expose only the live copy to screen readers.
+        narration.setAttribute('aria-hidden', 'true');
         announcement.textContent = caption.textContent;
       }
     }
@@ -148,13 +161,12 @@ function animateHandoff() {
 
   function playback() {
     cancelAnimationFrame(frame);
-    const running = !paused && time < end && visible && !document.hidden && !reduced.matches;
-    stage.classList.toggle('stopped', !running);
+    state = handoffState(time, end, paused, visible && !document.hidden && !reduced.matches);
+    stage.classList.toggle('stopped', !state.running);
     toggle.hidden = reduced.matches;
-    toggle.querySelector('use').setAttribute('href', time === end ? '#replay' : paused ? '#play' : '#pause');
-    toggle.querySelector('span').textContent = time === end ? ui.replay
-      : paused ? ui.resume : ui.pause;
-    if (running) {
+    toggle.querySelector('use').setAttribute('href', state.action === 'resume' ? '#play' : '#' + state.action);
+    toggle.querySelector('span').textContent = ui[state.action];
+    if (state.running) {
       previous = performance.now();
       frame = requestAnimationFrame(tick);
     }
@@ -167,7 +179,8 @@ function animateHandoff() {
     draw();
     playback();
   }
-  function restart() {
+  function configureMotion() {
+    watchLabel.textContent = reduced.matches ? ui.watchSteps : playLabel;
     seek(reduced.matches ? end : 0, false);
   }
   // Scrolling into the autoplay demo should never interrupt a screen reader.
@@ -178,12 +191,11 @@ function animateHandoff() {
   toggle.addEventListener('click', () => {
     announce = true;
     if (!visible) controls.scrollIntoView({ block: 'start' });
-    if (time === end) return restart();
-    seek(time, !paused);
+    seek(time === end ? 0 : time, state.running);
   });
-  document.querySelector('#watch').addEventListener('click', event => {
+  watch.addEventListener('click', event => {
     announce = true;
-    restart();
+    seek(reduced.matches ? Number(chapters[0].dataset.seek) : 0, reduced.matches);
     // Keep the final reply in view when the full introduction won't fit.
     const height = workspace.getBoundingClientRect().bottom - stage.getBoundingClientRect().top;
     if (height + parseFloat(getComputedStyle(stage).scrollMarginTop) > innerHeight) {
@@ -192,7 +204,7 @@ function animateHandoff() {
       controls.scrollIntoView({ block: 'start' });
     }
   });
-  reduced.addEventListener('change', restart);
+  reduced.addEventListener('change', configureMotion);
   document.addEventListener('visibilitychange', playback);
   let observer;
   function observeWorkspace() {
@@ -207,8 +219,7 @@ function animateHandoff() {
   window.addEventListener('resize', observeWorkspace);
   new ResizeObserver(observeWorkspace).observe(workspace);
   controls.hidden = false;
-  draw();
-  playback();
+  configureMotion();
 }
 animateHandoff();
 

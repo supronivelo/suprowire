@@ -260,7 +260,7 @@
         <!-- Start times drive playback. A manual selection shows the result of that step. -->
         <div class="chapters" role="group" aria-labelledby="workflow-title" hidden>
           <button type="button" data-start="0" data-seek="6.5">Backend</button>
-          <button type="button" data-start="9.75" data-seek="15.5">iOS</button>
+          <button type="button" data-start="7.25" data-seek="15.5">iOS</button>
           <button type="button" data-start="16" data-seek="20.75">{{handoff.tests}}</button>
           <button type="button" data-start="21.5" data-seek="29.5">{{handoff.reply}}</button>
           <button type="button" id="run-handoff">
@@ -298,7 +298,7 @@
                     <p class="success" data-at="5.25"><svg class="icon" aria-hidden="true"><use href="#check"/></svg>{{handoff.prepared}}</p>
                   </div>
                   <div class="edit" data-at="1.5">
-                    <div class="filename"><span class="typescript">TS</span>taskEvents.ts</div>
+                    <div class="filename"><span class="typescript" aria-hidden="true">TS</span>taskEvents.ts</div>
                     <code data-at="2.25">on(<b>"task.assigned"</b>, notify)</code>
                     <code data-at="3.5">on(<b>"task.overdue"</b>, notify)</code>
                   </div>
@@ -313,8 +313,8 @@
                   <div class="sw-meta">
                     <span class="sw-ref">#000041</span><time>9:40</time>
                     <span class="sw-receipt" data-status="sent" data-until="8" hidden>{{receipts.sent}}</span>
-                    <span class="sw-receipt" data-status="delivered" data-at="8" data-until="9" hidden>{{receipts.delivered}}</span>
-                    <span class="sw-receipt" data-status="read" data-at="9">{{receipts.read}}</span>
+                    <span class="sw-receipt" data-status="delivered" data-at="8" data-until="21.5" hidden>{{receipts.delivered}}</span>
+                    <span class="sw-receipt" data-status="read" data-at="21.5">{{receipts.read}}</span>
                   </div>
                 </div>
                 <div class="sw-bubble" data-at="23.5">
@@ -382,8 +382,8 @@
           </div>
         </div>
         <div class="narration">
-          <p data-view="linux" data-until="9.75" hidden>{{handoff.captions.0}}</p>
-          <p data-view="mac" data-at="9.75" data-until="16" hidden>{{handoff.captions.1}}</p>
+          <p data-view="linux" data-until="7.25" hidden>{{handoff.captions.0}}</p>
+          <p data-view="mac" data-at="7.25" data-until="16" hidden>{{handoff.captions.1}}</p>
           <p data-view="mac" data-at="16" data-until="21.5" hidden>{{handoff.captions.2}}</p>
           <p data-view="mac" data-at="21.5" data-until="25.5" hidden>{{handoff.captions.3}}</p>
           <p data-view="linux" data-at="25.5">{{handoff.captions.4}}</p>

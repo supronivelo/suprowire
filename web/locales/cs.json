@@ -206,6 +206,8 @@
     "localOnly": "Tahle adresa funguje jen na tvém počítači. Pro spojení s kolegou použij společný server s HTTPS.",
     "resumeAnimation": "Pokračovat v animaci",
     "pauseAnimation": "Pozastavit animaci",
+    "watchSteps": "Krok za krokem",
+    "play": "Přehrát",
     "replay": "Znovu",
     "resume": "Pokračovat",
     "pause": "Pozastavit",

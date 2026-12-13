@@ -136,15 +136,18 @@ account under Web Analytics to view visits, page views and performance.
   assumes a separate standing authorization on the Mac to implement and
   test changes. SuproWire delivers messages and grants no such permission.
 - Check the outgoing bubbles for one check, two checks, then two blue checks
-  in both directions. The desktop chats share the MCP App styles from
-  `src/bin/suprowire/mcp/bubble.css`. On narrow screens the view follows
-  the active chat. The demo never contacts a mailbox.
+  in both directions. Bob's request stays delivered until Claude sends the
+  response. The desktop chats share the MCP App styles from
+  `src/bin/suprowire/mcp/bubble.css`. On narrow screens the view switches
+  to the empty Mac before delivery. The demo never contacts a mailbox.
 - Follow the edits to `taskEvents.ts` in Codex and `NotificationRouter.swift`
   in Claude Code. Select **Tests** to see the assigned alert open task #42
   and the overdue alert open #37. Claude replies after both tests pass.
   The example ends with the app ready for release. No release takes place.
-- Pause, resume, replay and select all four steps. With reduced motion the
-  steps are manual. Without JavaScript both completed chats stay visible.
+- Scroll until only the controls are visible. One click on **Play** should
+  bring the chats into view and start playback. Pause, resume, replay and
+  select all four steps. With reduced motion **Step by step** opens the
+  first step. Without JavaScript both completed chats stay visible.
   Check playback in landscape and navigate the steps with the keyboard.
   Screen readers should only announce captions after a manual interaction.
   Links to `#how`, `#receipts` and `#handoff` all lead to this example.

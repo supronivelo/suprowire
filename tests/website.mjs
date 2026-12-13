@@ -182,6 +182,9 @@ for (const [lang, path] of Object.entries(routes)) {
     assert.match(linux, /codex-color.svg[^>]*>Codex/);
     assert.match(mac, /claude-color.svg[^>]*>Claude <span>Code/);
     assert.ok(linux.includes(handoff.prompt));
+    assert.ok(handoff.prompt.includes('alice/crm/ios'));
+    assert.match(linux, /class="typescript" aria-hidden="true"/);
+    for (const label of ['play', 'resume', 'pause', 'replay', 'watchSteps']) assert.ok(ui[label]);
     assert.doesNotMatch(mac, /class="instruction"/);
     assert.ok(mac.includes(handoff.empty));
     for (const field of ['backend', 'prepared']) assert.ok(linux.includes(handoff[field]));
@@ -289,11 +292,14 @@ test('the Mac learns about the feature on delivery and replies only after both t
   const testStep = Number(demo.match(/data-seek="([\d.]+)">Tests/)[1]);
   assert.ok(tests[1] <= testStep && testStep < at(mac, 'sw-bubble sw-out'));
 
-  // The phone follows one participant at a time. Stay on the sender through both blue checks.
+  // Narrow screens switch to the empty Mac before the request arrives.
   const views = [...demo.matchAll(/<p data-view="(\w+)"(?: data-at="([\d.]+)")?(?: data-until="([\d.]+)")?/g)];
   assert.equal(views[0][2], undefined);
   assert.equal(views.at(-1)[3], undefined);
   for (let i = 1; i < views.length; i++) assert.equal(views[i - 1][3], views[i][2]);
+  const firstMac = views.find(([, name]) => name === 'mac');
+  assert.ok(at(linux, 'sw-bubble sw-out') < Number(firstMac[2]) && Number(firstMac[2]) < arrival);
+  assert.ok(at(mac, 'agent-work') < Number(firstMac[3]));
   for (const [sender, recipient, view] of [[linux, mac, 'linux'], [mac, linux, 'mac']]) {
     const checks = [...sender.matchAll(/data-status="(\w+)"(?: data-at="([\d.]+)")?(?: data-until="([\d.]+)")?/g)];
     assert.deepEqual(checks.map(check => check[1]), ['sent', 'delivered', 'read']);
@@ -301,8 +307,11 @@ test('the Mac learns about the feature on delivery and replies only after both t
     assert.equal(sent[3], delivered[2]);
     assert.equal(delivered[3], read[2]);
     assert.equal(Number(delivered[2]), at(recipient, 'sw-bubble'));
+    assert.ok(Number(delivered[2]) < Number(read[2]));
+    // The automatic response marks the original request read when Claude replies.
+    if (sender === linux) assert.equal(Number(read[2]), at(mac, 'sw-bubble sw-out'));
     assert.ok(views.some(([, name, start, stop]) => name === view &&
-      Number(start ?? 0) <= at(sender, 'sw-bubble sw-out') && Number(stop) > Number(read[2])));
+      Number(start ?? 0) <= at(sender, 'sw-bubble sw-out') && Number(stop) > at(sender, 'sw-bubble sw-out')));
   }
 });
 
@@ -312,6 +321,22 @@ test('autoplay can start in a landscape viewport shorter than the chats', () => 
   const threshold = runInNewContext('(' + helper + ')');
   assert.equal(threshold(525, 844), .45);
   assert.equal(threshold(525, 200) * 525, 90);
+});
+
+test('one click starts the partly visible demo and only a running demo offers pause', () => {
+  const script = readFileSync('web/site.js', 'utf8');
+  const helper = script.match(/function handoffState\([\s\S]*?\n}/)[0];
+  const state = runInNewContext('(' + helper + ')');
+  const initial = state(0, 30, false, false);
+  assert.equal(initial.action, 'play');
+  assert.equal(initial.running, false);
+  // A click scrolls the controls into view and pauses only if already running.
+  const started = state(0, 30, initial.running, true);
+  assert.equal(started.action, 'pause');
+  assert.equal(started.running, true);
+  assert.equal(state(2, 30, started.running, true).action, 'resume');
+  assert.equal(state(2, 30, false, false).action, 'resume');
+  assert.equal(state(30, 30, false, true).action, 'replay');
 });
 
 // Run the actual early language selector with browser preferences and a simulated menu.
