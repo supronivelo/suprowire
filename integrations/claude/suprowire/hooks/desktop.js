@@ -28,8 +28,8 @@ async function drain($, receiver) {
       if (!notice || active !== receiver) continue
       if (await $.session.id() !== receiver.id) return
 
-      // The fixed prompt contains only a validated local delivery ID. The host
-      // attributes it to this plugin and applies its normal interruption policy.
+      // The quote is untrusted. Pass the prompt through unchanged and confirm
+      // only the separate generation and message ID returned by the local CLI.
       let accepted
       try {
         accepted = await $.prompt.submit({ text: notice.prompt })

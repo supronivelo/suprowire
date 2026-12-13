@@ -30,21 +30,11 @@ pub(super) fn by_generation(conn: &Connection, generation: &str) -> Result<Bindi
 
 /// Look up the destination from the local notice. A message UUID supplied
 /// by another chat or extracted from the body is never sufficient.
-pub fn notice(host: Host, meta: Option<&str>, mid: &str) -> Result<Binding> {
-    if !canonical_id(mid) {
-        return Err(Error::invalid("message ID"));
-    }
+pub fn notice(host: Host, meta: Option<&str>, id: &str) -> Result<(Binding, String)> {
     let session = host.session(meta)?;
     let conn = db()?;
-    let generation = conn
-        .query_row(
-            "SELECT generation FROM notice_targets WHERE host=? AND session=? AND mid=?",
-            params![host.key(), session, mid],
-            |r| r.get::<_, String>(0),
-        )
-        .optional()?
-        .ok_or_else(denied)?;
-    by_generation(&conn, &generation)
+    let (generation, mid) = super::notice::lookup(&conn, host, &session, id)?.ok_or_else(denied)?;
+    Ok((by_generation(&conn, &generation)?, mid))
 }
 
 pub(super) fn project_sender(
@@ -192,7 +182,8 @@ pub async fn resolve(
 ) -> Result<Sender> {
     if tool == "resolve"
         && let Some(id) = args["message_id"].as_str()
-        && let Ok(binding) = notice(host, meta, id)
+        && canonical_id(id)
+        && let Ok((binding, _)) = notice(host, meta, id)
     {
         return Ok(Sender {
             binding,
@@ -203,8 +194,10 @@ pub async fn resolve(
         let id = args["message_id"]
             .as_str()
             .ok_or_else(|| Error::invalid("message ID"))?;
+        let (binding, mid) = notice(host, meta, id)?;
+        args["message_id"] = json!(mid);
         return Ok(Sender {
-            binding: notice(host, meta, id)?,
+            binding,
             work: None,
         });
     }
@@ -631,7 +624,7 @@ pub fn pending_claude(conn: &Connection, session: &str) -> Result<Option<(String
 
 /// Each Claude monitor can drain only its own session. The monitor holding
 /// the mailbox socket may belong to a different chat in the same project.
-pub fn wake_claude(
+pub async fn wake_claude(
     conn: &Connection,
     session: &str,
     desktop: bool,
@@ -652,6 +645,11 @@ pub fn wake_claude(
         }
         return Ok(());
     }
+    let Some(prompt) =
+        super::notice::pending(&generation, &mid, Host::Claude, session, false).await?
+    else {
+        return Ok(());
+    };
     let claimed = conn.execute(
         "UPDATE notices SET desktop_pending=0 WHERE generation=? AND mid=? AND desktop_pending=1
          AND EXISTS(SELECT 1 FROM notice_targets WHERE generation=notices.generation
@@ -660,7 +658,7 @@ pub fn wake_claude(
     )?;
     if claimed == 1 {
         let mut out = std::io::stdout().lock();
-        writeln!(out, "{}", crate::receiver::paired_notice(&mid))?;
+        writeln!(out, "{prompt}")?;
         out.flush()?;
     }
     Ok(())

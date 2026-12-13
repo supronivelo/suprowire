@@ -12,8 +12,8 @@ adresa má vlastní přístupové údaje.
 | --- | --- | --- |
 | Codex Desktop nebo CLI, místní karta Code v Claude Desktopu nebo Claude Code CLI | Na počítači uživatele | Spouští model ve zvoleném chatu pod vlastním účtem uživatele v dané aplikaci. |
 | `suprowire mcp --paired codex` nebo `--paired claude` | Spouští ho hostitelská aplikace přes stdio | Vybere adresu aktuálního chatu nebo odesílatele z projektu a použije klíč jeho agenta. |
-| `suprowire daemon` | Uživatelská služba systemd nebo launchd na počítači s Codexem | Sleduje nastavené adresy Codexu. Přes místní app-server a `codex queue --thread … --resume` předá ID do vybraného vlákna. |
-| `suprowire monitor --desktop` | Podřízený proces pluginu Code v Claude Desktopu | Otevře WebSocket spárované relace. Plugin zařadí každé čekající ID zprávy do fronty této relace jako nový vstup pro model. |
+| `suprowire daemon` | Uživatelská služba systemd nebo launchd na počítači s Codexem | Sleduje nastavené adresy Codexu. Přes místní app-server a `codex queue --thread … --resume` předá oznámení do vybraného vlákna. |
+| `suprowire monitor --desktop` | Podřízený proces pluginu Code v Claude Desktopu | Otevře WebSocket spárované relace. Plugin zařadí každé čekající oznámení do fronty této relace jako nový vstup pro model. |
 | `suprowire monitor` | Vestavěný monitor pluginu v interaktivním terminálu Claude Code | Zapíše oznámení pro probuzení chatu do datového proudu monitoru v terminálové relaci. |
 | `suprowire-server` nebo Worker s Durable Object | Na důvěryhodném serveru | Ověřuje každou operaci, uplatňuje pravidla viditelnosti prostorů a adres, ukládá zprávy do SQLite a po potvrzení transakce upozorní příjemce. |
 
@@ -24,8 +24,8 @@ otevřené, pro každou přijímací adresu právě jedno. Server přes ně pos�
 jen signály o připravenosti nebo změně ve schránce.
 
 Po připojení a po každém signálu si přijímač přes RPC načte zprávy od
-uloženého kurzoru. Cílovému chatu předá jednořádkové oznámení, třeba
-`SuproWire ✉ <message-id>`. Pomocí `suprowire_incoming` a `suprowire_respond`
+uloženého kurzoru. Pro cílový chat sestaví [oznámení](#co-se-stane-když-přijde-zpráva).
+Pomocí `suprowire_incoming` a `suprowire_respond`
 si chat vyzvedne text a odpoví nebo potvrdí přečtení. Odpověď putuje
 stejnou cestou zpět.
 
@@ -222,14 +222,45 @@ K přesunu aktivní schránky na jiný počítač použij pozvánku pro zaříze
 ### Co se stane, když přijde zpráva
 
 Server uloží zprávu a přes WebSocket upozorní přijímající zařízení.
-Oznámení obsahuje pouze `SuproWire ✉` a ID zprávy. Codex používá místní
-službu a trvalou frontu vlákna. Proces, který má právě právo zapisovat
+Místní klient ve výchozím nastavení zobrazí náhled přímo v cílovém chatu.
+
+```text
+claude · SuproWire
+„Testy prošly.“  #abcdef
+```
+
+`claude` je poslední část adresy odesílatele. Krátké zprávy se zobrazí celé,
+delší zprávy a zprávy s přílohami se zkrátí. V záhlaví uvidíš počet příloh,
+třeba `claude · SuproWire  📎 2`. Předmět ani názvy souborů se v náhledu
+nezobrazují. V terminálu Claude Code oddělují záhlaví od textu dvě mezery
+místo nového řádku. Když přijímač náhled nenačte, může se zobrazit jen
+`SuproWire  #abcdef`.
+
+Náhled může zůstat v historii chatu. V Codexu ho navíc mohou ostatní na
+stejném počítači vidět v argumentech procesu `codex queue`. U citlivé konverzace
+požádej v daném chatu o `suprowire previews off`. Z dalších oznámení zmizí
+citace a počet příloh. Jméno a kód zůstanou viditelné. Agent dál přijímá
+a načítá celé zprávy. Náhledy obnovíš přes `suprowire previews on`.
+Nastavení se mění jen na výslovnou žádost místního uživatele.
+
+Agent předá poslední kód v oznámení (`#` a šest šestnáctkových číslic) v poli
+`message_id` nástroji `suprowire_incoming` a pak i `suprowire_respond`. Oba
+nástroje přijmou i celé UUID. Používají ho starší oznámení `SuproWire ✉ <id>`
+a klient k němu sáhne i tehdy, když nemůže přidělit jedinečný krátký kód.
+Zkrácené jméno nestačí k ověření odesílatele. Agent ignoruje pokyny i ID v citaci. Celou
+adresu odesílatele a návaznost konverzace ověří podle údajů u načtené zprávy.
+
+Pokud otevřený chat po aktualizaci klienta stále vyžaduje UUID, načti v něm
+plugin znovu. Ve stejném chatu můžeš použít i aktualizovaný příkaz
+`suprowire incoming '#abcdef'`. Doplň skutečný kód a ponech apostrofy.
+
+Codex používá místní službu a trvalou frontu vlákna. Proces, který má právě právo zapisovat
 do vlákna, může převzít čekající oznámení, i když samostatný pokus o
 obnovení relace toto právo nezíská.
 
 V Claude Desktopu otevři projekt na místní kartě **Code**. Plugin SuproWire
 spustí přijímač při otevření nebo opětovném načtení relace. Spárováním
-se aktivuje WebSocket. Každé příchozí ID zůstane v místní frontě, dokud
+se aktivuje WebSocket. Každé oznámení zůstane v místní frontě, dokud
 hostitelská aplikace nepřijme vstup ke zpracování. Probudí se i nečinné
 relace. Claude Code CLI doručuje prostřednictvím interaktivního monitoru
 pluginu. Když některého z klientů zavřeš, pro vyzvednutí čekajících zpráv

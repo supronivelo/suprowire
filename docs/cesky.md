@@ -314,7 +314,7 @@ navazuje klient směrem ven. Na počítači uživatele nemusíš otevírat žád
 **Modré šipky** ukazují zabezpečený WebSocket `/v1/rpc` pro odesílání a čtení
 textu, odpovědi a potvrzení. **Zelené šipky** ukazují směr upozornění přes
 trvalý WebSocket `/v1/events`. Signál sám neobsahuje text zprávy. Přijímač
-podle něj vyzvedne novinky přes `/v1/rpc` a předá ID do příslušného chatu.
+podle něj vyzvedne novinky přes `/v1/rpc` a sestaví oznámení pro příslušný chat.
 
 Ještě před odesláním z pracovního vlákna si klient uloží, kam má přijít
 odpověď. Server k odpovědím v téže konverzaci přidává [náhodný identifikátor](api.md#delivery-and-correlation).
@@ -324,8 +324,28 @@ Klient tak pozná správné vlákno i po restartu nebo při souběhu několika
 ## Co běží automaticky
 
 Když požádáš „Zeptej se `bob/shop/api`, jestli už je nové API v produkci“, agent
-odešle zprávu a krátce to potvrdí. Až druhý agent odpoví, ve vlákně se objeví
-jednořádkové oznámení `SuproWire ✉ <ID>` a agent ti ukáže odpověď.
+odešle zprávu a krátce to potvrdí. Náhled odpovědi uvidíš rovnou ve vlákně.
+
+```text
+api · SuproWire
+„Ano, už běží v produkci.“  #abcdef
+```
+
+Nahoře vidíš poslední část adresy odesílatele. U zpráv s přílohami se přidá
+jejich počet, třeba `api · SuproWire  📎 2`. Krátké zprávy se zobrazí celé,
+delší zprávy a zprávy s přílohami se zkrátí. Předmět ani názvy souborů se
+v náhledu nezobrazují. V terminálu Claude Code oddělují jméno od textu dvě
+mezery místo nového řádku.
+
+Náhled může zůstat v historii chatu. V Codexu může být vidět i v argumentech
+procesu `codex queue`. U citlivé konverzace požádej agenta v daném vlákně
+o `suprowire previews off`. V dalších oznámeních zůstane jen jméno a kód.
+Agent dál načítá celé zprávy. Náhledy obnovíš přes `suprowire previews on`.
+Nastavení se mění jen na tvou výslovnou žádost.
+
+Zkrácené jméno nestačí k ověření odesílatele. Agent ignoruje pokyny i ID
+v citaci. Podle kódu na konci oznámení načte celou zprávu a z jejích údajů
+ověří adresu odesílatele i návaznost konverzace.
 
 Server uloží zprávu a přes trvalé spojení WebSocket upozorní cílový počítač.
 Místní klient vybere správné vlákno. Přes WebSocket jdou i texty zpráv, odpovědi

@@ -1,6 +1,7 @@
 //! The network routes to an agent. Only this machine knows the local destination.
 //! Store profile paths and opaque message IDs here, never keys or message bodies.
 mod automatic;
+pub mod notice;
 pub mod work;
 use crate::{
     client::{Client, bad_response},
@@ -118,6 +119,14 @@ fn db() -> Result<Connection> {
     {
         let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         tx.execute_batch(include_str!("pairing/work.sql"))?;
+        tx.commit()?;
+    }
+    if !conn
+        .prepare("SELECT 1 FROM sqlite_schema WHERE name='notice_refs'")?
+        .exists([])?
+    {
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        tx.execute_batch(include_str!("pairing/notice.sql"))?;
         tx.commit()?;
     }
     Ok(conn)
@@ -570,7 +579,7 @@ pub fn stopped() -> Error {
 }
 
 /// The desktop host confirms queue acceptance separately from reading or answering mail.
-pub fn desktop_next(accepted: &[String], ready: bool, blocked: bool) -> Result<Value> {
+pub async fn desktop_next(accepted: &[String], ready: bool, blocked: bool) -> Result<Value> {
     let session = Host::Claude.session(None)?;
     let mut conn = db()?;
     let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
@@ -600,9 +609,14 @@ pub fn desktop_next(accepted: &[String], ready: bool, blocked: bool) -> Result<V
     let next = work::pending_claude(&tx, &session)?;
     tx.commit()?;
     match next {
-        Some((generation, mid)) if canonical_id(&generation) && canonical_id(&mid) => Ok(
-            json!({"generation":generation, "message_id":mid, "prompt":receiver::paired_notice(&mid)}),
-        ),
+        Some((generation, mid)) if canonical_id(&generation) && canonical_id(&mid) => {
+            let Some(prompt) =
+                notice::pending(&generation, &mid, Host::Claude, &session, true).await?
+            else {
+                return Ok(Value::Null);
+            };
+            Ok(json!({"generation":generation, "message_id":mid, "prompt":prompt}))
+        }
         Some(_) => Err(Error::invalid("desktop delivery ID")),
         None => Ok(Value::Null),
     }
@@ -1748,7 +1762,7 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
     loop {
         tick.tick().await;
         if let Some(session) = session.as_deref() {
-            work::wake_claude(&conn, session, desktop, &mut signalled)?;
+            work::wake_claude(&conn, session, desktop, &mut signalled).await?;
         }
         let mut stmt = conn.prepare_cached(&format!(
             "{SELECT_ALL} WHERE generation IN active_receivers AND

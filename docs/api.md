@@ -269,6 +269,11 @@ A lost notification cannot delete mail. Multiple receivers on different
 machines do not share local delivery progress. Handle uncertain downstream
 delivery separately from HTTP send idempotency.
 
+The paired receiver builds the [chat preview](agents.md#what-happens-on-arrival)
+locally. Only the paired MCP tools `suprowire_incoming` and `suprowire_respond`
+accept the notice's final code (for example `#abcdef`) or the original UUID in
+`message_id`. Use the full message ID in server requests.
+
 ## Membership invitations
 
 A namespace administrator calls `POST /v1/invite` with `{"owner":"bob"}`.

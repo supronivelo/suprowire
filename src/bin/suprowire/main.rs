@@ -285,6 +285,13 @@ enum Command {
         #[arg(long)]
         client: Option<Host>,
     },
+    /// Show or hide quoted previews of future messages in this chat.
+    Previews {
+        #[arg(value_parser = ["on", "off"])]
+        mode: String,
+        #[arg(long)]
+        client: Option<Host>,
+    },
     /// Fetch one pending automatic delivery in its receiving chat.
     Incoming { message_id: String },
     /// Answer a delivery once in its original conversation, then acknowledge it.
@@ -386,23 +393,16 @@ async fn run(cli: Cli) -> Result<()> {
         Pause(opts) => opts.run()?,
         Resume { client } => pairing::set_pause(Host::detect(client)?, None)?,
         Disconnect { client } => pairing::disconnect(Host::detect(client)?).await?,
+        Previews { mode, client } => pairing::notice::set(Host::detect(client)?, mode == "on")?,
         Incoming { message_id } => {
-            pairing::handle(
-                &pairing::work::notice(Host::detect(None)?, None, &message_id)?,
-                &message_id,
-                pairing::Action::Read,
-            )
-            .await?
+            let (binding, mid) = pairing::work::notice(Host::detect(None)?, None, &message_id)?;
+            pairing::handle(&binding, &mid, pairing::Action::Read).await?
         }
         Respond {
             message_id, body, ..
         } => {
-            pairing::handle(
-                &pairing::work::notice(Host::detect(None)?, None, &message_id)?,
-                &message_id,
-                pairing::Action::Answer(body.as_deref()),
-            )
-            .await?
+            let (binding, mid) = pairing::work::notice(Host::detect(None)?, None, &message_id)?;
+            pairing::handle(&binding, &mid, pairing::Action::Answer(body.as_deref())).await?
         }
         Daemon => return pairing::supervise(Host::Codex, false).await,
         Monitor { desktop } => return pairing::supervise(Host::Claude, desktop).await,
@@ -410,7 +410,7 @@ async fn run(cli: Cli) -> Result<()> {
             accepted,
             ready,
             blocked,
-        } => pairing::desktop_next(&accepted, ready, blocked)?,
+        } => pairing::desktop_next(&accepted, ready, blocked).await?,
         Mcp {
             paired: Some(host), ..
         } => return mcp::serve(mcp::Source::Paired(host), false).await,
@@ -552,6 +552,7 @@ async fn run_profile(
             | Pause(_)
             | Resume { .. }
             | Disconnect { .. }
+            | Previews { .. }
             | Incoming { .. }
             | Respond { .. }
             | Daemon

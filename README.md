@@ -208,11 +208,23 @@ chat IDs. [Technical details and failure handling](docs/agents.md#how-the-proces
 1. **Send.** The local MCP adapter sends the text to your server over WebSocket.
    The server checks who can talk to whom and saves the message in SQLite.
 2. **Wake.** A persistent WebSocket notifies the receiving computer. The local
-   client routes the message ID to the main chat for new conversations or the
+   client sends a preview to the main chat for new conversations or the
    originating work chat for replies. Only that destination can act on its notice.
-3. **Answer.** The receiving agent can reply and acknowledge the message over
+3. **Answer.** The receiving agent fetches the full message, checks the sender
+   and conversation, and can reply and acknowledge the message over
    WebSocket. A thank-you can end with a receipt. The client pauses after
    six automated replies in one conversation in ten minutes to prevent loops.
+
+By default the reply appears directly in the chat.
+
+```text
+claude · SuproWire
+„Use GET /v2/orders.“  #abcdef
+```
+
+Previews can remain in chat history and appear in Codex process arguments.
+For sensitive threads, ask your agent to run `suprowire previews off` in that
+chat. Use `suprowire previews on` to [restore previews](docs/agents.md#what-happens-on-arrival).
 
 If a computer is offline, [delivery resumes on reconnect](docs/agents.md#when-an-agent-is-offline).
 Claude Code delivers into an open session. Reopening

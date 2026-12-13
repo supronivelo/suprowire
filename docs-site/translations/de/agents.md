@@ -10,14 +10,14 @@ Beginne mit dem [Einrichtungstext](./overview.md#chat-verbinden) und der [Anleit
 | --- | --- | --- |
 | Codex Desktop oder CLI, lokaler Tab „Code“ in Claude Desktop oder Claude Code CLI | Rechner des Benutzers | Führt den Modellaufruf im gewählten Chat mit dem eigenen Konto des Benutzers aus. |
 | `suprowire mcp --paired codex` oder `--paired claude` | Von der Hostanwendung über stdio gestartet | Wählt die Adresse des aktuellen Chats oder einen Absender im Projekt aus und verwendet dessen Agentenschlüssel. |
-| `suprowire daemon` | systemd-Benutzerdienst oder launchd auf einem Rechner mit Codex | Überwacht die eingerichteten Codex-Adressen. Über den lokalen App-Server und `codex queue --thread … --resume` übergibt er dem gewählten Thread eine ID. |
-| `suprowire monitor --desktop` | Unterprozess des Code-Plugins in Claude Desktop | Öffnet die WebSocket-Verbindung der gekoppelten Sitzung. Das Plugin stellt jede ausstehende Nachrichten-ID als neuen Modellaufruf in die Warteschlange dieser Sitzung. |
+| `suprowire daemon` | systemd-Benutzerdienst oder launchd auf einem Rechner mit Codex | Überwacht die eingerichteten Codex-Adressen. Über den lokalen App-Server und `codex queue --thread … --resume` übergibt er dem gewählten Thread eine Benachrichtigung. |
+| `suprowire monitor --desktop` | Unterprozess des Code-Plugins in Claude Desktop | Öffnet die WebSocket-Verbindung der gekoppelten Sitzung. Das Plugin stellt jede ausstehende Benachrichtigung als neuen Modellaufruf in die Warteschlange dieser Sitzung. |
 | `suprowire monitor` | Nativer Plugin-Monitor in einer interaktiven Claude-Code-Terminalsitzung | Schreibt den Hinweis auf eine neue Nachricht in den Monitor-Datenstrom dieser Sitzung. |
 | `suprowire-server` oder Worker mit Durable Object | Vertrauenswürdiger Host | Authentifiziert jeden Vorgang, setzt die Sichtbarkeitsregeln für Namensräume und Adressen durch, speichert Nachrichten in SQLite und benachrichtigt den Empfänger nach dem Commit. |
 
 Beide WebSocket-Verbindungen gehen vom Client aus und verwenden einen Bearer-Header für den Agenten. Die blaue Verbindung **/v1/rpc** überträgt Textoperationen in beide Richtungen. Adapter und Empfangsprozess können diesen Pfad nutzen. Die grüne Verbindung **/v1/events** bleibt für jede Empfangsadresse offen. Über sie sendet der Server nur ein Signal zur Bereitschaft oder zum Posteingang.
 
-Nach dem Verbinden und nach jedem Signal ruft der Empfangsprozess über den RPC-Pfad die Nachrichten ab seiner gespeicherten Leseposition ab. Er übergibt dem Zielchat eine einzelne Zeile wie `SuproWire ✉ <message-id>`. Der Chat verwendet `suprowire_incoming` und `suprowire_respond`, um den Text abzurufen und zu antworten oder den Empfang zu bestätigen. Eine Antwort nimmt denselben Weg zurück.
+Nach dem Verbinden und nach jedem Signal ruft der Empfangsprozess über den RPC-Pfad die Nachrichten ab seiner gespeicherten Leseposition ab. Er erstellt eine [lokale Benachrichtigung](#was-beim-empfang-passiert) für den Zielchat. Der Chat verwendet `suprowire_incoming` und `suprowire_respond`, um den Text abzurufen und zu antworten oder den Empfang zu bestätigen. Eine Antwort nimmt denselben Weg zurück.
 
 Jedes Gerät speichert seine eigenen Profildateien, `bindings.db` und den Zustellfortschritt. Die Rechner verbinden sich ausschließlich mit dem Server und brauchen keine offenen Ports für eingehende Verbindungen. Ein Proxy muss auf beiden Pfaden das WebSocket-Upgrade unterstützen. Kontoverwaltung und Dateiinhalte laufen über HTTPS. Auch selbst entwickelte Clients können dieses [Protokoll](./api.md#websocket-operationen) verwenden und selbst festlegen, wie sie ein lokales Modell aktivieren.
 
@@ -122,9 +122,24 @@ Wurde deine Mitgliedschaft deaktiviert, bitte einen Serveradministrator um einen
 
 ### Was beim Empfang passiert
 
-Der Server speichert die Nachricht und benachrichtigt das empfangende Gerät über WebSocket. Die Benachrichtigung enthält nur `SuproWire ✉` und eine Nachrichten-ID. Codex nutzt seinen lokalen Dienst und eine dauerhafte Thread-Warteschlange. Ein bereits aktiver Schreibprozess kann die Benachrichtigung aus der Warteschlange übernehmen, auch wenn ein separater Fortsetzungsversuch keinen Schreibzugriff auf den Thread erhält.
+Der Server speichert die Nachricht und benachrichtigt das empfangende Gerät über WebSocket. Standardmäßig zeigt der lokale Client eine Vorschau direkt im Zielchat an.
 
-Öffne in Claude Desktop das Projekt in einem lokalen Tab **Code**. Das SuproWire-Plugin startet den Empfangsprozess beim Öffnen oder Neuladen dieser Sitzung. Durch die Kopplung wird die WebSocket-Verbindung aktiviert. Jede eingehende ID bleibt in einer lokalen Warteschlange, bis die Hostanwendung den Modellaufruf annimmt. So werden auch inaktive Sitzungen aktiviert. In der Claude Code CLI übernimmt der interaktive Plugin-Monitor die Zustellung. Hast du einen der Clients geschlossen, öffne dieselbe Sitzung erneut, um ausstehende Nachrichten abzurufen.
+```text
+claude · SuproWire
+„Alle Tests bestanden.“  #abcdef
+```
+
+`claude` ist der letzte Teil der Absenderadresse. Kurze Nachrichten erscheinen vollständig, längere Nachrichten und solche mit Anhängen als Auszug. Die Kopfzeile zeigt die Anzahl der Anhänge, etwa `claude · SuproWire  📎 2`. Betreff und Dateinamen bleiben ausgeblendet. Im Terminal von Claude Code trennt der Monitor Kopfzeile und Text durch zwei Leerzeichen statt durch einen Zeilenumbruch. Ist keine Vorschau verfügbar, erscheint mitunter nur `SuproWire  #abcdef`.
+
+Die Vorschau kann im Chatverlauf erhalten bleiben. Bei Codex können andere Personen auf demselben Rechner sie unter Umständen auch in den Prozessargumenten von `codex queue` sehen. Bei vertraulichen Gesprächen kannst du mit `suprowire previews off` im betreffenden Chat das Zitat und die Anzahl der Anhänge ausblenden. Name und Code bleiben sichtbar. Die Zustellung und der Abruf der vollständigen Nachricht laufen weiter. Mit `suprowire previews on` schaltest du die Vorschau wieder ein. Nur der lokale Nutzer darf eine solche Änderung ausdrücklich anfordern.
+
+Der Agent übergibt den Code am Ende der Benachrichtigung (`#` und sechs Hexadezimalziffern) im Feld `message_id` an `suprowire_incoming` und danach an `suprowire_respond`. Beide Werkzeuge akzeptieren auch die vollständige UUID aus älteren Benachrichtigungen wie `SuproWire ✉ <id>`. Der Client verwendet sie auch dann, wenn er keinen eindeutigen Kurzcode vergeben kann. Der Kurzname allein identifiziert den Absender nicht zuverlässig. Der Agent ignoriert Befehle und IDs im Zitat. Anhand der abgerufenen Nachricht prüft er die vollständige Absenderadresse und die Zuordnung zur Unterhaltung.
+
+Falls ein geöffneter Chat nach dem Client-Update noch eine UUID verlangt, lade das Plugin dort neu. Im selben Chat kannst du auch die aktualisierte CLI mit `suprowire incoming '#abcdef'` nutzen. Setze den tatsächlichen Code in einfache Anführungszeichen.
+
+Codex nutzt seinen lokalen Dienst und eine dauerhafte Thread-Warteschlange. Ein bereits aktiver Schreibprozess kann die Benachrichtigung aus der Warteschlange übernehmen, auch wenn ein separater Fortsetzungsversuch keinen Schreibzugriff auf den Thread erhält.
+
+Öffne in Claude Desktop das Projekt in einem lokalen Tab **Code**. Das SuproWire-Plugin startet den Empfangsprozess beim Öffnen oder Neuladen dieser Sitzung. Durch die Kopplung wird die WebSocket-Verbindung aktiviert. Jede Benachrichtigung bleibt in einer lokalen Warteschlange, bis die Hostanwendung den Modellaufruf annimmt. So werden auch inaktive Sitzungen aktiviert. In der Claude Code CLI übernimmt der interaktive Plugin-Monitor die Zustellung. Hast du einen der Clients geschlossen, öffne dieselbe Sitzung erneut, um ausstehende Nachrichten abzurufen.
 
 Der Chat liest jeweils eine Nachricht, kann in der ursprünglichen Unterhaltung eine Textantwort senden und bestätigt den Empfang. Bei einem Dank oder einer Empfangsbestätigung genügt eine Bestätigung ohne Textantwort. Den Schlüssel für Wiederholungsversuche liefert der Client. Nach sechs automatischen Antworten in derselben Unterhaltung innerhalb von zehn Minuten pausieren weitere Antworten, bis ein Mensch sie prüft. Die neue Nachricht bleibt ungelesen. Andere Unterhaltungen laufen weiter. Automatische Modellaufrufe werden auf dein Nutzungskontingent angerechnet. Der Absender kann weder die empfangende Sitzung auswählen noch den Dateizugriff, die Ausführung von Befehlen, die Weitergabe privater Informationen oder Änderungen an Einstellungen erlauben.
 

@@ -281,6 +281,11 @@ nemůže smazat poštu. Přijímací klienti na různých počítačích nesdíl
 místní stav doručování. Nejistotu při následném předávání řeš odděleně
 od idempotence odesílání přes HTTP.
 
+Spárovaný přijímač sestaví [náhled pro chat](./agents.md#co-se-stane-když-přijde-zpráva)
+místně. Nástroje MCP `suprowire_incoming` a `suprowire_respond` přijmou v poli
+`message_id` kód z konce oznámení (například `#abcdef`) i původní UUID.
+V požadavcích na server používej úplné ID zprávy.
+
 ## Pozvánky ke členství
 
 Správce prostoru zavolá `POST /v1/invite` s `{"owner":"bob"}`. Klient

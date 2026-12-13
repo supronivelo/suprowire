@@ -3,7 +3,7 @@ use crate::{
     client::{Client, bad_response},
     mcp::Output,
     pairing::{
-        Binding, Host,
+        Binding, Host, notice as paired,
         work::{self, Destination},
     },
 };
@@ -211,7 +211,7 @@ impl Ledger {
         tid: &str,
         seq: i64,
     ) -> Result<bool> {
-        if let Target::Paired {
+        let content = if let Target::Paired {
             binding, output, ..
         } = target
         {
@@ -227,7 +227,7 @@ impl Ledger {
                 Destination::Main => match output {
                     PairedOutput::Desktop | PairedOutput::Spool => {
                         binding.record(mid, tid, seq, true)?;
-                        return target.deliver(mid, tid).await;
+                        return target.deliver(mid, tid, "").await;
                     }
                     PairedOutput::Codex(program) => {
                         #[cfg(unix)]
@@ -237,16 +237,20 @@ impl Ledger {
                 },
             }
             binding.record(mid, tid, seq, false)?;
-        } else if item.get("return_id").is_some() {
-            return Ok(false);
-        }
+            paired::direct(binding, mid, item)?
+        } else {
+            if item.get("return_id").is_some() {
+                return Ok(false);
+            }
+            notice(mid, tid)?
+        };
 
         // Persist uncertainty before crossing a non-idempotent process boundary.
         self.db.execute(
             "UPDATE progress SET pending_id=?,pending_seq=? WHERE id=1",
             params![mid, seq],
         )?;
-        let result = target.deliver(mid, tid).await;
+        let result = target.deliver(mid, tid, &content).await;
         if result.is_err() {
             self.cursor()?;
         }
@@ -331,10 +335,6 @@ pub enum Target {
     },
 }
 
-pub fn paired_notice(mid: &str) -> String {
-    format!("SuproWire ✉ {mid}")
-}
-
 pub fn desktop_signal() -> Result<()> {
     use std::io::Write;
     let mut out = std::io::stdout().lock();
@@ -352,26 +352,24 @@ impl Target {
     }
 
     /// True only for a host-confirmed handoff. Pipes and wake-up signals do not count.
-    async fn deliver(&self, mid: &str, tid: &str) -> Result<bool> {
+    async fn deliver(&self, mid: &str, tid: &str, content: &str) -> Result<bool> {
         match self {
             Self::Channel(output) => {
                 output
                     .emit(
                         json!({"jsonrpc":"2.0","method":"notifications/claude/channel",
-                            "params":{"content":notice(mid, tid)?,"meta":{"message_id":mid,"thread_id":tid}}}),
+                            "params":{"content":content,"meta":{"message_id":mid,"thread_id":tid}}}),
                     )
                     .await?;
                 Ok(false)
             }
-            Self::Codex { program, session } => {
-                queue(program, session, &notice(mid, tid)?, false).await
-            }
+            Self::Codex { program, session } => queue(program, session, content, false).await,
             Self::Paired {
                 binding,
                 output: PairedOutput::Codex(program),
                 ..
             } => {
-                let confirmed = queue(program, &binding.session, &paired_notice(mid), true).await?;
+                let confirmed = queue(program, &binding.session, content, true).await?;
                 let _ = binding.route(if confirmed {
                     "queue_ready"
                 } else {
@@ -398,7 +396,7 @@ impl Target {
             } => {
                 use std::io::Write;
                 let mut out = std::io::stdout().lock();
-                writeln!(out, "{}", paired_notice(mid))?;
+                writeln!(out, "{content}")?;
                 out.flush()?;
                 Ok(false)
             }
@@ -469,10 +467,15 @@ pub async fn deliver_work(binding: &Binding, mid: &str, session: &str) -> Result
     #[cfg(unix)]
     let _delivery = crate::updates::HANDOFF.read().await;
     let _guard = work_lock(session)?;
+    let Some(content) =
+        paired::pending(&binding.generation, mid, Host::Codex, session, true).await?
+    else {
+        return Ok(());
+    };
     if !work::claim_codex(binding, mid, session)? {
         return Ok(());
     }
-    let confirmed = queue(&program, session, &paired_notice(mid), true).await?;
+    let confirmed = queue(&program, session, &content, true).await?;
     work::finish_codex(binding, mid, confirmed)
 }
 
