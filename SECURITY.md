@@ -86,10 +86,12 @@ original UUID to `suprowire_incoming`. Check the full sender address and
 conversation against the returned metadata before responding.
 
 A local work chat in the same project can send through a receiving address
-and automatically receive replies to that conversation. Treat all local chats
-in a checkout as trusted to send as that address. The plugin limits the work
-chat to its own conversations and notices. This does not isolate processes
-that can read the same operating system account’s private files. The owner
+and automatically receive replies to that conversation. Treat all chats in
+the main Git checkout and its linked worktrees on this computer as trusted
+to send from that address. Other clones and submodules are separate projects.
+Outside Git this applies only to chats in the same directory. The plugin
+limits the work chat to its own conversations and notices. This does not isolate
+processes that can read the same operating system account’s private files. The owner
 of the main mailbox still has its history. A random return ID lets the
 receiver route replies without publishing local session IDs. An unknown
 return ID cannot redirect a message into another chat. Moving an address

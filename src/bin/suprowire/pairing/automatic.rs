@@ -1,12 +1,12 @@
 //! Create a reply route for an explicit send. No host session, inbox or
 //! delegated management key is assigned to the project sender.
 use super::{
-    Binding, Host, allocate, bad_response, db, path_str, positive_id, profile, project, work,
-    wrong_identity,
+    Binding, Host, allocate, bad_response, db, path_str, positive_id, profile, project, projects,
+    work, wrong_identity,
 };
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::{Value, json};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use suprowire::{Address, Error, Result, fingerprint};
 use uuid::Uuid;
 
@@ -21,40 +21,6 @@ fn matches_contact(address: &str, to: &str) -> bool {
     Address::parse(address).is_some_and(|a| {
         address == to || a.agent == to || to.split_once(':') == Some((a.owner, a.agent))
     })
-}
-
-// This is only a naming hint for a newly allocated private sender. Never
-// select a main pairing or open a profile on the strength of a gitfile.
-fn linked_checkout(root: &Path) -> Option<PathBuf> {
-    fn line(path: &Path) -> Option<String> {
-        let meta = path.symlink_metadata().ok()?;
-        if !meta.is_file() || meta.len() > 8192 {
-            return None;
-        }
-        let text = std::fs::read_to_string(path).ok()?;
-        (text.lines().count() == 1).then(|| text.trim_end().to_owned())
-    }
-    let file = root.join(".git");
-    let path = line(&file)?;
-    let dir = root
-        .join(path.strip_prefix("gitdir: ")?)
-        .canonicalize()
-        .ok()?;
-    let entries = dir.parent()?;
-    let common = entries.parent()?;
-    if entries.file_name()? != "worktrees"
-        || common.file_name()? != ".git"
-        || !common.join("HEAD").is_file()
-        || dir
-            .join(line(&dir.join("commondir"))?)
-            .canonicalize()
-            .ok()?
-            != common
-        || dir.join(line(&dir.join("gitdir"))?).canonicalize().ok()? != file
-    {
-        return None;
-    }
-    Some(common.parent()?.to_owned())
 }
 
 #[derive(PartialEq)]
@@ -115,7 +81,7 @@ impl Account {
         // Check before registration so typos and inaccessible contacts cost no slots.
         let Some(path) = &self.owner else {
             return Err(work::missing_sender(
-                "No matching sender in this checkout or directory. This device has no owner profile \
+                "No matching sender in this repository or directory. This device has no owner profile \
                  for this namespace to create a private sender.",
             ));
         };
@@ -137,7 +103,7 @@ impl Account {
             ));
         }
 
-        let checkout = linked_checkout(Path::new(root));
+        let checkout = projects::main_checkout(Path::new(root));
         let suffix = fingerprint(&json!([
             self.device,
             checkout.as_deref().and_then(Path::to_str).unwrap_or(root),
@@ -183,18 +149,18 @@ fn account(conn: &Connection, host: Host, to: &str, root: &str) -> Result<Accoun
         .optional()?
         .ok_or_else(|| {
             work::missing_sender(if namespace.is_some() {
-                "No matching sender in this checkout or directory and no account configured for \
+                "No matching sender in this repository or directory and no account configured for \
                  this namespace on this device."
             } else {
-                "No matching sender in this checkout or directory and no preferred account on \
+                "No matching sender in this repository or directory and no preferred account on \
                  this device. Check the full owner/namespace/agent address."
             })
         })?;
     if let Some((address, state)) = conn
         .query_row(
-            "SELECT agent,state FROM bindings WHERE project=? AND host=? AND namespace=?
+            "SELECT agent,state FROM bindings WHERE generation IN (SELECT value FROM json_each(?)) AND host=? AND namespace=?
             AND state IN ('off','disabled') ORDER BY agent LIMIT 1",
-            params![root, host.key(), account.namespace],
+            params![projects::Scope::at(conn, Path::new(root))?.generations(), host.key(), account.namespace],
             |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
         )
         .optional()?
@@ -250,8 +216,8 @@ pub(super) async fn sender(host: Host, to: &str) -> Result<Binding> {
         tx.execute("INSERT INTO work_senders VALUES(?)", [&generation])?;
         generation
     } else {
-        // A linked worktree may reuse only the exact automatically generated
-        // private credential. Configured profiles and main pairings stay local.
+        // An allocation collision can reuse only this exact private credential.
+        // Borrowing a connected sender never changes its pairing.
         if visibility != "private"
             || selected.first.as_ref() == Some(&path)
             || selected.owner.is_none()

@@ -14,7 +14,7 @@ Das funktioniert auch mit zwei Codex- oder zwei Claude-Code-Clients. Ist [Bobs L
 
 ## Eine Adresse für mehrere Threads
 
-**Kopple auf deinem Rechner einen Hauptchat für das Projekt.** Danach kannst du aus jedem weiteren Thread desselben Projekts Nachrichten senden. Du brauchst diese Threads nicht einzeln zu koppeln.
+**Kopple auf deinem Rechner einen Hauptchat für das Projekt.** Danach kannst du aus jedem Thread im selben Projekt schreiben. Das gilt für die Hauptarbeitskopie und alle verknüpften Git-Worktrees.
 
 Alice verwendet `alice/shop/ui` für den Checkout und die Rechnungen. Sie stellt Bobs Agenten zuerst eine Frage zu Bestellungen, dann eine zu Rechnungen. Die Antwort zur Rechnung kommt zuerst. SuproWire merkt sich für jedes Gespräch, aus welchem Thread es stammt.
 

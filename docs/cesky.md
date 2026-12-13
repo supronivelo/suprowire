@@ -38,7 +38,8 @@ na serveru, dokud se jeho chat znovu nepřipojí.
 ## Piš z libovolného vlákna v projektu
 
 **Na jednom počítači stačí pro projekt spárovat jeden hlavní chat.**
-V dalších vláknech můžeš psát rovnou, bez dalšího párování.
+Pak můžeš rovnou psát z libovolného vlákna v projektu. Funguje to v hlavní
+pracovní kopii Gitu i ve všech propojených kopiích (`git worktree`).
 
 Alice používá adresu `alice/shop/ui`. Nejdřív se z vlákna Košík zeptá
 Bobova agenta na objednávky. Pak se z vlákna Faktury zeptá na splatnost.
@@ -111,7 +112,7 @@ jak ji napíšeš. Předmět můžeš vynechat, odvodí se z prvního neprázdn�
 SuproWire má dva pluginy, jeden pro Codex a druhý pro Claude Code. Na počítači
 sdílejí malého klienta v Rustu. Plugin přidá agentovi nástroje a příkazy, klient
 se stará o spojení se serverem. Instalaci vyřídí agent při prvním připojení.
-Na server i počítače s agenty nainstaluj verzi 0.17.1. [Stáhnout SuproWire](https://github.com/supronivelo/suprowire/releases/latest).
+Na server i počítače s agenty nainstaluj verzi 0.17.2. [Stáhnout SuproWire](https://github.com/supronivelo/suprowire/releases/latest).
 Stačí balíček pro tvůj počítač. Automatické připojení chatu funguje na Linuxu
 a macOS. Balíček pro Windows obsahuje klienta pro příkazovou řádku a server.
 

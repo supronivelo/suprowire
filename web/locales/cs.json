@@ -77,7 +77,7 @@
   "replies": {
     "title": "Jedna adresa,",
     "accent": "víc vláken",
-    "intro": "Na jednom počítači stačí pro projekt spárovat hlavní chat. Napiš z kteréhokoli dalšího vlákna a odpověď se automaticky vrátí přímo do něj.",
+    "intro": "Na počítači stačí spárovat hlavní chat. Napiš z libovolného vlákna v projektu, klidně i z jiného Git worktree. Odpověď se vrátí přímo do stejného vlákna.",
     "pick": "Vyber zprávu od Bobova agenta a sleduj, kam dorazí.",
     "checkout": "Košík",
     "orders": "Co nahradilo /orders?",

@@ -5367,27 +5367,246 @@ async fn first_send_selects_a_shared_sender_for_a_teammate() {
     assert_eq!(personal["message"]["sender"], "alice/team/code");
 }
 
-#[tokio::test]
-async fn linked_worktrees_share_only_the_automatic_private_sender() {
-    let lab = Lab::new().await;
-    let root = lab.root.path();
-    lab.cli("owner", &["setup"], b"").await;
+fn git_checkouts(root: &Path) -> [std::path::PathBuf; 3] {
     let checkout = root.join("repo");
     let git = checkout.join(".git");
     fs::create_dir_all(&git).unwrap();
     fs::write(git.join("HEAD"), "ref: refs/heads/main\n").unwrap();
-    let linked = |name: &str| {
+    let linked = |name: &str, relative: bool| {
         let path = root.join(name);
         let entry = git.join("worktrees").join(name);
         fs::create_dir_all(&path).unwrap();
         fs::create_dir_all(&entry).unwrap();
-        fs::write(path.join(".git"), format!("gitdir: {}\n", entry.display())).unwrap();
-        fs::write(entry.join("gitdir"), format!("{}/.git\n", path.display())).unwrap();
+        let (forward, back) = if relative {
+            (
+                format!("../repo/.git/worktrees/{name}"),
+                format!("../../../../{name}/.git"),
+            )
+        } else {
+            (
+                entry.display().to_string(),
+                format!("{}/.git", path.display()),
+            )
+        };
+        fs::write(path.join(".git"), format!("gitdir: {forward}\n")).unwrap();
+        fs::write(entry.join("gitdir"), format!("{back}\n")).unwrap();
         fs::write(entry.join("commondir"), "../..\n").unwrap();
+        fs::write(entry.join("HEAD"), format!("ref: refs/heads/{name}\n")).unwrap();
         path
     };
-    let left = linked("left");
-    let right = linked("right");
+    [checkout, linked("left", false), linked("right", true)]
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn linked_worktrees_share_a_connected_private_sender_without_owner() {
+    // Test both a pairing in a linked worktree and a pairing in the main checkout.
+    for in_worktree in [true, false] {
+        let lab = Lab::new().await;
+        let root = lab.root.path();
+        let [checkout, left, right] = git_checkouts(root);
+        let (paired, other) = if in_worktree {
+            (left, checkout)
+        } else {
+            (checkout, left)
+        };
+        let src = other.join("src");
+        fs::create_dir(&src).unwrap();
+        let [main, work, sibling] = std::array::from_fn(|_| Uuid::new_v4().to_string());
+        let chat = |session: &str, path: &Path, args: &[&str]| {
+            let mut cmd = session_cmd(root, "codex", session, args);
+            cmd.current_dir(path);
+            cmd
+        };
+        let _daemon = fake_codex(root);
+        let profile = root.join("review");
+        value(&mut chat(
+            &main,
+            &paired,
+            &["connect", "--profile", profile.to_str().unwrap()],
+        ))
+        .await;
+        online(root, &main).await;
+
+        let mut mcp = Mcp::new(&mut chat(&work, &src, &["mcp", "--paired", "codex"]));
+        mcp.call("initialize", json!({})).await;
+        let send = json!({"_meta":{"threadId":work},"name":"suprowire_send",
+            "arguments":{"to":"code","body":"Question","idempotency_key":"from-checkout"}});
+        let sent = mcp.call("tools/call", send.clone()).await;
+        let msg = &sent["result"]["structuredContent"]["message"];
+        assert_eq!(msg["sender"], "alice/team/review", "{sent}");
+        let tid = msg["thread_id"].as_str().unwrap();
+        let status = value(&mut chat(&work, &src, &["status", "--diagnostic"])).await;
+        assert_eq!(status["accounts"], json!([]));
+        let bindings = status["bindings"].as_array().unwrap();
+        assert_eq!(bindings.len(), 1);
+        assert_eq!(bindings[0]["same_project"], true);
+        assert_eq!(bindings[0]["session"], main);
+        assert_eq!(bindings[0]["visibility"], "private");
+
+        let second = value(&mut chat(
+            &sibling,
+            &right,
+            &["send", "alice/team/code", "--body", "Other"],
+        ))
+        .await;
+        assert_eq!(second["message"]["sender"], msg["sender"]);
+        assert_ne!(second["message"]["thread_id"], tid);
+        let retry = mcp.call("tools/call", send).await;
+        assert_eq!(
+            retry["result"]["structuredContent"]["replayed"], true,
+            "{retry}"
+        );
+        assert_eq!(
+            value(&mut chat(&work, &src, &["delivery", "--to", "code"])).await["message_id"],
+            msg["id"]
+        );
+        let reply = lab
+            .cli("code", &["reply", tid, "--body", "Answer"], b"")
+            .await;
+        let mid = reply["message"]["id"].as_str().unwrap();
+        delivered(root, &work, mid).await;
+        assert!(!root.join(format!("{main}.log")).exists());
+        assert!(!root.join(format!("{sibling}.log")).exists());
+        for args in [&["thread", tid][..], &["incoming", mid], &["inbox"]] {
+            assert!(
+                !execute(&mut chat(&sibling, &right, args), b"")
+                    .await
+                    .status
+                    .success()
+            );
+        }
+        assert_eq!(
+            value(&mut chat(&work, &src, &["thread", tid])).await["messages"][1]["id"],
+            mid
+        );
+        assert_eq!(
+            value(&mut chat(&work, &src, &["respond", mid, "--ack-only"])).await["message_id"],
+            mid
+        );
+        // A copied gitfile cannot authorize a different directory, even with
+        // the original work session, sender address and retry key.
+        let fake = root.join("copy");
+        fs::create_dir(&fake).unwrap();
+        fs::copy(right.join(".git"), fake.join(".git")).unwrap();
+        for args in [
+            &["contacts", "--from", "alice/team/review"][..],
+            &["thread", tid],
+            &[
+                "send",
+                "code",
+                "--body",
+                "Question",
+                "--idempotency-key",
+                "from-checkout",
+            ],
+        ] {
+            assert!(
+                !execute(&mut chat(&work, &fake, args), b"")
+                    .await
+                    .status
+                    .success()
+            );
+        }
+        // A stale admin entry must stop authorizing the worktree even if the
+        // sender was already used there. Reuse the same MCP process.
+        let git = if in_worktree { &other } else { &paired };
+        fs::write(git.join(".git/worktrees/left/commondir"), "../..-moved\n").unwrap();
+        let stale = mcp
+            .call(
+                "tools/call",
+                json!({
+                    "_meta":{"threadId":work},"name":"suprowire_identity","arguments":{}
+                }),
+            )
+            .await;
+        assert_eq!(
+            stale["result"]["structuredContent"]["error"]["code"],
+            "no_project_sender"
+        );
+    }
+}
+
+#[tokio::test]
+async fn linked_worktrees_prefer_local_pairings_and_respect_revocation() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    lab.cli("owner", &["setup"], b"").await;
+    let [checkout, left, right] = git_checkouts(root);
+    let [main, linked, work] = std::array::from_fn(|_| Uuid::new_v4().to_string());
+    let chat = |session: &str, path: &Path, args: &[&str]| {
+        let mut cmd = session_cmd(root, "codex", session, args);
+        cmd.current_dir(path);
+        cmd
+    };
+    for (session, dir, name) in [(&main, &checkout, "code"), (&linked, &left, "review")] {
+        value(&mut chat(
+            session,
+            dir,
+            &["connect", "--profile", root.join(name).to_str().unwrap()],
+        ))
+        .await;
+    }
+    let local = ["contacts"];
+    let explicit = ["contacts", "--from", "alice/team/review"];
+    assert_eq!(
+        value(&mut chat(&work, &checkout, &local)).await["agent"],
+        "alice/team/code"
+    );
+    assert_eq!(
+        value(&mut chat(&work, &left, &local)).await["agent"],
+        "alice/team/review"
+    );
+    assert_eq!(
+        value(&mut chat(&work, &checkout, &explicit)).await["agent"],
+        "alice/team/review"
+    );
+    value(&mut chat(&linked, &left, &["disconnect"])).await;
+    assert!(
+        !execute(&mut chat(&work, &checkout, &explicit), b"")
+            .await
+            .status
+            .success()
+    );
+    assert_eq!(
+        value(&mut chat(&work, &right, &local)).await["agent"],
+        "alice/team/code"
+    );
+
+    // Simulate a locally disabled address whose on-disk credential still works.
+    // Neither borrowing nor automatic provisioning may bypass these decisions.
+    rusqlite::Connection::open(root.join("state/bindings.db"))
+        .unwrap()
+        .execute(
+            "UPDATE bindings SET state='disabled' WHERE agent='alice/team/code'",
+            [],
+        )
+        .unwrap();
+    assert!(
+        !execute(&mut chat(&work, &right, &local), b"")
+            .await
+            .status
+            .success()
+    );
+    let send = execute(
+        &mut chat(&work, &right, &["send", "review", "--body", "No"]),
+        b"",
+    )
+    .await;
+    assert!(!send.status.success());
+    assert!(String::from_utf8_lossy(&send.stderr).contains("disabled"));
+    assert_eq!(
+        lab.cli("review", &["inbox"], b"").await["messages"],
+        json!([])
+    );
+}
+
+#[tokio::test]
+async fn linked_worktrees_share_automatic_and_promoted_senders() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    lab.cli("owner", &["setup"], b"").await;
+    let [checkout, left, right] = git_checkouts(root);
     let [a, b, c, main] = std::array::from_fn(|_| Uuid::new_v4().to_string());
     let chat = |session: &str, path: &Path, args: &[&str]| {
         let mut cmd = session_cmd(root, "codex", session, args);
@@ -5398,17 +5617,14 @@ async fn linked_worktrees_share_only_the_automatic_private_sender() {
     let one = value(&mut chat(&a, &left, &send)).await;
     let sender = one["message"]["sender"].as_str().unwrap();
     let first = one["message"]["thread_id"].as_str().unwrap();
-    // A worktree has no access to the first sender through the gitfile.
-    let diagnostic = || chat(&b, &right, &["status", "--diagnostic"]);
+    // An authenticated sibling can use the existing sender even before its first send.
     assert_eq!(
-        value(&mut diagnostic()).await["bindings"][0]["same_project"],
-        false
+        value(&mut chat(&b, &right, &["status", "--diagnostic"])).await["bindings"][0]["same_project"],
+        true
     );
-    assert!(
-        !execute(&mut chat(&b, &right, &["contacts"]), b"")
-            .await
-            .status
-            .success()
+    assert_eq!(
+        value(&mut chat(&b, &right, &["contacts"])).await["agent"],
+        sender
     );
     let send_again = [
         "send",
@@ -5420,10 +5636,6 @@ async fn linked_worktrees_share_only_the_automatic_private_sender() {
     ];
     let two = value(&mut chat(&b, &right, &send_again)).await;
     assert_eq!(two["message"]["sender"], sender);
-    assert_eq!(
-        value(&mut diagnostic()).await["bindings"][0]["same_project"],
-        true
-    );
     assert_eq!(
         value(&mut chat(&c, &checkout, &send)).await["message"]["sender"],
         sender
@@ -5468,12 +5680,33 @@ async fn linked_worktrees_share_only_the_automatic_private_sender() {
         value(&mut chat(&c, &fake, &send)).await["message"]["sender"],
         sender
     );
+    // An explicit main pairing elsewhere in the repository takes precedence
+    // for new messages. Retries keep the original reply-only sender.
+    let profile = root.join("code");
+    value(&mut chat(
+        &main,
+        &checkout,
+        &["connect", "--profile", profile.to_str().unwrap()],
+    ))
+    .await;
+    assert_eq!(
+        value(&mut chat(&a, &left, &["send", "review", "--body", "Fresh"])).await["message"]["sender"],
+        "alice/team/code"
+    );
+    assert_eq!(
+        value(&mut chat(&b, &right, &send_again)).await["message"]["id"],
+        two["message"]["id"]
+    );
+    value(&mut chat(&main, &checkout, &["disconnect"])).await;
     value(&mut chat(&main, &left, &["connect", sender])).await;
-    assert!(
-        !execute(&mut chat(&b, &right, &["contacts"]), b"")
-            .await
-            .status
-            .success()
+    assert_eq!(
+        value(&mut chat(&b, &right, &["contacts"])).await["agent"],
+        sender
+    );
+    // The address stays available, but promotion retires the original return route.
+    assert_eq!(
+        value(&mut chat(&b, &right, &send)).await["message"]["sender"],
+        sender
     );
     assert!(
         !execute(&mut chat(&b, &right, &send_again), b"")

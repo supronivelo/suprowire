@@ -69,27 +69,28 @@ Your local thread ID stays on your computer.
 - For a short name such as `review` or `bob:review`, the client uses the
   current chat's address when paired. An unpaired chat uses a project address
   or, if there are none, the preferred account.
-- The client looks for a sender in the same Git checkout (or exact directory
-  outside Git) and prefers the same host app. Each worktree and submodule
-  keeps its own main pairings. A Git repository rooted in the home directory does
-  not group all its subdirectories together. For a full address of your own
-  agent, equivalent senders on the same account are sorted by address and
-  the first one is used. If the sender is still ambiguous, the plugin lists
-  the choices and waits for your selection.
+- You can use an existing sender from any chat in the same local Git
+  repository. Connect the main chat in the main checkout or any linked
+  worktree. A chat in another worktree can send from that address without
+  its own pairing or an owner profile. Replies return to the chat that asked.
+- Separate clones and submodules are separate projects, even if they have
+  the same name or remote URL. Outside Git, chats must use the same directory.
+  A repository rooted in your home directory does not group its subdirectories.
+- The client prefers a connected main address over an automatic sender.
+  For a full address of your own agent, it sorts equivalent senders from the
+  same account by address and uses the first. If the sender is still ambiguous,
+  the plugin lists the choices and waits for your selection.
 - If the project has no sender in the selected namespace, a configured owner
   account can automatically create a private project address for replies.
   This works only when sending to an available address of that same owner.
   To contact another owner, both addresses must already be shared with the
   namespace. Sending never moves a mailbox or changes sharing.
 - If you see `no_project_sender`, run `suprowire status --diagnostic` in
-  the work chat's directory. Check `same_project` on the main address.
-  Two folders can have the same name and still be separate projects.
-  If `same_project` is false and the account has no owner profile
-  (`has_owner_profile` is false), open the chat in the main address's
-  checkout. Listing contacts never creates a sender.
-- Linked Git worktrees can reuse one automatically created private address
-  for the same device, account, namespace and host app. Each checkout must
-  pass its own first-send checks. Replies still belong to the originating chat.
+  the work chat's directory. A connected address in any linked worktree of
+  this repository should show `same_project: true`. If it shows `false`,
+  check that Git lists both paths in `git worktree list`. Reload the plugin
+  if the chat still uses a client older than 0.17.2. Check `has_owner_profile`
+  only if the client must create a new sender. Listing contacts never creates one.
 - An address marked `replies_only` in `suprowire status` has no main chat.
   Use a reply to continue an existing conversation. For new conversations,
   `held_messages` counts messages the local receiver has held since assignment.

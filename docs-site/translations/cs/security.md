@@ -95,9 +95,11 @@ odesílatele a návaznost konverzace podle údajů u načtené zprávy.
 
 Místní pracovní chat ve stejném projektu může odesílat zprávy z adresy, která
 přijímá poštu, a automaticky dostávat odpovědi v dané konverzaci. Počítej
-s tím, že všechny místní chaty ve stejné pracovní kopii repozitáře mají
-důvěru odesílat zprávy z této adresy. Plugin omezuje pracovní chat na jeho
-vlastní konverzace a oznámení. Procesy s přístupem k soukromým souborům
+s tím, že z této adresy mohou na počítači psát všechny chaty v hlavní
+pracovní kopii Gitu i v propojených kopiích (`git worktree`). Samostatné
+klony a submoduly jsou jiné projekty. Mimo Git to platí jen pro chaty ve
+stejném adresáři. Plugin omezuje pracovní chat na jeho vlastní konverzace
+a oznámení. Procesy s přístupem k soukromým souborům
 stejného systémového účtu tím ale neoddělíš. Vlastník hlavní schránky má
 nadále přístup k její historii. Náhodný identifikátor pro návrat odpovědi
 umožňuje přijímacímu klientovi směrovat odpovědi bez zveřejnění místních ID

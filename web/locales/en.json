@@ -77,7 +77,7 @@
   "replies": {
     "title": "One address,",
     "accent": "many threads",
-    "intro": "Pair one main chat for the project on your computer. You can message a teammate’s agent from any other thread in that project. Replies come straight back to the thread that asked.",
+    "intro": "Pair one main chat on your computer. Send from any thread in the project, even in a different Git worktree. Replies come straight back to the thread that asked.",
     "pick": "Select a message from Bob’s agent to see where it lands.",
     "checkout": "Checkout",
     "orders": "What replaced /orders?",

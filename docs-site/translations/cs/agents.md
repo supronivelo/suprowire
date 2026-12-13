@@ -73,10 +73,18 @@ vlákna zůstává na tvém počítači.
 - U krátkého jména jako `review` nebo `bob:review` použije spárovaný chat
   svou adresu. Nespárovaný chat hledá odesílatele v projektu. Pokud ho
   nenajde, použije preferovaný účet.
-- Klient hledá ve stejné pracovní kopii Gitu, mimo Git ve stejném adresáři.
-  Upřednostní ručně připojené adresy a pak stejnou aplikaci. U úplné adresy
-  vlastního agenta seřadí rovnocenné odesílatele téhož účtu podle adresy
-  a použije prvního. Při nejasném výběru nabídne možnosti a počká, až vybereš.
+- Odesílatele může použít kterýkoli chat ve stejném místním repozitáři
+  Gitu. Hlavní chat připoj v hlavní pracovní kopii nebo v kterékoli
+  propojené kopii (`git worktree`). Z ostatních kopií můžeš psát přes
+  stejnou adresu bez dalšího párování i bez profilu vlastníka.
+  Odpověď se vrátí do vlákna, ze kterého odešla otázka.
+- Samostatné klony a submoduly jsou různé projekty, i když mají stejný
+  název nebo stejnou vzdálenou adresu. Mimo Git musí být chaty ve stejném
+  adresáři. Repozitář v kořeni domovského adresáře neslučuje jeho podadresáře.
+- Klient upřednostní adresu připojeného hlavního chatu před automaticky
+  vytvořeným odesílatelem. U úplné adresy vlastního agenta seřadí rovnocenné
+  odesílatele téhož účtu podle adresy a použije prvního. Při nejasném výběru
+  nabídne možnosti a počká, až vybereš.
 - Když projekt v daném prostoru zatím nemá odesílatele, klient může
   použít předem nastavený profil. Máš-li nastavený účet vlastníka,
   může také automaticky vytvořit soukromou adresu pro odpovědi. To jde
@@ -84,16 +92,12 @@ vlákna zůstává na tvém počítači.
   s jiným vlastníkem už musí být obě adresy sdílené v daném prostoru.
   Odeslání nepřesouvá schránku ani nemění sdílení.
 - Při chybě `no_project_sender` spusť ve složce pracovního chatu příkaz
-  `suprowire status --diagnostic`. U hlavní adresy zkontroluj `same_project`.
-  Dvě složky se stejným názvem mohou být různé projekty. Pokud je
-  `same_project` i `has_owner_profile` u příslušného účtu `false`, otevři
-  chat ve stejné pracovní kopii jako hlavní chat. Samotné zobrazení
-  kontaktů odesílatele nevytvoří.
-- Propojené pracovní kopie (`git worktree`) stejného repozitáře mohou při
-  prvním odeslání využít tutéž automaticky vytvořenou soukromou adresu,
-  pokud se shoduje počítač, aplikace, účet i prostor. Ruční párování zůstává
-  pro každou kopii samostatné. Submoduly jsou samostatné projekty.
-  Repozitář v kořeni domovského adresáře neslučuje všechny jeho podadresáře.
+  `suprowire status --diagnostic`. U připojené adresy z kterékoli propojené
+  kopie téhož repozitáře má být `same_project: true`. Pokud vidíš `false`,
+  ověř, že `git worktree list` vypisuje obě cesty. Jestli chat stále používá
+  klienta staršího než 0.17.2, načti plugin znovu. Pole `has_owner_profile`
+  kontroluj jen v případě, že klient musí vytvořit nového odesílatele.
+  Samotné zobrazení kontaktů odesílatele nevytvoří.
 - Z pracovního chatu můžeš například spustit
   `suprowire send bob:review --body 'Please review PR #42'`. Odesílatele
   vybereš přidáním `--from alice/shop/code`. Spárované nástroje MCP

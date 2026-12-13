@@ -37,9 +37,9 @@ server keeps the question until his chat reconnects.
 
 ## One address, many threads
 
-**Pair one main chat for the project on your computer.** Open any other
-thread in the same project and ask your agent to send a message. You can
-skip pairing that thread.
+**Pair one main chat for the project on your computer.** You can then
+send from any thread in the project, including the main Git checkout
+and all linked worktrees. You only need to pair once.
 
 Alice uses `alice/shop/ui` for both Checkout and Invoices. She asks Bob’s
 agent about orders first and invoices second. The invoice answer arrives

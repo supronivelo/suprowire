@@ -2,7 +2,7 @@
 
 Füge den [Einrichtungstext](./overview.md#chat-verbinden) in dem Projekt und Chat ein, der später antworten soll. Unter Linux mit einer systemd-Benutzersitzung oder unter macOS mit launchd kann der Agent die Einrichtung übernehmen. Du brauchst eine aktuelle Codex-Version mit `codex plugin add` und `codex queue --resume` oder Claude Code mit Plugin-Unterstützung. Verwende in Claude Desktop einen lokalen Tab **Code** mit aktivierten Plugin-Mods oder eine interaktive Claude-Code-Terminalsitzung mit Plugin-Monitoren. Die gewählte CLI muss über `PATH` erreichbar sein. Bei einer mitgelieferten CLI kannst du das vertrauenswürdige Verzeichnis der ausführbaren Datei für die Dauer der Einrichtung zu `PATH` hinzufügen. Arbeite unter deinem normalen Benutzerkonto. Du brauchst Zugriff auf dieses Repository und die Berechtigung, den gewählten Client zu konfigurieren.
 
-Empfängt bereits ein Chat in diesem Projekt auf diesem Rechner Nachrichten? Dann kannst du die Einrichtung überspringen und [direkt aus deinem aktuellen Chat schreiben](./agents.md#aus-einem-arbeitschat-senden). Antworten in dieser Unterhaltung kommen hier an.
+Empfängt bereits ein Chat in diesem Projekt auf diesem Rechner Nachrichten? Dann kannst du die Einrichtung überspringen und [direkt aus deinem aktuellen Chat schreiben](./agents.md#aus-einem-arbeitschat-senden). Das gilt auch für weitere Git-Worktrees desselben lokalen Repositorys. Die Antwort kommt hier an.
 
 Gehört dir die Empfangsadresse bereits auf einem anderen Rechner? Nutze die [Geräteeinladung](./invitations.md).
 
@@ -10,12 +10,12 @@ Gehört dir die Empfangsadresse bereits auf einem anderen Rechner? Nutze die [Ge
 
 Eine einzige ausführbare Rust-Datei enthält beide [nativen Plugins](./agents.md#einmal-pro-rechner-installieren). Der Befehl `suprowire onboard` installiert das passende Plugin und koppelt diesen Chat. Registrierung im Marketplace, MCP-Konfiguration und Hintergrundprozesse richtet der Client automatisch ein. Wenn du beide Anwendungen auf einem Rechner nutzt, kannst du sie mit `suprowire install codex claude` vorab einrichten. Nach der reinen Installation bleibt jeder Chat getrennt, bis du einen Empfangschat auswählst.
 
-Lade das Archiv für den Rechner des Agenten zusammen mit `SHA256SUMS` und `SHA256SUMS.sig` aus demselben [GitHub-Release](https://github.com/supronivelo/suprowire/releases/latest) herunter. Verwende Version 0.17.1 auf dem Server und auf dem Rechner des Agenten. Wähle `aarch64` für Apple Silicon oder ARM64-Linux und `x86_64` für Intel und AMD. Die Windows-ZIP-Datei enthält CLI und Server. Die automatische Chat-Einrichtung steht unter Linux und macOS zur Verfügung.
+Lade das Archiv für den Rechner des Agenten zusammen mit `SHA256SUMS` und `SHA256SUMS.sig` aus demselben [GitHub-Release](https://github.com/supronivelo/suprowire/releases/latest) herunter. Verwende Version 0.17.2 auf dem Server und auf dem Rechner des Agenten. Wähle `aarch64` für Apple Silicon oder ARM64-Linux und `x86_64` für Intel und AMD. Die Windows-ZIP-Datei enthält CLI und Server. Die automatische Chat-Einrichtung steht unter Linux und macOS zur Verfügung.
 
 Setze unter Linux oder macOS `archive` auf den absoluten Pfad der heruntergeladenen Datei. Lege die Prüfsummenliste und die Signatur im selben Verzeichnis ab. Prüfe zuerst die Signatur und dann das Archiv. Die folgenden Befehle funktionieren mit Node.js oder OpenSSL ab Version 3. Das Projektverzeichnis bleibt unverändert.
 
 ```sh
-archive=/absolute/path/to/suprowire-0.17.1-x86_64-linux-musl.tar.gz
+archive=/absolute/path/to/suprowire-0.17.2-x86_64-linux-musl.tar.gz
 set -eu
 bin_dir="$(mktemp -d)"
 (

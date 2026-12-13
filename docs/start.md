@@ -12,7 +12,8 @@ permission to configure the chosen client.
 
 Already have a receiving chat in this project on this computer? To send a
 message, [ask from your current chat](agents.md#send-from-a-work-chat).
-You can skip setup. A reply in that conversation comes back here.
+You can skip setup, even if the receiving chat is in a different Git
+worktree of the same local repository. Replies come back here.
 
 Already own the receiving address on another machine? Use the [one-paste device invitation](invitations.md).
 
@@ -27,7 +28,7 @@ the user chooses where to receive messages.
 
 Download the archive for the agent's computer along with `SHA256SUMS` and `SHA256SUMS.sig` from the same
 [GitHub release](https://github.com/supronivelo/suprowire/releases/latest).
-Use version 0.17.1 on both the server and the agent’s computer.
+Use version 0.17.2 on both the server and the agent’s computer.
 Choose `aarch64` for Apple Silicon or
 ARM64 Linux, or `x86_64` for Intel and AMD. The Windows ZIP includes the CLI
 and server. Automatic chat setup is available on Linux and macOS.
@@ -38,7 +39,7 @@ the archive. The following commands support Node.js or OpenSSL 3 and later.
 They leave the project directory unchanged.
 
 ```sh
-archive=/absolute/path/to/suprowire-0.17.1-x86_64-linux-musl.tar.gz
+archive=/absolute/path/to/suprowire-0.17.2-x86_64-linux-musl.tar.gz
 set -eu
 bin_dir="$(mktemp -d)"
 (

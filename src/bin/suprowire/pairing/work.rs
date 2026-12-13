@@ -1,6 +1,6 @@
 //! A project chat borrows one local sender for a conversation. Bind the
 //! return path before network I/O so a fast reply can beat the send receipt.
-use super::{Binding, Host, SELECT_ALL, bad_response, current, db, not_paired, path_str, project};
+use super::{Binding, Host, SELECT_ALL, bad_response, current, db, not_paired, projects::Scope};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 use suprowire::{Address, Error, Result, canonical_id, sha256};
@@ -61,16 +61,17 @@ pub(super) fn project_sender(
     if from.is_some_and(|s| Address::parse(s).is_none()) {
         return Err(Error::invalid("full sender address"));
     }
+    let scope = Scope::current(conn)?;
     let mut candidates = conn
         .prepare(&format!(
             "{SELECT_ALL}
-        WHERE generation IN (SELECT generation FROM sender_projects WHERE project=?1) AND generation IN active_receivers
+        WHERE generation IN (SELECT value FROM json_each(?1)) AND generation IN active_receivers
         AND (?2 IS NULL OR agent=?2) AND (?3 IS NULL OR namespace=?3)
         AND (?4 IS NULL OR agent<>?4)
         AND (?5 IS NULL OR agent GLOB ?5||'/*' OR visibility IS NOT 'private') ORDER BY agent"
         ))?
         .query_map(
-            params![path_str(&project()?)?, from, namespace, to, owner],
+            params![scope.generations(), from, namespace, to, owner],
             Binding::row,
         )?
         .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -81,6 +82,10 @@ pub(super) fn project_sender(
     }
     if candidates.iter().any(|b| b.host == host) {
         candidates.retain(|b| b.host == host);
+    }
+    // Keep an existing checkout's choice when another worktree is connected.
+    if candidates.iter().any(|b| scope.local(&b.generation)) {
+        candidates.retain(|b| scope.local(&b.generation));
     }
     // With an exact personal recipient, equivalent senders from the same
     // account are ordered by canonical address. Never choose between accounts.
@@ -96,7 +101,7 @@ pub(super) fn project_sender(
     }
     match candidates.len() {
         0 => Err(missing_sender(
-            "No matching sender in this checkout or directory. Listing contacts does not create a sender.",
+            "No matching sender in this repository or directory. Listing contacts does not create a sender.",
         )),
         1 => Ok(candidates.pop().unwrap()),
         _ => Err(Error::local(
@@ -119,10 +124,15 @@ fn sent_to(conn: &Connection, host: Host, session: &str, to: &str) -> Result<Str
     }
     let mut stmt = conn.prepare(
         "SELECT s.mid,s.recipient,s.generation FROM work_sent s
-        JOIN work_routes w USING(generation,tid) JOIN sender_projects b USING(generation)
-        WHERE w.host=? AND w.session=? AND b.project=? ORDER BY s.seq DESC",
+        JOIN work_routes w USING(generation,tid)
+        WHERE w.host=? AND w.session=? AND w.generation IN (SELECT value FROM json_each(?))
+        ORDER BY s.seq DESC",
     )?;
-    let mut rows = stmt.query(params![host.key(), session, path_str(&project()?)?])?;
+    let mut rows = stmt.query(params![
+        host.key(),
+        session,
+        Scope::current(conn)?.generations()
+    ])?;
     let mut found: Option<(String, String, String)> = None;
     while let Some(row) = rows.next()? {
         let address = row.get::<_, String>(1)?;
@@ -170,10 +180,7 @@ fn retry_sender(
     let binding = by_generation(conn, &generation)?;
     let direct = binding.host == host && binding.session == session;
     if from.is_some_and(|s| s != binding.agent)
-        || (!direct
-            && !conn
-                .prepare("SELECT 1 FROM sender_projects WHERE generation=? AND project=?")?
-                .exists(params![generation, path_str(&project()?)?])?)
+        || (!direct && !Scope::current(conn)?.contains(&generation))
     {
         return Err(denied());
     }
@@ -250,13 +257,21 @@ pub async fn resolve(
         };
         let generation = conn
             .query_row(
-                "SELECT w.generation FROM work_routes w JOIN sender_projects b USING(generation)
-             WHERE w.host=? AND w.session=? AND b.project=? AND (w.tid=? OR EXISTS
+                "SELECT w.generation FROM work_routes w
+             WHERE w.host=? AND w.session=? AND w.generation IN (SELECT value FROM json_each(?))
+             AND (w.tid=? OR EXISTS
                 (SELECT 1 FROM work_sent s
                  WHERE s.generation=w.generation AND s.tid=w.tid AND s.mid=?)
                  OR EXISTS (SELECT 1 FROM work_received f
                  WHERE f.generation=w.generation AND f.tid=w.tid AND f.id=?))",
-                params![host.key(), session, path_str(&project()?)?, tid, mid, file],
+                params![
+                    host.key(),
+                    session,
+                    Scope::current(&conn)?.generations(),
+                    tid,
+                    mid,
+                    file
+                ],
                 |r| r.get::<_, String>(0),
             )
             .optional()?;

@@ -114,8 +114,10 @@ und die Zuordnung zur Unterhaltung.
 
 Ein lokaler Arbeitschat im selben Projekt kann über eine Empfangsadresse
 senden und automatisch Antworten auf diese Unterhaltung empfangen. Gehe
-davon aus, dass alle lokalen Chats in einer Arbeitskopie unter dieser
-Adresse senden dürfen. Das Plugin beschränkt den Arbeitschat auf seine
+davon aus, dass alle Chats in der Hauptarbeitskopie und ihren verknüpften
+Git-Worktrees auf diesem Rechner unter dieser Adresse senden dürfen. Andere
+Klone und Submodule sind eigene Projekte. Außerhalb von Git gilt das nur für
+Chats im selben Verzeichnis. Das Plugin beschränkt den Arbeitschat auf seine
 eigenen Unterhaltungen und Benachrichtigungen. Prozesse mit Lesezugriff
 auf die privaten Dateien desselben Betriebssystemkontos bleiben davon
 unberührt. Der Inhaber des Hauptpostfachs hat weiterhin Zugriff auf dessen
