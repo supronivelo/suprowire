@@ -101,17 +101,39 @@ function handoffState(time, end, paused, canPlay) {
 // explicit chapter selection or replay always shows the latest message.
 function followConversation(chat) {
   let following = true;
+  let autoPosition;
   chat.tabIndex = 0;
   chat.addEventListener('scroll', () => {
+    // Arriving rows briefly extend the scrollable area during their slide.
+    // A scroll event we caused ourselves is not the reader moving away.
+    if (chat.scrollTop === autoPosition) return;
+    autoPosition = undefined;
     following = chat.scrollHeight - chat.clientHeight - chat.scrollTop <= 8;
   });
-  return function update(reset = false) {
+  function update(reset = false, animate = false) {
     if (reset) following = true;
-    if (following) chat.scrollTop = chat.scrollHeight;
-  };
+    if (!following) return;
+    const before = chat.scrollTop;
+    chat.scrollTop = chat.scrollHeight;
+    autoPosition = chat.scrollTop;
+    // Slide earlier lines up as the new message settles. Native scrolling
+    // remains under the reader's control throughout the animation.
+    const offset = autoPosition - before;
+    if (animate && offset > 0) {
+      for (const row of chat.children) {
+        if (!row.hidden) row.animate(
+          [{ translate: '0 ' + offset + 'px' }, { translate: '0 0' }],
+          { duration: 320, easing: 'cubic-bezier(.2,.8,.25,1)' }
+        );
+      }
+    }
+  }
+  // A wrapping draft shrinks the conversation between playback cues.
+  new ResizeObserver(() => update()).observe(chat);
+  return update;
 }
 
-// Both desktop chats, code edits, tests and delivery checks share one timeline.
+// Both phones, code edits, tests and incoming notices share one timeline.
 // Without scripts the two conversations show the completed exchange.
 function animateHandoff() {
   const stage = document.querySelector('#handoff');
@@ -130,6 +152,8 @@ function animateHandoff() {
   const cues = [...stage.querySelectorAll('[data-at], [data-until]')].map(element => ({
     element, start: Number(element.dataset.at || 0), stop: Number(element.dataset.until || Infinity)
   }));
+  const drafts = cues.filter(cue => cue.element.classList.contains('draft'))
+    .map(cue => ({ ...cue, text: cue.element.textContent }));
   let time = reduced.matches ? end : 0;
   let visible = false;
   let paused = false;
@@ -148,7 +172,13 @@ function animateHandoff() {
     }
     active.style.setProperty('--progress', (time - start) / (stop - start) * 100 + '%');
 
-    // Only the progress bar needs to update between cues.
+    // Keep the typing effect on the playback clock so a pause freezes it.
+    for (const draft of drafts) {
+      if (time < draft.start || time >= draft.stop) continue;
+      const progress = (time - draft.start) / (draft.stop - draft.start - .2);
+      const part = draft.text.slice(0, Math.ceil(progress * draft.text.length));
+      if (draft.element.textContent !== part) draft.element.textContent = part;
+    }
     const cue = times.findLast(at => time >= at);
     if (cue === lastCue) return;
     lastCue = cue;
@@ -164,7 +194,7 @@ function animateHandoff() {
         announcement.textContent = caption.textContent;
       }
     }
-    for (const update of conversations) update(reset);
+    for (const update of conversations) update(reset, !reset && !reduced.matches);
   }
 
   function tick(now) {

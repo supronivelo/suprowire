@@ -122,6 +122,23 @@ avoid double counting. The homepage skips the beacon when redirecting to
 another language. Select `www.suprowire.dev` in the Supro Nivelo
 account under Web Analytics to view visits, page views and performance.
 
+## iPhone demo
+
+The [CRM handoff](http://127.0.0.1:4317/#handoff) reconstructs two iPhone
+sessions. Jarda follows Codex on Omarchy Linux through ChatGPT, based on
+[OpenAI’s Remote guide](https://developers.openai.com/blog/mastering-codex-remote-for-engineering)
+and [MacStories’ iOS example](https://www.macstories.net/club/macstories-weekly-issue-513/my-favorite-tips-and-tricks-for-working-with-codex-inside-chatgpt-on-ios/).
+Chose follows Claude Code on his Mac mini through the Claude app, based on
+[Anthropic’s mobile guide](https://code.claude.com/docs/en/mobile) and
+[these iPhone screenshots](https://note.com/sss_college/n/ne22e63ced7cb).
+
+The demo uses sample messages and never contacts a mailbox. With previews
+enabled, [the client](../src/bin/suprowire/pairing/notice.rs) separates
+the sender and quoted text with a newline in Codex and two spaces in the
+Claude Code terminal. The demo mirrors these text notices. Each receiver
+has its own sequence of six-digit hexadecimal codes. Actual mobile layouts,
+tool displays and delivery times can vary.
+
 ## Preview checks
 
 - Watch the four opening exchanges in each language. In the second one
@@ -132,29 +149,21 @@ account under Web Analytics to view visits, page views and performance.
   exchange should remain visible without animation.
 - Check that the homepage loads a single beacon on `www.suprowire.dev`
   and none on localhost or Pages preview domains.
-- Play the [CRM handoff](http://127.0.0.1:4317/#handoff) in each language.
-  Bob needs the new CRM alerts on iOS too. Alice has no advance notice
-  of this feature. Her Claude Code chat initially shows only her standing
-  instructions for team requests. She has already allowed edits, tests
-  and replies on her Mac. SuproWire delivers messages and grants no such
-  permission.
-- Check the outgoing bubbles for one check, two checks, then two blue checks
-  in both directions. Bob's request stays delivered until Claude sends the
-  response. The desktop chats share the MCP App styles from
-  `src/bin/suprowire/mcp/bubble.css`. On narrow screens the view switches
-  to Alice’s chat before delivery. The mobile layout shows one project
-  chat at a time, as in [Remote in the ChatGPT mobile app](https://developers.openai.com/blog/mastering-codex-remote-for-engineering)
-  or [Claude Code Remote Control](https://code.claude.com/docs/en/remote-control).
-  The work still runs on Bob’s Linux machine and Alice’s Mac. The demo
-  never contacts a mailbox.
+- Play the [iPhone demo](#iphone-demo) in each language. Watch Jarda’s
+  Codex draft become a sent message. On narrow screens the view should
+  switch to Chose’s chat before the first delivery. His earlier instructions
+  allow edits, tests and replies. The incoming message grants no permissions.
+- Follow all four deliveries between `jarda/crm/api` and `chose/crm/ios`.
+  Each notice should precede its `suprowire_incoming` call. Check the quotes,
+  spacing and short codes at phone widths.
 - Follow the edits to `taskEvents.ts` in Codex and `NotificationRouter.swift`
   in Claude Code. Select **Tests** to see the assigned alert open task #42
   and the overdue alert open #37. Claude replies after both tests pass.
-  Select **Reply** to see the results back in Bob’s Codex thread. Then
-  select **Release**. Bob asks Alice to ship a new iOS version. Claude
-  tells Bob the release is awaiting approval, then asks Alice whether
+  Select **Reply** to see the results in Jarda’s original thread. Play
+  through **Release** to see Jarda’s second draft and request. Claude
+  tells Jarda the release is awaiting approval and asks Chose whether
   to ship. No release takes place.
-- Scroll back in Alice's chat during playback to review earlier changes.
+- Scroll back in Chose’s chat during playback to review earlier changes.
   A new message, a pause and resume, or a browser resize should leave
   the reader in place. Scrolling to the bottom, selecting a chapter or
   replaying the demo should resume following new messages.
