@@ -550,6 +550,11 @@ async fn message_app_is_negotiated_per_client_and_reads_only_static_html() {
     assert_eq!(data["message"]["body"], body);
     assert_eq!(data["presentation"]["direction"], "outgoing");
     assert_eq!(
+        serde_json::from_str::<Value>(sent["result"]["content"][0]["text"].as_str().unwrap())
+            .unwrap(),
+        *data
+    );
+    assert_eq!(
         mcp.call("resources/read", json!({"uri":uri})).await["result"]["contents"][0],
         *contents
     );
@@ -1413,12 +1418,37 @@ async fn widget_receives_verified_mail_only_in_the_right_chat_with_previews_enab
         .iter()
         .find(|t| t["name"] == "suprowire_incoming")
         .unwrap();
-    assert!(incoming["_meta"]["ui"]["resourceUri"].is_string());
+    // Advertising support (even reading a different URI) must not remove
+    // previews in a host which never loads the actual HTML.
+    let uri = &incoming["_meta"]["ui"]["resourceUri"];
+    assert!(uri.is_string());
+    assert!(
+        mcp.call("resources/read", json!({"uri":"ui://other"}))
+            .await["error"]
+            .is_object()
+    );
+    let first = lab.send("Still visible").await;
+    let first_id = first["id"].as_str().unwrap();
+    assert!(
+        delivered(root, &id, first_id)
+            .await
+            .contains("„Still visible“")
+    );
+    let resource = mcp.call("resources/read", json!({"uri":uri})).await;
+    assert_eq!(resource["result"]["contents"][0]["uri"], *uri);
+    let plain = json!({"_meta":{"threadId":id,"io.modelcontextprotocol/protocolVersion":"2026-07-28",
+        "io.modelcontextprotocol/clientCapabilities":{}}});
+    assert!(
+        !mcp.call("tools/list", plain)
+            .await
+            .to_string()
+            .contains("resourceUri")
+    );
     let sent = lab.send("Hello <agent>").await;
     let mid = sent["id"].as_str().unwrap();
     let notice = delivered(root, &id, mid).await;
     let code = notice_code(root, mid);
-    assert_eq!(notice, format!("alice/team/code · SuproWire  {code}\n"));
+    assert!(notice.ends_with(&format!("alice/team/code · SuproWire  {code}\n")));
     let read = json!({"name":"suprowire_incoming","arguments":{"message_id":code}});
     let mut other = read.clone();
     other["_meta"] = json!({"threadId":Uuid::new_v4().to_string()});
@@ -1480,19 +1510,39 @@ async fn work_chat_widget_tracks_the_sent_answer_separately_from_the_incoming_ac
     ))
     .await;
     online(root, &main).await;
-    let mut mcp = Mcp::new(&mut session_cmd(
-        root,
-        "codex",
-        &work,
-        &["mcp", "--paired", "codex"],
-    ));
+    // Codex app-server reads resources on a shared connection, then
+    // provides the thread ID on tools/call.
+    let mut cmd = session_cmd(root, "codex", &work, &["mcp", "--paired", "codex"]);
+    let mut mcp = Mcp::new(cmd.env_remove("CODEX_THREAD_ID"));
     mcp.call(
         "initialize",
         json!({"capabilities":{"extensions":{"io.modelcontextprotocol/ui":{}}}}),
     )
     .await;
-    let send = json!({"name":"suprowire_send","arguments":{"to":"review","body":"Please check"}});
+    let list = mcp.call("resources/list", json!({})).await;
+    let uri = &list["result"]["resources"][0]["uri"];
+    assert_eq!(
+        mcp.call("resources/read", json!({"uri":uri})).await["result"]["contents"][0]["uri"],
+        *uri
+    );
+    let send = json!({"_meta":{"threadId":work},"name":"suprowire_send","arguments":{"to":"review","body":"Please check"}});
     let result = mcp.call("tools/call", send).await;
+    let status = json!({"_meta":{"threadId":work},"name":"suprowire_delivery",
+        "arguments":{"message_id":result["result"]["structuredContent"]["message"]["id"]}});
+    assert!(
+        mcp.call("tools/call", status).await["result"]["structuredContent"]["message_id"]
+            .is_string()
+    );
+    mcp.call("tools/list", json!({"_meta":{"threadId":main}}))
+        .await;
+    let direct = lab
+        .cli("review", &["send", "alice/team/code"], b"Keep preview")
+        .await;
+    assert!(
+        delivered(root, &main, direct["message"]["id"].as_str().unwrap())
+            .await
+            .contains("„Keep preview“")
+    );
     let tid = result["result"]["structuredContent"]["message"]["thread_id"]
         .as_str()
         .unwrap();
@@ -1500,13 +1550,25 @@ async fn work_chat_widget_tracks_the_sent_answer_separately_from_the_incoming_ac
         .cli("review", &["reply", tid, "--body", "Which branch?"], b"")
         .await;
     let mid = reply["message"]["id"].as_str().unwrap();
-    delivered(root, &work, mid).await;
-    let answer = json!({"name":"suprowire_respond","arguments":{"message_id":mid,"body":"Main"}});
+    let notice = delivered(root, &work, mid).await;
+    assert_eq!(
+        notice,
+        format!(
+            "alice/team/review · SuproWire  {}\n",
+            notice_code(root, mid)
+        )
+    );
+    let answer = json!({"_meta":{"threadId":work},"name":"suprowire_respond","arguments":{"message_id":mid,"body":"Main"}});
     let result = mcp.call("tools/call", answer).await;
     let data = &result["result"]["structuredContent"];
     assert_eq!(data["message_id"], mid);
     assert!(data["read_at"].is_string());
     assert_eq!(data["presentation"]["direction"], "outgoing");
+    assert_eq!(
+        serde_json::from_str::<Value>(result["result"]["content"][0]["text"].as_str().unwrap())
+            .unwrap(),
+        *data
+    );
     let sent = &data["message"];
     assert_eq!(sent["body"], "Main");
     assert!(sent["read_at"].is_null());

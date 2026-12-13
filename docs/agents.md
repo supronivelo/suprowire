@@ -244,9 +244,12 @@ to another machine, use a device invitation.
 
 The server stores the message and signals the receiving device over WebSocket.
 In a chat with MCP Apps, the paired adapter can show the verified message in
-a bubble. The wakeup keeps the sender and routing code and omits the duplicate
-quote. The bubble shows plain text and the number of attachments. Expand long
-messages with **Show more**. Turning previews off also hides incoming bubbles.
+a bubble. Notices keep the quoted preview until the chat fetches the bubble
+HTML. If the host loads the HTML for several chats at once, each chat keeps
+its quote until its first status lookup with MCP Apps. Later notices keep the
+sender and routing code. The bubble shows plain text and the number of
+attachments. Expand long messages with **Show more**. Turning previews off
+also hides incoming bubbles.
 
 In text clients with paired previews, the local client shows the sender's
 full address and a quote by default.
@@ -367,8 +370,10 @@ In MCP Apps clients, outgoing bubbles show one check for **Sent**, two for
 **Delivered**, and two blue checks for **Read**. A confirmed read can appear
 even if the receiving client cannot report handoff. When the host allows
 tool calls from the view, the visible bubble checks its own message up to
-seven times over about two minutes. Checks pause offscreen and stop after
-a read, error or timeout. Select **Sent** or **Delivered** to refresh manually.
+seven times in the first two minutes after sending. It skips checks while
+offscreen. Reopening the chat does not restart this window. A read, error
+or timeout stops the checks in the current view. Select **Sent** or
+**Delivered** to refresh manually.
 The view never starts a model turn, posts a status message or marks mail read.
 Hosts without tool access show the status from the initial receipt.
 

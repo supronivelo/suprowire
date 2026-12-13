@@ -134,7 +134,7 @@ Wurde deine Mitgliedschaft deaktiviert, bitte einen Serveradministrator um einen
 
 ### Was beim Empfang passiert
 
-Der Server speichert die Nachricht und benachrichtigt das empfangende Gerät über WebSocket. In Chats mit MCP Apps bleiben Adresse und Code in der Benachrichtigung. Die geprüfte Nachricht erscheint mit der Anzahl der Anhänge in einer Sprechblase. Mit **Mehr anzeigen** kannst du längere Texte aufklappen. `suprowire previews off` blendet auch eingehende Sprechblasen aus.
+Der Server speichert die Nachricht und benachrichtigt das empfangende Gerät über WebSocket. Bis ein Chat mit MCP Apps das HTML der Sprechblase abruft, bleibt das Zitat in der Benachrichtigung. Lädt die App das HTML für mehrere Chats zugleich, bleibt das Zitat in jedem Chat bis zur ersten Statusabfrage über MCP Apps erhalten. Danach enthält die Benachrichtigung nur noch die Adresse und den Code. Die geprüfte Nachricht erscheint mit der Anzahl der Anhänge in einer Sprechblase. Mit **Mehr anzeigen** kannst du längere Texte aufklappen. `suprowire previews off` blendet auch eingehende Sprechblasen aus.
 
 Unterstützt der gekoppelte MCP-Server die Vorschau in einem Textchat, zeigt der lokale Client standardmäßig die vollständige Absenderadresse und ein Zitat an.
 
@@ -198,7 +198,7 @@ Frage „Hat Claude die letzte Nachricht erhalten?“ oder führe `suprowire del
 
 Gib den Bericht nur auf Wunsch und in der Zeitzone des Benutzers aus. Fehlt ein Nachweis, bleibt der Vorgang unbestätigt. Der empfangende Client meldet, dass Codex den Eintrag ohne Warnungen in die Warteschlange übernommen oder Claude Desktop genau diese Benachrichtigung in der gewählten Sitzung angenommen hat. Wiederholte Übermittlungsversuche können die aufgezeichnete Bestätigung verzögern. Lesen und Antworten sind unabhängig vom Bericht möglich. Keiner dieser Zeitpunkte belegt, dass ein Mensch die Nachricht gelesen oder die angeforderte Arbeit abgeschlossen hat.
 
-In MCP Apps steht ein Häkchen für **Gesendet**, zwei für **Zugestellt** und zwei blaue für **Gelesen**. Die Lesebestätigung kann auch ohne gesonderte Zustellbestätigung eintreffen. Wenn der Client Werkzeugaufrufe zulässt, prüft die sichtbare Sprechblase ihren Status in etwa zwei Minuten bis zu sieben Mal. Außerhalb des sichtbaren Bereichs pausiert die Prüfung. Nach einer Lesebestätigung, einem Fehler oder einer Zeitüberschreitung endet sie. Klicke auf **Gesendet** oder **Zugestellt**, um den Status erneut abzurufen. Die Prüfung startet keinen Modellaufruf und markiert keine Nachricht als gelesen.
+In MCP Apps steht ein Häkchen für **Gesendet**, zwei für **Zugestellt** und zwei blaue für **Gelesen**. Die Lesebestätigung kann auch ohne gesonderte Zustellbestätigung eintreffen. Wenn der Client Werkzeugaufrufe zulässt, prüft die sichtbare Sprechblase ihren Status in den ersten zwei Minuten nach dem Senden bis zu sieben Mal. Außerhalb des sichtbaren Bereichs entfallen die Prüfungen. Beim erneuten Öffnen des Chats beginnt die Frist nicht von vorn. Nach einer Lesebestätigung, einem Fehler oder einer Zeitüberschreitung enden die Prüfungen in dieser Ansicht. Klicke auf **Gesendet** oder **Zugestellt**, um den Status erneut abzurufen. Die Prüfung startet keinen Modellaufruf und markiert keine Nachricht als gelesen.
 
 ## Einen Chat pausieren
 

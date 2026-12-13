@@ -33,16 +33,24 @@ pub fn show_preview(host: Host, thread: Option<&str>) -> Result<bool> {
 pub struct Readers(VecDeque<(String, File, Option<File>)>);
 
 impl Readers {
-    pub fn announce(&mut self, host: Host, thread: Option<&str>, widget: bool) {
+    pub fn announce(&mut self, host: Host, thread: Option<&str>, loaded_view: bool) {
         let Ok(session) = host.session(if host == Host::Codex { thread } else { None }) else {
             return;
         };
+        let view = || {
+            let dir = crate::receiver::state_dir(None).ok()?;
+            let file = files::receiver_file(&widget_path(&dir, host, &session)).ok()?;
+            file.try_lock_shared().ok()?;
+            Some(file)
+        };
         if let Some(i) = self.0.iter().position(|(id, ..)| id == &session) {
             self.0.swap(0, i);
-            if self.0[0].2.is_some() == widget {
-                return;
+            // A later tool request can omit UI capabilities even while the
+            // same chat still has the resource loaded.
+            if loaded_view && self.0[0].2.is_none() {
+                self.0[0].2 = view();
             }
-            self.0.pop_front();
+            return;
         }
         let Ok(dir) = crate::receiver::state_dir(None) else {
             return;
@@ -53,13 +61,7 @@ impl Readers {
             if self.0.len() >= 128 {
                 self.0.pop_back();
             }
-            let view = if widget {
-                files::receiver_file(&widget_path(&dir, host, &session))
-                    .ok()
-                    .filter(|file| file.try_lock_shared().is_ok())
-            } else {
-                None
-            };
+            let view = loaded_view.then(view).flatten();
             self.0.push_front((session, file, view));
         }
     }
@@ -322,7 +324,7 @@ impl Delivery<'_> {
             return Ok(Some(format!("SuproWire ✉ {}", self.mid)));
         }
         // Keep the wakeup and its routing code, but let the verified incoming
-        // tool result show the body once in an Apps-capable chat.
+        // tool result show the body once the chat has fetched the resource.
         let enabled = enabled && !held(&widget_path(dir, self.host, self.session));
         let code = reference(&tx, self.generation, self.mid)?;
         tx.commit()?;

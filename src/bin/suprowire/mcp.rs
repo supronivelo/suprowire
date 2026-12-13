@@ -302,7 +302,6 @@ impl Call {
             }
             result
         };
-        content.push(json!({"type":"text","text":result.to_string()}));
         // A text answer sent through respond has its own receipt. Keep the
         // normal acknowledgement even if its local reply route was retired.
         if self.widget
@@ -329,6 +328,8 @@ impl Call {
                 _ => {}
             }
         }
+        // Text-only consumers also need the outgoing reply ID for correlation.
+        content.push(json!({"type":"text","text":result.to_string()}));
         Ok(Value::Object(
             [
                 ("content".into(), Value::Array(content)),
@@ -367,6 +368,7 @@ struct Session {
     download_root: Option<PathBuf>,
     initialized: bool,
     legacy_ui: bool,
+    unscoped_view: bool,
     channel: bool,
 }
 
@@ -423,6 +425,7 @@ impl Session {
             channel,
             initialized: false,
             legacy_ui: false,
+            unscoped_view: false,
         }
     }
 
@@ -480,9 +483,16 @@ impl Session {
             self.legacy_ui
         };
         let thread = meta.get("threadId").map(|v| v.as_str().unwrap_or_default());
+        // Codex can fetch HTML once without a thread ID. In that case keep
+        // each thread's preview until it also uses the view's status tool.
+        let view_lookup = self.unscoped_view
+            && ui
+            && method == "tools/call"
+            && params["name"] == "suprowire_delivery";
         let announce = |readers: &mut pairing::notice::Readers| {
             if let Some(host) = self.paired {
-                readers.announce(host, thread, ui);
+                // A capability alone does not mean this chat loads the view.
+                readers.announce(host, thread, method == "resources/read" || view_lookup);
             }
         };
         let result = match method {
@@ -516,6 +526,12 @@ impl Session {
             "resources/read" if ui => {
                 if params["uri"] != widget::URI {
                     return Response(error(id, -32002, "Resource not found"));
+                }
+                if self.paired == Some(Host::Codex)
+                    && thread.is_none()
+                    && Host::Codex.session(None).is_err()
+                {
+                    self.unscoped_view = true;
                 }
                 widget::read()
             }
@@ -561,7 +577,10 @@ impl Session {
             }
             _ => return Response(error(id, -32601, "Method not found")),
         };
-        if matches!(method, "initialize" | "server/discover" | "tools/list") {
+        if matches!(
+            method,
+            "initialize" | "server/discover" | "tools/list" | "resources/read"
+        ) {
             announce(&mut self.readers);
         }
         Response(success(id, result, modern))

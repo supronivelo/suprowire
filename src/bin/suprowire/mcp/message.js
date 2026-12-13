@@ -17,8 +17,10 @@
   let message, outgoing, status;
   let sequence = 1;
   let pending, timer;
-  // A finite budget per mounted bubble, including across visibility changes.
-  const delays = [1000, 2000, 4000, 8000, 15000, 30000, 60000];
+  // Use the original send time so replaying a transcript cannot start a
+  // fresh two-minute polling period. No cross-chat browser storage needed.
+  const offsets = [1000, 3000, 7000, 15000, 30000, 60000, 120000];
+  let checks = [];
 
   function post(method, params, id) {
     parent.postMessage({ jsonrpc: '2.0', method, params, ...(id ? { id } : {}) }, '*');
@@ -71,15 +73,17 @@
 
   function schedule() {
     clearTimeout(timer);
-    if (ready && outgoing && !receipt.disabled && visible && !document.hidden && delays.length) {
-      timer = setTimeout(refresh, delays[0]);
+    if (ready && outgoing && !receipt.disabled && visible && !document.hidden) {
+      const now = Date.now();
+      while (checks[0] <= now) checks.shift();
+      if (checks.length) timer = setTimeout(refresh, checks[0] - now);
     }
   }
 
   function refresh(manual = false) {
     if (!ready || !outgoing || receipt.disabled || document.hidden || !visible) return;
     clearTimeout(timer);
-    if (!manual) delays.shift();
+    if (!manual) checks.shift();
     pending = ++sequence;
     receipt.disabled = true;
     post('tools/call', { name: 'suprowire_delivery', arguments: { message_id: message.id } }, pending);
@@ -94,7 +98,7 @@
       schedule();
     } else {
       // Do not repeatedly prompt after a denial, timeout, or invalid response.
-      delays.length = 0;
+      checks.length = 0;
       update({});
     }
   }
@@ -148,7 +152,11 @@
     select('time').textContent = time(item.created_at);
     receipt.hidden = !outgoing;
     status = 'sent';
-    if (outgoing) update(item);
+    if (outgoing) {
+      const sent = Math.min(Date.parse(item.created_at), Date.now());
+      checks = Number.isFinite(sent) ? offsets.map(offset => sent + offset) : [];
+      update(item);
+    }
     bubble.hidden = false;
     resize.observe(document.body);
     onVisibility.observe(bubble);
@@ -174,6 +182,7 @@
     } else if (rpc.method === 'ui/notifications/host-context-changed') {
       context(rpc.params);
     } else if (rpc.method === 'ui/resource-teardown' || rpc.method === 'ui/notifications/tool-cancelled') {
+      if (rpc.method === 'ui/notifications/tool-cancelled') show(null);
       ready = false;
       clearTimeout(timer);
       resize.disconnect();

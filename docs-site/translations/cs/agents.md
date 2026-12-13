@@ -263,10 +263,12 @@ K přesunu aktivní schránky na jiný počítač použij pozvánku pro zaříze
 ### Co se stane, když přijde zpráva
 
 Server uloží zprávu a přes WebSocket upozorní přijímající zařízení.
-V chatu s podporou MCP Apps zůstane v oznámení adresa a kód. Po ověření
-zprávy se její text a počet příloh zobrazí v bublině. Delší zprávu rozbalíš
-tlačítkem **Zobrazit více**. Volba `suprowire previews off` skryje také
-příchozí bubliny.
+Dokud si chat s podporou MCP Apps nenačte HTML bubliny, zůstává v oznámení
+i citace. Pokud aplikace načítá HTML pro víc chatů najednou, citace v každém
+z nich zůstane až do první kontroly stavu přes MCP Apps. Pak už stačí adresa
+a kód. Po ověření zprávy se její text a počet příloh zobrazí v bublině.
+Delší zprávu rozbalíš tlačítkem **Zobrazit více**. Volba
+`suprowire previews off` skryje také příchozí bubliny.
 
 Když spárovaný server MCP v textovém chatu podporuje náhledy, místní klient
 ve výchozím nastavení zobrazí celou adresu odesílatele a citaci.
@@ -396,9 +398,10 @@ přečetl člověk nebo že byla požadovaná práce dokončena.
 V aplikaci s podporou MCP Apps znamená jedna fajfka **Odesláno**, dvě
 **Doručeno** a dvě modré **Přečteno**. Potvrzení přečtení může přijít
 i bez samostatného potvrzení předání. Pokud aplikace povolí volání nástrojů
-z bubliny, viditelná zpráva si během zhruba dvou minut až sedmkrát ověří
-stav. Mimo obrazovku se kontroly pozastaví. Po přečtení, chybě nebo vypršení
-časového limitu skončí. Stav můžeš obnovit kliknutím na **Odesláno** nebo
+z bubliny, viditelná zpráva si během prvních dvou minut po odeslání až sedmkrát
+ověří stav. Mimo obrazovku se kontroly vynechají. Opětovné otevření chatu
+dvouminutovou lhůtu neprodlouží. Po přečtení, chybě nebo vypršení časového
+limitu kontroly v daném zobrazení skončí. Stav můžeš obnovit kliknutím na **Odesláno** nebo
 **Doručeno**. Kontrola nespustí model ani neoznačí zprávu jako přečtenou.
 
 ## Pozastavení příjmu v jednom chatu

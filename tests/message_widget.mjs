@@ -11,7 +11,8 @@ const message = {
 };
 
 // Run the embedded script with a sandbox parent, controllable visibility and clock.
-function mount(serverTools = true) {
+function mount(serverTools = true, age = 0) {
+  let now = Date.parse(at) + age;
   const events = {};
   const listeners = {
     addEventListener(name, fn) { events[name] = fn; },
@@ -42,6 +43,7 @@ function mount(serverTools = true) {
   let intersection;
   runInNewContext(script, {
     document, parent, window: listeners, navigator: { language: 'en' },
+    Date: class extends Date { static now() { return now; } },
     ResizeObserver: Observer,
     IntersectionObserver: class extends Observer { constructor(fn) { super(); intersection = fn; } },
     setTimeout(fn, delay) { timers.set(fn, delay); return fn; },
@@ -60,11 +62,13 @@ function mount(serverTools = true) {
     },
     visible(on) { intersection([{ isIntersecting: on }]); },
     hidden(on) { document.hidden = on; events.visibilitychange(); },
+    elapse(ms) { now += ms; },
     tick(delay) {
       assert.equal(timers.size, 1);
       const [[fn, ms]] = timers;
       assert.equal(ms, delay);
       timers.delete(fn);
+      now += ms;
       fn();
     },
     report(fields) {
@@ -163,4 +167,38 @@ test('the automatic lookup budget is finite and teardown cancels outstanding wor
   app.receive({ method: 'ui/resource-teardown', id: 42 });
   assert.equal(app.sent.at(-1).id, 42);
   assert.equal(app.timers.size, 0);
+});
+
+test('remounts and offscreen time skip expired checks, old mail refreshes only on request', () => {
+  const app = mount(true, 45000);
+  app.show('outgoing');
+  app.visible(true);
+  app.tick(15000);
+  app.report({});
+  app.hidden(true);
+  app.elapse(70000);
+  app.hidden(false);
+  assert.equal(app.timers.size, 0);
+
+  const replay = mount(true, 130000);
+  replay.show('outgoing');
+  replay.visible(true);
+  assert.equal(replay.timers.size, 0);
+  replay.receipt.onclick();
+  replay.report({ read_at: at });
+  assert.equal(replay.receipt.dataset.status, 'read');
+});
+
+test('non-message results and cancelled calls leave the view collapsed', () => {
+  for (const result of [{ isError: true }, { structuredContent: { already_read: true } },
+    { structuredContent: { replied: false } }, null]) {
+    const app = mount();
+    app.show('outgoing');
+    app.visible(true);
+    app.receive(result ? { method: 'ui/notifications/tool-result', params: result }
+      : { method: 'ui/notifications/tool-cancelled' });
+    assert.ok(app.select('.sw-bubble').hidden);
+    assert.equal(app.sent.at(-1).params.height, 0);
+    assert.equal(app.timers.size, 0);
+  }
 });
