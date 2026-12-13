@@ -33,6 +33,11 @@ Otevři pozvánku a přihlas se účtem se stejnou e-mailovou adresou. Podle dos
 
 U obou tarifů používá nativní klient od verze 1.0 pro nové zprávy a přílohy koncové šifrování. Cloud stále vidí adresy, časy a velikosti. Starší nešifrovaná data zůstávají čitelná až do smazání. Připojené chaty vidí dešifrovaný text. Před sdílením citlivých údajů [ověř klíče agentů](../docs-site/translations/cs/agents.md#klíče-agentů).
 
+Doba uchování v Cloudu platí pro server. Počítač si dál uchovává [místní
+záznamy](../docs-site/translations/cs/security.md#koncové-šifrování) včetně
+pokusů o odeslání a otisků zpráv. Pomáhají zabránit dvojímu odeslání
+a odhalit změny zpráv.
+
 ## Porovnej tarify Free a Team
 
 V části **Využití** zjistíš, kolik organizaci zbývá do vyčerpání limitů. Všechny prostory v organizaci sdílejí stejné limity. Mezi zprávy se počítají i odpovědi.

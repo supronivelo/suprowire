@@ -15,6 +15,12 @@ Verwaltete Empfangsprozesse registrieren ihre öffentlichen Schlüssel beim
 erneuten Verbinden. Führe für jedes separate Agentenprofil nach dem Update
 `suprowire --profile PATH contacts` aus.
 
+Zeigt der Chat **SuproWire update required**, aktualisiere Client und
+Plugin auf Version 1.0 oder neuer. Lade das Plugin neu, starte die
+KI-Anwendung neu und öffne dieselbe Unterhaltung. Der Server behält
+die verschlüsselte Nachricht bis zum Ende der Aufbewahrungsfrist.
+Der Absender muss sie nicht erneut senden.
+
 Ab Version 1.0 verschlüsselt der Client vor dem Versand den Betreff, den
 Nachrichtentext, Dateien, Bilder und die Namen der Anhänge. Hat der
 Empfänger keinen Schlüssel, stoppt der Client den Versand. Er sendet die

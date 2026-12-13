@@ -13,7 +13,7 @@ pub struct Vault {
     pub me: Identity,
 }
 
-fn database(client: &Client) -> Result<Connection> {
+fn database_path(client: &Client) -> Result<std::path::PathBuf> {
     #[cfg(not(test))]
     let dir = crate::receiver::state_dir(None)?.join("keys");
     #[cfg(test)]
@@ -29,10 +29,14 @@ fn database(client: &Client) -> Result<Connection> {
             "Use a private key directory (0700).",
         ));
     }
-    let file = dir.join(format!(
+    Ok(dir.join(format!(
         "{}.db",
-        fingerprint(&json!([client.endpoint(), client.token]))
-    ));
+        fingerprint(&json!([client.identity(), client.token]))
+    )))
+}
+
+fn database(client: &Client) -> Result<Connection> {
+    let file = database_path(client)?;
     files::open(&file, true)?;
     let db = Connection::open_with_flags(
         file,
@@ -118,11 +122,33 @@ impl Vault {
 
     // Pin both the immutable ID across renames and the name across reuse.
     pub fn pin(&mut self, peer: i64, address: &str, key: &str, approve: bool) -> Result<()> {
+        self.pin_scopes(peer, address, true, key, approve)
+    }
+
+    fn pin_scopes(
+        &mut self,
+        peer: i64,
+        address: &str,
+        current: bool,
+        key: &str,
+        approve: bool,
+    ) -> Result<()> {
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let digest = sha256(key);
-        for scope in [format!("id:{peer}"), format!("address:{address}")] {
+        let alias = format!("address:{address}");
+        // A claimed rename must never bypass a pin already held for the
+        // signed address. Do not create a new alias pin for a retired name.
+        if !current
+            && tx
+                .prepare_cached("SELECT 1 FROM pins WHERE scope=? AND digest<>?")?
+                .exists(params![alias, digest])?
+        {
+            return Err(changed());
+        }
+        let id = std::iter::once(format!("id:{peer}"));
+        for scope in id.chain(current.then_some(alias)) {
             if tx.execute(
                 "INSERT INTO pins VALUES(?,?)
                  ON CONFLICT(scope) DO UPDATE SET digest=excluded.digest
@@ -143,6 +169,7 @@ impl Vault {
         &mut self,
         peer: i64,
         address: &str,
+        current: bool,
         key: &str,
         mid: &str,
         body: &str,
@@ -161,7 +188,7 @@ impl Vault {
                 Err(crypto::invalid())
             };
         }
-        self.pin(peer, address, key, false)?;
+        self.pin_scopes(peer, address, current, key, false)?;
         if self.db.execute(
             "INSERT INTO authenticated VALUES(?,?)
              ON CONFLICT(id) DO UPDATE SET digest=excluded.digest WHERE digest=excluded.digest",
@@ -293,7 +320,7 @@ pub async fn manage(c: &Client, action: Keys) -> Result<Value> {
         let record = c.raw_call("suprowire_keys", json!({})).await?;
         let agent = number(&record, "agent_id")?;
         if backup["format"] != "suprowire-sw1"
-            || backup["origin"] != sha256(c.endpoint())
+            || backup["origin"] != sha256(c.identity())
             || backup["agent_id"] != agent
             || backup["fingerprint"] != digest
         {
@@ -335,7 +362,7 @@ pub async fn manage(c: &Client, action: Keys) -> Result<Value> {
         writeln!(
             temp,
             "{}",
-            json!({"format":"suprowire-sw1","origin":sha256(c.endpoint()),"agent_id":agent,"fingerprint":digest,"secret":*secret})
+            json!({"format":"suprowire-sw1","origin":sha256(c.identity()),"agent_id":agent,"fingerprint":digest,"secret":*secret})
         )?;
         files::publish(&temp, &out)?;
         return Ok(json!({"saved":true,"agent_id":agent,"fingerprint":digest}));
@@ -372,4 +399,77 @@ pub async fn manage(c: &Client, action: Keys) -> Result<Value> {
     }
     let digest = sha256(&vault.me.public);
     Ok(json!({"agent":record["agent"],"fingerprint":digest}))
+}
+
+// Take a consistent snapshot, including pins, conversations and pending sends.
+// The caller publishes it only after the server confirms the credential change.
+pub fn copy_for_rotation(
+    previous: &Client,
+    next: &Client,
+    record: &Value,
+    committed: bool,
+) -> Result<Option<(tempfile::NamedTempFile, std::path::PathBuf)>> {
+    let mismatch = || {
+        Error::local(
+            "rotation_keys",
+            "The local keys do not match this active mailbox. Check the profile and recovery file.",
+        )
+    };
+    if previous.identity() != next.identity() || previous.token == next.token {
+        return Err(mismatch());
+    }
+    let open = |path: &std::path::Path| -> Result<Connection> {
+        files::open(path, false)?;
+        let db = Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+        )?;
+        db.execute_batch("PRAGMA trusted_schema=OFF;")?;
+        Ok(db)
+    };
+    let verify = |db: &Connection| -> Result<()> {
+        let agent: Option<i64> = db
+            .query_row("SELECT agent_id FROM mailbox WHERE singleton=1", [], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        let secret = load(db, None)?.ok_or_else(mismatch)?;
+        if agent != Some(number(record, "agent_id")?)
+            || record["public_key"] != Identity::from_secret(&secret)?.public
+            || db.query_row("PRAGMA quick_check", [], |r| r.get::<_, String>(0))? != "ok"
+        {
+            return Err(mismatch());
+        }
+        Ok(())
+    };
+    // A previous attempt may have published the vault just before a crash.
+    // Never open an existing destination for writing, even on a retry.
+    let path = database_path(next)?;
+    if path.is_symlink() || path.try_exists()? {
+        if !committed {
+            return Err(mismatch());
+        }
+        verify(&open(&path)?)?;
+        return Ok(None);
+    }
+    let source = open(&database_path(previous)?)?;
+    let temp = tempfile::Builder::new()
+        .prefix(".suprowire-")
+        .tempfile_in(files::parent(&path))?;
+    {
+        let mut target = Connection::open_with_flags(
+            temp.path(),
+            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+        )?;
+        target.execute_batch("PRAGMA trusted_schema=OFF;")?;
+        rusqlite::backup::Backup::new(&source, &mut target)?.run_to_completion(
+            128,
+            std::time::Duration::from_millis(5),
+            None,
+        )?;
+        target.execute_batch("PRAGMA journal_mode=DELETE;")?;
+        verify(&target)?;
+    }
+    temp.as_file().sync_all()?;
+    Ok(Some((temp, path)))
 }

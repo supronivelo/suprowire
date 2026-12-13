@@ -132,23 +132,146 @@ struct Ledger {
     agent: String,
 }
 
-/// Optional local diagnostic. Never create a ledger or block other addresses'
-/// status if this receiver has not started yet or uses an older database.
-pub fn held_messages(dir: &Path, url: &str, id: i64, generation: &str) -> Option<i64> {
+// Diagnostics must not create another ledger or stall the receiver.
+fn diagnostic_db(dir: &Path, url: &str, id: i64, access: OpenFlags) -> Option<Connection> {
     let path = dir
         .join(fingerprint(&json!([url, id])))
         .with_extension("db");
-    let db = Connection::open_with_flags(
-        path,
-        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+    let db = Connection::open_with_flags(path, access | OpenFlags::SQLITE_OPEN_NOFOLLOW).ok()?;
+    db.busy_timeout(Duration::from_millis(50)).ok()?;
+    db.execute_batch("PRAGMA trusted_schema=OFF;").ok()?;
+    Some(db)
+}
+
+pub fn mailbox_status(
+    dir: &Path,
+    url: &str,
+    id: i64,
+    generation: &str,
+    row: &mut Value,
+) -> Option<()> {
+    let db = diagnostic_db(dir, url, id, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    if row["replies_only"] == true
+        && let Ok(count) = db.query_row(
+            "SELECT messages FROM held WHERE generation=?",
+            [generation],
+            |r| r.get::<_, i64>(0),
+        )
+    {
+        row["held_messages"] = json!(count);
+        row["next_step"] = json!(format!(
+            "No main chat received these messages. To receive unread mail, explicitly run \
+            'suprowire connect {}' in the intended chat. This retires existing reply routes.",
+            row["agent"].as_str()?
+        ));
+    }
+    let mut stmt = db
+        .prepare(
+            "SELECT reason, count(*), min(seq) FROM withheld
+             WHERE EXISTS(SELECT 1 FROM destination WHERE id=1 AND generation=?) GROUP BY reason",
+        )
+        .ok()?;
+    let mut reasons = json!({});
+    let mut total = 0i64;
+    let mut first = i64::MAX;
+    let mut rows = stmt.query([generation]).ok()?;
+    while let Some(r) = rows.next().ok()? {
+        let count = r.get::<_, i64>(1).ok()?;
+        total += count;
+        first = first.min(r.get(2).ok()?);
+        reasons[reason(&r.get::<_, String>(0).ok()?)] = json!(count);
+    }
+    if total > 0 {
+        let mut hint = String::new();
+        if reasons["key_changed"].is_number() {
+            hint.push_str("Verify the contact's fingerprint independently before using 'suprowire keys trust'. ");
+        }
+        if reasons["missing_key"].is_number() {
+            hint.push_str("Use 'suprowire keys restore' with your earlier backup. ");
+        }
+        if reasons["legacy_message"].is_number() || reasons["unverified_message"].is_number() {
+            hint.push_str("Ask for a new encrypted copy of any unverifiable message. ");
+        }
+        let access = if row["replies_only"] == true {
+            "with the mailbox profile"
+        } else {
+            "in the paired chat"
+        };
+        row["withheld_messages"] = json!(total);
+        row["withheld_reasons"] = reasons;
+        row["withheld_next_step"] = json!(format!(
+            "{hint}Open 'suprowire inbox --after {}' {access} to check again. No automatic replay.",
+            first - 1
+        ));
+    }
+    Some(())
+}
+
+fn reason(code: &str) -> &'static str {
+    match code {
+        "key_changed" => "key_changed",
+        "missing_key" => "missing_key",
+        "legacy_message" => "legacy_message",
+        _ => "unverified_message",
+    }
+}
+
+/// Recheck only the part of this mailbox actually inspected. Never rewind the
+/// receiver, acknowledge a message or create a route for an unverified letter.
+pub fn reconcile_inbox(
+    client: &Client,
+    vault: &Connection,
+    args: &Value,
+    page: &Value,
+) -> Option<()> {
+    let after = args["after"].as_str().unwrap_or("0").parse::<i64>().ok()?;
+    let items = page["messages"].as_array()?;
+    // An empty page can also confirm that the selected message has expired.
+    let last = match items.last() {
+        Some(item) => item["sequence"].as_i64()?,
+        None if page.get("next_cursor") == Some(&Value::Null) => after.checked_add(1)?,
+        None => return None,
+    };
+    let id: i64 = vault
+        .query_row("SELECT agent_id FROM mailbox", [], |r| r.get(0))
+        .ok()?;
+    let mut db = diagnostic_db(
+        &state_dir(None).ok()?,
+        client.identity(),
+        id,
+        OpenFlags::SQLITE_OPEN_READ_WRITE,
+    )?;
+    let tx = db.transaction().ok()?;
+    let credential = fingerprint(&json!(client.token));
+    if !tx
+        .prepare("SELECT 1 FROM withheld WHERE seq>? AND seq<=? AND credential=?")
+        .ok()?
+        .exists(params![after, last, credential])
+        .ok()?
+    {
+        return None;
+    }
+    let mut keep = Vec::new();
+    for item in items {
+        if let Some(code) = item["unavailable"].as_str()
+            && !item["read_at"].is_string()
+        {
+            let seq = item["sequence"].as_i64()?;
+            keep.push(seq);
+            tx.execute(
+                "UPDATE withheld SET reason=? WHERE seq=? AND credential=?",
+                params![reason(code), seq, credential],
+            )
+            .ok()?;
+        }
+    }
+    tx.execute(
+        "DELETE FROM withheld WHERE seq>? AND seq<=? AND credential=?
+        AND seq NOT IN (SELECT value FROM json_each(?))",
+        params![after, last, credential, json!(keep).to_string()],
     )
     .ok()?;
-    db.query_row(
-        "SELECT messages FROM held WHERE generation=?",
-        [generation],
-        |r| r.get(0),
-    )
-    .ok()
+    tx.commit().ok()
 }
 
 impl Ledger {
@@ -314,15 +437,23 @@ impl Ledger {
                 let tid = item["thread_id"].as_str().ok_or_else(bad_response)?;
                 validate_id(mid)?;
                 validate_id(tid)?;
-                let confirmed = match item.get("read_at") {
-                    Some(Value::Null) if item["unavailable"].is_string() => {
+                let confirmed = match (item.get("read_at"), item["unavailable"].as_str()) {
+                    (Some(Value::Null), Some(code)) => {
+                        if matches!(target, Target::Paired { .. }) {
+                            // One sequence per mailbox. Retrying a crash before
+                            // cursor advance must not count this message twice.
+                            self.db.execute(
+                                "INSERT OR REPLACE INTO withheld(seq,credential,reason) VALUES(?,?,?)",
+                                params![seq, fingerprint(&json!(client.token)), reason(code)],
+                            )?;
+                        }
                         eprintln!(
                             "SuproWire withheld a message. Check the inbox and encryption keys."
                         );
                         false
                     }
-                    Some(Value::Null) => self.handoff(target, item, mid, tid, seq).await?,
-                    Some(Value::String(_)) => false,
+                    (Some(Value::Null), None) => self.handoff(target, item, mid, tid, seq).await?,
+                    (Some(Value::String(_)), _) => false,
                     _ => return Err(bad_response()),
                 };
                 self.db.execute(
@@ -642,13 +773,15 @@ pub async fn watch(client: Client, target: Target, dir: Option<PathBuf>) -> Resu
         // A user who moved the mailbox to a new chat must still see unhandled mail.
         ledger.db.execute_batch(
             "CREATE TABLE IF NOT EXISTS destination(id INTEGER PRIMARY KEY,generation TEXT NOT NULL);
-             CREATE TABLE IF NOT EXISTS held(generation TEXT PRIMARY KEY,seq INTEGER NOT NULL,messages INTEGER NOT NULL);",
+             CREATE TABLE IF NOT EXISTS held(generation TEXT PRIMARY KEY,seq INTEGER NOT NULL,messages INTEGER NOT NULL);
+             CREATE TABLE IF NOT EXISTS withheld(seq INTEGER PRIMARY KEY CHECK(seq>0),credential TEXT NOT NULL,reason TEXT NOT NULL);",
         )?;
         let tx = ledger.db.transaction()?;
         if tx.execute("INSERT INTO destination VALUES(1,?) ON CONFLICT(id) DO UPDATE SET generation=excluded.generation
             WHERE generation<>excluded.generation",[&binding.generation])?>0 {
             tx.execute("UPDATE progress SET cursor=0 WHERE pending_id IS NULL",[])?;
             tx.execute("DELETE FROM held", [])?;
+            tx.execute("DELETE FROM withheld", [])?;
         }
         let pending: (Option<String>, Option<i64>) = tx.query_row(
             "SELECT pending_id,pending_seq FROM progress WHERE id=1",

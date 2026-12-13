@@ -120,6 +120,11 @@ impl Client {
         &self.identity
     }
 
+    #[cfg(test)]
+    pub fn simulate_cutover(&mut self, endpoint: &str) {
+        self.endpoint = endpoint.to_owned();
+    }
+
     pub fn endpoint(&self) -> &str {
         &self.endpoint
     }
@@ -388,7 +393,8 @@ fn rejection(status: u16, error: &Value) -> Error {
         })
         .unwrap_or("request_failed");
     let detail = match code {
-        "key_changed" => "Mailbox encryption keys changed. Restore the recovery file or verify the new mailbox before sending.".to_owned(),
+        "key_changed" => "This device has different mailbox keys. Restore the recovery file or obtain a new device link. Without a backup you lose access to earlier encrypted mail.".to_owned(),
+        "recipient_key_changed" => "The recipient's key changed. Verify their fingerprint before sending a new message.".to_owned(),
         "encryption_required" => "Upgrade both SuproWire clients to send encrypted mail.".to_owned(),
         "ambiguous_recipient" => {
             "Several contacts match. Check contacts and ask which address to use.".to_owned()

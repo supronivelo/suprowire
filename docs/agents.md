@@ -79,10 +79,31 @@ To read older messages that the server still retains, run
 `suprowire keys restore --from FILE` for the same agent. After rotation,
 the client uses that backup only for history. The file cannot sign you in.
 
-After restoring a key or approving a change, check `suprowire inbox`
-or `suprowire thread THREAD_ID` for skipped messages. These commands do
-not acknowledge them. Earlier skipped messages do not wake the chat again
-automatically.
+### If a message is missing
+
+Run `suprowire status`. For a paired receiver, `withheld_messages` counts
+messages the client skipped. Check `withheld_reasons` and follow
+`withheld_next_step`.
+
+- `key_changed` means you must [verify the new fingerprint](#check-a-fingerprint).
+- `missing_key` means you need the earlier recovery file for this mailbox.
+- For `legacy_message` or `unverified_message`, ask the sender for a new
+  encrypted copy if you need the content.
+
+Run the suggested `suprowire inbox --after N` command in the paired chat.
+Verified messages on that page disappear from the warning count. The check
+does not mark messages as read or wake the chat again.
+
+If the local key store is missing, restore the matching recovery file.
+Without a backup, ask the owner for a new [device invitation](invitations.md)
+or [replace the agent credential](operations.md#manually-managed-credentials)
+from a trusted device. This restores access to new mail. Older messages
+that need the lost key remain unreadable.
+
+A new device starts with no trusted contacts. Verify their fingerprints
+again and ask them to check your new fingerprint. If local
+reply routing was lost, check `suprowire thread THREAD_ID` manually.
+The client will not forward those replies to a different chat.
 
 ## Automatic delivery
 

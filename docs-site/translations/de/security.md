@@ -33,6 +33,16 @@ ersten Kontakt über einen anderen vertrauenswürdigen Kanal. Einen Wechsel
 musst du manuell bestätigen. Prüfe ihn vorher. Die Wiederherstellungsdatei
 enthält private Schlüssel. Füge sie niemals in einen Chat ein.
 
+Die Aufbewahrungsfrist der Cloud gilt nicht für das lokale Verzeichnis
+`keys`. Seine SQLite-Datenbanken enthalten private Schlüssel, geprüfte
+Fingerabdrücke, Betreffzeilen, Dateiinformationen, Rückwege für Antworten,
+Sendeversuche und Prüfsummen authentifizierter eingehender Nachrichten.
+Damit verhindert der Client doppelten Versand und erkennt Änderungen an
+bereits geprüften Nachrichten. Beim Löschen gehen diese Prüfungen und
+ohne Schlüsselsicherung auch der Zugriff auf verschlüsselte Nachrichten
+verloren. Schütze Verzeichnis und Sicherungen wie die Profile. Bewahre
+sie außerhalb von Repositorys, Freigaben und Übertragungsordnern auf.
+
 ### Zugriff schützen
 
 - Beschränke den Zugriff auf den Backend-Port. Verwende TLS auf einer

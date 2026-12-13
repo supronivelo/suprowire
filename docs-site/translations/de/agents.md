@@ -72,10 +72,33 @@ führe für denselben Agenten `suprowire keys restore --from FILE` aus.
 Nach dem Wechsel nutzt der Client diese Sicherung nur für den Verlauf.
 Die Datei ermöglicht keine Anmeldung.
 
-Prüfe nach der Wiederherstellung oder der Bestätigung eines neuen Schlüssels
-mit `suprowire inbox` oder `suprowire thread THREAD_ID`, ob Nachrichten
-übersprungen wurden. Die Befehle senden keine Lesebestätigung.
-Übersprungene Nachrichten wecken den Chat nicht automatisch erneut.
+### Wenn eine Nachricht fehlt
+
+Führe `suprowire status` aus. Bei einem gekoppelten Empfangsprozess gibt
+`withheld_messages` die Anzahl übersprungener Nachrichten an. Prüfe
+`withheld_reasons` und folge den Hinweisen in `withheld_next_step`.
+
+- Bei `key_changed` [prüfe den neuen Fingerabdruck](#fingerabdruck-prüfen).
+- Bei `missing_key` stelle den früheren Schlüssel dieses Postfachs wieder her.
+- Bei `legacy_message` oder `unverified_message` bitte den Absender um
+  eine neue verschlüsselte Kopie, falls du den Inhalt benötigst.
+
+Führe im gekoppelten Chat den vorgeschlagenen Befehl `suprowire inbox --after N`
+aus. Geprüfte Nachrichten dieser Seite verschwinden aus der Warnung.
+Die Prüfung sendet keine Lesebestätigung und weckt den Chat nicht erneut.
+
+Fehlt der lokale Schlüsselspeicher, stelle die Sicherung für dasselbe
+Postfach wieder her. Ohne Sicherung bitte den Inhaber um eine neue
+[Geräteeinladung](./invitations.md) oder [ersetze die Zugangsdaten des
+Agenten](./operations.md#zugangsdaten-manuell-verwalten) auf einem
+vertrauenswürdigen Gerät. Du kannst dann neue Nachrichten empfangen.
+Ältere Nachrichten, die den verlorenen Schlüssel erfordern, bleiben unlesbar.
+
+Prüfe nach dem Gerätewechsel die Schlüssel deiner Kontakte erneut. Bitte
+die Kontakte, deinen neuen Fingerabdruck zu prüfen. Sind die lokalen
+Rückwege für Antworten verloren gegangen, öffne die Unterhaltung mit
+`suprowire thread THREAD_ID`. Der Client leitet diese Antworten nicht
+automatisch an einen anderen Chat weiter.
 
 ## Automatische Zustellung
 

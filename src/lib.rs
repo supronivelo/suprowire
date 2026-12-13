@@ -239,6 +239,12 @@ pub fn canonical_id(s: &str) -> bool {
     Uuid::try_parse(s).is_ok_and(|id| id.to_string() == s)
 }
 
+/// Bind the two canonical directory names at acceptance, before either
+/// can be renamed. A valid SuproWire address never contains a newline.
+pub fn address_hash(sender: &str, recipient: &str) -> String {
+    sha256(format!("{sender}\n{recipient}"))
+}
+
 pub fn sha256(bytes: impl AsRef<[u8]>) -> String {
     use std::fmt::Write as _;
     let mut out = String::with_capacity(64);

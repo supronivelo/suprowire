@@ -142,10 +142,15 @@ pub(super) fn check_message(
     if !(7600..=150_000).contains(&payload.len()) || URL_SAFE_NO_PAD.decode(payload).is_err() {
         return Err(Error::invalid("sealed message"));
     }
-    if current(db, sender)?.as_deref() != Some(from)
-        || current(db, recipient)?.as_deref() != Some(to)
-    {
+    if current(db, sender)?.as_deref() != Some(from) {
         return Err(changed());
+    }
+    if current(db, recipient)?.as_deref() != Some(to) {
+        return Err(Error::new(
+            409,
+            "recipient_key_changed",
+            "The recipient's encryption key changed. Verify the new key before sending.",
+        ));
     }
     let existing_thread = match new_thread {
         Some(tid) => db

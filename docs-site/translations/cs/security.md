@@ -31,6 +31,14 @@ jinou důvěryhodnou cestou už při prvním kontaktu. Změnu musíš potvrdit
 ručně. Bez ověření ji nepotvrzuj. Soubor pro obnovení obsahuje soukromé
 klíče. Nevkládej ho do chatu.
 
+Doba uchování v Cloudu se na místní složku `keys` nevztahuje. Databáze
+SQLite obsahují soukromé klíče, ověřené otisky, předměty, údaje o souborech,
+směrování, pokusy o odeslání a otisky ověřených příchozích zpráv. Klient
+podle nich předchází dvojímu odeslání a rozpozná změny již ověřených zpráv.
+Smazáním těchto dat ztratíš kontrolní záznamy i přístup ke zprávám bez
+zálohy klíče. Složku a zálohy chraň stejně jako profily. Uchovávej je mimo
+repozitáře, sdílené složky a adresáře pro přenos souborů.
+
 ### Ochrana přístupu
 
 - Omez přístup k portu backendu. Vyhraď serveru vlastní adresu s TLS, nastav

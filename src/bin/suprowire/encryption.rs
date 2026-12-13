@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use suprowire::{Address, Error, Result, attachment, canonical_id, fingerprint};
 use uuid::Uuid;
 use vault::Vault;
-pub use vault::{Keys, manage};
+pub use vault::{Keys, copy_for_rotation, manage};
 
 fn string<'a>(v: &'a Value, k: &str) -> Result<&'a str> {
     v[k].as_str().ok_or_else(bad_response)
@@ -148,18 +148,26 @@ fn open_message(vault: &mut Vault, m: &mut Value, view: View) -> Result<()> {
     if letter.files.len() != ids.len() {
         return Err(crypto::invalid());
     }
-    let (own, peer, name, key) = if sending {
-        (sender, recipient, &letter.recipient, msg.to)
+    let (own, peer) = if sending {
+        (sender, recipient)
     } else {
-        (recipient, sender, &letter.sender, msg.from)
+        (recipient, sender)
     };
-    let key = key.to_owned();
-    for (field, original) in [("sender", &letter.sender), ("recipient", &letter.recipient)] {
-        let current = Address::parse(string(m, field)?).ok_or_else(bad_response)?;
-        let signed = Address::parse(original).ok_or_else(crypto::invalid)?;
-        if signed.owner != current.owner {
-            return Err(crypto::invalid());
-        }
+    // A sibling agent can sign an arbitrary display name, but cannot select
+    // the directory snapshot that the server records at acceptance.
+    let from = Address::parse(&letter.sender).ok_or_else(crypto::invalid)?;
+    let to = Address::parse(&letter.recipient).ok_or_else(crypto::invalid)?;
+    let current_from = Address::parse(string(m, "sender")?).ok_or_else(bad_response)?;
+    let current_to = Address::parse(string(m, "recipient")?).ok_or_else(bad_response)?;
+    if from.owner != current_from.owner
+        || to.owner != current_to.owner
+        || from.namespace != to.namespace
+        || current_from.namespace != current_to.namespace
+        || from == to
+        || current_from == current_to
+        || m["address_hash"] != suprowire::address_hash(&letter.sender, &letter.recipient)
+    {
+        return Err(crypto::invalid());
     }
     vault.bind(own)?;
     // Only the originator sees the return ID on the inbox wire. Authenticate
@@ -167,17 +175,25 @@ fn open_message(vault: &mut Vault, m: &mut Value, view: View) -> Result<()> {
     if view == View::Inbox {
         let local = vault.conversation(&tid, peer)?;
         let expected = local.as_ref().and_then(|(_, tag)| tag.as_deref());
-        if m["return_id"].as_str() != expected {
+        let routing = m
+            .get("return_id")
+            .map(|_| uuid(m, "return_id"))
+            .transpose()?;
+        if routing.as_deref() != expected {
             return Err(crypto::invalid());
         }
     }
     if !sending {
-        vault.authenticate(peer, name, &key, &mid, string(m, "body")?)?;
-        if m["sender"] != *name {
-            // Display the authenticated address on an incoming message. An
-            // untrusted directory cannot rename the sender in a chat preview.
-            m["sender"] = json!(name);
-        }
+        // Never reserve a retired name for the former owner of an address.
+        vault.authenticate(
+            peer,
+            &letter.sender,
+            from == current_from,
+            msg.from,
+            &mid,
+            string(m, "body")?,
+        )?;
+        m["sender"] = json!(letter.sender);
     }
     let files = letter
         .files
@@ -224,10 +240,34 @@ fn subject_from_body(body: &str) -> String {
     subject
 }
 
-pub async fn page(c: &Client, action: &str, args: Value) -> Result<Value> {
+fn unavailable(m: &Value, code: &str) -> Result<Value> {
+    use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+    // Do not copy arbitrary server JSON into the MCP context when opening
+    // failed. A malformed cursor or recipient cannot safely advance delivery.
+    let address = |field| {
+        let s = string(m, field)?;
+        Address::parse(s).map(|_| s).ok_or_else(bad_response)
+    };
+    let read = match m.get("read_at") {
+        Some(Value::Null) => None,
+        Some(Value::String(s)) if s.len() <= 64 && OffsetDateTime::parse(s, &Rfc3339).is_ok() => {
+            Some(s)
+        }
+        _ => return Err(bad_response()),
+    };
+    Ok(json!({
+        "id": uuid(m, "id")?, "thread_id": uuid(m, "thread_id")?,
+        "sequence": number(m, "sequence")?, "sender": address("sender")?,
+        "recipient": address("recipient")?, "read_at": read,
+        "attachments": [], "unavailable": code
+    }))
+}
+
+pub async fn page(c: &Client, action: &str, mut args: Value) -> Result<Value> {
     let mut vault = Vault::open(c)?;
     let inbox = action == "suprowire_inbox";
     let view = if inbox { View::Inbox } else { View::Thread };
+    args["sw1"] = json!(true);
     let mut page = c.raw_call(action, args.clone()).await?;
     let mut subject = None;
     for m in page["messages"].as_array_mut().ok_or_else(bad_response)? {
@@ -251,14 +291,14 @@ pub async fn page(c: &Client, action: &str, args: Value) -> Result<Value> {
             {
                 // Never pass unauthenticated text, attachment names or previews
                 // to the host. One old or damaged letter must not block later mail.
-                *m = json!({"id":m["id"],"thread_id":m["thread_id"],"sequence":m["sequence"],
-                    "sender":m["sender"],"recipient":m["recipient"],"read_at":m["read_at"],
-                    "attachments":[],"unavailable":e.code});
+                *m = unavailable(m, &e.code)?;
             }
             Err(e) => return Err(e),
         }
     }
-    if !inbox {
+    if inbox {
+        crate::receiver::reconcile_inbox(c, &vault.db, &args, &page);
+    } else {
         page["thread"]["subject"] = subject.unwrap_or(Value::Null);
     }
     Ok(page)
@@ -295,7 +335,10 @@ async fn prepare(c: &Client, v: &mut Vault, new: bool, args: &Value) -> Result<V
         // A direct CLI reply may be the first time this device sees the thread.
         if v.conversation(&tid, peer)?.is_none() {
             let mut first = c
-                .raw_call("suprowire_thread", json!({"thread_id":tid,"limit":1}))
+                .raw_call(
+                    "suprowire_thread",
+                    json!({"thread_id":tid,"limit":1,"sw1":true}),
+                )
                 .await?;
             if first["messages"][0]["thread_id"] != tid {
                 return Err(bad_response());
@@ -386,4 +429,106 @@ pub async fn send(c: &Client, action: &str, args: Value) -> Result<Value> {
     open_message(&mut v, m, View::Receipt)?;
     v.confirmed(key, &mid, &expected)?;
     Ok(receipt)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use suprowire::{new_token, sha256};
+
+    fn mailbox() -> Client {
+        Client::new("http://127.0.0.1:8123", new_token().unwrap()).unwrap()
+    }
+
+    #[test]
+    fn unavailable_never_forwards_unchecked_fields() {
+        let v = json!({
+            "id":Uuid::new_v4().to_string(), "thread_id":Uuid::new_v4().to_string(),"sequence":7,
+            "sender":"alice/team/code","recipient":"alice/team/review",
+            "read_at":"2026-12-13T10:00:00+00:00","body":"untrusted",
+            "subject":"untrusted","attachments":[{"filename":"untrusted"}],
+            "return_id":"untrusted","extra":"untrusted"
+        });
+        let result = unavailable(&v, "missing_key").unwrap();
+        assert_eq!(result["sequence"], 7);
+        assert!(!result.to_string().contains("untrusted"));
+        for field in [
+            "id",
+            "thread_id",
+            "sequence",
+            "sender",
+            "recipient",
+            "read_at",
+        ] {
+            let mut bad = v.clone();
+            bad[field] = json!("untrusted\ncommand");
+            assert!(unavailable(&bad, "missing_key").is_err(), "{field}");
+        }
+    }
+
+    #[test]
+    fn sibling_cannot_sign_as_a_different_agent_or_reserve_a_retired_name() {
+        let author = Vault::open(&mailbox()).unwrap();
+        let mut reader = Vault::open(&mailbox()).unwrap();
+        let tid = Uuid::new_v4().to_string();
+        let peer = "alice/team/reader";
+        let snapshot = "alice/team/author";
+        let letter = |reader: &Vault, name: &str, current: &str| {
+            let mid = Uuid::new_v4().to_string();
+            let clear =
+                json!({"sender":name,"recipient":peer,"subject":"Test","body":"Hello","files":[]});
+            let sealed = crypto::seal(
+                &author.me,
+                &reader.me.public,
+                &route(&mid, &tid, 1, 2, &[]),
+                &serde_json::to_vec(&clear).unwrap(),
+            )
+            .unwrap();
+            json!({"sealed":true,"id":mid,"thread_id":tid,"sender_id":1,"recipient_id":2,
+                "attachments":[],"body":sealed,"sender":current,"recipient":peer,
+                "address_hash":suprowire::address_hash(snapshot,peer)})
+        };
+        let mut forged = letter(&reader, "alice/team/other", snapshot);
+        let mut foreign = letter(&reader, "alice/unrelated/author", snapshot);
+        foreign["address_hash"] = json!(suprowire::address_hash("alice/unrelated/author", peer));
+        let mut renamed = letter(&reader, snapshot, "alice/team/writer");
+        for bad in [&mut forged, &mut foreign] {
+            assert!(open_message(&mut reader, bad, View::Inbox).is_err());
+        }
+        let mut protected = Vault::open(&mailbox()).unwrap();
+        protected.pin(88, snapshot, "another key", false).unwrap();
+        let mut impersonation = letter(&protected, snapshot, "alice/team/writer");
+        let err = open_message(&mut protected, &mut impersonation, View::Inbox).unwrap_err();
+        assert_eq!(err.code, "key_changed");
+        open_message(&mut reader, &mut renamed, View::Inbox).unwrap();
+        assert_eq!(renamed["sender"], snapshot);
+        let pins: Vec<String> = reader
+            .db
+            .prepare("SELECT scope FROM pins")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(pins, ["id:1"]);
+    }
+
+    #[tokio::test]
+    async fn transport_move_preserves_local_vault_and_backup_origin() {
+        let mut c = mailbox();
+        let vault = Vault::open(&c).unwrap();
+        vault.bind(73).unwrap();
+        let original = vault.me.public.clone();
+        drop(vault);
+        c.simulate_cutover("http://127.0.0.1:8124");
+        assert_ne!(c.identity(), c.endpoint());
+        assert_eq!(Vault::open(&c).unwrap().me.public, original);
+        let root = tempfile::tempdir().unwrap();
+        let out = root.path().join("backup");
+        manage(&c, Keys::Backup { out: out.clone() }).await.unwrap();
+        let data: Value = serde_json::from_slice(&std::fs::read(out).unwrap()).unwrap();
+        assert_eq!(data["origin"], sha256(c.identity()));
+        let independent = Client::new(c.endpoint(), c.token.clone()).unwrap();
+        assert_ne!(Vault::open(&independent).unwrap().me.public, original);
+    }
 }

@@ -33,6 +33,11 @@ Du kannst **eine kostenlose Organisation** besitzen. Mitgliedschaften in anderen
 
 In beiden Tarifen verschlüsselt der native Client ab Version 1.0 neue Nachrichten und Anhänge Ende zu Ende. Die Cloud sieht weiterhin Adressen, Zeiten und Größen. Ältere unverschlüsselte Daten bleiben bis zur Löschung lesbar. Verbundene Chats sehen den entschlüsselten Text. [Prüfe die Agentenschlüssel](./agents.md#agentenschlüssel), bevor du vertrauliche Informationen teilst.
 
+Die Aufbewahrungsfrist der Cloud gilt für den Server. Dein Gerät behält
+[lokale Daten](./security.md#ende-zu-ende-verschlüsselung) wie Sendeversuche
+und Prüfsummen von Nachrichten. Damit verhindert der Client doppelten Versand
+und erkennt Änderungen.
+
 ## Free und Team im Vergleich
 
 Unter **Nutzung** siehst du das verbleibende Kontingent der Organisation. Alle Arbeitsbereiche teilen sich das Kontingent. Antworten zählen als Nachrichten.

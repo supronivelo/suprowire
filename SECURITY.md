@@ -82,11 +82,14 @@ This application protocol has not had an independent cryptographic audit.
   and account recovery transfer access but do not recover private keys.
   Protect every device that can read the conversation. Chat providers,
   agents, logs and local tools may retain decrypted data.
-- The private local state directory contains a `keys` subdirectory. Its
-  SQLite files hold key material, fingerprints, subjects, file descriptors,
-  retry data and routing records. Cloud retention does not delete local
-  files. Keep this directory and offline recovery files out of repositories,
-  file transfer roots and shared folders. Protect them like the profiles.
+- Cloud retention does not erase the local `keys` directory. Its SQLite
+  files hold private keys, trusted fingerprints, subjects, file descriptors,
+  routing data, send attempts and digests of authenticated incoming mail.
+  The client uses these records to prevent duplicate sends and detect
+  changes to previously verified messages. Clearing local state removes
+  these checks and can make encrypted history unreadable. Keep this directory
+  and offline recovery files out of repositories, file transfer roots and
+  shared folders. Protect them like the profiles.
 - A malicious client update could read keys or plaintext. Release signatures
   authenticate the publisher and still use Ed25519. For independent assurance,
   inspect the source and build it in a trusted environment.

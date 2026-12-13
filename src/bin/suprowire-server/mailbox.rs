@@ -112,7 +112,7 @@ fn messages(db: &Connection, filter: &str, values: impl Params, inbox: bool) -> 
         a.address,b.address,d.delivered_at,
         (SELECT prev.id FROM messages prev WHERE prev.thread_id=m.thread_id
          AND prev.sequence<m.sequence ORDER BY prev.sequence DESC LIMIT 1),{ATTACHMENT_FIELDS},r.return_id,
-         m.sender_id,m.recipient_id,s.message_id IS NOT NULL
+         m.sender_id,m.recipient_id,s.address_hash
         FROM (SELECT * FROM messages WHERE {filter}) m
         JOIN threads t ON t.id=m.thread_id JOIN agent_directory a ON a.id=m.sender_id
         JOIN agent_directory b ON b.id=m.recipient_id
@@ -146,8 +146,10 @@ fn messages(db: &Connection, filter: &str, values: impl Params, inbox: bool) -> 
                 "previous_message_id": r.get::<_, Option<String>>(10)?,
                 "attachments": [],
             }));
-            if r.get::<_, bool>(20)? {
-                result.last_mut().unwrap()["sealed"] = json!(true);
+            if let Some(hash) = r.get::<_, Option<String>>(20)? {
+                let item = result.last_mut().unwrap();
+                item["sealed"] = json!(true);
+                item["address_hash"] = json!(hash);
             }
             if inbox && let Some(tag) = r.get::<_, Option<String>>(17)? {
                 result.last_mut().unwrap()["return_id"] = json!(tag);
@@ -169,6 +171,7 @@ fn page(
     tid: Option<String>,
     after: String,
     limit: usize,
+    sw1: bool,
 ) -> Result<Value> {
     if after.len() > 19 || !after.bytes().all(|b| b.is_ascii_digit()) {
         return Err(Error::invalid("after"));
@@ -196,6 +199,19 @@ fn page(
     };
     let more = items.len() > limit;
     items.truncate(limit);
+    // Older MCP processes can outlive a client update. They would display
+    // ciphertext as ordinary mail and offer the encrypted files for download.
+    if !sw1 {
+        for item in &mut items {
+            if item["sealed"] == true {
+                item["subject"] = json!("SuproWire update required");
+                item["body"] = json!(
+                    "To read this encrypted message, update SuproWire and its plugin to version 1.0 or later. Then restart your AI app."
+                );
+                item["attachments"] = json!([]);
+            }
+        }
+    }
     let last = items
         .last()
         .map(|m| m["sequence"].to_string())
@@ -453,7 +469,17 @@ fn send(db: &Connection, a: &Agent, letter: Letter) -> Result<Value> {
             ],
         )?;
         if sealed {
-            db.execute("INSERT INTO sealed_messages VALUES(?)", [&mid])?;
+            // Compute this independently of what the sender claims inside
+            // the letter. Keep history verifiable across directory renames.
+            let address: String = db.query_row(
+                "SELECT address FROM agent_directory WHERE id=?",
+                [recipient],
+                |r| r.get(0),
+            )?;
+            db.execute(
+                "INSERT INTO sealed_messages(message_id,address_hash) VALUES(?,?)",
+                params![mid, suprowire::address_hash(&a.address, &address)],
+            )?;
         }
         for (i, file_id) in ids.iter().enumerate() {
             db.execute(
@@ -693,6 +719,8 @@ enum Request {
         sent_id: Option<String>,
     },
     Inbox {
+        #[serde(default)]
+        sw1: bool,
         #[serde(default = "start")]
         after: String,
         #[serde(default = "default_limit")]
@@ -700,6 +728,8 @@ enum Request {
     },
     Thread {
         thread_id: String,
+        #[serde(default)]
+        sw1: bool,
         #[serde(default = "start")]
         after: String,
         #[serde(default = "default_limit")]
@@ -766,12 +796,13 @@ pub fn dispatch(db: &Connection, a: &Agent, action: &str, args: Value) -> Result
                 sent_id.as_deref(),
             )
         }
-        Request::Inbox { after, limit } => page(db, a, None, after, limit),
+        Request::Inbox { after, limit, sw1 } => page(db, a, None, after, limit, sw1),
         Request::Thread {
             thread_id,
             after,
             limit,
-        } => page(db, a, Some(thread_id), after, limit),
+            sw1,
+        } => page(db, a, Some(thread_id), after, limit, sw1),
         Request::Delivery { message_id, to } => delivery(db, a, message_id, to),
         Request::Delivered { message_id } => {
             uuid(&message_id)?;

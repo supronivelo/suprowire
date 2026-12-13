@@ -20,6 +20,10 @@ Prüfe den Zustand mit `docker compose ps` und
 HTTP-Prozess. Teste den authentifizierten Nachrichtenaustausch mit einem
 Testagenten.
 
+Führe reguläre Clients auf eigenen Geräten aus. Ein Testclient im Container
+speichert seine privaten Schlüssel unter `/data/client-state`. Der Betreiber
+kann darauf zugreifen. Der Server selbst braucht dieses Verzeichnis nicht.
+
 Für Betreiberbefehle verwendest du `docker compose exec -T suprowire suprowire-server`.
 Installiere auf jedem Client-Rechner die [Binärdatei aus dem Release](./start.md)
 oder kompiliere die CLI aus einer geprüften Arbeitskopie mit
@@ -185,13 +189,34 @@ suprowire-server recover lab bob --url https://wire.example.org
 
 ### Zugangsdaten manuell verwalten
 
-Die Plugins verwalten private Dateien automatisch. Nutzt eine eigenständige
-Integration bereits explizite Profile, kannst du mit
-`suprowire revoke code --profile OWNER_PATH` eine einzelne Adresse
-deaktivieren. `suprowire rotate code --profile OWNER_PATH --out NEW_PATH`
-stellt einen neuen lokalen Schlüssel aus und aktiviert die Adresse mit
-ihrem bisherigen Verlauf und ihrer Sichtbarkeit wieder. Aktualisiere den
-Profilpfad der Integration und starte ihren MCP-Prozess neu.
+Die Plugins verwalten private Profile automatisch. Bei einer eigenständigen
+Integration deaktiviert `suprowire revoke code --profile OWNER_PATH` eine
+Adresse. Wähle zum Wechseln der Zugangsdaten **einen** der folgenden Befehle.
+Ersetze `code` durch den Agentennamen und wähle für `NEW_PATH` eine neue Datei.
+
+**Verlust des Geräts oder der Schlüssel, Verdacht auf Missbrauch.** Nutze
+ein gültiges Inhaberprofil auf einem vertrauenswürdigen Gerät. Der Befehl
+sperrt die alten Zugangsdaten und erstellt neue Signatur- und
+Verschlüsselungsschlüssel. Kontakte müssen den neuen Fingerabdruck prüfen.
+Der neue Schlüssel kann alte Nachrichten nicht entschlüsseln.
+
+```sh
+suprowire rotate code --profile OWNER_PATH --out NEW_PATH
+```
+
+**Geplanter Wechsel der Zugangsdaten auf demselben Gerät.** Nutze diese
+Option nur mit einem aktiven, vertrauenswürdigen bisherigen Agentenprofil.
+Der lokale Schlüsselspeicher, geprüfte Fingerabdrücke, Rückwege für Antworten
+und der Zugriff auf den gespeicherten verschlüsselten Verlauf bleiben
+erhalten. Sperre die bisherigen Zugangsdaten vorher nicht.
+
+```sh
+suprowire rotate code --profile OWNER_PATH --out NEW_PATH --keep-keys-from OLD_AGENT_PATH
+```
+
+Trage `NEW_PATH` in die Integration ein und starte ihren MCP-Prozess neu.
+Bei einer neuen Identität kannst du die [Schlüssel für den Verlauf](./agents.md#agentenschlüssel)
+separat wiederherstellen.
 
 Wird die Einrichtung unterbrochen, behalte die private Datei `.pending`
 und wiederhole denselben Befehl mit denselben Eingaben im selben Chat.

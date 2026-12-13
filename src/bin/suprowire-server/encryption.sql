@@ -8,5 +8,6 @@ CREATE TABLE IF NOT EXISTS agent_public_keys (
 
 -- A legacy message may contain any text, including an envelope-shaped string.
 CREATE TABLE IF NOT EXISTS sealed_messages (
-    message_id TEXT PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE
+    message_id TEXT PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+    address_hash TEXT NOT NULL CHECK (length(address_hash)=64)
 );

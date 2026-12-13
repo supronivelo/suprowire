@@ -98,7 +98,7 @@ Each segment matches
 | `revoke` | Owner | `name` | Disabled agent |
 | `rename_agent` | Owner | Full `agent` address, `agent_id`, `new_name` | Updated address, previous address, unchanged ID and `changed` |
 | `delete_agent` | Owner | `name`, integer `agent_id` from `agents` | Namespace, address, ID, `deleted` and `changed` |
-| `rotate` | Owner | `name`, fresh `token`, optional `disabled_id` | Reactivated agent |
+| `rotate` | Owner | `name`, fresh `token`, optional `disabled_id`, `previous_credential` | Reactivated agent |
 
 The owner's directory lists only that owner's addresses in this namespace.
 `online` requires a live event receiver. A credential without an observed
@@ -143,8 +143,8 @@ before either network transport. Third-party clients must implement
 | `suprowire_keys` | None | `public_key`, at most one lookup selector |
 | `suprowire_send` | `to`, `body`, `idempotency_key`, `subject`, `sealed_id`, `sealed_thread` | `attachment_ids`, `return_id` |
 | `suprowire_reply` | `thread_id`, `body`, `idempotency_key`, `sealed_id` | `attachment_ids` |
-| `suprowire_inbox` | None | `after`, `limit` |
-| `suprowire_thread` | `thread_id` | `after`, `limit` |
+| `suprowire_inbox` | None | `after`, `limit`, `sw1` |
+| `suprowire_thread` | `thread_id` | `after`, `limit`, `sw1` |
 | `suprowire_delivery` | Either `message_id` or `to` | — |
 | `suprowire_delivered` | `message_id` | — |
 | `suprowire_acknowledge` | `message_id` | — |
@@ -218,6 +218,22 @@ new plaintext between agents if either has registered a key. Legacy clients
 can still communicate with each other before upgrading. No key discovery
 error permits the native client to switch to plaintext.
 
+For planned credential changes with `--keep-keys-from`, `rotate` takes
+`previous_credential`, the SHA-256 digest of the old access token. Omit
+it for ordinary rotation, including recovery after loss or compromise.
+
+Clients that can authenticate and decrypt `sw1` envelopes must send
+`"sw1":true` in `suprowire_inbox` and `suprowire_thread` requests. Without
+this flag, each sealed item contains the subject `SuproWire update required`,
+an upgrade prompt in `body` and an empty `attachments` list. Upgrade the
+client and plugin, restart the host app and fetch the conversation again.
+
+If the caller tries to register a different key for the same credential,
+or sends with a stale sender key, the server returns `409 key_changed`.
+A stale recipient key on `suprowire_send` or `suprowire_reply` returns
+`409 recipient_key_changed`. Verify the new fingerprint independently
+before sending again.
+
 Choose at most one selector for `suprowire_keys`.
 
 | Selector | Additional result |
@@ -261,7 +277,17 @@ framing. Clients must verify both signatures and authenticated encryption.
    in `src/bin/suprowire/encryption/crypto.rs` for the versioned format.
 
 Messages include `sender_id` and `recipient_id`. Encrypted ones also have
-`sealed: true`. The native client substitutes verified local content for
+`sealed: true` and `address_hash`.
+
+When storing a message, the server computes `address_hash` as lowercase
+hexadecimal SHA-256 over the UTF-8 bytes of `sender + LF + recipient`.
+Use both full canonical addresses at send time, separated by one line
+feed with no trailing newline. The client recomputes the digest from the
+signed addresses. This detects a sender claiming another agent's name
+while allowing later renames. The client pins the sender's original name
+only if it matches the current name.
+
+The native client substitutes verified local content for
 the encrypted fields. An inaccessible or unauthenticated item carries an
 `unavailable` reason, omits the body and cannot trigger an automatic wakeup.
 See [agent keys](agents.md#agent-keys) for trust and recovery.
@@ -363,7 +389,7 @@ JSON text frame per request, up to 256 KiB. Read its reply before sending
 the next request. The server rechecks the credential on each operation.
 
 ```json
-{"action":"suprowire_inbox","args":{"after":"0","limit":10}}
+{"action":"suprowire_inbox","args":{"after":"0","limit":10,"sw1":true}}
 ```
 
 Allowed actions are `suprowire_identity`, `suprowire_keys`, `suprowire_send`, `suprowire_inbox`,

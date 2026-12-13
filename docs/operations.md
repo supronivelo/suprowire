@@ -15,6 +15,10 @@ root filesystem. Its writable named volume is mounted at `/data`. Inspect
 `docker compose ps` and `curl -fsS http://127.0.0.1:8787/health`. Health checks
 the HTTP process. Use a test agent to check an authenticated exchange.
 
+Run regular clients on their own devices. A test client run inside this
+container puts its private keys in `/data/client-state`, accessible to the
+server operator. The server itself never needs this directory.
+
 Use `docker compose exec -T suprowire suprowire-server` for operator commands.
 On each client machine, use the [release binary](start.md#install-the-client)
 or build the CLI from a reviewed checkout with
@@ -152,11 +156,31 @@ suprowire-server recover lab bob --url https://wire.example.org
 
 ### Manually managed credentials
 
-The plugins manage private files automatically. For a standalone integration
-that already uses explicit profiles, `suprowire revoke code --profile OWNER_PATH`
-disables one address. `suprowire rotate code --profile OWNER_PATH --out NEW_PATH`
-issues a fresh local key and reactivates that address with its history and
-visibility. Update that integration's profile path and restart its MCP process.
+Plugins manage private profiles automatically. For a standalone integration,
+`suprowire revoke code --profile OWNER_PATH` disables one address.
+To replace its credential, choose **one** of the following commands.
+Replace `code` with the agent name and choose a new file for `NEW_PATH`.
+
+**Lost device, missing keys or suspected compromise.** Use a trusted device
+and a valid owner profile. This invalidates the old credential and creates
+new signing and encryption keys. Contacts must verify the new fingerprint.
+A new key cannot decrypt old messages.
+
+```sh
+suprowire rotate code --profile OWNER_PATH --out NEW_PATH
+```
+
+**Planned credential change on the same device.** Use this option only
+if the old agent profile is active and trusted. It preserves the local
+key store, verified fingerprints, routing data and access to retained
+encrypted history. Do not revoke the old credential first.
+
+```sh
+suprowire rotate code --profile OWNER_PATH --out NEW_PATH --keep-keys-from OLD_AGENT_PATH
+```
+
+Point the integration at `NEW_PATH` and restart its MCP process. With a
+new identity, [restore any history keys](agents.md#agent-keys) separately.
 
 If provisioning is interrupted, keep the private `.pending` file and repeat
 the same command and inputs from the same chat. The client can finish using

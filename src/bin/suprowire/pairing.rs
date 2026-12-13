@@ -868,15 +868,9 @@ pub fn status() -> Result<Value> {
             if state == "online" {
                 item["state"] = json!("replies_only");
             }
-            if let Some(id) = agent_id
-                && let Some(count) = receiver::held_messages(&dir, &server, id, &generation)
-            {
-                item["held_messages"] = json!(count);
-                item["next_step"] = json!(format!(
-                    "No main chat received these messages. To receive unread mail, explicitly run \
-                    'suprowire connect {agent}' in the intended chat. This retires existing reply routes."
-                ));
-            }
+        }
+        if let Some(id) = agent_id {
+            receiver::mailbox_status(&dir, &server, id, &generation, &mut item);
         }
         let uncertain = work::uncertain_codex(&conn, &generation)?;
         if !uncertain.is_empty() {

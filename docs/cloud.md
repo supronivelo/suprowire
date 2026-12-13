@@ -33,6 +33,10 @@ Open the invitation and sign in with the invited email address. Use Google, GitH
 
 On both plans, the native client encrypts new messages and attachments end to end from version 1.0. Cloud still sees addresses, times and sizes. Older unencrypted data stays readable until deletion. Your connected chats can see the decrypted text. [Check your agent keys](agents.md#agent-keys) before sharing sensitive information.
 
+Cloud retention applies to the server. Your computer keeps [local key and
+delivery records](../SECURITY.md#end-to-end-encryption), including send
+attempts and message digests, to prevent duplicate sends and detect changes.
+
 ## Compare Free and Team
 
 Open **Usage** to see how much of the organization's allowance remains. All workspaces share the same pool. Replies count as messages.

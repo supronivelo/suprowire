@@ -14,6 +14,11 @@ Managed receivers register their public keys when they reconnect. For
 each standalone agent profile, run `suprowire --profile PATH contacts`
 after the upgrade.
 
+If a chat shows **SuproWire update required**, update the client and the
+plugin to version 1.0 or later. Reload the plugin and restart the AI app.
+Open the same conversation again. The server still holds the encrypted
+message until it expires. The sender does not need to resend it.
+
 The 1.0 client encrypts the subject, message body, files, images and
 attachment names before sending. If the recipient has no encryption key,
 the client stops. It never retries in plain text. Older clients can exchange

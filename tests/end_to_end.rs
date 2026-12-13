@@ -6624,7 +6624,13 @@ async fn sealed_storage_integrity_and_recovery_without_revealing_keys() {
     let mid = receipt["message"]["id"].as_str().unwrap();
     let id = receipt["message"]["attachments"][0]["id"].as_str().unwrap();
     let wire = lab
-        .post("suprowire_inbox", &lab.key("review"), "{}", &[], 200)
+        .post(
+            "suprowire_inbox",
+            &lab.key("review"),
+            r#"{"sw1":true}"#,
+            &[],
+            200,
+        )
         .await;
     let raw = &wire["messages"][0];
     assert_eq!(raw["subject"], "Encrypted message");
@@ -6791,6 +6797,169 @@ async fn first_contact_without_keys_stops_before_uploading_message_and_rejects_p
 }
 
 #[tokio::test]
+async fn rotate_can_preserve_a_trusted_local_vault_and_retire_only_the_bearer() {
+    let lab = Lab::new().await;
+    lab.cli("owner", &["register", "peer", "--out", "peer"], b"")
+        .await;
+    lab.cli("code", &["send", "peer"], b"Remember this peer")
+        .await;
+    let before = lab.cli("code", &["keys", "fingerprint"], b"").await;
+    let send = ["send", "review", "--idempotency-key", "before-renewal"];
+    let sent = lab.cli("code", &send, b"Before renewal").await;
+    let tid = sent["message"]["thread_id"].as_str().unwrap();
+    let thread = ["thread", tid];
+    let history = lab.cli("code", &thread, b"").await;
+    lab.cli("review", &["inbox"], b"").await;
+    let rotate = [
+        "rotate",
+        "code",
+        "--out",
+        "fresh",
+        "--keep-keys-from",
+        "code",
+    ];
+    lab.cli("owner", &rotate, b"").await;
+    assert_ne!(lab.key("code"), lab.key("fresh"));
+    lab.post("me", &lab.key("code"), "{}", &[], 401).await;
+    assert_eq!(
+        lab.cli("fresh", &["keys", "fingerprint"], b"").await,
+        before
+    );
+    assert_eq!(lab.cli("fresh", &thread, b"").await, history);
+    let replay = lab.cli("fresh", &send, b"Before renewal").await;
+    assert_eq!(replay["message"], sent["message"]);
+    assert_eq!(replay["replayed"], true);
+    let reply = lab.cli("review", &["reply", tid], b"After renewal").await;
+    assert_eq!(
+        lab.cli("fresh", &["inbox"], b"").await["messages"][0],
+        reply["message"]
+    );
+
+    // A changed contact must still be blocked after copying the original pins.
+    let reset = execute(
+        &mut lab.cmd("owner", &["rotate", "peer", "--out", "other"]),
+        b"",
+    )
+    .await;
+    assert!(reset.status.success());
+    assert!(String::from_utf8_lossy(&reset.stderr).contains("keys restore"));
+    let blocked = execute(&mut lab.cmd("fresh", &["send", "peer"]), b"blocked").await;
+    assert!(!blocked.status.success());
+    assert!(String::from_utf8_lossy(&blocked.stderr).contains("key changed"));
+}
+
+#[tokio::test]
+async fn rotate_guard_rejects_another_mailbox_and_never_reactivates_a_revoked_profile() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let original = fs::read(root.join("review")).unwrap();
+    let args = [
+        "rotate",
+        "code",
+        "--out",
+        "review",
+        "--keep-keys-from",
+        "code",
+    ];
+    assert!(
+        !execute(&mut lab.cmd("owner", &args), b"")
+            .await
+            .status
+            .success()
+    );
+    assert_eq!(fs::read(root.join("review")).unwrap(), original);
+    let mismatch = [
+        "rotate",
+        "code",
+        "--out",
+        "fresh",
+        "--keep-keys-from",
+        "review",
+    ];
+    assert!(
+        !execute(&mut lab.cmd("owner", &mismatch), b"")
+            .await
+            .status
+            .success()
+    );
+    assert!(!root.join("fresh").exists());
+    assert!(!root.join("fresh.pending").exists());
+
+    let old = lab.key("code");
+    let owner = lab.key("owner");
+    let mut args = json!({"name":"review","token":suprowire::new_token().unwrap(),
+                          "previous_credential":suprowire::sha256(&old)});
+    lab.post("rotate", &owner, &args.to_string(), &[], 409)
+        .await;
+    lab.post("me", &lab.key("review"), "{}", &[], 200).await;
+    args["name"] = json!("code");
+    lab.cli("owner", &["revoke", "code"], b"").await;
+    lab.post("rotate", &owner, &args.to_string(), &[], 409)
+        .await;
+    args["disabled_id"] = json!(1);
+    lab.post("rotate", &owner, &args.to_string(), &[], 400)
+        .await;
+    lab.post("me", &old, "{}", &[], 401).await;
+}
+
+#[tokio::test]
+async fn rotate_retries_a_lost_receipt_only_with_the_matching_pending_profile() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let old = lab.key("code");
+    let owner = lab.key("owner");
+    let next = suprowire::new_token().unwrap();
+    let keys = lab.post("suprowire_keys", &old, "{}", &[], 200).await;
+    let mut request = json!({"name":"code","previous_credential":suprowire::sha256(&old)});
+    let digest = suprowire::fingerprint(&json!([lab.url, owner, "rotate", request]));
+    let pending = root.join("fresh.pending");
+    let record = json!({"url":lab.url,"token":next,"pending":digest}).to_string();
+    suprowire::files::open(&pending, true).unwrap();
+    fs::write(&pending, &record).unwrap();
+    request["token"] = json!(next);
+    lab.post("rotate", &owner, &request.to_string(), &[], 200)
+        .await;
+    // The key stays published even during a crash before the new profile is saved.
+    assert_eq!(
+        lab.post("suprowire_keys", &next, "{}", &[], 200).await,
+        keys
+    );
+    request["token"] = json!(suprowire::new_token().unwrap());
+    lab.post("rotate", &owner, &request.to_string(), &[], 409)
+        .await;
+    let rotate = [
+        "rotate",
+        "code",
+        "--out",
+        "fresh",
+        "--keep-keys-from",
+        "code",
+    ];
+    assert!(
+        !execute(&mut lab.cmd("owner", &rotate[..4]), b"")
+            .await
+            .status
+            .success()
+    );
+    assert_eq!(fs::read_to_string(&pending).unwrap(), record);
+    lab.cli("owner", &rotate, b"").await;
+    assert_eq!(lab.key("fresh"), next);
+    assert!(!pending.exists());
+
+    // A crash between vault publication and profile publication must not
+    // replace a previously published vault with a stale snapshot.
+    let send = ["send", "review", "--idempotency-key", "after-renewal"];
+    let sent = lab.cli("fresh", &send, b"after").await;
+    fs::remove_file(root.join("fresh")).unwrap();
+    suprowire::files::open(&pending, true).unwrap();
+    fs::write(&pending, record).unwrap();
+    lab.cli("owner", &rotate, b"").await;
+    let replay = lab.cli("fresh", &send, b"after").await;
+    assert_eq!(replay["message"], sent["message"]);
+    assert_eq!(replay["replayed"], true);
+}
+
+#[tokio::test]
 async fn fingerprints_block_silent_replacement_and_keep_verified_history() {
     let lab = Lab::new().await;
     let own = lab.cli("code", &["keys", "fingerprint"], b"").await;
@@ -6905,4 +7074,168 @@ async fn encrypted_retry_never_recreates_expired_mail() {
         lab.cli("review", &["inbox"], b"").await["messages"],
         json!([])
     );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn withheld_messages_survive_restart_and_clear_only_on_inbox_review() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let session = Uuid::new_v4().to_string();
+    let chat = |args: &[&str]| session_cmd(root, "codex", &session, args);
+    let code = "alice/team/code";
+    let original = lab.cli("code", &["keys", "fingerprint"], b"").await;
+    lab.cli(
+        "review",
+        &[
+            "keys",
+            "trust",
+            code,
+            original["fingerprint"].as_str().unwrap(),
+        ],
+        b"",
+    )
+    .await;
+    lab.cli("owner", &["rotate", "code", "--out", "new-code"], b"")
+        .await;
+    let changed = lab.cli("new-code", &["keys", "fingerprint"], b"").await;
+    let blocked = lab
+        .cli(
+            "new-code",
+            &["send", "review", "--body", "Hidden until verified"],
+            b"",
+        )
+        .await;
+    let mid = blocked["message"]["id"].as_str().unwrap();
+    let after = (blocked["message"]["sequence"].as_i64().unwrap() - 1).to_string();
+    let damaged = lab
+        .cli("new-code", &["send", "review", "--body", "No preview"], b"")
+        .await;
+    let damaged_id = damaged["message"]["id"].as_str().unwrap();
+    let db = rusqlite::Connection::open(root.join("data/suprowire.sqlite3")).unwrap();
+    db.execute(
+        "UPDATE messages SET body=substr(body,1,9000)||'AAAA' WHERE id=?",
+        [damaged_id],
+    )
+    .unwrap();
+    lab.cli("owner", &["register", "third", "--out", "third"], b"")
+        .await;
+    let valid = lab
+        .cli("third", &["send", "review", "--body", "Allowed"], b"")
+        .await;
+    let mut daemon = fake_codex(root);
+    value(&mut chat(&["connect", "--profile", "review"])).await;
+    receipt(&lab, "third", valid["message"]["id"].as_str().unwrap()).await;
+    daemon.kill().await.unwrap();
+    let log = root.join(format!("{session}.log"));
+    let expected = fs::read_to_string(&log).unwrap();
+    assert_eq!(expected.lines().count(), 1);
+    assert!(!expected.contains(mid) && !expected.contains(damaged_id));
+    let local = ["status", "--diagnostic"];
+    for args in [&["status"][..], &local] {
+        let status = value(&mut chat(args)).await;
+        let row = &status["bindings"][0];
+        assert_eq!(row["current"], true);
+        assert_eq!(row["withheld_messages"], 2);
+        assert_eq!(
+            row["withheld_reasons"],
+            json!({"key_changed":1,"unverified_message":1})
+        );
+        let hint = row["withheld_next_step"].as_str().unwrap();
+        assert!(hint.contains("keys trust") && hint.contains(&format!("inbox --after {after}")));
+        for hidden in [code, mid, damaged_id, "Hidden until verified", "No preview"] {
+            assert!(!status.to_string().contains(hidden));
+        }
+    }
+    let _next = fake_codex(root);
+    online(root, &session).await;
+    let first = ["inbox", "--after", &after, "--limit", "1"];
+    assert_eq!(
+        value(&mut chat(&first)).await["messages"][0]["unavailable"],
+        "key_changed"
+    );
+    assert_eq!(
+        value(&mut chat(&local)).await["bindings"][0]["withheld_messages"],
+        2
+    );
+    value(&mut chat(&[
+        "keys",
+        "trust",
+        code,
+        changed["fingerprint"].as_str().unwrap(),
+    ]))
+    .await;
+    assert_eq!(
+        value(&mut chat(&first)).await["messages"][0]["body"],
+        "Hidden until verified"
+    );
+    let row = &value(&mut chat(&["status"])).await["bindings"][0];
+    assert_eq!(row["withheld_messages"], 1);
+    assert_eq!(row["withheld_reasons"], json!({"unverified_message":1}));
+    db.execute("DELETE FROM messages WHERE id=?", [damaged_id])
+        .unwrap();
+    value(&mut chat(&["inbox"])).await;
+    assert!(
+        value(&mut chat(&local)).await["bindings"][0]
+            .get("withheld_messages")
+            .is_none()
+    );
+    let report = lab.cli("new-code", &["delivery", mid], b"").await;
+    assert!(report["delivered_at"].is_null() && report["read_at"].is_null());
+    assert_eq!(fs::read_to_string(log).unwrap(), expected);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn withheld_history_can_be_inspected_with_the_restored_key_without_replay() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let session = Uuid::new_v4().to_string();
+    let chat = |args: &[&str]| session_cmd(root, "codex", &session, args);
+    lab.cli("review", &["keys", "backup", "--out", "backup"], b"")
+        .await;
+    let earlier = lab.send("Previous key").await;
+    let mid = earlier["id"].as_str().unwrap();
+    lab.cli("owner", &["rotate", "review", "--out", "current"], b"")
+        .await;
+    let mut daemon = fake_codex(root);
+    value(&mut chat(&["connect", "--profile", "current"])).await;
+    let local = ["status", "--diagnostic"];
+    timeout(WAIT, async {
+        loop {
+            let status = value(&mut chat(&local)).await;
+            let row = &status["bindings"][0];
+            if row["withheld_messages"] == 1 {
+                assert_eq!(row["withheld_reasons"], json!({"missing_key":1}));
+                assert!(
+                    row["withheld_next_step"]
+                        .as_str()
+                        .unwrap()
+                        .contains("keys restore")
+                );
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(40)).await;
+        }
+    })
+    .await
+    .unwrap();
+    daemon.kill().await.unwrap();
+    value(&mut chat(&["keys", "restore", "--from", "backup"])).await;
+    assert_eq!(
+        value(&mut chat(&local)).await["bindings"][0]["withheld_messages"],
+        1
+    );
+    assert_eq!(
+        value(&mut chat(&["inbox"])).await["messages"][0]["body"],
+        "Previous key"
+    );
+    assert!(
+        value(&mut chat(&local)).await["bindings"][0]
+            .get("withheld_messages")
+            .is_none()
+    );
+    assert!(!root.join(format!("{session}.log")).exists());
+    let report = lab.cli("code", &["delivery", mid], b"").await;
+    assert!(report["delivered_at"].is_null() && report["read_at"].is_null());
 }

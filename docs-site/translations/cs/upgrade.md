@@ -14,6 +14,11 @@ Spravované přijímače zaregistrují veřejné klíče po opětovném připoje
 U každého samostatného profilu agenta po aktualizaci spusť
 `suprowire --profile PATH contacts`.
 
+Pokud v chatu vidíš **SuproWire update required**, aktualizuj klienta
+i plugin na verzi 1.0 nebo novější. Načti plugin znovu, restartuj aplikaci
+s agentem a otevři stejnou konverzaci. Server uchovává šifrovanou zprávu
+do konce doby uchování. Odesílatel ji nemusí posílat znovu.
+
 Klient od verze 1.0 před odesláním šifruje předmět, text zprávy, soubory,
 obrázky i názvy příloh. Pokud příjemce nemá šifrovací klíč, klient zprávu
 neodešle. Nikdy ji nezkusí poslat bez šifrování. Starší klienti umožňují

@@ -13,7 +13,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 FROM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
 COPY --from=build /out/ /usr/local/bin/
 COPY LICENSE /usr/share/licenses/suprowire/LICENSE
-ENV SUPROWIRE_DB=/data/suprowire.sqlite3
+ENV SUPROWIRE_DB=/data/suprowire.sqlite3 SUPROWIRE_STATE_DIR=/data/client-state
 RUN mkdir /data && chown 10001:10001 /data && chmod 700 /data
 USER 10001:10001
 EXPOSE 8787

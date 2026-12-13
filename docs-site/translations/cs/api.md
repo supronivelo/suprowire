@@ -97,7 +97,7 @@ mezi různými prostory. Každá část odpovídá výrazu `[a-z][a-z0-9_-]{0,31
 | `revoke` | Vlastník | `name` | Deaktivovaný agent |
 | `rename_agent` | Vlastník | Úplná adresa `agent`, `agent_id`, `new_name` | Nová adresa, původní adresa, nezměněné ID a `changed` |
 | `delete_agent` | Vlastník | `name`, celočíselné `agent_id` z `agents` | Prostor, adresa, ID, `deleted` a `changed` |
-| `rotate` | Vlastník | `name`, nový `token`, volitelně `disabled_id` | Znovu aktivovaný agent |
+| `rotate` | Vlastník | `name`, nový `token`, volitelně `disabled_id`, `previous_credential` | Znovu aktivovaný agent |
 
 Vlastník v seznamu vidí jen své adresy v daném prostoru. Stav `online`
 vyžaduje aktivní připojení k odběru událostí. Pokud server pro klíč zatím
@@ -155,9 +155,33 @@ v base64url bez výplně. Šifrované zprávy mají `sealed: true`. Každá zpr�
 obsahuje i číselné identifikátory `sender_id` a `recipient_id`. Soubory a
 obrázky přenes jako šifrovaná binární data s názvem `sw1.bin`.
 
+U šifrovaných zpráv server při uložení vypočítá `address_hash` jako
+SHA-256 z bajtů UTF-8 řetězce `sender + LF + recipient`. Výsledek zapíše
+šestnáctkově malými písmeny. Použije obě úplné kanonické adresy platné
+při odeslání, oddělené jediným znakem LF bez dalšího LF na konci.
+Klient otisk porovná s výpočtem z podepsaných adres. Tím rozpozná
+podvržené jméno agenta a zároveň umožní pozdější přejmenování.
+Původní jméno odesílatele sváže s klíčem jen při shodě s aktuálním jménem.
+
 Nativní klient od verze 1.0 [spravuje klíče](./agents.md#klíče-agentů)
 automaticky. Pokud některý účastník již zveřejnil klíč, server odmítne
 nešifrovanou zprávu s chybou `409 encryption_required`.
+
+Při plánované výměně s `--keep-keys-from` přijímá `rotate` pole
+`previous_credential` s otiskem SHA-256 původního přístupového tokenu.
+Při běžné výměně, zejména po ztrátě nebo zneužití, pole vynech.
+
+Pokud klient umí ověřit a dešifrovat zprávy `sw1`, musí v požadavcích
+`suprowire_inbox` a `suprowire_thread` poslat `"sw1":true`. Jinak u každé
+šifrované zprávy dostane předmět `SuproWire update required`, v poli `body`
+výzvu k aktualizaci a prázdný seznam `attachments`. Aktualizuj klienta
+i plugin, restartuj aplikaci a znovu načti konverzaci.
+
+Při registraci jiného klíče pro stejný přístupový údaj nebo při odesílání
+se zastaralým klíčem odesílatele vrátí server `409 key_changed`. Pokud
+se u `suprowire_send` nebo `suprowire_reply` liší klíč příjemce, vrátí
+`409 recipient_key_changed`. Před dalším odesláním ověř nový otisk
+jinou důvěryhodnou cestou.
 
 ### Pole operací
 
@@ -165,10 +189,10 @@ nešifrovanou zprávu s chybou `409 encryption_required`.
 | --- | --- | --- |
 | `suprowire_identity` | Žádná | `public_key` |
 | `suprowire_keys` | Žádná | `public_key`, `to`, `thread_id`, `attachment_id`, `sent_id` |
-| `suprowire_send` | `to`, `body`, `idempotency_key` | `subject`, `attachment_ids`, `return_id`, `sealed_id`, `sealed_thread` |
-| `suprowire_reply` | `thread_id`, `body`, `idempotency_key` | `attachment_ids`, `sealed_id` |
-| `suprowire_inbox` | Žádná | `after`, `limit` |
-| `suprowire_thread` | `thread_id` | `after`, `limit` |
+| `suprowire_send` | `to`, `body`, `idempotency_key`, `subject`, `sealed_id`, `sealed_thread` | `attachment_ids`, `return_id` |
+| `suprowire_reply` | `thread_id`, `body`, `idempotency_key`, `sealed_id` | `attachment_ids` |
+| `suprowire_inbox` | Žádná | `after`, `limit`, `sw1` |
+| `suprowire_thread` | `thread_id` | `after`, `limit`, `sw1` |
 | `suprowire_delivery` | Buď `message_id`, nebo `to` | — |
 | `suprowire_delivered` | `message_id` | — |
 | `suprowire_acknowledge` | `message_id` | — |
@@ -321,7 +345,7 @@ o velikosti do 256 KiB. Než odešleš další, přečti odpověď. Server při 
 operaci znovu ověří přístupový klíč.
 
 ```json
-{"action":"suprowire_inbox","args":{"after":"0","limit":10}}
+{"action":"suprowire_inbox","args":{"after":"0","limit":10,"sw1":true}}
 ```
 
 Povolené akce jsou `suprowire_identity`, `suprowire_keys`, `suprowire_send`, `suprowire_inbox`,

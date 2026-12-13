@@ -307,6 +307,7 @@ enum Manage {
         name: String,
         token: String,
         disabled_id: Option<i64>,
+        previous_credential: Option<String>,
     },
     Revoke {
         name: String,
@@ -428,6 +429,10 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
             | "visibility"
     ) {
         return Err(Error::new(404, "not_found", "Operation not found."));
+    }
+    // A caller asking to preserve keys must never fall back to a normal rotation.
+    if action == "rotate" && args.get("previous_credential").is_some_and(Value::is_null) {
+        return Err(Error::invalid("previous_credential"));
     }
     let command: Manage =
         serde_json::from_value(Value::Object([(action.into(), args)].into_iter().collect()))
@@ -595,9 +600,33 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
             row.ok_or_else(|| Error::new(404, "not_found", "No such agent under this account."))?;
         match command {
             Manage::Rotate {
-                token, disabled_id, ..
+                token,
+                disabled_id,
+                previous_credential,
+                ..
             } => {
                 let key = digest(&token)?;
+                if let Some(previous) = &previous_credential {
+                    if disabled_id.is_some()
+                        || previous == &key
+                        || previous.len() != 64
+                        || !previous
+                            .bytes()
+                            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+                    {
+                        return Err(Error::invalid("previous_credential"));
+                    }
+                    // A retry can only confirm the same active mailbox with the
+                    // exact new token previously saved in the pending profile.
+                    if !active || (prior.as_ref() != Some(previous) && prior.as_ref() != Some(&key))
+                    {
+                        return Err(Error::new(
+                            409,
+                            "address_changed",
+                            "Expected the same active agent credential.",
+                        ));
+                    }
+                }
                 // A guided reconnect must never rotate a different or already live mailbox.
                 // Allow the same local key to complete an interrupted request.
                 if let Some(expected) = disabled_id
@@ -611,6 +640,18 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
                 }
                 if !active || prior.as_ref() != Some(&key) {
                     issue(db, &key)?;
+                    if let Some(previous) = previous_credential
+                        && db.execute(
+                            "UPDATE agent_public_keys SET credential=? WHERE agent_id=? AND credential=?",
+                            params![key, id, previous],
+                        )? != 1
+                    {
+                        return Err(Error::new(
+                            409,
+                            "key_changed",
+                            "Expected the active agent's encryption key.",
+                        ));
+                    }
                     db.execute(
                         "UPDATE agents SET token_hash=?,active=1 WHERE id=?",
                         params![key, id],

@@ -83,9 +83,31 @@ starší zprávy, které server ještě uchovává, spusť pro stejného agenta
 `suprowire keys restore --from FILE`. Po změně klíče používá klient
 tuto zálohu jen pro historii. Souborem se nelze přihlásit.
 
-Po obnovení klíče nebo potvrzení změny zkontroluj přeskočené zprávy
-příkazem `suprowire inbox` nebo `suprowire thread THREAD_ID`. Příkazy
-nepotvrdí přečtení. Přeskočené zprávy už chat samy znovu neprobudí.
+### Když chybí zpráva
+
+Spusť `suprowire status`. U spárovaného přijímače udává `withheld_messages`
+počet přeskočených zpráv. Důvody najdeš v `withheld_reasons`, postup
+v `withheld_next_step`.
+
+- U `key_changed` [ověř nový otisk](#ověř-otisk-klíče).
+- U `missing_key` obnov původní klíč ze zálohy pro tuto schránku.
+- U `legacy_message` nebo `unverified_message` požádej odesílatele o novou
+  šifrovanou kopii, pokud obsah potřebuješ.
+
+Ve spárovaném chatu pak spusť doporučený příkaz `suprowire inbox --after N`.
+Ověřené zprávy z dané stránky zmizí z přehledu přeskočených zpráv. Kontrola
+nepotvrdí přečtení ani chat znovu neprobudí.
+
+Pokud chybí místní úložiště klíčů, obnov zálohu pro stejnou schránku.
+Bez zálohy požádej vlastníka o novou [pozvánku pro zařízení](./invitations.md)
+nebo na důvěryhodném zařízení [vyměň přístupový údaj agenta](./operations.md#ruční-správa-přístupových-údajů).
+Tím obnovíš příjem nových zpráv. Dřívější zprávy, které vyžadují ztracený
+klíč, zůstanou nečitelné.
+
+Po přesunu adresy na jiné zařízení znovu ověř klíče kontaktů a požádej je
+o ověření svého nového otisku. Pokud se ztratily místní údaje pro směrování
+odpovědí, otevři konverzaci ručně příkazem `suprowire thread THREAD_ID`.
+Do jiného chatu klient odpovědi automaticky nepřesměruje.
 
 ## Automatické doručování
 

@@ -1449,7 +1449,7 @@ fn sealed_messages_validate_ids_and_keys_and_replay_the_same_committed_bytes() {
     let args = sealed_send();
     assert_eq!(
         t.denied(&t.code, "send", args.clone(), 409).code,
-        "key_changed"
+        "recipient_key_changed"
     );
     t.ok(&t.review, "keys", json!({"public_key":public_key(2)}));
     assert_eq!(t.ok(&t.code, "send", legacy)["replayed"], true);
@@ -1502,15 +1502,28 @@ fn sealed_messages_validate_ids_and_keys_and_replay_the_same_committed_bytes() {
     reply["body"] = json!(format!(
         "sw1.{}.{}.{}",
         public_key(2),
+        public_key(3),
+        "A".repeat(7600)
+    ));
+    assert_eq!(
+        t.denied(&t.review, "reply", reply.clone(), 409).code,
+        "recipient_key_changed"
+    );
+    reply["body"] = json!(format!(
+        "sw1.{}.{}.{}",
+        public_key(2),
         public_key(1),
         "A".repeat(150_000)
     ));
     let answer = t.ok(&t.review, "reply", reply.clone());
     assert_eq!(answer["message"]["id"], reply["sealed_id"]);
     assert_eq!(answer["message"]["sealed"], true);
-    assert_eq!(t.ok(&t.review, "thread", thread)["messages"][0], message);
     assert_eq!(
-        t.ok(&t.code, "inbox", json!({}))["messages"][0],
+        t.ok(&t.review, "thread", json!({"thread_id":tid,"sw1":true}))["messages"][0],
+        message
+    );
+    assert_eq!(
+        t.ok(&t.code, "inbox", json!({"sw1":true}))["messages"][0],
         answer["message"]
     );
     t.ok(
@@ -1523,8 +1536,65 @@ fn sealed_messages_validate_ids_and_keys_and_replay_the_same_committed_bytes() {
     assert_eq!(replay["message"], message);
     assert_eq!(
         t.denied(&t.code, "send", sealed_send(), 409).code,
-        "key_changed"
+        "recipient_key_changed"
     );
+}
+
+#[test]
+fn inbox_and_thread_require_explicit_sw1_support_before_showing_sealed_content() {
+    let t = Team::new();
+    let mut legacy = t.send_args();
+    legacy["body"] = json!("sw1.legacy.text.untouched");
+    let image = t.ok(&t.code, "upload_image", t.upload_args());
+    legacy["attachment_ids"] = json!([image["attachment"]["id"]]);
+    let old = t.ok(&t.code, "send", legacy);
+    t.ok(&t.code, "keys", json!({"public_key":public_key(1)}));
+    t.ok(&t.review, "keys", json!({"public_key":public_key(2)}));
+    let upload = suprowire::attachment::Upload {
+        filename: "sw1.bin".into(),
+        idempotency_key: new_token().unwrap(),
+    };
+    let file = t
+        .store
+        .upload_file(&sha256(&t.code), &upload, b"opaque bytes")
+        .unwrap();
+    let mut args = sealed_send();
+    args["attachment_ids"] = json!([file["attachment"]["id"]]);
+    let sent = t.ok(&t.code, "send", args);
+    let tid = &sent["message"]["thread_id"];
+    for (action, mut request, index) in [
+        ("inbox", json!({}), 1),
+        ("thread", json!({"thread_id":tid}), 0),
+    ] {
+        let page = t.ok(&t.review, action, request.clone());
+        let notice = &page["messages"][index];
+        assert_eq!(notice["subject"], "SuproWire update required");
+        let text = notice["body"].as_str().unwrap();
+        assert!(text.contains("plugin") && text.contains("1.0") && text.contains("restart"));
+        assert_eq!(notice["attachments"], json!([]));
+        assert!(!page.to_string().contains("sw1.bin"));
+        assert!(!page.to_string().contains(&public_key(1)));
+        assert!(
+            !page
+                .to_string()
+                .contains(file["attachment"]["id"].as_str().unwrap())
+        );
+        request["sw1"] = json!(false);
+        assert_eq!(t.ok(&t.review, action, request.clone()), page);
+        request["sw1"] = json!("true");
+        t.denied(&t.review, action, request.clone(), 400);
+        request["sw1"] = json!(true);
+        let full = t.ok(&t.review, action, request);
+        assert_eq!(full["messages"][index], sent["message"]);
+        if action == "inbox" {
+            assert_eq!(full["messages"][0], old["message"]);
+        }
+        let mut expected = full;
+        for field in ["subject", "body", "attachments"] {
+            expected["messages"][index][field] = notice[field].clone();
+        }
+        assert_eq!(page, expected);
+    }
 }
 
 #[test]

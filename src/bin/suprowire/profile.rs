@@ -6,7 +6,7 @@ use std::{
     io::{self, Read, Write},
     path::{Path, PathBuf},
 };
-use suprowire::{Error, Result, files, fingerprint, name, new_token, token};
+use suprowire::{Address, Error, Result, files, fingerprint, name, new_token, sha256, token};
 
 pub fn expand(path: &Path) -> PathBuf {
     if let Ok(tail) = path.strip_prefix("~")
@@ -120,11 +120,85 @@ fn confirmed(action: &str, args: &Value, result: &Value) -> Result<Value> {
     }
 }
 
-pub async fn provision(
+pub async fn rotate(
+    owner: &Client,
+    out: &Path,
+    name: &str,
+    keep_keys_from: Option<&Path>,
+) -> Result<Value> {
+    let previous = keep_keys_from.map(load).transpose()?;
+    let mut args = json!({"name":name});
+    if let Some(old) = &previous {
+        if old.identity() != owner.identity() {
+            return Err(Error::invalid("agent profile for this server"));
+        }
+        // Include the guard in the pending request digest before generating a token.
+        args["previous_credential"] = json!(sha256(&old.token));
+    }
+    provision_inner(owner, out, "rotate", args, previous.as_ref()).await
+}
+
+struct Rotation {
+    address: String,
+    snapshot: Option<(tempfile::NamedTempFile, PathBuf)>,
+}
+
+async fn prepare_rotation(
+    previous: &Client,
+    owner: &Client,
+    args: &Value,
+    retry: bool,
+) -> Result<Rotation> {
+    let next = Client::new(owner.identity(), args["token"].as_str().unwrap().into())?;
+    let mismatch = || {
+        Error::local(
+            "rotation_profile",
+            "Use this agent's active profile and local keys on this device.",
+        )
+    };
+    // After a lost response the old credential no longer authenticates. Only
+    // the token from this exact pending request may prove that it committed.
+    let (keys, committed) = match previous.raw_call("suprowire_keys", json!({})).await {
+        Ok(keys) => (keys, false),
+        Err(e) if retry && e.status == 401 => {
+            (next.raw_call("suprowire_keys", json!({})).await?, true)
+        }
+        Err(e) if e.status == 401 => return Err(mismatch()),
+        Err(e) => return Err(e),
+    };
+    let address = keys["agent"].as_str().ok_or_else(bad_response)?;
+    let agent = Address::parse(address).ok_or_else(bad_response)?;
+    let account = owner.call("me", json!({})).await?;
+    if args["name"] != agent.agent
+        || account["owner"] != agent.owner
+        || account["namespace"] != agent.namespace
+        || !matches!(account["role"].as_str(), Some("admin" | "member"))
+    {
+        return Err(mismatch());
+    }
+    Ok(Rotation {
+        address: address.into(),
+        snapshot: crate::encryption::copy_for_rotation(previous, &next, &keys, committed)?,
+    })
+}
+
+pub async fn provision(client: &Client, path: &Path, action: &str, args: Value) -> Result<Value> {
+    provision_inner(client, path, action, args, None).await
+}
+
+fn retry(mut error: Error) -> Error {
+    error
+        .message
+        .push_str(" Repeat the same command with the same profile to recover.");
+    error
+}
+
+async fn provision_inner(
     client: &Client,
     path: &Path,
     action: &str,
     mut args: Value,
+    previous: Option<&Client>,
 ) -> Result<Value> {
     let path = expand(path);
     if path.as_os_str().to_string_lossy().ends_with(".pending") || path.symlink_metadata().is_ok() {
@@ -165,6 +239,19 @@ pub async fn provision(
         Err(e) => return Err(e.into()),
     };
     args["token"] = record["token"].clone();
+    let rotation = if let Some(old) = previous {
+        match prepare_rotation(old, client, &args, !created).await {
+            Ok(rotation) => Some(rotation),
+            Err(e) if created => {
+                // No rotation request has been submitted.
+                fs::remove_file(pending)?;
+                return Err(e);
+            }
+            Err(e) => return Err(retry(e)),
+        }
+    } else {
+        None
+    };
     let response = client.call(action, args.clone()).await;
     // A previous attempt may have committed before its response reached this device.
     // Only the private key written before that attempt can prove it succeeded.
@@ -183,23 +270,30 @@ pub async fn provision(
     let result = response.and_then(|v| confirmed(action, &args, &v));
     let safe = match result {
         Ok(v) => v,
-        Err(mut e) => {
+        Err(e) => {
             if created
                 && e.code != "bad_response"
                 && matches!(e.status, 400 | 401 | 403 | 404 | 409 | 422)
             {
                 fs::remove_file(pending)?;
-            } else {
-                e.message
-                    .push_str(" Repeat the same command with the same profile to recover.");
+                return Err(e);
             }
-            return Err(e);
+            return Err(retry(e));
         }
     };
+    if let Some(rotation) = rotation {
+        if safe["agent"] != rotation.address {
+            return Err(retry(bad_response()));
+        }
+        if let Some((temp, vault)) = rotation.snapshot {
+            files::publish(&temp, &vault).map_err(|e| retry(e.into()))?;
+        }
+    }
     write(
         &path,
         &json!({"url":client.identity(),"token":record["token"]}),
-    )?;
+    )
+    .map_err(|e| retry(e.into()))?;
     fs::remove_file(pending)?;
     if matches!(action, "register" | "rotate" | "redeem_device") {
         // The credential has already committed. A failed key announcement

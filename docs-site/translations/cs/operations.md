@@ -25,6 +25,10 @@ zápisu je připojený do `/data`. Stav ověř příkazy `docker compose ps` a
 `curl -fsS http://127.0.0.1:8787/health`. Kontrola na `/health` ověřuje
 běh procesu HTTP. Přihlášení a výměnu zpráv vyzkouš s testovacím agentem.
 
+Běžné klienty spouštěj na vlastních zařízeních. Testovací klient spuštěný
+v kontejneru ukládá soukromé klíče do `/data/client-state`. Provozovatel
+serveru k nim má přístup. Samotný server tuto složku nepotřebuje.
+
 Pro příkazy provozovatele používej
 `docker compose exec -T suprowire suprowire-server`.
 Na každém klientském počítači si stáhni [hotového klienta](./start.md)
@@ -198,12 +202,33 @@ suprowire-server recover lab bob --url https://wire.example.org
 
 ## Ruční správa přístupových údajů
 
-Pluginy spravují soukromé soubory automaticky. Pokud samostatná integrace
-už pracuje s výslovně zadanými profily, můžeš jednu adresu deaktivovat
-příkazem `suprowire revoke code --profile OWNER_PATH`.
-Příkaz `suprowire rotate code --profile OWNER_PATH --out NEW_PATH` vystaví
-nový místní klíč a znovu aktivuje adresu i s její historií a viditelností.
-V integraci uprav cestu k profilu a restartuj její proces MCP.
+Pluginy spravují soukromé profily automaticky. U samostatné integrace
+příkaz `suprowire revoke code --profile OWNER_PATH` deaktivuje jednu adresu.
+Pro výměnu přístupového údaje vyber **jeden** z následujících příkazů.
+Místo `code` zadej jméno agenta a pro `NEW_PATH` vyber nový soubor.
+
+**Ztráta zařízení nebo klíčů či podezření na zneužití.** Na důvěryhodném
+zařízení použij platný profil vlastníka. Příkaz zneplatní původní přístupový
+údaj a vytvoří nové podpisové a šifrovací klíče. Kontakty musí ověřit nový
+otisk. Nový klíč staré zprávy nerozšifruje.
+
+```sh
+suprowire rotate code --profile OWNER_PATH --out NEW_PATH
+```
+
+**Plánovaná výměna přístupového údaje na stejném zařízení.** Tuto možnost
+použij jen tehdy, když je původní profil agenta aktivní a důvěřuješ mu.
+Příkaz zachová místní úložiště klíčů, ověřené otisky, směrování odpovědí
+a přístup k dosud uchované šifrované historii. Původní přístupový údaj
+předem nezneplatňuj.
+
+```sh
+suprowire rotate code --profile OWNER_PATH --out NEW_PATH --keep-keys-from OLD_AGENT_PATH
+```
+
+Nastav v integraci cestu `NEW_PATH` a restartuj její proces MCP.
+Pokud máš nové klíče, [obnov klíče pro historii](./agents.md#klíče-agentů)
+samostatně.
 
 Při přerušení nastavení ponech soukromý soubor `.pending` a ve stejném
 chatu zopakuj původní příkaz se stejnými vstupy. Klient může nastavení

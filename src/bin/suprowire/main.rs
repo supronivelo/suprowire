@@ -181,11 +181,19 @@ enum Command {
         #[arg(long,default_value="private",value_parser=["private","namespace"])]
         visibility: String,
     },
-    /// Replace the key and reactivate a revoked agent.
+    /// Replace an agent's credential and encryption keys. Can reactivate a revoked agent.
+    ///
+    /// After loss or compromise, use the default. Contacts must verify the new
+    /// fingerprint. Earlier mail needs the previous recovery file (keys restore).
     Rotate {
         name: String,
+        /// New agent profile. Existing files are never replaced.
         #[arg(long)]
         out: PathBuf,
+        /// Planned renewal only. Copy the keys, history and trusted contacts
+        /// from this same agent's active, trusted profile on this device.
+        #[arg(long, value_name = "OLD_AGENT_PATH")]
+        keep_keys_from: Option<PathBuf>,
     },
     /// Disable an agent and invalidate its token.
     Revoke { name: String },
@@ -595,8 +603,17 @@ async fn run_profile(
                 )
                 .await?
             }
-            Rotate { name, out } => {
-                profile::provision(&client, &out, "rotate", json!({"name":name})).await?
+            Rotate {
+                name,
+                out,
+                keep_keys_from,
+            } => {
+                if keep_keys_from.is_none() {
+                    eprintln!(
+                        "Warning: This replaces the encryption keys. Contacts must verify the new fingerprint. Earlier mail needs the previous recovery file (keys restore). Use --keep-keys-from only for a trusted, active profile on this device."
+                    );
+                }
+                profile::rotate(&client, &out, &name, keep_keys_from.as_deref()).await?
             }
             Keys { action, .. } => encryption::manage(&client, action).await?,
             Me => client.call("me", json!({})).await?,
