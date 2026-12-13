@@ -1814,7 +1814,11 @@ async fn paused_chat_survives_restart_and_catches_up_once_while_other_chats_cont
     let live = lab
         .cli("review", &["send", "code", "--body", "deliver now"], b"")
         .await;
-    delivered(root, &b, live["message"]["id"].as_str().unwrap()).await;
+    let live_id = live["message"]["id"].as_str().unwrap();
+    delivered(root, &b, live_id).await;
+    // The fake CLI writes its log before the daemon commits the handoff.
+    // Restart only after the active chat has a confirmed delivery.
+    receipt(&lab, "review", live_id).await;
     let status = value(&mut chat(&a, &["status"])).await;
     let current = status["bindings"]
         .as_array()
@@ -1855,7 +1859,7 @@ async fn paused_chat_survives_restart_and_catches_up_once_while_other_chats_cont
         fs::read_to_string(root.join(format!("{b}.log"))).unwrap(),
         format!(
             "alice/team/review · SuproWire\n„deliver now“  {}\n",
-            notice_code(root, live["message"]["id"].as_str().unwrap())
+            notice_code(root, live_id)
         )
     );
 }
@@ -4566,7 +4570,10 @@ async fn uncertain_work_queue_does_not_block_the_mailbox_or_retry_on_restart() {
     let fresh = lab
         .cli("review", &["send", "code", "--body", "New topic"], b"")
         .await;
-    delivered(root, &main, fresh["message"]["id"].as_str().unwrap()).await;
+    let fresh_id = fresh["message"]["id"].as_str().unwrap();
+    delivered(root, &main, fresh_id).await;
+    // Only the work queue should be uncertain when the daemon restarts.
+    receipt(&lab, "review", fresh_id).await;
     daemon.kill().await.unwrap();
     fs::remove_file(fail).unwrap();
     let _daemon = fake_codex(root);
