@@ -143,7 +143,7 @@ account under Web Analytics to view visits, page views and performance.
   response. The desktop chats share the MCP App styles from
   `src/bin/suprowire/mcp/bubble.css`. On narrow screens the view switches
   to Alice’s chat before delivery. The mobile layout shows one project
-  chat at a time, as in [ChatGPT Remote](https://developers.openai.com/blog/mastering-codex-remote-for-engineering)
+  chat at a time, as in [Remote in the ChatGPT mobile app](https://developers.openai.com/blog/mastering-codex-remote-for-engineering)
   or [Claude Code Remote Control](https://code.claude.com/docs/en/remote-control).
   The work still runs on Bob’s Linux machine and Alice’s Mac. The demo
   never contacts a mailbox.
@@ -151,10 +151,13 @@ account under Web Analytics to view visits, page views and performance.
   in Claude Code. Select **Tests** to see the assigned alert open task #42
   and the overdue alert open #37. Claude replies after both tests pass.
   Select **Reply** to see the results back in Bob’s Codex thread. Then
-  select **Release**. Bob asks Alice to ship a new iOS version. Alice
-  sees his request and Claude waits for her approval. Scroll back in
-  her chat to check the original request, edits, tests and reply.
-  No release takes place.
+  select **Release**. Bob asks Alice to ship a new iOS version. Claude
+  tells Bob the release is awaiting approval, then asks Alice whether
+  to ship. No release takes place.
+- Scroll back in Alice's chat during playback to review earlier changes.
+  A new message, a pause and resume, or a browser resize should leave
+  the reader in place. Scrolling to the bottom, selecting a chapter or
+  replaying the demo should resume following new messages.
 - Scroll until only the controls are visible. One click on **Play** should
   bring the chats into view and start playback. Pause, resume, replay and
   select all five steps. With reduced motion **Step by step** opens the

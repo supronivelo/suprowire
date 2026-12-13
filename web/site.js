@@ -97,12 +97,26 @@ function handoffState(time, end, paused, canPlay) {
   return { running: false, action: time ? 'resume' : 'play' };
 }
 
+// Keep each reader's place across new messages and viewport resizes. An
+// explicit chapter selection or replay always shows the latest message.
+function followConversation(chat) {
+  let following = true;
+  chat.tabIndex = 0;
+  chat.addEventListener('scroll', () => {
+    following = chat.scrollHeight - chat.clientHeight - chat.scrollTop <= 8;
+  });
+  return function update(reset = false) {
+    if (reset) following = true;
+    if (following) chat.scrollTop = chat.scrollHeight;
+  };
+}
+
 // Both desktop chats, code edits, tests and delivery checks share one timeline.
 // Without scripts the two conversations show the completed exchange.
 function animateHandoff() {
   const stage = document.querySelector('#handoff');
   const workspace = stage.querySelector('.workspace');
-  const conversations = workspace.querySelectorAll('.conversation');
+  const conversations = [...workspace.querySelectorAll('.conversation')].map(followConversation);
   const controls = stage.querySelector('.chapters');
   const toggle = stage.querySelector('#run-handoff');
   const watch = document.querySelector('#watch');
@@ -123,12 +137,7 @@ function animateHandoff() {
   let state, previous, frame, lastCue;
   const times = [...new Set(cues.flatMap(cue => [cue.start, cue.stop]).concat(end))].sort((a, b) => a - b);
 
-  // Keep the latest message in view without scrolling the surrounding page.
-  function followMessages() {
-    for (const chat of conversations) chat.scrollTop = chat.scrollHeight;
-  }
-
-  function draw() {
+  function draw(reset = false) {
     const index = chapters.findLastIndex(button => time >= Number(button.dataset.start));
     const active = chapters[index];
     const start = Number(active.dataset.start);
@@ -155,7 +164,7 @@ function animateHandoff() {
         announcement.textContent = caption.textContent;
       }
     }
-    followMessages();
+    for (const update of conversations) update(reset);
   }
 
   function tick(now) {
@@ -179,11 +188,11 @@ function animateHandoff() {
     }
   }
 
-  function seek(seconds, pause) {
+  function seek(seconds, pause, reset = true) {
     paused = pause;
     time = seconds;
     lastCue = undefined;
-    draw();
+    draw(reset);
     playback();
   }
   function configureMotion() {
@@ -204,7 +213,8 @@ function animateHandoff() {
   toggle.addEventListener('click', () => {
     announce = true;
     if (!state.running) showStep();
-    seek(time === end ? 0 : time, state.running);
+    if (time === end) seek(0, false);
+    else seek(time, state.running, false);
   });
   watch.addEventListener('click', event => {
     announce = true;
@@ -221,7 +231,7 @@ function animateHandoff() {
   document.addEventListener('visibilitychange', playback);
   let observer;
   function observeWorkspace() {
-    followMessages();
+    for (const update of conversations) update();
     const threshold = handoffThreshold(workspace.offsetHeight, innerHeight);
     observer?.disconnect();
     observer = new IntersectionObserver(entries => {

@@ -451,6 +451,7 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
   font: 12px var(--mono); color: #675f52;
 }
 .linux h3 small { color: #bebfcc }
+.session h3 .host { display: none }
 .empty-chat { display: grid; justify-items: center; gap: 12px; color: #625e55; font: 21px Georgia, serif; margin-block: 48px }
 .mac h3 i { position: absolute; left: 18px; width: 11px; height: 11px; border-radius: 50%; background: #ff605c; box-shadow: 17px 0 #ffbd44, 34px 0 #00ca4e }
 .session { display: flex; flex-direction: column }
@@ -465,6 +466,7 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
 .approval { display: flex; align-items: flex-start; gap: 10px; font: 17px/1.35 Georgia, serif }
 .instruction { justify-self: end; padding: 11px 15px; background: #33343a; border-radius: 18px; max-width: 91%; text-wrap: pretty }
 .composer {
+  cursor: default; user-select: none;
   margin: auto var(--pad) 16px; padding: 9px 10px 9px 14px; font-size: 14px; display: flex;
   align-items: center; gap: 12px; border-radius: 18px; color: #716b63;
   border: 1px solid #dfddd6; background: #fff; box-shadow: 0 2px 6px #3727090a;
@@ -530,9 +532,15 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
   .workspace[data-view="linux"] .person:first-child img, .workspace[data-view="mac"] .person:last-child img {
     border-radius: 50%; outline: 2px solid #5deec6; outline-offset: 2px;
   }
-  .session h3 { justify-content: center }
+  .session h3 { justify-content: center; height: 59px; padding-bottom: 16px }
   .linux h3 span { display: inline; border-radius: 7px; background: #33343a; color: #efeff5; padding: 3px 7px; font-size: 12px; font-weight: 500 }
   .session h3 small, .mac h3 i { display: none }
+  .session h3 .host {
+    display: flex; right: auto; bottom: 6px; font: 500 11px/1.2 Geist, sans-serif;
+    letter-spacing: 0;
+  }
+  .host::before { content: ''; width: 6px; height: 6px; background: #139565; border-radius: 50% }
+  .linux .host::before { background: #5deec6 }
   .session h3::before, .session h3::after { content: ''; position: absolute }
   .session h3::before { left: 21px; width: 9px; height: 9px; border: solid currentColor; border-width: 0 0 2px 2px; transform: rotate(45deg) }
   .session h3::after { right: 27px; width: 4px; height: 4px; background: currentColor; border-radius: 50%; box-shadow: 7px 0, -7px 0 }
@@ -559,7 +567,6 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
   .chapters [data-start] { padding-inline: 2px; font-size: clamp(12px, 3.45vw, 15px); min-width: 32px }
   #run-handoff { width: 44px; justify-content: center; padding-left: 6px }
   #run-handoff span { position: absolute; width: 1px; height: 1px; overflow: hidden }
-  .session h3 { height: 45px }
   .conversation { gap: 12px; padding-block: 15px 19px }
   .conversation .sw-bubble { max-width: 100%; padding: 10px 12px 7px }
   .conversation .sw-words { font-size: 14px }

@@ -271,7 +271,7 @@
     <section class="workflow" id="how" aria-labelledby="workflow-title">
       <div class="wrap" id="handoff">
         <p class="use-case" id="receipts">{{handoff.example}}</p>
-        <h2 id="workflow-title"><span>{{handoff.title}}</span> <em>{{handoff.people}}</em> <span>{{handoff.machines}}</span></h2>
+        <h2 id="workflow-title"><span>{{handoff.heading.0}}</span> <em>{{handoff.heading.1}}</em> <span>{{handoff.heading.2}}</span></h2>
         <p>{{handoff.intro}}</p>
 
         <!-- Start times drive playback. A manual selection shows the result of that step. -->
@@ -300,6 +300,7 @@
               <span class="packet" aria-hidden="true" data-at="6" data-until="8" hidden><svg class="icon"><use href="#letter"/></svg></span>
               <span class="packet back" aria-hidden="true" data-at="21.5" data-until="23.5" hidden><svg class="icon"><use href="#letter"/></svg></span>
               <span class="packet" aria-hidden="true" data-at="32" data-until="34" hidden><svg class="icon"><use href="#letter"/></svg></span>
+              <span class="packet back" aria-hidden="true" data-at="36" data-until="38" hidden><svg class="icon"><use href="#letter"/></svg></span>
             </div>
             <div class="person">
               <img src="/assets/alice.svg" alt="" width="43" height="43">
@@ -308,8 +309,12 @@
           </div>
           <div class="desktops">
             <div class="session linux">
-              <h3><img src="/assets/marks/codex-color.svg" alt="" width="24" height="24">Codex <span>ChatGPT Remote</span><small><svg class="icon" aria-hidden="true"><use href="#project"/></svg>crm-api</small></h3>
-              <div class="conversation" role="region" aria-label="Codex · crm-api" tabindex="0">
+              <h3>
+                <img src="/assets/marks/codex-color.svg" alt="" width="24" height="24">Codex <span>ChatGPT</span>
+                <small><svg class="icon" aria-hidden="true"><use href="#project"/></svg>crm-api</small>
+                <small class="host">{{handoff.bobConnection}}</small>
+              </h3>
+              <div class="conversation" role="region" aria-label="Codex · crm-api">
                 <p class="instruction">{{handoff.prompt}}</p>
                 <div class="agent-work">
                   <div class="activity">
@@ -361,14 +366,28 @@
                     <span class="sw-receipt" data-status="read" data-at="36">{{receipts.read}}</span>
                   </div>
                 </div>
+                <div class="sw-bubble" data-at="38">
+                  <div class="sw-author">
+                    <span class="sw-robot" aria-hidden="true"></span><strong>iOS</strong>
+                    <span class="sw-address">alice/crm/ios</span>
+                  </div>
+                  <div class="sw-words">{{handoff.pending}}</div>
+                  <div class="sw-meta">
+                    <span class="sw-ref">SuproWire · #000044</span><time>9:42</time>
+                  </div>
+                </div>
               </div>
               <div class="composer" aria-hidden="true">
                 <svg class="icon"><use href="#compose"/></svg>{{handoff.composer}}<svg class="icon"><use href="#send"/></svg>
               </div>
             </div>
             <div class="session mac">
-              <h3><i aria-hidden="true"></i><img src="/assets/marks/claude-color.svg" alt="" width="21" height="21">Claude <span>Code</span><small><svg class="icon" aria-hidden="true"><use href="#project"/></svg>crm-ios</small></h3>
-              <div class="conversation" role="region" aria-label="Claude Code · crm-ios" tabindex="0">
+              <h3>
+                <i aria-hidden="true"></i><img src="/assets/marks/claude-color.svg" alt="" width="21" height="21">Claude <span>Code</span>
+                <small><svg class="icon" aria-hidden="true"><use href="#project"/></svg>crm-ios</small>
+                <small class="host">{{handoff.aliceConnection}}</small>
+              </h3>
+              <div class="conversation" role="region" aria-label="Claude Code · crm-ios">
                 <div class="standing">
                   <strong><svg class="icon" aria-hidden="true"><use href="#pin"/></svg>{{handoff.rulesLabel}}</strong>
                   {{handoff.rules}}
@@ -428,7 +447,21 @@
                     <span class="sw-ref">SuproWire · #000043</span><time>9:42</time>
                   </div>
                 </div>
-                <p class="approval" data-at="36">
+                <div class="sw-bubble sw-out" data-at="36">
+                  <div class="sw-author">
+                    <span class="sw-robot" aria-hidden="true"></span><strong>{{receipts.you}}</strong>
+                    <span class="sw-address">alice/crm/ios</span>
+                    <span class="sw-address">→ bob/crm/api</span>
+                  </div>
+                  <div class="sw-words">{{handoff.pending}}</div>
+                  <div class="sw-meta">
+                    <span class="sw-ref">#000044</span><time>9:42</time>
+                    <span class="sw-receipt" data-status="sent" data-until="38" hidden>{{receipts.sent}}</span>
+                    <span class="sw-receipt" data-status="delivered" data-at="38" data-until="39" hidden>{{receipts.delivered}}</span>
+                    <span class="sw-receipt" data-status="read" data-at="39">{{receipts.read}}</span>
+                  </div>
+                </div>
+                <p class="approval" data-at="38">
                   <img src="/assets/marks/claude-color.svg" alt="Claude" width="21" height="21">
                   {{handoff.approval}}
                 </p>

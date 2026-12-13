@@ -221,7 +221,9 @@ for (const [lang, path] of Object.entries(routes)) {
     for (const line of ui.exchanges[0]) assert.ok(html.includes(`<span>${line}</span>`));
     assert.doesNotMatch(html.split('id="faq"')[0], /\/orders|class="scenarios"|class="team-example"/);
     assert.match(linux, /codex-color.svg[^>]*>Codex/);
-    assert.ok(linux.includes('ChatGPT Remote'));
+    assert.ok(linux.includes('Codex <span>ChatGPT</span>'));
+    assert.ok(linux.includes(handoff.bobConnection));
+    assert.ok(mac.includes(handoff.aliceConnection));
     assert.match(mac, /claude-color.svg[^>]*>Claude <span>Code/);
     assert.ok(linux.includes(handoff.prompt));
     assert.ok(handoff.prompt.includes('alice/crm/ios'));
@@ -235,17 +237,18 @@ for (const [lang, path] of Object.entries(routes)) {
     for (const field of ['backend', 'prepared']) assert.ok(linux.includes(handoff[field]));
     for (const field of ['parse', 'display', 'implemented', 'testing', 'passed']) assert.ok(mac.includes(handoff[field]));
     for (const chat of [linux, mac]) {
-      assert.match(chat, /class="conversation" role="region" aria-label="[^"]+" tabindex="0"/);
+      assert.match(chat, /class="conversation" role="region" aria-label="[^"]+">/);
       assert.ok(chat.includes(handoff.composer));
       assert.ok(chat.indexOf(handoff.request) >= 0);
       assert.ok(chat.indexOf(handoff.ready) > chat.indexOf(handoff.request));
       assert.ok(chat.indexOf(handoff.releaseRequest) > chat.indexOf(handoff.ready));
+      assert.ok(chat.indexOf(handoff.pending) > chat.indexOf(handoff.releaseRequest));
       assert.ok(chat.includes('bob/crm/api') && chat.includes('alice/crm/ios'));
       assert.ok(chat.includes(`>${receipts.read}</span>`));
     }
     assert.ok(linux.indexOf(handoff.releasePrompt) > linux.indexOf(handoff.ready));
     assert.ok(linux.indexOf(handoff.releasePrompt) < linux.indexOf(handoff.releaseRequest));
-    assert.ok(mac.indexOf(handoff.approval) > mac.indexOf(handoff.releaseRequest));
+    assert.ok(mac.indexOf(handoff.approval) > mac.indexOf(handoff.pending));
     assert.ok(!linux.includes(handoff.approval));
     assert.ok(linux.includes('→ alice/crm/ios'));
     assert.ok(mac.includes('→ bob/crm/api'));
@@ -258,7 +261,8 @@ for (const [lang, path] of Object.entries(routes)) {
     const { handoff } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
     const section = html.split('id="handoff"')[1].split('</section>')[0];
     assert.ok(section.includes(handoff.example));
-    assert.ok(section.includes(`<span>${handoff.title}</span> <em>${handoff.people}</em> <span>${handoff.machines}</span>`));
+    const [request, work, decision] = handoff.heading;
+    assert.ok(section.includes(`<span>${request}</span> <em>${work}</em> <span>${decision}</span>`));
     assert.ok(section.includes(handoff.intro));
     assert.match(handoff.intro, /CRM/);
     assert.equal(section.match(/data-start=/g).length, 5);
@@ -407,14 +411,17 @@ test('the Mac learns about the feature on delivery and Bob requests a release on
     const rows = Array.from(bubbles, ([, outgoing, start, meta]) => ({
       outgoing: Boolean(outgoing), start: Number(start), id: meta.match(/#\d{6}/)[0], meta
     }));
-    assert.equal(rows.length, 3);
+    assert.equal(rows.length, 4);
+    assert.equal(new Set(rows.map(row => row.id)).size, rows.length);
     return rows;
   }
-  const [request, result, release] = messages(linux);
-  const [received, response, decision] = messages(mac);
-  assert.ok(prompt < release.start && decision.start < approval);
+  const [request, result, release, status] = messages(linux);
+  const [received, response, decision, pending] = messages(mac);
+  assert.ok(prompt < release.start && decision.start < pending.start);
+  assert.ok(status.start <= approval);
   for (const [sentMessage, incoming, view] of [
-    [request, received, 'linux'], [response, result, 'mac'], [release, decision, 'linux']
+    [request, received, 'linux'], [response, result, 'mac'],
+    [release, decision, 'linux'], [pending, status, 'mac']
   ]) {
     assert.ok(sentMessage.outgoing && !incoming.outgoing);
     assert.ok(sentMessage.start < incoming.start);
@@ -428,10 +435,42 @@ test('the Mac learns about the feature on delivery and Bob requests a release on
     assert.ok(Number(delivered[2]) < Number(read[2]));
     // The automatic response marks the original request read when Claude replies.
     if (sentMessage === request) assert.equal(Number(read[2]), response.start);
-    if (sentMessage === release) assert.equal(Number(read[2]), approval);
+    if (sentMessage === release) assert.equal(Number(read[2]), pending.start);
     assert.ok(views.some(([, name, start, stop]) => name === view &&
-      Number(start ?? 0) <= sentMessage.start && Number(stop) > sentMessage.start));
+      Number(start ?? 0) <= sentMessage.start && Number(stop ?? releaseStep[2]) > sentMessage.start));
   }
+});
+
+test('reading earlier messages survives new cues and resizing until the reader returns or seeks', () => {
+  const script = readFileSync('web/site.js', 'utf8');
+  const helper = script.match(/function followConversation\([\s\S]*?\n}/)[0];
+  const follow = runInNewContext('(' + helper + ')');
+  let position = 400;
+  const chat = {
+    scrollHeight: 710, clientHeight: 310,
+    get scrollTop() { return position; },
+    set scrollTop(value) { position = Math.min(value, this.scrollHeight - this.clientHeight); },
+    addEventListener(event, handler) { this[event] = handler; }
+  };
+  const update = follow(chat);
+  assert.equal(chat.tabIndex, 0);
+  chat.scrollTop = 90;
+  chat.scroll();
+  chat.scrollHeight += 180;
+  update();
+  assert.equal(chat.scrollTop, 90);
+  chat.clientHeight -= 40;
+  update();
+  assert.equal(chat.scrollTop, 90);
+  chat.scrollTop = chat.scrollHeight - chat.clientHeight - 1;
+  chat.scroll();
+  chat.scrollHeight += 120;
+  update();
+  assert.equal(chat.scrollTop, chat.scrollHeight - chat.clientHeight);
+  chat.scrollTop = 0;
+  chat.scroll();
+  update(true);
+  assert.equal(chat.scrollTop, chat.scrollHeight - chat.clientHeight);
 });
 
 test('autoplay can start in a landscape viewport shorter than the chats', () => {
