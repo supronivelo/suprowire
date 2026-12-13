@@ -3,3 +3,7 @@
 /.dev.vars*
 /.wrangler/
 /node_modules/
+# Keep local files from pre-split development checkouts private.
+/production/
+/hosted/
+/migration/
