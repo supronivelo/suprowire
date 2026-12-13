@@ -39,7 +39,7 @@ enum Transport {
 #[derive(Clone)]
 pub struct Client {
     /// Stable local identity. Never construct a network request from it.
-    pub url: String,
+    identity: String,
     endpoint: String,
     pub token: String,
     http: Arc<Transport>,
@@ -108,12 +108,16 @@ impl Client {
         let endpoint = cutover::endpoint(&url).into_owned();
         let http = transport(&endpoint)?;
         Ok(Self {
-            url,
+            identity: url,
             endpoint,
             token: key,
             http: Arc::new(http),
             rpc: Default::default(),
         })
+    }
+
+    pub fn identity(&self) -> &str {
+        &self.identity
     }
 
     pub fn endpoint(&self) -> &str {
@@ -420,7 +424,7 @@ mod endpoint_tests {
         let cloud = format!("{}{}", cutover::CLOUD, "a".repeat(32));
         let mut client = Client::new(&cloud, suprowire::new_token().unwrap()).unwrap();
         // Simulate a distinct legacy local pin. No outbound connection.
-        client.url = "https://retired.example.org".into();
+        client.identity = "https://retired.example.org".into();
         let event = client
             .socket_request("events", Some("codex"), None)
             .unwrap();
@@ -444,12 +448,34 @@ mod endpoint_tests {
                 .unwrap()
                 .starts_with(&format!("{cloud}/pair#"))
         );
-        assert!(!invite.to_string().contains(&client.url));
+        assert!(!invite.to_string().contains(client.identity()));
 
         let local = Client::new("http://127.0.0.1:8000", suprowire::new_token().unwrap()).unwrap();
         let req = local
             .socket_request("events", Some("claude"), None)
             .unwrap();
         assert!(!req.headers().contains_key("suprowire-version"));
+    }
+
+    #[tokio::test]
+    async fn http_uses_the_effective_server_with_its_tenant_prefix() {
+        use crate::tests::server;
+        use axum::{Json, Router, routing::post};
+        use suprowire::new_token;
+        let path = "/t/0123456789abcdef0123456789abcdef";
+        let app = Router::new().route(
+            &format!("{path}/v1/me"),
+            post(|| async { Json(json!({"owner":"alice"})) }),
+        );
+        let mut client = Client::new(
+            &format!("{}{path}", server(app).await),
+            new_token().unwrap(),
+        )
+        .unwrap();
+        client.identity = "http://127.0.0.1:1".into();
+        assert_eq!(
+            client.call("me", json!({})).await.unwrap()["owner"],
+            "alice"
+        );
     }
 }

@@ -14,7 +14,7 @@ Pro celý místní repozitář Gitu stačí jeden připojený chat. Jeho adresu
 můžeš používat v hlavní pracovní kopii i ve všech propojených kopiích
 (`git worktree`) bez profilu vlastníka. Další párování není potřeba.
 
-Když zadáš celou adresu příjemce, SuproWire 0.18.0 vybere odesílatele
+Když zadáš celou adresu příjemce, SuproWire vybere odesílatele
 v jeho prostoru. Pokud tam projekt zatím nemá odesílatele, klient může
 přes nastavený účet vlastníka vytvořit soukromou adresu pro odpovědi tvých
 vlastních agentů. Původní párování chatu zůstane zachované.

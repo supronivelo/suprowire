@@ -75,7 +75,7 @@ pub async fn onboard(mut opts: Onboard) -> Result<Value> {
             .await?;
         }
         let saved = profile::load(&path)?;
-        if saved.url != url {
+        if saved.identity() != url {
             return Err(Error::invalid("saved server"));
         }
         let info = saved.call("me", json!({})).await?;
@@ -250,7 +250,7 @@ pub async fn manage(options: Namespace, explicit: Option<&Path>) -> Result<Value
                 "namespace_id":entry["namespace_id"],"new_name":new_name}),
                 )
                 .await?;
-            pairing::sync(Some(&client.url)).await?;
+            pairing::sync(Some(client.identity())).await?;
             Ok(result)
         }
         Management::RenameAddress { address, new_name } => {
@@ -268,7 +268,7 @@ pub async fn manage(options: Namespace, explicit: Option<&Path>) -> Result<Value
                 "agent_id":entry["agent_id"],"new_name":new_name}),
                 )
                 .await?;
-            pairing::sync(Some(&client.url)).await?;
+            pairing::sync(Some(client.identity())).await?;
             Ok(result)
         }
         Management::List => client.call("namespaces", json!({})).await,
@@ -310,12 +310,12 @@ pub async fn manage(options: Namespace, explicit: Option<&Path>) -> Result<Value
             if !name(&ws) {
                 return Err(Error::invalid("namespace"));
             }
-            let dir = private_dir(&client.url)?.join(&ws);
+            let dir = private_dir(client.identity())?.join(&ws);
             let owner = dir.join("owner.json");
             let _guard = pairing::pairing_lock().await?;
             if owner.try_exists()? {
                 let old = profile::load(&owner)?;
-                if old.url == client.url
+                if old.identity() == client.identity()
                     && matches!(old.call("me",json!({})).await, Err(e) if e.code=="namespace_deleted")
                 {
                     // This is the client's managed profile for this name. Imported profiles stay with their owner.

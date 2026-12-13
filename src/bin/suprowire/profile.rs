@@ -66,7 +66,7 @@ pub fn pairing_key(path: &Path, url: &str) -> Result<Client> {
         }
     }
     let saved = load(path)?;
-    if saved.url != url {
+    if saved.identity() != url {
         return Err(Error::invalid("chat server"));
     }
     Ok(saved)
@@ -145,16 +145,16 @@ pub async fn provision(
             ));
         }
     }
-    let hash = fingerprint(&json!([client.url, client.token, action, args]));
+    let hash = fingerprint(&json!([client.identity(), client.token, action, args]));
     let mut pending = path.as_os_str().to_owned();
     pending.push(".pending");
     let pending = PathBuf::from(pending);
-    let mut record = json!({"url":client.url,"token":new_token()?,"pending":hash});
+    let mut record = json!({"url":client.identity(),"token":new_token()?,"pending":hash});
     let created = match write(&pending, &record) {
         Ok(()) => true,
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
             record = read(&pending)?;
-            if record["pending"] != hash || record["url"] != client.url {
+            if record["pending"] != hash || record["url"] != client.identity() {
                 return Err(Error::local(
                     "pending",
                     "A different request is pending at this path.",
@@ -172,7 +172,7 @@ pub async fn provision(
         && matches!(action, "redeem_device" | "enroll" | "restore")
         && matches!(&response, Err(e) if e.code == "invalid_invitation")
     {
-        let local = Client::new(&client.url, record["token"].as_str().unwrap().into())?;
+        let local = Client::new(client.identity(), record["token"].as_str().unwrap().into())?;
         match local.call("me", json!({})).await {
             Err(e) if e.status == 401 => response,
             proof => proof,
@@ -196,7 +196,10 @@ pub async fn provision(
             return Err(e);
         }
     };
-    write(&path, &json!({"url":client.url,"token":record["token"]}))?;
+    write(
+        &path,
+        &json!({"url":client.identity(),"token":record["token"]}),
+    )?;
     fs::remove_file(pending)?;
     Ok(safe)
 }

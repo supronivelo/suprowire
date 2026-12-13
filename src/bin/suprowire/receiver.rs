@@ -631,7 +631,7 @@ pub async fn watch(client: Client, target: Target, dir: Option<PathBuf>) -> Resu
     if let Target::Paired { binding, .. } = &target {
         binding.refresh(&identity)?;
     }
-    let mut ledger = Ledger::open(&client.url, &identity, dir.as_deref())?;
+    let mut ledger = Ledger::open(client.identity(), &identity, dir.as_deref())?;
     if let Target::Paired { binding, .. } = &target {
         // A user who moved the mailbox to a new chat must still see unhandled mail.
         ledger.db.execute_batch(
@@ -699,10 +699,10 @@ pub async fn watch(client: Client, target: Target, dir: Option<PathBuf>) -> Resu
 pub async fn resolve(client: Client, id: String, dir: Option<PathBuf>, retry: bool) -> Result<()> {
     validate_id(&id)?;
     let identity = client.call("suprowire_identity", json!({})).await?;
-    if dir.is_none() && work::resolve_codex(&client.url, &identity, &id, retry)? {
+    if dir.is_none() && work::resolve_codex(client.identity(), &identity, &id, retry)? {
         return Ok(());
     }
-    Ledger::open(&client.url, &identity, dir.as_deref())?.resolve(&id, retry)
+    Ledger::open(client.identity(), &identity, dir.as_deref())?.resolve(&id, retry)
 }
 
 fn codex_path() -> Result<PathBuf> {

@@ -9,6 +9,7 @@ pub const CLOUD: &str = "https://cloud.suprowire.dev/t/";
 struct Move {
     // SHA-256(source + LF + destination), both exact canonical URLs.
     pair: &'static str,
+    destination: &'static str,
     // The tenant ID XOR the first 16 bytes of SHA-256(source). This keeps
     // literal deployment identifiers out of source, not a secret or a key.
     tenant_delta: u128,
@@ -16,6 +17,7 @@ struct Move {
 
 const RETIRED: Move = Move {
     pair: "59b2c79ea4bf4f56170373f06e18aeca80bbee77a5a62f89019cd673783e0328",
+    destination: "fe1728ccc95de6e20aeef67f344cb9829a9f42267ee656e6f27f865cf21d9bea",
     tenant_delta: 0xc8504f36a7d92d52ddfd07c736902181,
 };
 
@@ -34,7 +36,8 @@ impl Move {
         let prefix = u128::from_str_radix(&sha256(source)[..32], 16).expect("SHA-256 hex");
         let team = self.tenant_delta ^ prefix;
         let target = format!("{CLOUD}{team:032x}");
-        if sha256(format!("{source}\n{target}")) == self.pair {
+        if sha256(format!("{source}\n{target}")) == self.pair && sha256(&target) == self.destination
+        {
             Cow::Owned(target)
         } else {
             Cow::Borrowed(source)
@@ -60,9 +63,7 @@ pub fn endpoint(source: &str) -> Cow<'_, str> {
 // existing local namespace. Never merge two independently configured pins.
 pub fn setup_origin(input: &str) -> Result<String> {
     let url = endpoint(&origin(input)?).into_owned();
-    if url.starts_with(CLOUD)
-        && sha256(&url) == "fe1728ccc95de6e20aeef67f344cb9829a9f42267ee656e6f27f865cf21d9bea"
-    {
+    if url.starts_with(CLOUD) && sha256(&url) == RETIRED.destination {
         return Ok(RETIRED.local(url, crate::pairing::origins()?));
     }
     Ok(url)
@@ -74,6 +75,7 @@ mod tests {
 
     const EXAMPLE: Move = Move {
         pair: "7c9e39c55079cedd4d81c0b4a38589f1e5f6362548a9b9effbe2e6faff50ef5e",
+        destination: "cae2e025b8c36519057d105333ae30e7e6dea850d4058784781e6bc3d4a6f40b",
         tenant_delta: 0x43ac64a1495b0309a9a125f050bc034f,
     };
     const OLD: &str = "https://retired.suprowire.dev";
@@ -94,15 +96,28 @@ mod tests {
         ] {
             assert_eq!(EXAMPLE.endpoint(other), other);
         }
-        assert_eq!(
+        assert_eq!(endpoint(OLD), OLD);
+    }
+
+    #[test]
+    fn inconsistent_pins_cannot_split_legacy_and_cloud_identities() {
+        for broken in [
+            Move {
+                destination: RETIRED.destination,
+                ..EXAMPLE
+            },
+            Move {
+                pair: RETIRED.pair,
+                ..EXAMPLE
+            },
             Move {
                 tenant_delta: EXAMPLE.tenant_delta ^ 1,
                 ..EXAMPLE
-            }
-            .endpoint(OLD),
-            OLD
-        );
-        assert_eq!(endpoint(OLD), OLD);
+            },
+        ] {
+            assert_eq!(broken.endpoint(OLD), OLD);
+            assert_eq!(broken.local(NEW.into(), vec![OLD.into()]), NEW);
+        }
     }
 
     #[test]

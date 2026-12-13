@@ -117,7 +117,7 @@ impl Member {
             host.key(),
             session
         ]));
-        Ok(onboarding::private_dir(&self.client.url)?
+        Ok(onboarding::private_dir(self.client.identity())?
             .join(if self.recovery { "recovery" } else { "members" })
             .join(request)
             .join("owner.json"))
@@ -129,7 +129,7 @@ impl Member {
             self.enroll(path).await?;
         }
         let saved = profile::load(path)?;
-        if saved.url != self.client.url {
+        if saved.identity() != self.client.identity() {
             return Err(bad_response());
         }
         let info = saved.call("me", json!({})).await?;
@@ -192,7 +192,7 @@ pub async fn restore(opts: Restore, profile: Option<&Path>) -> Result<Value> {
     let session = host.session(None)?;
     let _guard = pairing::pairing_lock().await?;
     let path = link.destination(host, &session)?;
-    pairing::check_recovery(&link.client.url, &link.namespace, &link.owner, &path)?;
+    pairing::check_recovery(link.client.identity(), &link.namespace, &link.owner, &path)?;
     let mut info = link.save(&path, host, opts.installed).await?;
     let saved = profile::load(&path)?;
     let directory = saved.call("agents", json!({})).await?;

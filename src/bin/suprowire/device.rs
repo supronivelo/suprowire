@@ -21,7 +21,7 @@ impl Link {
         let args = json!({"namespace":self.namespace,"agent":self.agent});
         // A crash or a lost response can resume only in the same local chat.
         let request = fingerprint(&json!([self.client.token, args, host.key(), session]));
-        let path = onboarding::private_dir(&self.client.url)?
+        let path = onboarding::private_dir(self.client.identity())?
             .join("devices")
             .join(format!("{request}.json"));
         if path.try_exists()? {
@@ -45,7 +45,7 @@ impl Link {
             profile::provision(&self.client, &path, "redeem_device", args).await?;
         }
         let saved = profile::load(&path)?;
-        if saved.url != self.client.url {
+        if saved.identity() != self.client.identity() {
             return Err(bad_response());
         }
         Ok(path)

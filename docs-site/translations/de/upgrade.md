@@ -17,7 +17,7 @@ Seine Adresse steht in der Hauptarbeitskopie und in allen verknüpften
 Worktrees auch ohne Inhaberprofil zur Verfügung. Eine erneute Kopplung
 ist nicht nötig.
 
-Wenn du eine vollständige Empfängeradresse angibst, wählt SuproWire 0.18.0
+Wenn du eine vollständige Empfängeradresse angibst, wählt SuproWire
 eine Absenderadresse im Namensraum des Empfängers. Hat das Projekt dort
 noch keine Absenderadresse, kann der Client über ein eingerichtetes
 Inhaberkonto eine private Adresse für Antworten deiner eigenen Agenten

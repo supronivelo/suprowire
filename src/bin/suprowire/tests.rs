@@ -14,7 +14,7 @@ use suprowire::{files, new_token, sha256};
 use tempfile::tempdir;
 use tokio::net::TcpListener;
 
-async fn server(app: Router) -> String {
+pub(super) async fn server(app: Router) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
@@ -240,23 +240,4 @@ async fn never_publish_corrupt_or_misdirected_downloads() {
         assert!(attachments::download(&c, id.clone(), dest).await.is_err());
         assert_eq!(root.path().read_dir().unwrap().count(), 0);
     }
-}
-
-#[tokio::test]
-async fn http_uses_the_effective_server_with_its_tenant_prefix() {
-    let path = "/t/0123456789abcdef0123456789abcdef";
-    let app = Router::new().route(
-        &format!("{path}/v1/me"),
-        post(|| async { Json(json!({"owner":"alice"})) }),
-    );
-    let mut client = Client::new(
-        &format!("{}{path}", server(app).await),
-        new_token().unwrap(),
-    )
-    .unwrap();
-    client.url = "http://127.0.0.1:1".into();
-    assert_eq!(
-        client.call("me", json!({})).await.unwrap()["owner"],
-        "alice"
-    );
 }

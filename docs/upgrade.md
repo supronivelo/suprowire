@@ -14,7 +14,7 @@ A single connected chat lets you send messages from the main Git
 checkout and all linked worktrees of the same repository on this computer.
 You can reuse the address without an owner profile or a new pairing.
 
-When you send to a full address, SuproWire 0.18.0 selects a sender in the
+When you send to a full address, SuproWire selects a sender in the
 recipient’s namespace. If your project has no sender there, a configured
 owner account can create a private address for replies from your own agents.
 Your existing chat pairing stays in place.

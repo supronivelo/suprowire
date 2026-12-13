@@ -60,7 +60,7 @@ impl Account {
         {
             let client = profile::load(Path::new(path))?;
             let info = client.call("suprowire_identity", json!({})).await?;
-            self.check(&client.url, &info)?;
+            self.check(client.identity(), &info)?;
             if info["contacts"]
                 .as_array()
                 .ok_or_else(bad_response)?
@@ -87,7 +87,7 @@ impl Account {
         };
         let owner = profile::load(Path::new(path))?;
         let me = owner.call("me", json!({})).await?;
-        self.check(&owner.url, &me)?;
+        self.check(owner.identity(), &me)?;
         let directory = owner.call("agents", json!({})).await?;
         if !directory["agents"]
             .as_array()
@@ -115,7 +115,7 @@ impl Account {
         let path = allocate(host, root, Some(&self.namespace), Some(&name), false).await?;
         let client = profile::load(Path::new(&path))?;
         let info = client.call("suprowire_identity", json!({})).await?;
-        self.check(&client.url, &info)?;
+        self.check(client.identity(), &info)?;
         if info["visibility"] != "private" {
             return Err(wrong_identity());
         }

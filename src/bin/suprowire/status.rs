@@ -102,7 +102,7 @@ async fn directory(account: &Value) -> Result<Value> {
         .as_str()
         .ok_or_else(|| Error::invalid("namespace"))?;
     let owner = profile::load(&pairing::owner_path(Some(ns))?)?;
-    if owner.url != account["server"] {
+    if owner.identity() != account["server"] {
         return Err(Error::invalid("server"));
     }
     owner.call("agents", json!({})).await

@@ -194,7 +194,7 @@ pub async fn setup(
         let client = profile::load(Path::new(&path))?;
         let identity = client.call("me", json!({})).await?;
         let key = (
-            client.url,
+            client.identity().to_owned(),
             identity["namespace"]
                 .as_str()
                 .filter(|v| name(v))
@@ -347,7 +347,7 @@ pub fn restore_owner(
     session: &str,
 ) -> Result<Option<String>> {
     save_owner(path, info, Some(agents))?;
-    let url = profile::load(path)?.url;
+    let url = profile::load(path)?.identity().to_owned();
     Ok(db()?
         .query_row(
             "SELECT agent FROM bindings WHERE host=? AND session=? AND origin=? AND namespace_id=?
@@ -370,7 +370,7 @@ pub fn remember_owner(path: &Path, info: &Value) -> Result<()> {
 }
 
 fn save_owner(path: &Path, info: &Value, restored: Option<&[Value]>) -> Result<()> {
-    let url = profile::load(path)?.url;
+    let url = profile::load(path)?.identity().to_owned();
     let ws = info["namespace"]
         .as_str()
         .filter(|v| name(v))
@@ -461,7 +461,8 @@ impl Binding {
     }
     pub fn client(&self) -> Result<Client> {
         let client = profile::load(&self.profile)?;
-        if client.url != self.origin || fingerprint(&json!(client.token)) != self.credential {
+        if client.identity() != self.origin || fingerprint(&json!(client.token)) != self.credential
+        {
             return Err(wrong_identity());
         }
         Ok(client)
@@ -683,7 +684,7 @@ pub async fn current_access(host: Host) -> Result<Client> {
         ));
     }
     let client = profile::load(&path)?;
-    if client.url != chat.origin {
+    if client.identity() != chat.origin {
         return Err(wrong_identity());
     }
     let info = client.call("confirm_chat", json!({})).await?;
@@ -706,7 +707,7 @@ async fn forget_access(generation: &str, origin: &str) -> Result<bool> {
         return Ok(true);
     }
     let saved = profile::load(&path)?;
-    if saved.url != origin {
+    if saved.identity() != origin {
         return Err(wrong_identity());
     }
     std::fs::remove_file(path)?;
@@ -750,7 +751,7 @@ pub async fn sync(origin: Option<&str>) -> Result<()> {
     // checks the captured identity again, without holding locks across network I/O.
     let refresh_accounts = stream::iter(accounts).map(|(url, old, owner, prior, path)| async move {
         let client = profile::load(Path::new(&path))?;
-        if client.url != url {
+        if client.identity() != url {
             return Err(wrong_identity());
         }
         let info = client.call("me", json!({})).await?;
@@ -932,7 +933,7 @@ async fn allocate(
                     "UPDATE accounts SET codex=CASE WHEN codex=?1 THEN NULL ELSE codex END,
                      claude=CASE WHEN claude=?1 THEN NULL ELSE claude END
                      WHERE origin=?2 AND (namespace=?3 OR (?3 IS NULL AND preferred=1))",
-                    params![path, default.url, namespace],
+                    params![path, default.identity(), namespace],
                 )?;
             }
             Err(e) => return Err(e),
@@ -965,7 +966,7 @@ async fn allocate(
     }
     if path.try_exists()? {
         let saved = profile::load(&path)?;
-        if saved.url != account.url {
+        if saved.identity() != account.identity() {
             return Err(wrong_identity());
         }
         let owner_of_file = saved.call("me", json!({})).await;
@@ -1051,7 +1052,7 @@ async fn reactivate(
     let id = positive_id(entry, "agent_id")?;
     if db()?
         .prepare("SELECT 1 FROM bindings WHERE origin=? AND agent=? AND agent_id<>?")?
-        .exists(params![client.url, full, id])?
+        .exists(params![client.identity(), full, id])?
     {
         return Err(wrong_identity());
     }
@@ -1246,7 +1247,7 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
     let mut retired_name = None;
     if let Some(p) = &prior
         && let Ok(saved) = profile::load(Path::new(&p.path))
-        && saved.url == p.origin
+        && saved.identity() == p.origin
         && fingerprint(&json!(saved.token)) == p.credential
         && matches!(saved.call("me",json!({})).await, Err(e) if e.code=="agent_deleted")
     {
@@ -1304,12 +1305,12 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
             let address = requested.ok_or_else(|| Error::invalid("full address"))?;
             let owner = owner_path(Some(address.namespace))?;
             let client = profile::load(&owner)?;
-            check_destination(&client.url, address.namespace, &address.to_string())?;
+            check_destination(client.identity(), address.namespace, &address.to_string())?;
             reactivate(&client, &owner, address, host, &session).await?
         }
         (Source::Device(link), prior) => {
             // While holding the pairing lock, reject any collision before rotating the remote key.
-            check_destination(&link.client.url, &link.namespace, &link.agent)?;
+            check_destination(link.client.identity(), &link.namespace, &link.agent)?;
             private_path(
                 &link
                     .redeem(host, &session, prior.map(|p| p.path.as_str()))
@@ -1358,7 +1359,7 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
         .as_str()
         .filter(|s| Address::parse(s).is_some_and(|a| a.namespace == namespace))
         .ok_or_else(bad_response)?;
-    check_destination(&client.url, namespace, agent)?;
+    check_destination(client.identity(), namespace, agent)?;
     if let Source::Device(link) = source
         && (link.namespace != namespace || link.agent != agent)
     {
@@ -1390,11 +1391,11 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
         namespace_id=excluded.namespace_id,agent_id=excluded.agent_id,
         generation=CASE WHEN host=excluded.host AND session=excluded.session AND profile=excluded.profile AND credential=excluded.credential THEN generation ELSE excluded.generation END,
         state=CASE WHEN host=excluded.host AND session=excluded.session AND profile=excluded.profile AND credential=excluded.credential THEN state ELSE 'waiting' END",
-        params![root,host.key(),session,visibility,path,client.url,namespace,agent,Uuid::new_v4().to_string(),credential,positive_id(&identity,"namespace_id")?, positive_id(&identity,"agent_id")?])?;
+        params![root,host.key(),session,visibility,path,client.identity(),namespace,agent,Uuid::new_v4().to_string(),credential,positive_id(&identity,"namespace_id")?, positive_id(&identity,"agent_id")?])?;
     tx.execute("DELETE FROM notices WHERE generation NOT IN (SELECT generation FROM bindings) AND (answered IS NULL OR answered<unixepoch()-600)",[])?;
     tx.commit()?;
     Ok(
-        json!({"client":host.key(),"session":session,"agent":agent,"namespace":namespace,"server":client.url}),
+        json!({"client":host.key(),"session":session,"agent":agent,"namespace":namespace,"server":client.identity()}),
     )
 }
 
@@ -1490,7 +1491,7 @@ pub async fn delete_namespace(client: &Client, ws: &str) -> Result<Value> {
     }
     let _guard = pairing_lock().await?;
     let mut conn = db()?;
-    let scope = [client.url.as_str(), ws];
+    let scope = [client.identity(), ws];
     let pending = conn
         .query_row(
             "SELECT namespace_id FROM namespace_deletions WHERE origin=? AND namespace=?",
@@ -1516,7 +1517,7 @@ pub async fn delete_namespace(client: &Client, ws: &str) -> Result<Value> {
             // The authorized directory has no live registration. Prune only the locally known incarnation.
             let tx = conn.transaction()?;
             for id in local_ids {
-                forget_namespace(&tx, &client.url, ws, id.unwrap_or(0))?;
+                forget_namespace(&tx, client.identity(), ws, id.unwrap_or(0))?;
             }
             tx.commit()?;
             return Ok(json!({"namespace":ws,"deleted":true,"changed":false}));
@@ -1532,7 +1533,7 @@ pub async fn delete_namespace(client: &Client, ws: &str) -> Result<Value> {
             })?;
         conn.execute(
             "INSERT INTO namespace_deletions(origin,namespace,namespace_id) VALUES(?,?,?)",
-            params![client.url, ws, id],
+            params![client.identity(), ws, id],
         )?;
         id
     };
@@ -1568,7 +1569,7 @@ pub async fn delete_namespace(client: &Client, ws: &str) -> Result<Value> {
         return Err(bad_response());
     }
     let tx = conn.transaction()?;
-    forget_namespace(&tx, &client.url, ws, id)?;
+    forget_namespace(&tx, client.identity(), ws, id)?;
     tx.execute(
         "DELETE FROM namespace_deletions WHERE origin=? AND namespace=?",
         scope,
@@ -1598,7 +1599,7 @@ pub async fn delete_address(client: &Client, agent: &str) -> Result<Value> {
         .ok_or_else(bad_response)?;
     let _guard = pairing_lock().await?;
     let mut conn = db()?;
-    let target = [&client.url[..], ws, agent];
+    let target = [client.identity(), ws, agent];
     let pending = conn.query_row(
         "SELECT agent_id,generation FROM address_deletions WHERE origin=? AND namespace=? AND agent=?",
         target, |r| Ok((r.get::<_,i64>(0)?,r.get::<_,Option<String>>(1)?)),
@@ -1636,7 +1637,7 @@ pub async fn delete_address(client: &Client, agent: &str) -> Result<Value> {
         // registration with the same name or remove a newly paired local chat.
         conn.execute(
             "INSERT INTO address_deletions(origin,namespace,agent,agent_id,generation,namespace_id) VALUES(?,?,?,?,?,?)",
-            params![client.url, ws, agent, id, generation,identity["namespace_id"].as_i64()],
+            params![client.identity(), ws, agent, id, generation,identity["namespace_id"].as_i64()],
         )?;
         (id, generation)
     };
