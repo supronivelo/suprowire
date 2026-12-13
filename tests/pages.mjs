@@ -34,11 +34,12 @@ test("only the trusted successful Release or a confirmed manual dispatch can pub
   const workflow = readFileSync(new URL("../.github/workflows/website.yml", import.meta.url), "utf8");
   for (const guard of [
     "workflows: [Release]", "types: [completed]", "github.ref == 'refs/heads/main'",
+    "github.run_attempt == '1'", "group: suprowire-website", "queue: max",
     "inputs.approve_publication == true", "workflow_run.conclusion == 'success'",
     "workflow_run.head_repository.full_name == github.repository", "workflow_run.path == '.github/workflows/release.yml'",
     "persist-credentials: false", "fetch-depth: 0",
   ]) assert.ok(workflow.includes(guard), guard);
-  assert.doesNotMatch(workflow, /deploy-public-live|cloud-production\.yml|actions: write/);
+  assert.doesNotMatch(workflow, /deploy-public-live|cloud-production\.yml|actions: write|cancel-in-progress: true/);
   const order = ["pages.mjs prepare", "npm test", "--staged", "pages.mjs check", "--project-name=suprowire-docs ",
     'node docs-site/verify.mjs "$VERSION"\n', "--project-name=suprowire ", "web/verify.sh", "pages.mjs check"];
   let position = -1;

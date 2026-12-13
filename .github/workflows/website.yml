@@ -19,11 +19,14 @@ permissions:
 
 jobs:
   deploy:
+    # Retry via dispatch on current main. Re-running a tag build could roll
+    # back a website fix already published for the same client version.
     if: >-
       github.repository == 'supronivelo/suprowire' &&
       github.ref == 'refs/heads/main' &&
       ((github.event_name == 'workflow_dispatch' && inputs.approve_publication == true) ||
        (github.event_name == 'workflow_run' &&
+        github.run_attempt == '1' &&
         github.event.workflow_run.conclusion == 'success' &&
         github.event.workflow_run.path == '.github/workflows/release.yml' &&
         github.event.workflow_run.head_repository.full_name == github.repository &&
@@ -32,7 +35,8 @@ jobs:
     timeout-minutes: 20
     concurrency:
       group: suprowire-website
-      cancel-in-progress: false
+      # A late event for an old tag must not evict a pending newer release.
+      queue: max
     environment:
       name: suprowire-website
       url: https://www.suprowire.dev/

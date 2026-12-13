@@ -80,8 +80,9 @@ against the live revision on main, which can still be the preceding release.
 It checks sign-in, guest access, legal notices, app files and live checkout
 readiness without starting a payment. A failed gate stops publication.
 
-For a retry or a site-only update, manually run the Pages workflow on `main`
-and select `approve_publication`. This builds the current main checkout,
+For a retry or a site-only update, start a new Pages workflow on `main`
+and select `approve_publication`. Re-running an automatic Pages job skips
+publication to protect subsequent site fixes. A new run builds current main,
 which must still target the latest published client. Keep the repository
 variable `SUPROWIRE_CLOUD_ORIGIN` set to `https://cloud.suprowire.dev`.
 The two direct upload projects are `suprowire-docs` and `suprowire`.
