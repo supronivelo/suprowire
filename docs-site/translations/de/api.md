@@ -32,7 +32,14 @@ Der stdio-Adapter prüft `extensions["io.modelcontextprotocol/ui"]` beim
 Initialisieren des Clients. Für das Protokoll `2026-07-28` prüft er
 `_meta["io.modelcontextprotocol/clientCapabilities"]` bei jeder Anfrage.
 Falls der Client `mimeTypes` angibt, muss die Liste
-`text/html;profile=mcp-app` enthalten. Ohne die Erweiterung erhält der Client Text.
+`text/html;profile=mcp-app` enthalten. Alle Clients erhalten weiterhin Text.
+
+Wenn `codex queue --resume` einen Chat vor dem Start der Desktop-App öffnet,
+kann die UI-Erweiterung für die gesamte Sitzung fehlen. Nur im Modus
+`mcp --paired codex` bietet SuproWire dem Client `codex-mcp-client` die
+Sprechblase auch bei fehlender Erweiterung an. Ein ausdrücklich inkompatibles
+Format deaktiviert die Ansicht. Das Angebot allein blendet die Textvorschau
+nicht aus.
 
 Bei kompatiblen Clients verweist `_meta.ui.resourceUri` auf die statische
 Ressource `ui://suprowire/message-v1.html` für `resources/list` und

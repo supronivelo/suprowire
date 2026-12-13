@@ -28,8 +28,14 @@ velikosti a 503 zaneprázdněnou nebo nedostupnou službu.
 Adaptér stdio ověřuje `extensions["io.modelcontextprotocol/ui"]` při
 inicializaci klienta. U protokolu `2026-07-28` ověřuje u každého požadavku
 `_meta["io.modelcontextprotocol/clientCapabilities"]`. Pokud klient uvádí
-`mimeTypes`, musí seznam obsahovat `text/html;profile=mcp-app`. Bez rozšíření
-zůstává textová odpověď.
+`mimeTypes`, musí seznam obsahovat `text/html;profile=mcp-app`. Textovou
+odpověď dostávají všichni klienti.
+
+Když `codex queue --resume` probudí vlákno před připojením desktopové aplikace,
+může rozšíření pro zobrazení chybět až do konce relace. Pouze v režimu
+`mcp --paired codex` nabízí SuproWire klientovi `codex-mcp-client` bublinu
+i při chybějícím rozšíření. Výslovně nekompatibilní formát bublinu vypne.
+Samotná nabídka bubliny neskryje textový náhled.
 
 V kompatibilním chatu odkazuje `_meta.ui.resourceUri` na statický zdroj
 `ui://suprowire/message-v1.html` dostupný přes `resources/list` a `resources/read`.

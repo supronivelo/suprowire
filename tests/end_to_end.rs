@@ -1395,6 +1395,137 @@ async fn delivered(root: &Path, session: &str, mid: &str) -> String {
     .expect("notification did not reach the expected chat")
 }
 
+#[tokio::test]
+async fn missing_ui_extension_is_only_inferred_for_paired_codex() {
+    fn offers_view(catalog: &Value) -> bool {
+        catalog["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|tool| tool["_meta"]["ui"]["resourceUri"].is_string())
+    }
+
+    let lab = Lab::new().await;
+    let client = json!({"name":"codex-mcp-client"});
+    let init = json!({"clientInfo":client,"capabilities":{}});
+    for (args, expected) in [
+        (["mcp", "--paired", "codex"], true),
+        (["mcp", "--paired", "claude"], false),
+        (["mcp", "--profile", "code"], false),
+    ] {
+        let mut mcp = Mcp::new(command(CLI, lab.root.path()).args(args));
+        let hello = mcp.call("initialize", init.clone()).await;
+        assert_eq!(
+            hello["result"]["capabilities"]["resources"].is_object(),
+            expected
+        );
+        // Modern requests must never inherit the preceding client's choice.
+        let mut meta = json!({"io.modelcontextprotocol/protocolVersion":"2026-07-28",
+            "io.modelcontextprotocol/clientInfo":client,
+            "io.modelcontextprotocol/clientCapabilities":{}});
+        let list = mcp.call("tools/list", json!({"_meta":meta})).await;
+        assert_eq!(offers_view(&list), expected);
+        if expected {
+            for ui in [
+                Value::Null,
+                json!(false),
+                json!({"mimeTypes":["text/plain"]}),
+            ] {
+                meta["io.modelcontextprotocol/clientCapabilities"] =
+                    json!({"extensions":{"io.modelcontextprotocol/ui":ui}});
+                let list = mcp.call("tools/list", json!({"_meta":meta})).await;
+                assert!(!offers_view(&list));
+            }
+            meta["io.modelcontextprotocol/clientCapabilities"] = json!({});
+            meta["io.modelcontextprotocol/clientInfo"]["name"] = json!("other");
+            let list = mcp.call("tools/list", json!({"_meta":meta})).await;
+            assert!(!offers_view(&list));
+            let legacy = mcp.call("tools/list", json!({})).await;
+            assert!(offers_view(&legacy));
+        }
+        mcp.close().await;
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn codex_queue_wake_preserves_incoming_and_reply_views_for_desktop() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let id = Uuid::new_v4().to_string();
+    let chat = |args: &[&str]| session_cmd(root, "codex", &id, args);
+    let _daemon = fake_codex(root);
+    value(&mut chat(&["connect", "--profile", "review"])).await;
+    online(root, &id).await;
+    // The receiver wakes a closed thread before there is an MCP reader.
+    let sent = lab.send("Wake up").await;
+    let mid = sent["id"].as_str().unwrap();
+    receipt(&lab, "code", mid).await;
+    assert_eq!(
+        fs::read_to_string(root.join(format!("{id}.log"))).unwrap(),
+        format!("SuproWire ✉ {mid}\n")
+    );
+
+    // queue --resume starts the shared MCP client without the UI extension.
+    // Only tool calls carry the Codex thread ID, even after Desktop attaches.
+    let mut mcp = Mcp::new(chat(&["mcp", "--paired", "codex"]).env_remove("CODEX_THREAD_ID"));
+    let meta = json!({"io.modelcontextprotocol/protocolVersion":"2026-07-28",
+        "io.modelcontextprotocol/clientInfo":{"name":"codex-mcp-client"},
+        "io.modelcontextprotocol/clientCapabilities":{"extensions":{"codex/connection-lease":{}}}});
+    let hello = mcp.call("server/discover", json!({"_meta":meta})).await;
+    assert!(hello["result"]["capabilities"]["resources"].is_object());
+    let list = mcp.call("resources/list", json!({"_meta":meta})).await;
+    let uri = &list["result"]["resources"][0]["uri"];
+    assert!(uri.is_string());
+    let catalog = mcp.call("tools/list", json!({"_meta":meta})).await;
+    for name in [
+        "suprowire_incoming",
+        "suprowire_respond",
+        "suprowire_send",
+        "suprowire_reply",
+    ] {
+        let tool = catalog["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["name"] == name)
+            .unwrap();
+        assert_eq!(tool["_meta"]["ui"]["resourceUri"], *uri);
+    }
+    let mut scoped = meta.clone();
+    scoped["threadId"] = json!(id);
+    let read = json!({"_meta":scoped,"name":"suprowire_incoming","arguments":{"message_id":mid}});
+    let incoming = mcp.call("tools/call", read.clone()).await;
+    let data = &incoming["result"]["structuredContent"];
+    assert_eq!(data["message"]["body"], "Wake up");
+    assert_eq!(data["presentation"]["direction"], "incoming");
+    // Offering a view alone must not suppress a text-only notice.
+    let next = lab.send("Keep preview").await;
+    assert!(
+        delivered(root, &id, next["id"].as_str().unwrap())
+            .await
+            .contains("„Keep preview“")
+    );
+    value(&mut chat(&["previews", "off"])).await;
+    let hidden = mcp.call("tools/call", read).await;
+    assert_eq!(hidden["result"]["structuredContent"]["message"]["id"], mid);
+    assert!(
+        hidden["result"]["structuredContent"]
+            .get("presentation")
+            .is_none()
+    );
+    let reply = json!({"_meta":scoped,"name":"suprowire_respond","arguments":{"message_id":mid,"body":"Awake"}});
+    let sent = mcp.call("tools/call", reply).await;
+    let data = &sent["result"]["structuredContent"];
+    assert_eq!(data["presentation"]["direction"], "outgoing");
+    assert_eq!(data["message"]["body"], "Awake");
+    let resource = mcp
+        .call("resources/read", json!({"_meta":meta,"uri":uri}))
+        .await;
+    assert_eq!(resource["result"]["contents"][0]["uri"], *uri);
+    mcp.close().await;
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn widget_receives_verified_mail_only_in_the_right_chat_with_previews_enabled() {

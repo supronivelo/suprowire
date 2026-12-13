@@ -23,6 +23,7 @@ use tokio::{
 const MODERN: &str = "2026-07-28";
 const PROTOCOLS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const VERSION_KEY: &str = "io.modelcontextprotocol/protocolVersion";
+const CLIENT_INFO_KEY: &str = "io.modelcontextprotocol/clientInfo";
 const CAPABILITIES_KEY: &str = "io.modelcontextprotocol/clientCapabilities";
 const INSTRUCTIONS: &str = "For a user-requested message to a known address, call suprowire_send directly. \
     Use a short name or owner:name in the current namespace. Slashes are exact addresses. Omit subject unless supplied. On ambiguous_recipient or unclear intent, use suprowire_identity and ask which contact before sending. The client supplies a retry key for new messages. \
@@ -474,11 +475,12 @@ impl Session {
             }
         }
         if method == "initialize" && !modern {
-            self.legacy_ui = widget::supported(&params["capabilities"]);
+            self.legacy_ui =
+                widget::offer(self.paired, &params["clientInfo"], &params["capabilities"]);
         }
         // Modern clients negotiate independently on every request.
         let ui = if modern {
-            widget::supported(&meta[CAPABILITIES_KEY])
+            widget::offer(self.paired, &meta[CLIENT_INFO_KEY], &meta[CAPABILITIES_KEY])
         } else {
             self.legacy_ui
         };

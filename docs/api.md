@@ -28,7 +28,13 @@ The stdio adapter recognizes `extensions["io.modelcontextprotocol/ui"]` in
 the client's initialization capabilities or, for protocol `2026-07-28`,
 in the per-request `_meta["io.modelcontextprotocol/clientCapabilities"]`.
 When present, the extension's `mimeTypes` array must include
-`text/html;profile=mcp-app`. Clients without the extension retain text results.
+`text/html;profile=mcp-app`. Text results remain available to all clients.
+
+When `codex queue --resume` wakes a thread before Desktop connects, the MCP
+client can omit the UI extension for the lifetime of the thread. In
+`mcp --paired codex` mode only, SuproWire also offers the view to
+`codex-mcp-client` when the extension is absent. An explicit incompatible
+format still disables the view. Offering it alone leaves text previews intact.
 
 For compatible clients, `resources/list` and `resources/read` expose a static
 `ui://suprowire/message-v1.html` resource. The tool catalog links it through
