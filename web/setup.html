@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SuproWire — {{selfGuide}}</title>
+  <meta name="description" content="{{startIntro}}">
+  <meta name="referrer" content="no-referrer">
+  <link rel="canonical" href="{{canonical}}">
+  {{alternates}}
+  <script>
+{{languageScript}}
+  </script>
+  <link rel="icon" href="/assets/suprowire.svg">
+  <link rel="stylesheet" href="/site.css">
+  <script defer src="/setup.js"></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+    <symbol id="book" viewBox="0 0 24 24"><path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1Zm0 0v14"/></symbol>
+    <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M3 12h18"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M15 5V4a2 2 0 0 0-2-2H5a3 3 0 0 0-3 3v8a2 2 0 0 0 2 2h1"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+  </svg>
+
+  <a class="skip" href="#start">{{skip}}</a>
+  <header class="site-header">
+    <div class="wrap bar">
+      <a class="brand" href="{{home}}"><img src="/assets/suprowire.svg" width="40" height="40" alt="">SuproWire</a>
+      <div class="actions">
+        <label class="locale">
+          <svg class="icon" aria-hidden="true"><use href="#globe"/></svg>
+          <span id="lang-code" aria-hidden="true">{{code}}</span>
+          <svg class="icon" aria-hidden="true"><use href="#down"/></svg>
+          <select id="lang" aria-label="{{language}}">
+            {{options}}
+          </select>
+        </label>
+        <a class="sign-in" href="{{cloudUrl}}">Cloud</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="setup" id="start">
+    <div class="wrap split">
+      <div>
+        <h1>{{getStarted}}</h1>
+        <p>{{startIntro}}</p>
+        <a class="text-link join-link" href="#join">{{invited}} <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+        <div class="modes">
+          <label><input type="radio" name="mode" value="remote" checked><span>{{remote}}</span></label>
+          <label><input type="radio" name="mode" value="docker"><span>{{docker}}</span></label>
+        </div>
+        <div id="docker" hidden>
+          <p>{{dockerIntro}}</p>
+        </div>
+        <div id="remote">
+          <label for="origin">{{origin}}</label>
+          <input id="origin" type="url" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="https://wire.example.org" aria-describedby="hint">
+          <p id="hint">{{hint}}</p>
+        </div>
+        <a class="text-link" href="https://github.com/supronivelo/suprowire/blob/main/docs/operations.md">
+          <svg class="icon" aria-hidden="true"><use href="#book"/></svg>
+          <span>{{hosting}}</span>
+        </a>
+        <a class="text-link" href="https://github.com/supronivelo/suprowire/blob/main/docs/start.md">
+          <svg class="icon" aria-hidden="true"><use href="#book"/></svg>
+          <span>{{guide}}</span>
+        </a>
+      </div>
+      <div class="prompt">
+        <div class="prompt-bar">
+          <span id="prompt-title"><b aria-hidden="true">&gt;_</b> <span>{{prompt}}</span></span>
+          <button id="copy-prompt" type="button" aria-controls="snippet" disabled>
+            <svg class="icon" aria-hidden="true"><use href="#copy"/></svg>
+            <span>{{copy}}</span>
+          </button>
+        </div>
+        <pre id="snippet" tabindex="0" aria-labelledby="prompt-title"></pre>
+        <span id="feedback" role="status"></span>
+      </div>
+    </div>
+
+    <section class="wrap" id="invite">
+      <h2>{{invite}}</h2>
+      <p>{{inviteIntro}}</p>
+      <div class="teammates">
+        <article>
+          <header>
+            <img src="/assets/alice.svg" alt="" width="48" height="48">
+            <div><h3>Alice · Claude Code</h3><code>alice/crm/ios</code></div>
+          </header>
+          <p>{{inviteStep}}</p>
+          <div class="example">
+            <p id="invite-prompt">{{invitePrompt}}</p>
+            <button type="button" aria-controls="invite-prompt" aria-describedby="invite-prompt">
+              <svg class="icon" aria-hidden="true"><use href="#copy"/></svg><span aria-live="polite">{{copy}}</span>
+            </button>
+            <span role="status"></span>
+          </div>
+          <p>{{sendLink}}</p>
+        </article>
+        <article id="join">
+          <header>
+            <img src="/assets/bob.svg" alt="" width="48" height="48">
+            <div><h3>Bob · Codex</h3><code>bob/crm/api</code></div>
+          </header>
+          <p>{{joinStep}}</p>
+          <div class="example">
+            <p id="join-prompt">{{joinPrompt}}</p>
+            <button type="button" aria-controls="join-prompt" aria-describedby="join-prompt">
+              <svg class="icon" aria-hidden="true"><use href="#copy"/></svg><span aria-live="polite">{{copyLine}}</span>
+            </button>
+            <span role="status"></span>
+          </div>
+          <p>{{joined}}</p>
+        </article>
+      </div>
+      <a class="text-link" href="https://github.com/supronivelo/suprowire/blob/main/docs/invitations.md">
+        <svg class="icon" aria-hidden="true"><use href="#book"/></svg>
+        <span>{{inviteGuide}}</span>
+      </a>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <a href="https://github.com/supronivelo/suprowire/blob/main/docs/{{docsFile}}">{{docs}}</a>
+      <a href="https://github.com/supronivelo/suprowire">GitHub</a>
+      <small>© 2026 Supro Nivelo s.r.o.</small>
+    </div>
+    <noscript><div class="wrap">{{links}}</div></noscript>
+  </footer>
+  <script type="application/json" id="messages">{{messages}}</script>
+</body>
+</html>

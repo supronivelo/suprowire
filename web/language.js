@@ -1,4 +1,4 @@
-// Inlined before the first paint. Only the English homepage negotiates a language.
+// Inlined before the first paint. Only the English routes negotiate a language.
 const redirecting = (() => {
   const current = document.documentElement.lang;
   const paths = new Map();

@@ -23,11 +23,13 @@ check_file() {
 
 for origin in https://suprowire.pages.dev "$site"; do
   check_file "$origin/" index.html 200
+  check_file "$origin/self-hosted" self-hosted.html 200
   for page in "$staged"/??.html; do
     lang=$(basename "$page" .html)
     check_file "$origin/$lang" "$lang.html" 200
+    check_file "$origin/self-hosted-$lang" "self-hosted-$lang.html" 200
   done
-  for asset in site.css site.js assets/suprowire-share.jpg; do
+  for asset in site.css site.js setup.js assets/suprowire-share.jpg; do
     digest=$(sha256sum "$staged/$asset" | cut -c1-12)
     check_file "$origin/$asset?v=$digest" "$asset" 200
     check_file "$origin/$asset" "$asset" 200

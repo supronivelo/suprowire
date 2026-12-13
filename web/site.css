@@ -88,9 +88,15 @@ h1 span { max-width: 6.2em; text-wrap: balance }
 :lang(de) h1 span { max-width: 7.3em }
 em { color: var(--blue); font-style: normal }
 .intro p { width: 95%; font-size: clamp(18px, 1.42vw, 21px); letter-spacing: -.012em; line-height: 1.55; color: var(--text); text-wrap: pretty; max-width: 23.8em }
-.buttons { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 35px }
-.self-link { display: inline-flex; gap: 8px; align-items: center; margin-top: 18px; font-size: 15px; font-weight: 530; color: var(--text) }
-.self-link:hover { color: var(--blue) }
+.encryption-link, .encryption-label { display: inline-flex; align-items: center; gap: 8px; color: #00745c; font-weight: 610; font-size: 15px; letter-spacing: -.012em }
+.encryption-link { margin-top: 10px; min-height: 34px; text-align: left; text-wrap: balance; max-width: 100% }
+.encryption-link .icon:first-child { width: 26px; height: 26px; padding: 5px; background: #d9f9ee; border-radius: 8px; stroke-width: 2.2 }
+.encryption-link:hover span { text-decoration: underline; text-underline-offset: .22em }
+@media (max-width: 760px) {
+  .encryption-link span { text-align: center; max-width: fit-content }
+}
+.buttons { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 24px }
+.cloud-note { display: inline-flex; gap: 7px; align-items: center; margin-top: 16px; font-size: 14px; font-weight: 510; color: var(--text); text-wrap: balance }
 .btn { display: inline-flex; align-items: center; min-height: 54px; padding: 0 23px; gap: 10px; font-size: 16px; white-space: nowrap }
 .btn.primary { color: white; background: var(--blue); border-color: #2154f3; box-shadow: 0 3px 5px #1e52e41f, inset 0 1px 0 #ffffff45; gap: 19px }
 .primary:hover { background: #1045e7; box-shadow: 0 5px 13px #1e52e42b }
@@ -648,6 +654,62 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
   .reply-map { padding-inline: 9px }
 }
 
+/* One example message, as seen by a chat and by the relay. */
+#encryption {
+  color: #fff;
+  background: radial-gradient(ellipse at 82% 55%, #193869, transparent 62%), #0c1931;
+}
+@media (min-width: 961px) {
+  #encryption .split { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7% }
+}
+.encryption-label { color: #69efc8; margin-bottom: 16px }
+#encryption-title { text-wrap: balance }
+#encryption-title em { display: block; color: #69efc8 }
+#encryption-title + p { color: #d6e1f4; max-width: 48ch; text-wrap: pretty }
+.encryption-links { display: flex; flex-wrap: wrap; gap: 12px 25px; margin-top: 22px }
+#encryption .text-link { color: #fff; margin-top: 0 }
+.encryption-links img { filter: brightness(0) invert(1) }
+.mail-example {
+  background: #0a162b; border: 1px solid #39547d; border-radius: 20px;
+  padding: clamp(18px, 2.1vw, 32px); box-shadow: 0 16px 48px #020f2b40;
+}
+.mail-example figcaption { font-size: 16px; font-weight: 570; text-align: center; text-wrap: balance }
+.mail-switch { display: flex; background: #182b47; border-radius: 12px; padding: 4px; margin-block: 16px 24px }
+.mail-switch label { flex: 1; position: relative }
+.mail-switch input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer }
+.mail-switch label span {
+  display: flex; justify-content: center; align-items: center; gap: 8px; min-height: 44px;
+  font-size: 15px; font-weight: 570; color: #c6d6ef; border-radius: 8px;
+}
+.mail-switch label:hover span { color: white }
+.mail-switch input:checked + span { background: white; color: var(--ink) }
+.mail-switch input:focus-visible + span { outline: 3px solid #69efc8; outline-offset: 2px }
+.mail-route { display: flex; align-items: center; gap: 9px; font: 14px var(--mono); color: #d6e1f4; overflow-wrap: anywhere }
+.mail-route span { color: #87a9f6; font-size: 20px; margin-inline: 5px }
+.mail-content { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: 18px; border-top: 1px solid #293c58; padding-top: 18px }
+.mail-content > div { grid-area: 1 / 1; min-width: 0 }
+.mail-content p { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 565 }
+.mail-content code { display: block; font: 14px/1.6 var(--mono); overflow-wrap: anywhere }
+.mail-content code:first-of-type { margin: 18px 0 4px; color: #adc2e4 }
+.server-view { color: #69efc8 }
+.chat-view, .mail-example:has([value="chat"]:checked) .server-view { visibility: hidden }
+.mail-example:has([value="chat"]:checked) .chat-view { visibility: visible }
+@media (max-width: 550px) {
+  .encryption-link, .encryption-label { font-size: 14px }
+  .mail-switch label span { font-size: 14px; gap: 5px }
+  .mail-route { gap: 6px; font-size: 12px }
+  .mail-route img { width: 21px; height: 21px }
+  .mail-route span { margin: 0 }
+  .mail-content code { font-size: 13px }
+}
+@media (max-width: 380px) {
+  .mail-route img, .mail-switch .icon { display: none }
+}
+@media (forced-colors: active) {
+  .mail-switch input:checked + span { outline: 2px solid Highlight; outline-offset: -3px }
+  .mail-switch input:focus-visible + span { outline: 3px dashed Highlight }
+}
+
 /* SuproWire Cloud */
 #cloud { background: white; border-bottom: 1px solid var(--line); overflow: clip }
 @media (min-width: 961px) {
@@ -665,9 +727,9 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
 #cloud .btn { margin-top: 24px }
 #cloud .split { padding-block: clamp(42px, 6vw, 84px) }
 /* Plans */
-#pricing { padding-block: clamp(62px, 7vw, 110px); text-align: center }
+#pricing { max-width: 930px; padding-block: clamp(54px, 6vw, 88px); text-align: center }
 #pricing > p { text-wrap: balance; max-width: 66ch; margin-inline: auto }
-.plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(14px, 1.8vw, 26px); text-align: left; margin-top: 40px }
+.plans { display: grid; grid-template-columns: repeat(2, 1fr); gap: clamp(14px, 1.8vw, 26px); text-align: left; margin-top: 30px }
 .plans article { padding: clamp(20px, 2.3vw, 34px); border: 1px solid #dce4ef; border-radius: 20px; box-shadow: 0 5px 16px #132f5e07 }
 .plans .team-plan { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue), 0 10px 35px #265cfa15; background: linear-gradient(160deg, #f0f5ff, #fff 80%) }
 .plans h3 { display: flex; gap: 10px; align-items: center; font-size: 22px; letter-spacing: -.03em; font-weight: 630 }
@@ -686,10 +748,9 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
 
 /* Setup */
 .setup { background: #f5f8fe; border-block: 1px solid var(--line) }
-.setup > summary { justify-content: flex-start }
-.setup > summary::after { margin-left: auto }
-.setup .split { padding-top: 30px }
-.setup .split { align-items: start; padding-bottom: 54px }
+.setup .split { align-items: start; padding-block: 54px }
+.setup h1 { margin: 0; font-size: clamp(36px, 4vw, 54px); line-height: 1.12; text-wrap: balance }
+.setup h1 + p { color: var(--text); margin-top: 18px; line-height: 1.6 }
 .modes { display: flex; width: fit-content; background: #e6ecf6; padding: 4px; border-radius: 11px; gap: 4px; margin-block: 26px 16px }
 .modes label { position: relative; cursor: pointer }
 .modes input { position: absolute; inset: 0; opacity: 0; margin: 0; width: 100%; height: 100%; cursor: pointer }
@@ -740,7 +801,7 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
 #join .example button { color: #06674f }
 
 /* FAQ and footer */
-#faq { max-width: 900px; padding-block: clamp(46px, 6vw, 84px) }
+#faq { max-width: 900px; padding-block: clamp(46px, 6vw, 84px); border-top: 1px solid var(--line) }
 #faq h2 { margin-bottom: 30px }
 .questions { border-bottom: 1px solid var(--line) }
 details { border-top: 1px solid var(--line) }
@@ -880,7 +941,7 @@ footer .daily-os a { color: var(--blue); font-weight: 570; white-space: nowrap }
   .hero-inner { padding-block: 20px 35px }
   h1 { margin-block: 14px 12px }
   .buttons { margin-top: 20px }
-  .self-link { margin-top: 12px }
+  .cloud-note { font-size: 13px; margin-top: 12px }
   .release { font-size: 12px; padding: 5px 11px }
   .art { margin-top: 26px }
   .bubble { border-radius: 3.4cqw; font-size: 3.8cqw }

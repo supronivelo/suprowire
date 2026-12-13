@@ -14,6 +14,8 @@ execFileSync(process.execPath, ['web/build.mjs', out], { env: localEnv });
 const origin = 'https://www.suprowire.dev';
 const routes = { en: '/', cs: '/cs', de: '/de' };
 const page = lang => readFileSync(join(out, lang === 'en' ? 'index.html' : lang + '.html'), 'utf8');
+const setupPath = lang => lang === 'en' ? '/self-hosted' : '/self-hosted-' + lang;
+const setupPage = (lang, dir = out) => readFileSync(join(dir, setupPath(lang) + '.html'), 'utf8');
 const digest = file => createHash('sha256').update(readFileSync(join(out, file))).digest('hex').slice(0, 12);
 
 test('the English introduction uses the team headline and subheading verbatim', () => {
@@ -46,12 +48,12 @@ test('only the production build offers live checkout and public links in each la
     assert.ok(html.includes(`href="${cloudOrigin}/privacy${suffix}">${footer.privacy}</a>`));
     assert.doesNotMatch(html, /href="\/(?:cloud|terms|privacy|docs)|preview-billing|{{/);
     const plans = html.split('id="pricing"')[1].split('</section>')[0];
-    assert.equal(plans.match(/<article\b/g).length, 3);
+    assert.equal(plans.match(/<article\b/g).length, 2);
     assert.ok(plans.includes(`href="${url}">${cloud.start}</a>`));
     assert.ok(plans.includes(`href="${url}#billing">${pricing.team.cta}`));
     assert.ok(plans.includes(`<strong>5 USD</strong><span>${pricing.team.rate}</span>`));
     assert.match(pricing.team.rate, /per month before tax|měsíčně bez DPH|Monat zzgl\. Steuern/);
-    for (const plan of [pricing.free, pricing.team, pricing.self]) {
+    for (const plan of [pricing.free, pricing.team]) {
       for (const value of Object.values(plan)) assert.ok(plans.includes(value), value);
     }
     assert.match(pricing.free.messages, /1[., ]000/);
@@ -66,7 +68,7 @@ test('only the production build offers live checkout and public links in each la
     // The folded routing example mentions a 14-day invoice term, unrelated to plans.
     const faq = html.split('id="faq"')[1].replace(/<section id="replies"[\s\S]*?<\/section>/, '');
     assert.doesNotMatch(plans + faq, /trial|zkoušk|Testphase|14 (?:days|dní|Tage)/i);
-    assert.ok(plans.includes('href="#start"'));
+    assert.ok(!html.includes('href="#start"'));
     assert.match(html, /class="release" href="https:\/\/github\.com\/supronivelo\/suprowire\/releases\/tag\/v\d+\.\d+\.\d+"/);
   }
 });
@@ -92,18 +94,46 @@ test('the optional hosted documentation keeps localized deep links and repositor
   for (const lang of ['en', 'de', 'cs']) {
     const html = readFileSync(join(target, lang === 'en' ? 'index.html' : lang + '.html'), 'utf8');
     const root = base + (lang === 'en' ? '/' : '/' + lang + '/');
-    const recovery = { en: 'disable-and-recover-a-member', cs: 'deaktivace-a-obnova-účtu',
-      de: 'ein-mitglied-sperren-und-den-zugriff-wiederherstellen' }[lang];
-    for (const suffix of ['', 'cloud/', 'start/', 'operations/', 'invitations/', 'security/', 'operations/#' + recovery]) {
+    const encryption = { en: 'end-to-end-encryption', cs: 'koncové-šifrování', de: 'ende-zu-ende-verschlüsselung' }[lang];
+    assert.ok(html.includes(`href="${root}security/#${encryption}"`));
+    for (const suffix of ['', 'cloud/', 'security/']) {
       assert.ok(html.includes(`href="${root}${suffix}"`), lang + suffix);
     }
-    assert.ok(!html.includes('/blob/main/docs/'));
+    const setup = setupPage(lang, target);
+    for (const suffix of ['', 'start/', 'operations/', 'invitations/']) {
+      assert.ok(setup.includes(`href="${root}${suffix}"`), lang + suffix);
+    }
+    assert.ok(!(html + setup).includes('/blob/main/docs/'));
     assert.ok(html.includes('href="https://github.com/supronivelo/suprowire/releases/latest"'));
   }
 });
 
 for (const [lang, path] of Object.entries(routes)) {
-  test(path + ' offers Cloud and self-hosting in the selected language without JavaScript', () => {
+  test(path + ' links to the encryption example from the introduction and pricing without scripts', () => {
+    const html = page(lang);
+    const { encryption, ui, accessAnswer } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
+    const hero = html.split('class="intro"')[1].split('class="buttons"')[0];
+    const plans = html.split('id="pricing"')[1].split('class="plans"')[0];
+    for (const [area, label] of [[hero, encryption.link], [plans, encryption.included]]) {
+      assert.match(area, /href="#encryption"[\s\S]*href="#lock"/);
+      assert.ok(area.includes(label));
+    }
+    const example = html.split('id="encryption"')[1].split('</section>')[0];
+    assert.match(example, /post[- ]?quantum|postkvantové|post-quanten/i);
+    assert.ok(example.includes(encryption.title) && example.includes(encryption.accent));
+    assert.ok(example.includes('SECURITY.md#end-to-end-encryption'));
+    assert.ok(example.includes('https://github.com/supronivelo/suprowire/tree/main/src/bin/suprowire/encryption'));
+    assert.ok(example.includes('role="radiogroup" aria-labelledby="mail-views"'));
+    assert.match(example, /name="mail-view" value="chat"[\s\S]*name="mail-view" value="server" checked/);
+    const [chat, server] = example.split('class="chat-view"')[1].split('class="server-view"');
+    assert.ok(chat.includes(ui.exchanges[0][0]) && chat.includes('taskEvents.ts'));
+    assert.ok(server.includes(encryption.sealed) && server.includes('sw1.bin'));
+    assert.ok(!server.includes(ui.exchanges[0][0]) && !server.includes('taskEvents.ts'));
+    assert.ok(html.includes(accessAnswer));
+    assert.doesNotMatch(accessAnswer, /unencrypted|nešifrovan|unverschlüsselt/i);
+  });
+
+  test(path + ' offers the two Cloud plans and links to the open source implementation', () => {
     const html = page(lang);
     const { cloud, pricing, footer } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
     const header = html.split('</header>')[0];
@@ -111,19 +141,22 @@ for (const [lang, path] of Object.entries(routes)) {
     assert.ok(html.includes('<meta name="suprowire-billing" content="preview">'));
     assert.ok(!html.includes('https://cloud.suprowire.dev'));
     assert.ok(header.includes('href="#cloud"'));
+    assert.ok(header.includes('href="#encryption"'));
     assert.ok(header.includes(`href="#pricing">${pricing.title}</a>`));
     assert.ok(header.includes(`${hosted}>${cloud.signIn}</a>`));
     const hero = html.split('class="intro"')[1].split('class="art"')[0];
     assert.ok(hero.includes(`${hosted}><span>${cloud.start}</span>`));
-    assert.ok(hero.includes('href="#start"'));
+    assert.ok(hero.includes('SuproWire Cloud') && hero.includes(cloud.note));
+    assert.match(hero, /Open source/);
+    assert.doesNotMatch(html, /href="#start"|#join"|self-hosted|class="setup"|Docker|setup\.js|id="origin"/i);
     const intro = html.split('id="cloud"')[1].split('</section>')[0];
     for (const step of cloud.steps) assert.ok(intro.includes(`<li>${step}</li>`));
     const plans = html.split('id="pricing"')[1].split('</section>')[0];
     assert.ok(plans.includes(hosted));
     assert.ok(plans.includes(`href="/cloud?lang=${lang}#billing"`));
-    assert.ok(plans.includes('href="#start"'));
+    assert.equal(plans.match(/<article\b/g).length, 2);
     assert.ok(plans.includes(`<strong>5 USD</strong><span>${pricing.team.rate}</span>`));
-    for (const plan of [pricing.free, pricing.team, pricing.self]) {
+    for (const plan of [pricing.free, pricing.team]) {
       for (const value of Object.values(plan)) assert.ok(plans.includes(value), value);
     }
     assert.ok(plans.includes(pricing.note));
@@ -136,7 +169,7 @@ for (const [lang, path] of Object.entries(routes)) {
     const bottom = html.split('<footer>')[1].split('</footer>')[0];
     assert.ok(bottom.includes('© 2026 Supro Nivelo s.r.o.'));
     for (const [heading, links] of [
-      [footer.product, [hosted, 'href="#pricing"', 'href="#start"']],
+      [footer.product, [hosted, 'href="#pricing"', 'href="#encryption"']],
       [footer.help, ['/blob/main/docs/', 'href="#faq"', '/blob/main/SECURITY.md']],
       [footer.source, ['href="https://github.com/supronivelo/suprowire"', '/releases/latest', '/blob/main/LICENSE']],
     ]) {
@@ -257,9 +290,18 @@ for (const [lang, path] of Object.entries(routes)) {
     assert.equal(map.match(/ checked>/g).length, 1);
   });
 
-  test(path + ' keeps the self-hosted setup and matching CRM invitation in a disclosure', () => {
-    const html = page(lang);
-    const setup = html.split('<details class="setup">')[1].split('</details>')[0];
+  test(setupPath(lang) + ' has a standalone prompt generator and invitation in the right language', () => {
+    const html = setupPage(lang);
+    const setup = html.split('<main')[1].split('</main>')[0];
+    const { setupUi } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
+    assert.deepEqual(JSON.parse(html.match(/id="messages">(.+?)<\/script>/)[1]), setupUi);
+    assert.ok(html.includes(`href="${origin}${setupPath(lang)}"`));
+    assert.ok(html.includes(`src="/setup.js?v=${digest('setup.js')}"`));
+    assert.ok(html.includes(`class="brand" href="${path}"`));
+    assert.doesNotMatch(html, /{{|id="pricing"|site\.js/);
+    for (const code of Object.keys(routes)) {
+      assert.ok(html.includes(`hreflang="${code}" href="${origin}${setupPath(code)}"`));
+    }
     assert.ok(setup.includes('id="start"'));
     assert.ok(setup.includes('id="join"'));
     for (const [name, address] of [['alice', 'ios'], ['bob', 'api']]) {
@@ -275,6 +317,35 @@ for (const [lang, path] of Object.entries(routes)) {
     assert.match(setup, /id="join-prompt">[^<]*\bapi\b/);
   });
 }
+
+test('only known setup bookmarks open the localized tool, without forwarding private fragments', () => {
+  const helper = readFileSync('web/site.js', 'utf8').match(/function revealGuide\([\s\S]*?\n}/)[0];
+  for (const lang of Object.keys(routes)) {
+    const destinations = [];
+    const context = {
+      document: { documentElement: { lang }, getElementById: () => null },
+      location: { replace: url => destinations.push(url) },
+      redirecting: false,
+    };
+    const reveal = runInNewContext('(' + helper + ')', context);
+    for (const hash of ['#start', '#invite', '#join', '#join/secret', '#pricing', '#encryption']) reveal(hash);
+    context.redirecting = true;
+    reveal('#start');
+    const target = setupPath(lang) + (lang === 'en' ? '?lang=en' : '');
+    assert.deepEqual(destinations, [target + '#start', target + '#invite', target + '#join']);
+  }
+});
+
+test('the standalone prompt generator rejects unsafe server URLs', () => {
+  const helper = readFileSync('web/setup.js', 'utf8').match(/function serverOrigin\([\s\S]*?\n}/)[0];
+  const parse = runInNewContext('(' + helper + ')', { URL });
+  assert.equal(parse('https://wire.example.org/').origin, 'https://wire.example.org');
+  assert.equal(parse('http://127.0.0.1:8787').loopback, true);
+  for (const url of ['http://example.org', 'https://user@example.org', 'https://example.org/path',
+    'https://example.org/?token', 'https://example.org/#invite', 'http://127.1']) {
+    assert.equal(parse(url), null);
+  }
+});
 
 test('the Mac learns about the feature on delivery and replies only after both tests', () => {
   const demo = page('en').split('id="handoff"')[1].split('</section>')[0];

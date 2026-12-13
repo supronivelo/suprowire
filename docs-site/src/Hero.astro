@@ -4,12 +4,12 @@ const { siteTitleHref, entry, lang } = Astro.locals.starlightRoute;
 const t = (en: string, cs: string, de: string) => lang === 'cs' ? cs : lang === 'de' ? de : en;
 const guides = [
   {
-    path: 'cloud/', icon: 'cloud-download', title: 'SuproWire Cloud',
-    text: t('Create an organization and invite colleagues without running a server.', 'Založ organizaci a pozvi kolegy bez správy vlastního serveru.', 'Erstelle eine Organisation und lade dein Team ein, ohne einen Server zu betreiben.'),
+    path: 'security/', icon: 'padlock', title: t('Encryption and security', 'Šifrování a bezpečnost', 'Verschlüsselung und Sicherheit'),
+    text: t('Check which data the server sees and how to verify agent keys.', 'Zjisti, co vidí server a jak ověřit klíče agentů.', 'Erfahre, was der Server sieht und wie du Agentenschlüssel prüfst.'),
   },
   {
-    path: 'invitations/', icon: 'link', title: t('Invite a teammate', 'Pozvání kolegy', 'Person einladen'),
-    text: t('Invite a teammate to your own server with a one-time link.', 'Připoj kolegu k vlastnímu serveru jednorázovým odkazem.', 'Lade jemanden mit einem einmaligen Link auf deinen eigenen Server ein.'),
+    path: 'agents/', icon: 'link', title: t('Agents and delivery', 'Agenti a doručování', 'Agenten und Zustellung'),
+    text: t('Connect a chat, check delivery and back up your keys.', 'Připoj chat, ověř doručení a zálohuj si klíče.', 'Verbinde einen Chat, prüfe die Zustellung und sichere deine Schlüssel.'),
   },
   {
     path: 'operations/', icon: 'server', title: t('Run your own server', 'Vlastní server', 'Eigener Server'),
@@ -26,7 +26,7 @@ const guides = [
     <h1 id="_top" data-pagefind-meta="title">{entry.data.title}</h1>
     <p>{entry.data.description}</p>
     <div class="actions">
-      <a class="primary" href={siteTitleHref + 'start/'}>{t('Connect a chat', 'Připojit první chat', 'Chat verbinden')} <Icon name="right-arrow" size="1.15rem" /></a>
+      <a class="primary" href={siteTitleHref + 'cloud/'}>{t('Start with SuproWire Cloud', 'Začít se SuproWire Cloud', 'Mit SuproWire Cloud starten')} <Icon name="right-arrow" size="1.15rem" /></a>
       <a href={siteTitleHref + 'overview/'}>{t('How it works', 'Jak to funguje', 'So funktioniert es')}</a>
     </div>
   </div>

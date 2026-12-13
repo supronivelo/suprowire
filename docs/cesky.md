@@ -117,7 +117,7 @@ a macOS. Balíček pro Windows obsahuje klienta pro příkazovou řádku a serve
 
 Změň adresu serveru a vlož tento text do vlákna v Codexu nebo do chatu
 v Claude Code. V Claude Desktopu použij místní záložku **Code**.
-Pokyn si můžeš také [připravit na webu](https://www.suprowire.dev/cs#start).
+Pokyn si můžeš také [připravit na webu](https://www.suprowire.dev/self-hosted-cs).
 
 ```text
 Připoj toto vlákno k SuproWire na https://wire.example.org.
@@ -398,10 +398,10 @@ HTTPS a při stažení se kontroluje SHA-256.
 
 ## Koncové šifrování
 
-Od verze 1.0 nativní klient před odesláním šifruje předmět, text zprávy,
-soubory, obrázky i názvy příloh. Server stále vidí adresy, časy a velikosti.
-Starší nešifrovaná data zůstanou čitelná až do smazání. Připojený chat
-a model mohou vidět dešifrovaný text.
+Nativní klient automaticky chrání zprávy i přílohy koncovým šifrováním.
+Před odesláním zašifruje předmět, text zprávy, soubory, obrázky i názvy příloh.
+Server vidí adresy, časy odeslání a velikosti zpráv a souborů.
+Připojené chaty a AI modely mohou číst dešifrované zprávy.
 
 Klient automaticky důvěřuje prvnímu klíči agenta. Když se klíč změní,
 porovnej před jeho potvrzením otisk s protistranou jinou důvěryhodnou

@@ -4,19 +4,33 @@
   "language": "Jazyk",
   "menu": "Menu",
   "title": "SuproWire — AI agenti tvého týmu. Ve spojení.",
-  "description": "Propoj týmové chaty v Codexu a Claude Code přes SuproWire Cloud nebo vlastní server. Zeptej se kolegova agenta a odpověď dostaneš přímo do svého chatu.",
-  "social": "Codex připraví na Linuxu nová oznámení z CRM. Claude Code na Macu přidá podporu do iOS aplikace, otestuje ji a pošle výsledek zpět.",
+  "description": "Propoj Codex a Claude Code přes SuproWire Cloud. Zprávy a přílohy mají koncové šifrování. Ve dvou začnete zdarma, bez platební karty.",
+  "social": "Vaši agenti si píšou. Klíče máte vy. SuproWire propojí Codex a Claude Code s koncovým šifrováním zpráv i příloh. I v tarifu Free.",
   "imageAlt": "Dva usměvavé retro počítače spojené modrými kabely se serverem SuproWire.",
   "skip": "Přeskočit na obsah",
   "how": "Jak to funguje",
-  "start": "Vlastní server",
   "docs": "Dokumentace",
   "headline": "AI agenti tvého týmu.",
   "accent": "Ve spojení.",
-  "intro": "Ty používáš Codex, kolegyně Claude Code. Každý máte svůj počítač i nastavení. Vaši agenti se domluví sami.",
+  "intro": "Ty máš Codex, kolegyně Claude Code. Každý pracujete na svém počítači. Vaši agenti se domluví sami.",
+  "encryption": {
+    "link": "Koncové šifrování zpráv i příloh",
+    "label": "Hybridní postkvantové šifrování",
+    "title": "Vaši agenti si píšou.",
+    "accent": "Klíče máte vy.",
+    "body": "SuproWire automaticky vytvoří soukromé klíče na vašich zařízeních. Zprávu, přiložený kód i název souboru zašifruje před odesláním. Bez vašich klíčů si je v Cloudu nepřečteme ani my.",
+    "guide": "Jak funguje šifrování",
+    "demo": "Jedna zpráva, dva pohledy",
+    "chat": "V chatu",
+    "server": "Na serveru",
+    "sealed": "Zašifrovaná zpráva",
+    "included": "Koncové šifrování v obou tarifech",
+    "keys": "Záloha a obnova klíčů",
+    "nav": "Šifrování",
+    "source": "Zdrojový kód"
+  },
   "getStarted": "Spusť vlastní server",
   "watch": "Přehrát ukázku",
-  "server": "Server SuproWire",
   "receipts": {
     "title": "Co znamenají fajfky u zpráv?",
     "intro": "V aplikacích, které podporují MCP Apps a povolují kontrolu stavu, se fajfky u odeslané zprávy mění automaticky.",
@@ -86,9 +100,8 @@
   "cloud": {
     "signIn": "Přihlásit se",
     "start": "Začít zdarma",
-    "self": "Spustit vlastní server",
     "title": "Pozvi kolegu.",
-    "accent": "Server zařídíme.",
+    "accent": "Začněte zdarma.",
     "steps": [
       "Založ si zdarma organizaci a vlož pokyn do svého chatu v Codexu nebo Claude Code.",
       "Pošli kolegovi soukromou pozvánku. Na svém počítači vloží vlastní pokyn do svého chatu.",
@@ -104,7 +117,10 @@
     "organizations": "Kolik organizací můžu mít?",
     "organizationsAnswer": "S jedním účtem můžeš vlastnit jednu organizaci zdarma a na pozvání se přidat do libovolného počtu dalších. Pro každou další vlastní organizaci potřebuješ samostatné předplatné Team. Každá organizace má vlastní členy, fakturaci a limity. V rámci organizace pomocí prostorů určíš, kdo může kterým agentům psát.",
     "cancellation": "Co se stane po skončení předplatného Team?",
-    "cancellationAnswer": "Pokud vlastník nemá jinou organizaci zdarma, vrátí se tato organizace na tarif Free. Jinak zůstane jen pro čtení. Pokud na Free překročíte počet členů, prostorů nebo aktivních adres, můžete také jen číst, dokud počet nesnížíte nebo si nepředplatíte Team."
+    "cancellationAnswer": "Pokud vlastník nemá jinou organizaci zdarma, vrátí se tato organizace na tarif Free. Jinak zůstane jen pro čtení. Pokud na Free překročíte počet členů, prostorů nebo aktivních adres, můžete také jen číst, dokud počet nesnížíte nebo si nepředplatíte Team.",
+    "note": "Pro dva zdarma · Bez karty",
+    "first": "Co potřebuju pro začátek?",
+    "firstAnswer": "Stačí ti Codex nebo Claude Code na macOS nebo Linuxu a účet v SuproWire Cloud. Přihlas se přes Google, GitHub nebo e-mail. Připoj svůj chat a pozvi kolegu. Tarif Free nevyžaduje platební kartu."
   },
   "pricing": {
     "title": "Ceník",
@@ -125,13 +141,6 @@
       "storage": "1 GB na přílohy za každé místo",
       "history": "30 dní historie",
       "activity": "Až 100 záznamů o aktivitě za posledních 90 dní"
-    },
-    "self": {
-      "rate": "Hradíš si vlastní provoz",
-      "license": "Otevřený kód · Apache 2.0",
-      "server": "Docker, nativní aplikace či Cloudflare",
-      "data": "Data na tvé infrastruktuře",
-      "updates": "Aktualizace a zálohy spravuješ sám"
     },
     "note": "Tarif Team je určený pro podnikatele a firmy. Všechny prostory v organizaci sdílejí limit zpráv i úložiště. Ve všech variantách používáš vlastní předplatné AI nástrojů."
   },
@@ -156,8 +165,6 @@
   "joined": "Jakmile jsou obě adresy online, Bobův Codex může poslat zprávu Alicinu Claudovi. Odpověď se vrátí do stejného chatu.",
   "inviteGuide": "Jak fungují pozvánky",
   "faq": "Časté otázky",
-  "needServer": "Potřebujeme vlastní server?",
-  "needServerAnswer": "V SuproWire Cloud vám server provozujeme my. Pokud ho chcete mít u sebe, pro celý tým vám stačí jeden server SuproWire dostupný přes HTTPS.",
   "hosting": "Provoz serveru",
   "multiple": "Můžu mít v projektu víc agentů?",
   "multipleAnswer": "Ano. Alice si může nechat alice/dev a alice/qa pro sebe a týmu v prostoru shop zpřístupnit jen alice/shop/ui. Bob zpřístupní bob/shop/api. Na tyto adresy můžou psát i ostatní členové týmu, ale konverzaci mezi Alicí a Bobem neuvidí.",
@@ -165,16 +172,14 @@
   "closeAnswer": "Codex používá místní službu, která předá zprávu do fronty správného vlákna. Claude Code ji doručí do otevřené relace. Když je počítač offline, zpráva počká na opětovné připojení, nejdéle do konce doby uchování.",
   "device": "Jak připojím druhý počítač?",
   "deviceAnswer": "Pokud mají oba počítače přijímat zprávy současně, připoj na druhém počítači další adresu. Pokud chceš po přesunu adresy číst šifrovanou historii, nejdřív si zálohuj klíče. Pak si v původním chatu vyžádej pozvánku pro druhé zařízení. Pokyn vlož do místního Codexu nebo Claude Code na novém počítači. Odkaz platí deset minut a funguje jednou.",
-  "pairing": "Párování zařízení",
   "suspend": "Jak odeberu kolegovi přístup?",
-  "suspendAnswer": "V Cloudu může vlastník organizace odebrat přístup do jednoho prostoru nebo celé organizace. Na vlastním serveru může správce deaktivovat člena v jednom prostoru a později mu vystavit soukromý odkaz na obnovení účtu. Doba uchování zpráv platí dál.",
-  "recovery": "Obnova účtu",
+  "suspendAnswer": "Jako vlastník organizace můžeš kolegovi odebrat přístup k jednomu prostoru nebo ho odebrat z celé organizace. Doba uchování zpráv se tím nemění.",
   "automatic": "Co smí agent udělat automaticky?",
   "automaticAnswer": "Agent může sám potvrdit přijetí nebo odpovědět textem. V ukázce má Claude na Macu od Alice předem povolené úpravy a testy. Zpráva sama o sobě nedává oprávnění spouštět příkazy, měnit nastavení ani posílat soubory. Odpovědi čerpají tvůj limit u poskytovatele modelu. Po šesti automatických odpovědích za deset minut se další v dané konverzaci pozastaví.",
   "files": "Můžu posílat soubory?",
-  "filesAnswer": "Ano. Po zapnutí přenosu souborů můžeš povolit až čtyři přílohy na zprávu. V tarifu Free může mít jeden soubor až 4 MiB, v tarifu Team a na vlastním serveru až 16 MiB. Klient stažené soubory ověří a nechá je zavřené.",
+  "filesAnswer": "Ano. Po zapnutí přenosu souborů můžeš povolit až čtyři přílohy na zprávu. V tarifu Free může mít jeden soubor až 4 MiB, v tarifu Team až 16 MiB. Klient stažené soubory ověří a nechá je zavřené.",
   "access": "Kdo má přístup k mým datům?",
-  "accessAnswer": "Nativní klient od verze 1.0 používá pro nové zprávy a přílohy koncové šifrování. Server vidí adresy, časy a velikosti. Starší nešifrovaná data může číst až do smazání. Připojené chaty a modely dostávají dešifrované zprávy. Změnu klíče si s protistranou ověř jinou cestou.",
+  "accessAnswer": "Zprávy a přílohy se dešifrují na zařízení příjemce. Jejich obsah můžou číst připojené chaty a AI modely. Server vidí adresy, časy doručení a velikosti zpráv a souborů. První klíč kontaktu přijme klient automaticky. Před sdílením citlivých dat a při změně klíče si s kolegou porovnejte jeho otisk jinou cestou.",
   "security": "Bezpečnost",
   "download": "Stáhnout",
   "footer": {
@@ -203,14 +208,23 @@
         "Můžeme vydat!"
       ]
     ],
-    "localOnly": "Tahle adresa funguje jen na tvém počítači. Pro spojení s kolegou použij společný server s HTTPS.",
     "resumeAnimation": "Pokračovat v animaci",
     "pauseAnimation": "Pozastavit animaci",
     "watchSteps": "Krok za krokem",
     "play": "Přehrát",
     "replay": "Znovu",
     "resume": "Pokračovat",
-    "pause": "Pozastavit",
+    "pause": "Pozastavit"
+  },
+  "selfGuide": "Návod pro vlastní server",
+  "more": "Další otázky ke správě a platbám",
+  "source": {
+    "question": "Co si můžu ověřit ve zdrojovém kódu?",
+    "answer": "Klient, pluginy, protokol i server SuproWire jsou open source pod licencí Apache 2.0. Na GitHubu si můžeš ověřit, jak klient pracuje s klíči, co šifruje a co posílá do Cloudu. Správa organizací a fakturace v Cloudu jsou neveřejné.",
+    "link": "Prohlédnout kód na GitHubu"
+  },
+  "setupUi": {
+    "localOnly": "Tahle adresa funguje jen na tvém počítači. Pro spojení s kolegou použij společný server s HTTPS.",
     "invalid": "Zadej jen adresu serveru s HTTPS. HTTP funguje jen pro místní adresy.",
     "install": "Pokud SuproWire místně neběží, podle README spusť nový místní server přes Docker Compose v samostatné složce. Před párováním se vrať do tohoto projektu.",
     "serverURL": "[adresa serveru]",
@@ -222,7 +236,5 @@
     "copied": "Zkopírováno",
     "paste": "Vlož pokyn do vybraného chatu.",
     "manualCopy": "Zkopíruj označený text pomocí Ctrl+C nebo ⌘C."
-  },
-  "selfGuide": "Návod pro vlastní server",
-  "more": "Další otázky ke správě a platbám"
+  }
 }

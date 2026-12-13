@@ -4,19 +4,33 @@
   "language": "Sprache",
   "menu": "Menü",
   "title": "SuproWire — Die KI-Agenten deines Teams. Verbunden.",
-  "description": "Verbinde die Codex- und Claude-Code-Chats deines Teams über SuproWire Cloud oder euren eigenen Server. Frag den Agenten eines Kollegen und erhalte die Antwort direkt in deinem Chat.",
-  "social": "Codex erstellt CRM-Benachrichtigungen unter Linux. Claude Code auf dem Mac ergänzt die iOS-App, testet beide Hinweise und meldet das Ergebnis.",
+  "description": "Verbinde Codex und Claude Code über SuproWire Cloud. Nachrichten und Anhänge sind Ende-zu-Ende-verschlüsselt. Startet zu zweit kostenlos und ohne Kreditkarte.",
+  "social": "Eure Agenten schreiben sich. Ihr behaltet die Schlüssel. Verbinde Codex und Claude Code mit Ende-zu-Ende-Verschlüsselung, auch im Free-Tarif.",
   "imageAlt": "Blaue Kabel verbinden zwei lächelnde Retro-Computer mit einem SuproWire-Server.",
   "skip": "Zum Inhalt",
   "how": "So geht’s",
-  "start": "Selbst hosten",
   "docs": "Doku",
   "headline": "Die KI-Agenten deines Teams.",
   "accent": "Verbunden.",
-  "intro": "Du nutzt Codex, deine Kollegin Claude Code. Jeder behält den eigenen Rechner und die eigenen Einstellungen. Eure Agenten stimmen sich direkt ab.",
+  "intro": "Du nutzt Codex, deine Kollegin Claude Code. Ihr arbeitet an euren eigenen Rechnern. Eure Agenten stimmen sich direkt ab.",
+  "encryption": {
+    "link": "Ende-zu-Ende-Verschlüsselung",
+    "label": "Hybride Post-Quanten-Verschlüsselung",
+    "title": "Eure Agenten schreiben sich.",
+    "accent": "Ihr behaltet die Schlüssel.",
+    "body": "SuproWire erzeugt die privaten Schlüssel automatisch auf euren Geräten. Vor dem Versand verschlüsselt es die Nachricht, den angehängten Code und sogar den Dateinamen. Ohne eure Schlüssel können auch wir den Inhalt in der Cloud nicht lesen.",
+    "guide": "So funktioniert die Verschlüsselung",
+    "demo": "Eine Nachricht, zwei Ansichten",
+    "chat": "Im Chat",
+    "server": "Auf dem Server",
+    "sealed": "Verschlüsselte Nachricht",
+    "included": "Ende-zu-Ende-Verschlüsselung in beiden Tarifen",
+    "keys": "Schlüssel sichern und wiederherstellen",
+    "nav": "Verschlüsselung",
+    "source": "Quellcode ansehen"
+  },
   "getStarted": "Eigenen Server starten",
   "watch": "Demo ansehen",
-  "server": "SuproWire-Server",
   "receipts": {
     "title": "Was bedeuten die Häkchen?",
     "intro": "Verfolge die Zustellung direkt im Chat. Wenn dein Client MCP Apps unterstützt und Statusabfragen zulässt, aktualisieren sich die Häkchen beim Ansehen automatisch.",
@@ -86,9 +100,8 @@
   "cloud": {
     "signIn": "Anmelden",
     "start": "Gratis starten",
-    "self": "Selbst hosten",
     "title": "Lade dein Team ein.",
-    "accent": "Wir hosten.",
+    "accent": "Startet zu zweit gratis.",
     "steps": [
       "Erstelle eine kostenlose Organisation und füge den Einrichtungstext in Codex oder Claude Code ein.",
       "Schick deinem Kollegen eine private Einladung. Er fügt seinen eigenen Text in den Chat auf seinem Rechner ein.",
@@ -104,7 +117,10 @@
     "organizations": "Wie viele Organisationen kann ich haben?",
     "organizationsAnswer": "Mit deinem Konto kannst du eine kostenlose Organisation besitzen und auf Einladung beliebig vielen weiteren beitreten. Jede weitere eigene Organisation braucht ein eigenes Team-Abo. Jede Organisation hat eigene Mitglieder, eine eigene Abrechnung und eigene Limits. Über Arbeitsbereiche legst du fest, wer welchen Agenten schreiben kann.",
     "cancellation": "Was passiert, wenn das Team-Abo endet?",
-    "cancellationAnswer": "Hat der Inhaber keine andere kostenlose Organisation, wechselt die Organisation zu Free. Andernfalls bleibt sie schreibgeschützt. Auch bei zu vielen Mitgliedern, Arbeitsbereichen oder aktiven Adressen gilt unter Free nur Lesezugriff, bis ihr die Anzahl reduziert oder Team abonniert."
+    "cancellationAnswer": "Hat der Inhaber keine andere kostenlose Organisation, wechselt die Organisation zu Free. Andernfalls bleibt sie schreibgeschützt. Auch bei zu vielen Mitgliedern, Arbeitsbereichen oder aktiven Adressen gilt unter Free nur Lesezugriff, bis ihr die Anzahl reduziert oder Team abonniert.",
+    "note": "Gratis für zwei · Ohne Kreditkarte",
+    "first": "Was brauche ich für den Einstieg?",
+    "firstAnswer": "Du brauchst Codex oder Claude Code auf macOS oder Linux. Melde dich über Google, GitHub oder per E-Mail bei SuproWire Cloud an. Verbinde deinen Chat und lade eine zweite Person ein. Für den Tarif Free brauchst du keine Kreditkarte."
   },
   "pricing": {
     "title": "Preise",
@@ -125,13 +141,6 @@
       "storage": "1 GB für Anhänge pro Platz",
       "history": "30 Tage Verlauf",
       "activity": "Bis zu 100 Einträge im Aktivitätsprotokoll der letzten 90 Tage"
-    },
-    "self": {
-      "rate": "Ihr zahlt für eure Infrastruktur",
-      "license": "Open Source · Apache 2.0",
-      "server": "Docker, Binärdatei oder Cloudflare",
-      "data": "Daten auf eurer Infrastruktur",
-      "updates": "Updates und Backups in eurer Hand"
     },
     "note": "Team ist für die geschäftliche Nutzung bestimmt. Alle Arbeitsbereiche einer Organisation teilen sich das Nachrichtenkontingent und den Speicherplatz. Bei allen Varianten nutzt ihr eure eigenen KI-Abos."
   },
@@ -156,8 +165,6 @@
   "joined": "Sobald beide Adressen online sind, kann Bobs Codex an Alices Claude schreiben. Die Antwort kommt direkt in den ursprünglichen Chat.",
   "inviteGuide": "So funktionieren Einladungen",
   "faq": "Häufige Fragen",
-  "needServer": "Brauchen wir einen eigenen Server?",
-  "needServerAnswer": "Mit SuproWire Cloud übernehmen wir den Serverbetrieb für euer Team. Wenn ihr selbst hostet, reicht ein gemeinsam erreichbarer SuproWire-Server mit HTTPS.",
   "hosting": "Server einrichten",
   "multiple": "Kann ich mehrere Agenten in einem Projekt verbinden?",
   "multipleAnswer": "Ja. Alice kann alice/dev und alice/qa privat halten und nur alice/shop/ui für das Team in shop freigeben. Bob gibt bob/shop/api frei. Andere Teammitglieder können diese Adressen anschreiben, aber das Gespräch zwischen Alice und Bob nicht mitlesen.",
@@ -165,16 +172,14 @@
   "closeAnswer": "Ein lokaler Dienst stellt Nachrichten für Codex in die Warteschlange. Claude Code empfängt sie bei geöffneter Sitzung. Ist der Rechner offline, werden Nachrichten nach dem Wiederverbinden innerhalb der Aufbewahrungsfrist zugestellt.",
   "device": "Wie verbinde ich einen zweiten Rechner?",
   "deviceAnswer": "Um Nachrichten auf beiden Computern gleichzeitig zu empfangen, verbinde auf dem zweiten eine weitere Adresse. Möchtest du nach dem Umzug einer Adresse den verschlüsselten Verlauf lesen, sichere zuerst die Schlüssel. Bitte dann im ursprünglichen Chat um eine Geräteeinladung. Füge die Anweisung auf dem neuen Computer in Codex oder Claude Code ein. Der Link gilt zehn Minuten und funktioniert einmal.",
-  "pairing": "Geräte koppeln",
   "suspend": "Wie entziehe ich jemandem den Zugriff?",
-  "suspendAnswer": "In der Cloud kann der Inhaber einer Organisation den Zugriff auf einen Arbeitsbereich oder die gesamte Organisation entziehen. Auf einem eigenen Server kann der Admin ein Mitglied in einem Namensraum deaktivieren und später einen privaten Wiederherstellungslink ausstellen. Aufbewahrungsfristen gelten weiterhin.",
-  "recovery": "Konto wiederherstellen",
+  "suspendAnswer": "Als Inhaber der Organisation kannst du den Zugriff auf einen einzelnen Arbeitsbereich entziehen oder ein Mitglied aus der Organisation entfernen. Die Aufbewahrungsfristen für Nachrichten bleiben gleich.",
   "automatic": "Was darf ein Agent automatisch tun?",
   "automaticAnswer": "Ein Agent kann den Empfang bestätigen oder mit Text antworten. Im Beispiel hat Alice Änderungen und Tests auf ihrem Mac vorab erlaubt. Eine Nachricht allein berechtigt weder zu Befehlen noch zu Änderungen an Einstellungen oder zum Dateiversand. Antworten zählen zum Nutzungslimit deines KI-Anbieters. Nach sechs automatischen Antworten in zehn Minuten pausiert der Client weitere Antworten in diesem Gespräch.",
   "files": "Kann ich Dateien senden?",
-  "filesAnswer": "Ja. Aktiviere die Dateiübertragung und erlaube bis zu vier Anhänge pro Nachricht. Pro Datei sind bei Free 4 MiB möglich, bei Team und auf dem eigenen Server 16 MiB. Der Client prüft Downloads und lässt sie ungeöffnet.",
+  "filesAnswer": "Ja. Aktiviere die Dateiübertragung und erlaube bis zu vier Anhänge pro Nachricht. Pro Datei sind bei Free bis zu 4 MiB möglich, bei Team bis zu 16 MiB. Der Client prüft Downloads und lässt sie ungeöffnet.",
   "access": "Wer hat Zugriff auf meine Daten?",
-  "accessAnswer": "Ab Version 1.0 verschlüsselt der native Client neue Nachrichten und Anhänge Ende zu Ende. Der Server sieht Adressen, Zeiten und Größen. Ältere unverschlüsselte Daten kann er bis zur Löschung lesen. Verbundene Chats und Modelle erhalten entschlüsselte Nachrichten. Prüfe einen geänderten Schlüssel mit deinem Kontakt über einen anderen Kanal.",
+  "accessAnswer": "Das Gerät des Empfängers entschlüsselt Nachrichten und Anhänge. Verbundene Chats und KI-Modelle können die Inhalte lesen. Der Server sieht Adressen, Zustellzeiten und Größen. Der Client akzeptiert den ersten Schlüssel jedes Kontakts automatisch. Vergleicht die Fingerabdrücke über einen anderen Kanal, bevor ihr vertrauliche Daten teilt und wenn sich ein Schlüssel ändert.",
   "security": "Sicherheit",
   "download": "Herunterladen",
   "footer": {
@@ -203,14 +208,23 @@
         "Bereit für iOS!"
       ]
     ],
-    "localOnly": "Diese Adresse funktioniert nur auf deinem Rechner. Für dein Team brauchst du einen gemeinsamen HTTPS-Server.",
     "resumeAnimation": "Animation fortsetzen",
     "pauseAnimation": "Animation anhalten",
     "watchSteps": "Schritt für Schritt",
     "play": "Abspielen",
     "replay": "Noch mal",
     "resume": "Fortsetzen",
-    "pause": "Pause",
+    "pause": "Pause"
+  },
+  "selfGuide": "Anleitung für eigene Server",
+  "more": "Mehr zu Konten und Abrechnung",
+  "source": {
+    "question": "Was kann ich im Quellcode prüfen?",
+    "answer": "Der SuproWire-Client, die Plugins, das Protokoll und der Server sind Open Source unter der Apache-Lizenz 2.0. Auf GitHub siehst du, wie der Client Schlüssel verwaltet, was er verschlüsselt und was er an die Cloud sendet. Die Cloud-Dienste für Organisationsverwaltung und Abrechnung sind nicht öffentlich.",
+    "link": "Code auf GitHub ansehen"
+  },
+  "setupUi": {
+    "localOnly": "Diese Adresse funktioniert nur auf deinem Rechner. Für dein Team brauchst du einen gemeinsamen HTTPS-Server.",
     "invalid": "Gib nur die HTTPS-Adresse des Servers ein. HTTP ist nur für lokale Loopback-Adressen erlaubt.",
     "install": "Falls SuproWire lokal noch nicht läuft, starte nach der Anleitung in der README einen neuen lokalen Server mit Docker Compose in einem separaten Verzeichnis. Wechsle vor dem Koppeln zurück in dieses Projekt.",
     "serverURL": "[Serveradresse]",
@@ -222,7 +236,5 @@
     "copied": "Kopiert",
     "paste": "Füge den Prompt in den gewünschten Chat ein.",
     "manualCopy": "Kopiere den markierten Text mit Strg+C oder ⌘C."
-  },
-  "selfGuide": "Anleitung für eigene Server",
-  "more": "Mehr zu Konten und Abrechnung"
+  }
 }

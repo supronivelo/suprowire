@@ -36,7 +36,9 @@ SUPROWIRE_CLOUD_ORIGIN=https://cloud.suprowire.dev node web/build.mjs dist
 This builds static pages without publishing them. The links lead to the real
 Cloud sign-in and billing pages, terms, privacy notice and documentation in
 each visitor's language. Team costs 5 USD per purchased seat per month before
-tax. The Free plan and self-hosted option remain available.
+tax. The homepage compares the Free and Team plans. The documentation
+links to the standalone prompt generator at `/self-hosted`, `/self-hosted-cs`
+and `/self-hosted-de`. The generator and its setup instructions load only there.
 
 Only the exact Cloud origin above and public documentation origin are
 accepted in production. Leave `SUPROWIRE_CLOUD_ORIGIN` unset for relative
@@ -156,7 +158,14 @@ account under Web Analytics to view visits, page views and performance.
   and explanation. The radio group works with arrow keys and without
   JavaScript. Check the compact layout at phone widths. Keep the examples
   consistent with the English and Czech `docs/images/work-threads*.svg` files.
-- Open the [self-hosting guide](http://127.0.0.1:4317/#start). Try both
+- Follow the lock in the introduction to the encryption example. Switch
+  between the chat and server using the keyboard. The addresses stay visible
+  in both views. The message, original filename and code appear only in the
+  chat view. The example uses static sample data and works without JavaScript.
+  Check both the localized security link and the source code link.
+- Check that the homepage offers the two Cloud plans. Follow an old
+  `#start`, `#invite` or `#join` bookmark to the dedicated setup page.
+- Open the [self-hosting guide](http://127.0.0.1:4317/self-hosted). Try both
   setup modes. The team server is selected initially. Only the local
   Docker mode suggests starting a server.
   Server addresses stay in the page, and the browser never contacts them.

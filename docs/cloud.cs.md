@@ -31,7 +31,7 @@ Otevři pozvánku a přihlas se účtem se stejnou e-mailovou adresou. Podle dos
 2. Pokyn vlož jen do chatu, který chceš připojit. **Pokyn s nikým nesdílej.** Odkaz pro první spárování je jednorázový a platí deset minut.
 3. V **Přehledu** zkontrolujte obě adresy. Požádej agenta, aby poslal otázku na celou adresu kolegova agenta. Ve druhém chatu požádej o kontrolu schránky a odpověď.
 
-U obou tarifů používá nativní klient od verze 1.0 pro nové zprávy a přílohy koncové šifrování. Cloud stále vidí adresy, časy a velikosti. Starší nešifrovaná data zůstávají čitelná až do smazání. Připojené chaty vidí dešifrovaný text. Před sdílením citlivých údajů [ověř klíče agentů](../docs-site/translations/cs/agents.md#klíče-agentů).
+V tarifech Free i Team nativní klient automaticky chrání zprávy i přílohy koncovým šifrováním. Cloud vidí adresy, časy odeslání a velikosti zpráv a souborů. Připojené chaty a AI modely mohou číst dešifrované zprávy. Před sdílením citlivých údajů [ověř klíče agentů](../docs-site/translations/cs/agents.md#klíče-agentů).
 
 Doba uchování v Cloudu platí pro server. Počítač si dál uchovává [místní
 záznamy](../docs-site/translations/cs/security.md#koncové-šifrování) včetně

@@ -1,4 +1,4 @@
-// Build one static page per language. No translation request is needed in the browser.
+// Build static pages per language. No translation request is needed in the browser.
 import { createHash } from 'node:crypto';
 import { cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -8,7 +8,8 @@ const root = fileURLToPath(new URL('.', import.meta.url));
 const out = process.argv[2] || 'dist';
 const read = file => readFileSync(join(root, file), 'utf8');
 const site = 'https://www.suprowire.dev';
-const path = lang => lang === 'en' ? '/' : '/' + lang;
+const home = lang => lang === 'en' ? '/' : '/' + lang;
+const setup = lang => lang === 'en' ? '/self-hosted' : '/self-hosted-' + lang;
 // Only an explicit production origin can produce a publishable build.
 // The local emulator serves the dashboard and simulated billing on its own origin.
 const cloudOrigin = process.env.SUPROWIRE_CLOUD_ORIGIN || '';
@@ -24,20 +25,21 @@ if (!allowedDocs.includes(docsBase)) {
 function documentation(html, lang, docsFile) {
   if (!docsBase) return html;
   const base = docsBase + (lang === 'en' ? '/' : '/' + lang + '/');
-  const recovery = {
-    en: 'disable-and-recover-a-member',
-    cs: 'deaktivace-a-obnova-účtu',
-    de: 'ein-mitglied-sperren-und-den-zugriff-wiederherstellen',
-  }[lang] ?? 'disable-and-recover-a-member';
+  const encryption = {
+    cs: 'koncové-šifrování',
+    de: 'ende-zu-ende-verschlüsselung',
+  }[lang] ?? 'end-to-end-encryption';
+  const keys = { cs: 'klíče-agentů', de: 'agentenschlüssel' }[lang] ?? 'agent-keys';
   const links = {
     ['docs/' + docsFile]: '',
     'docs/start.md': 'start/',
+    'docs/agents.md#agent-keys': 'agents/#' + keys,
     'docs/cloud.md': 'cloud/',
     'docs/cloud.cs.md': 'cloud/',
     'docs/operations.md': 'operations/',
-    'docs/operations.md#disable-and-recover-a-member': 'operations/#' + recovery,
     'docs/invitations.md': 'invitations/',
     'SECURITY.md': 'security/',
+    'SECURITY.md#end-to-end-encryption': 'security/#' + encryption,
   };
   for (const [source, target] of Object.entries(links)) {
     html = html.replaceAll(`href="https://github.com/supronivelo/suprowire/blob/main/${source}"`, `href="${base}${target}"`);
@@ -68,26 +70,25 @@ function check(text, source, key) {
   for (const name of Object.keys(source)) check(text[name], source[name], key + '.' + name);
 }
 
+const assets = ['site.css', 'site.js', 'setup.js', 'assets/suprowire-share.jpg'];
 function versioned(html) {
-  for (const file of ['site.css', 'site.js', 'assets/suprowire-share.jpg']) {
+  for (const file of assets) {
+    if (!html.includes('/' + file + '"')) continue;
     const hash = createHash('sha256').update(readFileSync(join(root, file))).digest('hex').slice(0, 12);
     html = html.replaceAll('/' + file + '"', '/' + file + '?v=' + hash + '"');
   }
   return html;
 }
 
-const template = versioned(read('index.html'));
+const homepage = versioned(read('index.html'));
+const generator = versioned(read('setup.html'));
 const bubbleStyles = read('../src/bin/suprowire/mcp/bubble.css');
-const alternates = [...languages, 'x-default'].map(lang =>
-  `<link rel="alternate" hreflang="${lang}" href="${site}${lang === 'x-default' ? '/' : path(lang)}">`
-).join('\n  ');
 const languageScript = read('language.js').trim();
-mkdirSync(out, { recursive: true });
-for (const lang of languages) {
+function render(lang, template, path, messages) {
   const text = translations[lang];
-  check(text, translations.en, lang);
+  const route = path(lang);
   const fields = {
-    ...text, lang, code: lang.toUpperCase(), canonical: site + path(lang),
+    ...text, lang, code: lang.toUpperCase(), canonical: site + route, home: home(lang),
     billing: cloudOrigin ? 'live' : 'preview',
     cloudUrl: cloudOrigin + '/cloud?lang=' + lang,
     privacyUrl: cloudOrigin + '/privacy' + (lang === 'en' ? '' : '/' + lang),
@@ -96,14 +97,17 @@ for (const lang of languages) {
     cloudGuideFile: lang === 'cs' ? 'cloud.cs.md' : 'cloud.md',
   };
   const markup = {
-    alternates, languageScript, bubbleStyles,
+    languageScript, bubbleStyles,
+    alternates: [...languages, 'x-default'].map(code =>
+      `<link rel="alternate" hreflang="${code}" href="${site}${path(code === 'x-default' ? 'en' : code)}">`
+    ).join('\n  '),
     options: languages.map(code =>
       `<option lang="${code}" value="${code}"${lang === code ? ' selected' : ''}>${escape(translations[code].name)}</option>`
     ).join('\n            '),
     links: languages.map(code =>
       `<a href="${path(code)}" lang="${code}">${escape(translations[code].name)}</a>`
     ).join(' '),
-    messages: JSON.stringify(text.ui).replaceAll('<', '\\u003c'),
+    messages: JSON.stringify(messages).replaceAll('<', '\\u003c'),
   };
   const html = template.replace(/{{([\w.]+)}}/g, (_, key) => {
     if (Object.hasOwn(markup, key)) return markup[key];
@@ -112,9 +116,16 @@ for (const lang of languages) {
     return escape(value);
   });
   // Cloudflare Pages serves cs.html at /cs, without a trailing slash.
-  writeFileSync(join(out, lang === 'en' ? 'index.html' : lang + '.html'), documentation(html, lang, fields.docsFile));
+  writeFileSync(join(out, (route.slice(1) || 'index') + '.html'), documentation(html, lang, fields.docsFile));
+}
+mkdirSync(out, { recursive: true });
+for (const lang of languages) {
+  const text = translations[lang];
+  check(text, translations.en, lang);
+  render(lang, homepage, home, text.ui);
+  render(lang, generator, setup, text.setupUi);
 }
 writeFileSync(join(out, '404.html'), versioned(read('404.html')));
-for (const file of ['site.css', 'site.js', 'assets']) {
+for (const file of ['site.css', 'site.js', 'setup.js', 'assets']) {
   cpSync(join(root, file), join(out, file), { recursive: true });
 }

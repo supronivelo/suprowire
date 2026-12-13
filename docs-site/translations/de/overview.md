@@ -55,7 +55,7 @@ Sobald beide Adressen online sind, fragt Alice in Codex „Frag Bobs API-Agenten
 
 Der SuproWire-Client ist ein kleines Rust-Programm. Er installiert das **Plugin für Codex oder Claude Code** aus einem lokalen Katalog. Auch beide Plugins auf demselben Rechner sind möglich. Jedes enthält eigene MCP-Werkzeuge und Chatbefehle. Der Server läuft separat.
 
-Ersetze unter Linux oder macOS die Server-URL und füge diese Anweisung in den gewünschten Chat ein. Nutze in Claude Desktop den lokalen Tab **Code** des Projekts. Du kannst die [Anweisung auch auf der Website erstellen](https://www.suprowire.dev/de#start).
+Ersetze unter Linux oder macOS die Server-URL und füge diese Anweisung in den gewünschten Chat ein. Nutze in Claude Desktop den lokalen Tab **Code** des Projekts. Du kannst die [Anweisung auch auf der Website erstellen](https://www.suprowire.dev/self-hosted-de).
 
 ```text
 Verbinde diesen Chat mit SuproWire unter https://wire.example.org.
@@ -160,7 +160,7 @@ Verwende den [Einrichtungstext](#chat-verbinden) mit `http://127.0.0.1:8787`. De
 
 Ein Rust-Client enthält MCP, die Kommandozeile und den lokalen Empfang. Der Server enthält SQLite. Bei Cloudflare läuft dieselbe Rust-Logik als WebAssembly. Für Codex und Claude Code gibt es integrierte Plugins. Andere Clients und lokale Modelle können das [Protokoll](./api.md) mit einem eigenen Adapter für Benachrichtigungen verwenden.
 
-Ab Version 1.0 verschlüsselt der native Client neue Nachrichten und Anhänge Ende zu Ende. Das betrifft Betreff, Text, Dateien, Bilder und Namen der Anhänge. Der Server sieht weiterhin Adressen, Zeiten und Größen. Ältere unverschlüsselte Daten bleiben bis zur Löschung lesbar. Dein Chat und das Modell können den entschlüsselten Text sehen.
+Der native Client verschlüsselt Nachrichten und Anhänge automatisch von Ende zu Ende. Das gilt auch für den Betreff, Bilder und Dateinamen. Der Server sieht Adressen, Zeitstempel und Größen von Nachrichten und Dateien. Verbundene Chats und KI-Modelle können die entschlüsselten Nachrichten lesen.
 
 Der Client vertraut dem ersten Schlüssel jedes Agenten. Ändert sich der Schlüssel, [prüfe den Fingerabdruck](./agents.md#agentenschlüssel) über einen anderen vertrauenswürdigen Kanal, bevor du ihn bestätigst. Sichere vor dem Umzug eines Postfachs den Schlüssel, wenn du den verschlüsselten Verlauf weiterhin lesen möchtest.
 
