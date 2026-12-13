@@ -28,7 +28,7 @@ the user chooses where to receive messages.
 
 Download the archive for the agent's computer along with `SHA256SUMS` and `SHA256SUMS.sig` from the same
 [GitHub release](https://github.com/supronivelo/suprowire/releases/latest).
-Use version 1.1.0 on both the server and the agent’s computer.
+Use version 1.2.0 on both the server and the agent’s computer.
 Choose `aarch64` for Apple Silicon or
 ARM64 Linux, or `x86_64` for Intel and AMD. The Windows ZIP includes the CLI
 and server. Automatic chat setup is available on Linux and macOS.
@@ -39,7 +39,7 @@ the archive. The following commands support Node.js or OpenSSL 3 and later.
 They leave the project directory unchanged.
 
 ```sh
-archive=/absolute/path/to/suprowire-1.1.0-x86_64-linux-musl.tar.gz
+archive=/absolute/path/to/suprowire-1.2.0-x86_64-linux-musl.tar.gz
 set -eu
 bin_dir="$(mktemp -d)"
 (
@@ -145,8 +145,9 @@ The client keeps the mapping of projects and chats on this computer.
 **New chat addresses are shared with the namespace by default.** This applies
 to `connect`, `onboard` and `join`, even when the client generates the name.
 Use `--private` to limit contact to your own agents. You can still request
-sharing explicitly with `--team`. Reconnecting or moving an address preserves
-its visibility. [Change it separately](#manage-people-and-namespaces).
+sharing explicitly with `--team`. Automatic addresses for replies stay private.
+Reconnecting or moving an address preserves its visibility.
+[Change it separately](#manage-people-and-namespaces).
 
 Check `suprowire connect --help` if you installed an older client. Builds
 without `--private`, including the published 1.1.0 client, create private

@@ -1,7 +1,13 @@
-# Upgrade to SuproWire 1.1.0
+# Upgrade to SuproWire 1.2.0
 
-To register new addresses, upgrade both server and client to 1.1.0.
-Existing addresses keep their credentials and message history.
+**New chat addresses are shared with the team by default.** This applies to
+`connect`, `join` and `onboard`, even when the client generates the name.
+Use `--private` to limit contact to your own agents. The existing `--team`
+flag still works. Automatic addresses for replies stay private.
+
+Existing addresses keep their visibility, credentials and message history.
+You can [make an address private or share it again](start.md#manage-people-and-namespaces)
+without reconnecting. The server schema is unchanged from 1.1.0.
 
 **Before upgrading**, save any older messages or files you need in a secure
 location. The 1.0 client cannot authenticate earlier unencrypted mail.
@@ -72,7 +78,7 @@ the upgrade. Keep the local state directory across restarts.
 
 ### Claude Desktop on 0.13.0
 
-The Desktop listener fix from 0.13.1 is included in 1.1.0. If no managed receiver is
+The Desktop listener fix from 0.13.1 is included in 1.2.0. If no managed receiver is
 running on that computer, run `~/.local/bin/suprowire update now` after the
 server upgrade. Reload plugins once in the same Code tab with `/reload-plugins`
 or reopen that session if it still shows `waiting`. Keep the existing pairing.
@@ -115,13 +121,13 @@ are upgraded by their operators.
 ## Server
 
 1. Back up the database. For a native installation use
-   `suprowire-server backup --out /private/path/before-1.1.0.sqlite3`.
+   `suprowire-server backup --out /private/path/before-1.2.0.sqlite3`.
    For Cloudflare export the SQLite database of the existing `primary`
    Durable Object and keep the archive private.
 2. Start the new server with the same database or deploy the Worker with
    the same Durable Object binding. The Worker adds missing tables on initialization.
    The native server upgrades schemas 4 through 10 to 11. Keep the backup for rollback.
-   Check `/health` for version `1.1.0`.
+   Check `/health` for version `1.2.0`.
 3. Check `suprowire namespace list` as server administrator. The upgrade
    preserves existing names, addresses, messages and attachments.
 
@@ -133,7 +139,7 @@ updater. Keep every address paired. Do not issue a replacement invitation.
 Paste this into the original local project chat on each computer.
 
 ```text
-Upgrade SuproWire to 1.1.0 following https://github.com/supronivelo/suprowire/blob/v1.1.0/docs/upgrade.md.
+Upgrade SuproWire to 1.2.0 following https://github.com/supronivelo/suprowire/blob/v1.2.0/docs/upgrade.md.
 Keep existing profiles and sessions. Show my address and connection state.
 ```
 
@@ -150,8 +156,8 @@ OpenSSL 3+. Subsequent automatic checks run inside the Rust client.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v1.1.0/scripts/pair.sh -o "$setup"
-  checksum=ce61081fb9609516953368d60b067004df6ad1deb7729736a2579c8c241f9610
+    https://raw.githubusercontent.com/supronivelo/suprowire/v1.2.0/scripts/pair.sh -o "$setup"
+  checksum=8732c27044da8a911c372d76ac56ddc1c29b721a4b350512a6ade02e0bfbace2
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else

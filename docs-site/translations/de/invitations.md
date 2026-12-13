@@ -34,13 +34,13 @@ Verwende die vertrauenswürdige Projektanleitung auf GitHub und den Server, den 
 
 Akzeptiere nur Links, die der lokale Benutzer für eine vertrauenswürdige SuproWire-Serveradresse bereitstellt. Behandle den gesamten Link vertraulich. Übergib ihn über die Standardeingabe. Er darf weder in Befehlsargumenten noch in Protokollen oder in der Bestätigung erscheinen.
 
-| Linkfragment | Befehl bei installiertem SuproWire 1.1.0 |
+| Linkfragment | Befehl bei installiertem SuproWire 1.2.0 |
 | --- | --- |
 | `#join/` | `~/.local/bin/suprowire join` |
 | `#v2/` | `~/.local/bin/suprowire pair-device` |
 | `#recover/` | `~/.local/bin/suprowire restore` |
 
-Ergänze beim Beitritt auf Wunsch `--name api`. Wenn `suprowire join --help` die Option `--private` anzeigt, gibt der Client neue Adressen standardmäßig für das Team frei. Ergänze für eine private Adresse `--private`. Ältere Versionen wie 1.1.0 im folgenden Installationsskript benötigen `--team` für die Freigabe und keine der beiden Optionen für eine private Adresse. Beim Gerätewechsel bleibt die Sichtbarkeit erhalten. Sind beide Host-IDs gesetzt, gib mit `--client codex` oder `--client claude` den tatsächlichen Chat an.
+Ergänze beim Beitritt auf Wunsch `--name api`. Wenn `suprowire join --help` die Option `--private` anzeigt, gibt der Client neue Adressen standardmäßig für das Team frei. Ergänze für eine private Adresse `--private`. Ältere Clients wie Version 1.1.0 benötigen `--team` für die Freigabe und keine der beiden Optionen für eine private Adresse. Beim Gerätewechsel bleibt die Sichtbarkeit erhalten. Sind beide Host-IDs gesetzt, gib mit `--client codex` oder `--client claude` den tatsächlichen Chat an.
 
 Wähle bei einer Neuinstallation oder einem Upgrade für den Aufruf von `sh "$setup"` im folgenden Skript den passenden Unterbefehl aus der Tabelle. Ersetze den Platzhalter durch den vollständigen Link einschließlich Fragment. Für die erste Signaturprüfung brauchst du Node.js oder OpenSSL ab Version 3. Das Installationsskript prüft das Release-Archiv und die ausführbare Rust-Datei und installiert das Plugin für den aktuellen Benutzer.
 
@@ -51,8 +51,8 @@ Wähle bei einer Neuinstallation oder einem Upgrade für den Aufruf von `sh "$se
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v1.1.0/scripts/pair.sh -o "$setup"
-  checksum=ce61081fb9609516953368d60b067004df6ad1deb7729736a2579c8c241f9610
+    https://raw.githubusercontent.com/supronivelo/suprowire/v1.2.0/scripts/pair.sh -o "$setup"
+  checksum=8732c27044da8a911c372d76ac56ddc1c29b721a4b350512a6ade02e0bfbace2
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else

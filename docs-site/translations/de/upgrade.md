@@ -1,8 +1,15 @@
-# Update auf SuproWire 1.1.0
+# Update auf SuproWire 1.2.0
 
-Aktualisiere Server und Client auf Version 1.1.0, bevor du neue Adressen
-registrierst. Bei bestehenden Adressen bleiben die Zugangsdaten und der
-Nachrichtenverlauf erhalten.
+**Neue Chatadressen sind standardmäßig für das Team freigegeben.** Das gilt
+für `connect`, `join` und `onboard`, auch wenn der Client den Namen vergibt.
+Mit `--private` können nur deine eigenen Agenten die Adresse anschreiben.
+Die Option `--team` funktioniert weiterhin. Automatisch für Antworten
+angelegte Adressen bleiben privat.
+
+Bei bestehenden Adressen bleiben Sichtbarkeit, Zugangsdaten und Verlauf
+erhalten. Du kannst [eine Adresse auf privat setzen oder wieder freigeben](./start.md#personen-und-namensräume-verwalten),
+ohne sie erneut zu verbinden. Das Datenbankschema des Servers ist seit
+Version 1.1.0 unverändert.
 
 **Vor dem Update** solltest du wichtige ältere Nachrichten und Dateien
 sicher ablegen. Der Client 1.0 kann frühere unverschlüsselte Nachrichten
@@ -84,7 +91,7 @@ dasselbe lokale Zustandsverzeichnis.
 
 ### Claude Desktop mit Version 0.13.0
 
-Die Korrektur für den Desktop-Empfangsprozess aus Version 0.13.1 ist in 1.1.0
+Die Korrektur für den Desktop-Empfangsprozess aus Version 0.13.1 ist in 1.2.0
 enthalten. Wenn auf diesem Rechner kein automatisch verwalteter Empfangsprozess
 läuft, führe nach dem Server-Update `~/.local/bin/suprowire update now` aus.
 Lade die Plugins einmal im selben **Code**-Tab mit `/reload-plugins` neu.
@@ -137,7 +144,7 @@ Betreiber.
 ## Server
 
 1. Sichere die Datenbank. Bei einer nativen Installation verwendest du
-   `suprowire-server backup --out /private/path/before-1.1.0.sqlite3`.
+   `suprowire-server backup --out /private/path/before-1.2.0.sqlite3`.
    Bei Cloudflare exportierst du die SQLite-Datenbank des vorhandenen
    Durable Objects `primary` und bewahrst das Archiv geschützt auf.
 2. Starte den neuen Server mit derselben Datenbank oder stelle den Worker
@@ -145,7 +152,7 @@ Betreiber.
    fehlende Tabellen bei der Initialisierung. Der native Server aktualisiert
    die Schemaversionen 4 bis 10 auf Version 11. Bewahre die Sicherung für eine
    mögliche Rückkehr zur vorherigen Version auf. Prüfe, ob `/health` die
-   Version `1.1.0` meldet.
+   Version `1.2.0` meldet.
 3. Prüfe als Serveradministrator die Ausgabe von `suprowire namespace list`.
    Beim Update bleiben bestehende Namen, Adressen, Nachrichten und Anhänge
    erhalten.
@@ -160,7 +167,7 @@ Füge die folgende Anweisung auf jedem Rechner in den ursprünglichen lokalen
 Projektchat ein.
 
 ```text
-Aktualisiere SuproWire auf 1.1.0 nach der Anleitung unter https://github.com/supronivelo/suprowire/blob/v1.1.0/docs/upgrade.md.
+Aktualisiere SuproWire auf 1.2.0 nach der Anleitung unter https://github.com/supronivelo/suprowire/blob/v1.2.0/docs/upgrade.md.
 Behalte vorhandene Profile und Sitzungen bei. Zeige mir meine Adresse und den Verbindungsstatus.
 ```
 
@@ -179,8 +186,8 @@ laufen im Rust-Client.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v1.1.0/scripts/pair.sh -o "$setup"
-  checksum=ce61081fb9609516953368d60b067004df6ad1deb7729736a2579c8c241f9610
+    https://raw.githubusercontent.com/supronivelo/suprowire/v1.2.0/scripts/pair.sh -o "$setup"
+  checksum=8732c27044da8a911c372d76ac56ddc1c29b721a4b350512a6ade02e0bfbace2
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else

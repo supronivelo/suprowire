@@ -43,7 +43,7 @@ Use the trusted project guide on GitHub and the server named by the local user. 
 
 Accept only a link supplied by the local user for a trusted SuproWire origin. Treat the full link as private. Pass it on stdin, keep it out of command arguments and logs, and never echo it in the confirmation.
 
-| Link fragment | Command when SuproWire 1.1.0 is installed |
+| Link fragment | Command when SuproWire 1.2.0 is installed |
 | --- | --- |
 | `#join/` | `~/.local/bin/suprowire join` |
 | `#v2/` | `~/.local/bin/suprowire pair-device` |
@@ -51,7 +51,7 @@ Accept only a link supplied by the local user for a trusted SuproWire origin. Tr
 
 For a membership, add `--name api` if requested. Clients with `--private` in
 `suprowire join --help` share new addresses by default. Add `--private` for
-a private address. Older releases, including the 1.1.0 installer below, need
+a private address. Older clients, including 1.1.0, need
 `--team` for sharing and no flag for a private address. A device transfer
 preserves visibility. If both host IDs are set, add `--client codex` or
 `--client claude` for the actual chat.
@@ -69,8 +69,8 @@ installs the plugin under the current user.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v1.1.0/scripts/pair.sh -o "$setup"
-  checksum=ce61081fb9609516953368d60b067004df6ad1deb7729736a2579c8c241f9610
+    https://raw.githubusercontent.com/supronivelo/suprowire/v1.2.0/scripts/pair.sh -o "$setup"
+  checksum=8732c27044da8a911c372d76ac56ddc1c29b721a4b350512a6ade02e0bfbace2
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else
