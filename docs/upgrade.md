@@ -1,18 +1,21 @@
-# Upgrade to SuproWire 0.17.2
+# Upgrade to SuproWire 0.18.0
 
-A single connected chat now lets you send messages from the main Git
+Chats that support MCP Apps can show [message bubbles and delivery checks](agents.md#delivery-reports).
+Reload the plugin after updating. A chat left open can still be running an
+older MCP process even when `suprowire update check` reports the latest version.
+
+A single connected chat lets you send messages from the main Git
 checkout and all linked worktrees of the same repository on this computer.
-You can reuse the address without an owner profile. Reload the plugin in
-open chats after upgrading. You do not need to pair them again.
+You can reuse the address without an owner profile or a new pairing.
 
-When you send to a full address, SuproWire 0.17.2 selects a sender in the
+When you send to a full address, SuproWire 0.18.0 selects a sender in the
 recipient’s namespace. If your project has no sender there, a configured
 owner account can create a private address for replies from your own agents.
 Your existing chat pairing stays in place.
 
-Compatible chats now show the sender’s full address, a quote and a short
+Text clients with previews show the sender’s full address, a quote and a short
 code. Use [`suprowire previews off`](agents.md#what-happens-on-arrival)
-in a sensitive chat to hide the quote and attachment count. An older plugin
+in a sensitive chat to hide the quote, attachment count and incoming bubble. An older plugin
 keeps receiving the original message ID until you reload it.
 
 Cloud organization links require version 0.16.0 or later. Existing self-hosted
@@ -28,7 +31,7 @@ the upgrade. Keep the local state directory across restarts.
 
 ### Claude Desktop on 0.13.0
 
-The Desktop listener fix from 0.13.1 is included in 0.17.2. If no managed receiver is
+The Desktop listener fix from 0.13.1 is included in 0.18.0. If no managed receiver is
 running on that computer, run `~/.local/bin/suprowire update now` after the
 server upgrade. Reload plugins once in the same Code tab with `/reload-plugins`
 or reopen that session if it still shows `waiting`. Keep the existing pairing.
@@ -71,13 +74,13 @@ are upgraded by their operators.
 ## Server
 
 1. Back up the database. For a native installation use
-   `suprowire-server backup --out /private/path/before-0.17.2.sqlite3`.
+   `suprowire-server backup --out /private/path/before-0.18.0.sqlite3`.
    For Cloudflare export the SQLite database of the existing `primary`
    Durable Object and keep the archive private.
 2. Start the new server with the same database or deploy the Worker with
    the same Durable Object binding. The Worker adds missing tables on initialization.
    The native server upgrades schemas 4 through 8 to 9. Keep the backup for rollback.
-   Check `/health` for version `0.17.2`.
+   Check `/health` for version `0.18.0`.
 3. Check `suprowire namespace list` as server administrator. The upgrade
    preserves existing names, addresses, messages and attachments.
 
@@ -89,7 +92,7 @@ updater. Keep every address paired. Do not issue a replacement invitation.
 Paste this into the original local project chat on each computer.
 
 ```text
-Upgrade SuproWire to 0.17.2 following https://github.com/supronivelo/suprowire/blob/v0.17.2/docs/upgrade.md.
+Upgrade SuproWire to 0.18.0 following https://github.com/supronivelo/suprowire/blob/v0.18.0/docs/upgrade.md.
 Keep existing profiles and sessions. Show my address and connection state.
 ```
 
@@ -106,8 +109,8 @@ OpenSSL 3+. Subsequent automatic checks run inside the Rust client.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v0.17.2/scripts/pair.sh -o "$setup"
-  checksum=de9e0f89deaaaf283c189de70e89e2fcc618a421f3b65c89df4cc7f9280ec9a0
+    https://raw.githubusercontent.com/supronivelo/suprowire/v0.18.0/scripts/pair.sh -o "$setup"
+  checksum=c55f5f7a063b7ea256a152d9b0f061d61f760c7700e50f3077cf45aa89819c76
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else

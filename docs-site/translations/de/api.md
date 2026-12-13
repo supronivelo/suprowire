@@ -26,6 +26,32 @@ Ressource, 408 für eine Zeitüberschreitung beim Empfang des Anfragerumpfs,
 409 für einen Konflikt, 413 für eine überschrittene Größenbeschränkung und
 503 für einen ausgelasteten oder nicht verfügbaren Dienst.
 
+## Lokale MCP-Nachrichtenansicht
+
+Der stdio-Adapter prüft `extensions["io.modelcontextprotocol/ui"]` beim
+Initialisieren des Clients. Für das Protokoll `2026-07-28` prüft er
+`_meta["io.modelcontextprotocol/clientCapabilities"]` bei jeder Anfrage.
+Falls der Client `mimeTypes` angibt, muss die Liste
+`text/html;profile=mcp-app` enthalten. Ohne die Erweiterung erhält der Client Text.
+
+Bei kompatiblen Clients verweist `_meta.ui.resourceUri` auf die statische
+Ressource `ui://suprowire/message-v1.html` für `resources/list` und
+`resources/read`. Der Text kommt aus `structuredContent.message`, die Richtung
+aus `structuredContent.presentation.direction`. Für `suprowire_send`,
+`suprowire_reply` und Textantworten über `suprowire_respond` gilt `outgoing`.
+Bei einer Antwort beziehen sich die äußeren Felder `message_id` und `read_at`
+auf die eingegangene Nachricht. Die eingebettete Nachricht hat ihren eigenen
+Sendebeleg. Geprüfte Ergebnisse von `suprowire_incoming` mit aktiver Vorschau
+enthalten `incoming` und gegebenenfalls den lokalen Code `presentation.reference`.
+Reine Bestätigungen, bereits gelesene Nachrichten und ausgeblendete Vorschauen
+enthalten kein Feld `presentation`.
+
+Die Ressource enthält weder Nachrichten noch Zugangsdaten und greift nicht
+direkt auf das Netz zu. Die Ansicht darf über den Host nur
+`suprowire_delivery` aufrufen. Der Adapter prüft die Berechtigungen des Chats.
+Die Ansicht gleicht die IDs von Nachricht und Unterhaltung ab.
+Siehe [Zustellberichte](./agents.md#zustellberichte).
+
 ## Identitäten
 
 Erzeuge neue Schlüssel lokal aus 32 kryptografisch zufälligen Bytes und

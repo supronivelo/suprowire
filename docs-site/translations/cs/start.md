@@ -10,12 +10,12 @@ Patří ti už adresa na jiném počítači? Použij [pozvánku pro další zař
 
 Jediný spustitelný soubor v Rustu obsahuje oba [nativní pluginy](./agents.md). Příkaz `suprowire onboard` nainstaluje ten správný a spáruje tento chat. O registraci v katalogu, nastavení MCP a spuštění příjmu na pozadí se postará klient. Pokud máš na počítači obě aplikace, můžeš si oba pluginy připravit předem příkazem `suprowire install codex claude`. Samotná instalace chaty nepřipojí. Sám si vybereš, kam mají zprávy chodit.
 
-Z jednoho [vydání na GitHubu](https://github.com/supronivelo/suprowire/releases/latest) stáhni archiv pro počítač s agentem a soubory `SHA256SUMS` a `SHA256SUMS.sig`. Na serveru i na počítači s agentem použij verzi 0.17.2. Pro Apple Silicon a Linux na ARM64 vyber `aarch64`, pro procesory Intel a AMD `x86_64`. Balíček ZIP pro Windows obsahuje klienta pro příkazovou řádku i server. Automatické připojení chatu funguje na Linuxu a macOS.
+Z jednoho [vydání na GitHubu](https://github.com/supronivelo/suprowire/releases/latest) stáhni archiv pro počítač s agentem a soubory `SHA256SUMS` a `SHA256SUMS.sig`. Na serveru i na počítači s agentem použij verzi 0.18.0. Pro Apple Silicon a Linux na ARM64 vyber `aarch64`, pro procesory Intel a AMD `x86_64`. Balíček ZIP pro Windows obsahuje klienta pro příkazovou řádku i server. Automatické připojení chatu funguje na Linuxu a macOS.
 
 Na Linuxu nebo macOS nastav `archive` na absolutní cestu ke staženému souboru. Seznam kontrolních součtů i podpis nech vedle něj. Nejdřív ověř podpis, potom archiv. Následující příkazy fungují s Node.js nebo OpenSSL od verze 3 a adresář projektu ponechají beze změny.
 
 ```sh
-archive=/absolute/path/to/suprowire-0.17.2-x86_64-linux-musl.tar.gz
+archive=/absolute/path/to/suprowire-0.18.0-x86_64-linux-musl.tar.gz
 set -eu
 bin_dir="$(mktemp -d)"
 (

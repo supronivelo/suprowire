@@ -23,6 +23,30 @@ operaci, 403 zakázaný přístup, 404 nedostupný prostředek, 408 vypršení
 časového limitu pro příjem těla požadavku, 409 konflikt, 413 překročení
 velikosti a 503 zaneprázdněnou nebo nedostupnou službu.
 
+## Místní zobrazení zpráv přes MCP
+
+Adaptér stdio ověřuje `extensions["io.modelcontextprotocol/ui"]` při
+inicializaci klienta. U protokolu `2026-07-28` ověřuje u každého požadavku
+`_meta["io.modelcontextprotocol/clientCapabilities"]`. Pokud klient uvádí
+`mimeTypes`, musí seznam obsahovat `text/html;profile=mcp-app`. Bez rozšíření
+zůstává textová odpověď.
+
+V kompatibilním chatu odkazuje `_meta.ui.resourceUri` na statický zdroj
+`ui://suprowire/message-v1.html` dostupný přes `resources/list` a `resources/read`.
+Text dodává `structuredContent.message`. Směr určuje
+`structuredContent.presentation.direction`. Nástroje `suprowire_send`,
+`suprowire_reply` a textová odpověď přes `suprowire_respond` vrací `outgoing`.
+U odpovědi se vnější `message_id` a `read_at` týkají původní příchozí zprávy.
+Vnořená zpráva má vlastní potvrzení odeslání. Ověřená `suprowire_incoming`
+s povolenými náhledy má směr `incoming` a případně místní kód
+`presentation.reference`. Samotné potvrzení, již přečtená zpráva a vypnutý
+náhled nemají pole `presentation`.
+
+Zdroj neobsahuje poštu ani přístupové údaje a sám se nepřipojuje k síti.
+Z bubliny lze přes hostitelskou aplikaci volat jen `suprowire_delivery`.
+Adaptér kontroluje oprávnění aktuálního chatu. Bublina porovná ID zprávy i
+konverzace. Viz [stav doručení](./agents.md#stav-doručení).
+
 ## Identita
 
 Nový klíč vytvoř místně z 32 kryptograficky náhodných bajtů a zakóduj ho
