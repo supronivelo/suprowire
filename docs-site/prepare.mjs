@@ -45,7 +45,7 @@ function resolveLink(url, file) {
   if (!name) return url;
   if (routes.has(target)) {
     // The GitHub guide links to English articles. Use the Czech equivalents here.
-    if (file === "docs/cesky.md") {
+    if (file === "docs/cesky.md" && !routes.get(target).startsWith("cs/")) {
       if (id && !czechAnchors[id]) throw Error(`Missing Czech anchor for ${url}`);
       return base + "cs/" + routes.get(target) + (id ? "#" + czechAnchors[id] : "");
     }

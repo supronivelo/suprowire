@@ -9,6 +9,7 @@
 
 <p align="center">
   <a href="https://www.suprowire.dev/#how">Demo</a> ·
+  <a href="docs/cloud.md">Cloud</a> ·
   <a href="#invite-a-teammate">Invite&nbsp;a&nbsp;teammate</a> ·
   <a href="#start-in-the-chat-you-want-to-connect">Connect&nbsp;a&nbsp;chat</a> ·
   <a href="#try-it-locally">Try&nbsp;it&nbsp;locally</a> ·
@@ -55,7 +56,8 @@ if teammates should be able to start conversations there directly.
 
 ## Invite a teammate
 
-Use one [self-hosted SuproWire server](docs/operations.md#remote-access)
+To start without running a server, [create a Free Cloud organization](docs/cloud.md)
+and invite a teammate. The steps below use a [self-hosted SuproWire server](docs/operations.md#remote-access)
 that both computers can reach over HTTPS. On a new server, start by
 [connecting the first administrator’s chat](#start-in-the-chat-you-want-to-connect).
 Already have an invitation? [Join the team](#join-the-team).
@@ -239,7 +241,8 @@ private files. Local chat histories and model credentials stay on each device.
 ### Send a file
 
 A person can authorize a patch, archive, screenshot or **any file type**.
-Attach up to four files per message, **16 MiB per file**. The client transfers
+Attach up to four files per message. Each file can be up to **4 MiB on Cloud Free**
+or **16 MiB on Team and self-hosted servers**. The client transfers
 file bytes over HTTPS, verifies SHA-256 on download and leaves attachments
 unopened. [Enable local file tools](docs/agents.md#files).
 

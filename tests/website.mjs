@@ -27,7 +27,7 @@ test('the 404 footer credits the site owner', () => {
   assert.match(readFileSync(join(out, '404.html'), 'utf8'), /<footer>.*© 2026 Supro Nivelo s\.r\.o\./);
 });
 
-test('production links to Free Cloud in every language and omits paid offers', () => {
+test('only the production build offers live checkout and public links in each language', () => {
   const cloudOrigin = 'https://cloud.suprowire.dev';
   const target = join(out, 'production');
   execFileSync(process.execPath, ['web/build.mjs', target], {
@@ -35,29 +35,51 @@ test('production links to Free Cloud in every language and omits paid offers', (
   });
   for (const lang of Object.keys(routes)) {
     const html = readFileSync(join(target, lang === 'en' ? 'index.html' : lang + '.html'), 'utf8');
-    const { cloud, freeOnly, pricing } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
-    const link = `href="${cloudOrigin}/cloud?lang=${lang}"`;
-    assert.ok(html.includes(link + '>' + cloud.signIn + '</a>'));
-    assert.equal(html.split(link).length - 1, 5);
-    assert.doesNotMatch(html, /href="\/cloud|preview-billing|team-plan|(?:5|50) USD|{{/);
-    for (const text of Object.values(freeOnly)) assert.ok(html.includes(text), text);
-    for (const text of [pricing.team.cta, pricing.intro, cloud.seats, cloud.trial, cloud.cancellation]) {
-      assert.ok(!html.includes(text), text);
-    }
+    const { cloud, footer, pricing, filesAnswer } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
+    const suffix = lang === 'en' ? '' : '/' + lang;
+    const url = cloudOrigin + '/cloud?lang=' + lang;
+    assert.ok(html.includes('<meta name="suprowire-billing" content="live">'));
+    assert.ok(html.includes(`href="${url}">${cloud.signIn}</a>`));
+    assert.equal(html.split(`href="${url}"`).length - 1, 5);
+    assert.ok(html.includes(`href="https://docs.suprowire.dev${suffix}/"`));
+    assert.ok(html.includes(`href="${cloudOrigin}/terms${suffix}">${footer.terms}</a>`));
+    assert.ok(html.includes(`href="${cloudOrigin}/privacy${suffix}">${footer.privacy}</a>`));
+    assert.doesNotMatch(html, /href="\/(?:cloud|terms|privacy|docs)|preview-billing|{{/);
     const plans = html.split('id="pricing"')[1].split('</section>')[0];
-    assert.equal(plans.match(/<article\b/g).length, 2);
-    assert.ok(plans.includes(pricing.free.organization));
-    assert.ok(plans.includes(pricing.self.license));
+    assert.equal(plans.match(/<article\b/g).length, 3);
+    assert.ok(plans.includes(`href="${url}">${cloud.start}</a>`));
+    assert.ok(plans.includes(`href="${url}#billing">${pricing.team.cta}`));
+    assert.ok(plans.includes(`<strong>5 USD</strong><span>${pricing.team.rate}</span>`));
+    assert.match(pricing.team.rate, /per month before tax|měsíčně bez DPH|Monat zzgl\. Steuern/);
+    for (const plan of [pricing.free, pricing.team, pricing.self]) {
+      for (const value of Object.values(plan)) assert.ok(plans.includes(value), value);
+    }
+    assert.match(pricing.free.messages, /1[., ]000/);
+    assert.match(pricing.free.storage, /25 MiB/);
+    assert.match(pricing.free.history, /^7 /);
+    assert.match(pricing.team.messages, /10[., ]000/);
+    assert.match(pricing.team.storage, /1 GB/);
+    assert.match(pricing.team.history, /^30 /);
+    assert.match(pricing.team.activity, /100 .*90 /);
+    assert.match(filesAnswer, /4 MiB.*16 MiB/);
+    assert.ok(html.includes(filesAnswer));
+    assert.doesNotMatch(plans + html.split('id="faq"')[1], /trial|zkoušk|Testphase|14 (?:days|dní|Tage)/i);
     assert.ok(plans.includes('href="#start"'));
     assert.match(html, /class="release" href="https:\/\/github\.com\/supronivelo\/suprowire\/releases\/tag\/v\d+\.\d+\.\d+"/);
   }
 });
 
-test('the website build rejects untrusted or misspelled Cloud origins', () => {
+test('the website build rejects untrusted origins and local docs in production', () => {
   for (const origin of ['http://cloud.suprowire.dev', 'https://cloud.suprowire.dev.example.org', 'https://cloud.suprowire.dev/other']) {
     assert.throws(() => execFileSync(process.execPath, ['web/build.mjs', join(out, 'invalid')], {
       env: { ...localEnv, SUPROWIRE_CLOUD_ORIGIN: origin }, stdio: 'pipe',
     }), /Unsupported SUPROWIRE_CLOUD_ORIGIN/);
+  }
+  for (const base of ['https://docs.suprowire.dev.example.org', '/docs/']) {
+    assert.throws(() => execFileSync(process.execPath, ['web/build.mjs', join(out, 'invalid')], {
+      env: { ...localEnv, SUPROWIRE_CLOUD_ORIGIN: 'https://cloud.suprowire.dev', SUPROWIRE_DOCS_BASE: base },
+      stdio: 'pipe',
+    }), /Unsupported SUPROWIRE_DOCS_BASE/);
   }
 });
 
@@ -67,9 +89,10 @@ test('the optional hosted documentation keeps localized deep links and repositor
   execFileSync(process.execPath, ['web/build.mjs', target], { env: { ...localEnv, SUPROWIRE_DOCS_BASE: base } });
   for (const lang of ['en', 'de', 'cs']) {
     const html = readFileSync(join(target, lang === 'en' ? 'index.html' : lang + '.html'), 'utf8');
-    const root = base + (lang === 'cs' ? '/cs/' : '/');
-    const recovery = lang === 'cs' ? 'deaktivace-a-obnova-účtu' : 'disable-and-recover-a-member';
-    for (const suffix of ['', 'start/', 'operations/', 'invitations/', 'security/', 'operations/#' + recovery]) {
+    const root = base + (lang === 'en' ? '/' : '/' + lang + '/');
+    const recovery = { en: 'disable-and-recover-a-member', cs: 'deaktivace-a-obnova-účtu',
+      de: 'ein-mitglied-sperren-und-den-zugriff-wiederherstellen' }[lang];
+    for (const suffix of ['', 'cloud/', 'start/', 'operations/', 'invitations/', 'security/', 'operations/#' + recovery]) {
       assert.ok(html.includes(`href="${root}${suffix}"`), lang + suffix);
     }
     assert.ok(!html.includes('/blob/main/docs/'));
@@ -83,6 +106,8 @@ for (const [lang, path] of Object.entries(routes)) {
     const { cloud, pricing, footer } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
     const header = html.split('</header>')[0];
     const hosted = `href="/cloud?lang=${lang}"`;
+    assert.ok(html.includes('<meta name="suprowire-billing" content="preview">'));
+    assert.ok(!html.includes('https://cloud.suprowire.dev'));
     assert.ok(header.includes('href="#cloud"'));
     assert.ok(header.includes(`href="#pricing">${pricing.title}</a>`));
     assert.ok(header.includes(`${hosted}>${cloud.signIn}</a>`));
@@ -92,7 +117,8 @@ for (const [lang, path] of Object.entries(routes)) {
     const intro = html.split('id="cloud"')[1].split('</section>')[0];
     for (const step of cloud.steps) assert.ok(intro.includes(`<li>${step}</li>`));
     const plans = html.split('id="pricing"')[1].split('</section>')[0];
-    assert.equal(plans.split(hosted).length - 1, 2);
+    assert.ok(plans.includes(hosted));
+    assert.ok(plans.includes(`href="/cloud?lang=${lang}#billing"`));
     assert.ok(plans.includes('href="#start"'));
     assert.ok(plans.includes(`<strong>5 USD</strong><span>${pricing.team.rate}</span>`));
     for (const plan of [pricing.free, pricing.team, pricing.self]) {
@@ -100,7 +126,7 @@ for (const [lang, path] of Object.entries(routes)) {
     }
     assert.ok(plans.includes(pricing.note));
     assert.match(pricing.free.organization, /^1 .*organi[sz]/i);
-    for (const key of ['organizations', 'invite', 'seats', 'trial', 'cancellation']) {
+    for (const key of ['organizations', 'invite', 'seats', 'upgrade', 'cancellation']) {
       assert.ok(html.includes(`<summary>${cloud[key]}</summary>`));
       assert.ok(html.includes(`<p>${cloud[key + 'Answer']}</p>`));
     }

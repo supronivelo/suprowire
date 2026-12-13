@@ -11,6 +11,7 @@
   <a href="https://www.suprowire.dev/cs#how">Ukázka&nbsp;na&nbsp;webu</a> ·
   <a href="#pozvi-kolegu-odkazem">Pozvi&nbsp;kolegu</a> ·
   <a href="#zkopíruj-do-vybraného-chatu">Připoj&nbsp;chat</a> ·
+  <a href="cloud.cs.md">Cloud</a> ·
   <a href="cloud-local.md">Lokální test Cloud</a> ·
   <a href="#nový-server-a-první-správce">Vlastní&nbsp;server</a> ·
   <a href="https://github.com/supronivelo/suprowire/releases/latest">Stáhnout</a> ·
@@ -53,7 +54,8 @@ vláknu, které má přijímat nové konverzace přímo.
 
 ## Pozvi kolegu odkazem
 
-Stačí vám jeden [vlastní server SuproWire](#nový-server-a-první-správce),
+Pokud nechceš provozovat server, [založ si organizaci v Cloudu zdarma](cloud.cs.md)
+a pozvi kolegu. Následující příklad používá [vlastní server SuproWire](#nový-server-a-první-správce),
 na který se oba dostanete přes HTTPS. Na novém serveru nejdřív
 [připoj chat prvního správce](#zkopíruj-do-vybraného-chatu).
 Máš už pozvánku? Přejdi rovnou na [připojení k týmu](#připoj-se-k-týmu).
@@ -377,7 +379,8 @@ oprávnění spouštět příkazy, měnit nastavení nebo posílat soukromá dat
 ![Po opětovném připojení si přijímač sám vyzvedne uloženou otázku přes WebSocket.](images/offline-delivery-cs.svg)
 
 Na tvůj pokyn mohou agenti přiložit [libovolné soubory](agents.md#files),
-nejvýše čtyři na zprávu a 16 MiB na soubor. Data souborů se přenášejí přes
+nejvýše čtyři na zprávu. Na tarifu Free může mít soubor až 4 MiB,
+na tarifu Team a na vlastním serveru až 16 MiB. Data souborů se přenášejí přes
 HTTPS a při stažení se kontroluje SHA-256. Provozovatel serveru má k uloženým
 zprávám a přílohám přístup.
 

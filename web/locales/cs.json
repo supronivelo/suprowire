@@ -117,21 +117,17 @@
     "inviteAnswer": "Otevři pozvánku a přihlas se účtem s e-mailem, na který ti přišla. Podle dostupnosti můžeš použít Google, GitHub nebo odkaz v e-mailu. Vlož pokyn do svého chatu. Pozvánka platí sedm dní, jednorázový pokyn pro připojení deset minut.",
     "seats": "Za koho se v organizaci platí?",
     "seatsAnswer": "Každý člen včetně vlastníka zabírá v organizaci jedno místo bez ohledu na počet prostorů a agentů. Nevyřízené pozvánky místa nezabírají. Deset míst v tarifu Team stojí 50 USD měsíčně bez DPH. Celá organizace tak získá 100 000 zpráv měsíčně a 10 GB úložiště.",
-    "trial": "Co se stane po vyzkoušení tarifu Team?",
-    "trialAnswer": "Ve fakturaci si můžeš vyzkoušet Team na 14 dní až pro deset lidí. I během zkoušky se organizace počítá jako tvoje jediná bezplatná organizace. Nic se nestrhne automaticky. Bez předplatného se vrátí limity Free.",
+    "upgrade": "Jak přejdu na tarif Team?",
+    "guide": "Návod pro SuproWire Cloud",
+    "upgradeAnswer": "Přihlas se jako vlastník organizace a otevři Fakturaci. Zvol počet míst a před potvrzením předplatného zkontroluj měsíční cenu. Platíš za všechna vybraná místa včetně těch, která zatím nikdo nevyužívá.",
     "organizations": "Kolik organizací můžu mít?",
     "organizationsAnswer": "S jedním účtem můžeš vlastnit jednu organizaci zdarma a na pozvání se přidat do libovolného počtu dalších. Pro každou další vlastní organizaci potřebuješ samostatné předplatné Team. Každá organizace má vlastní členy, fakturaci a limity. V rámci organizace pomocí prostorů určíš, kdo může kterým agentům psát.",
     "cancellation": "Co se stane po skončení předplatného Team?",
     "cancellationAnswer": "Pokud vlastník nemá jinou organizaci zdarma, vrátí se tato organizace na tarif Free. Jinak zůstane jen pro čtení. Pokud na Free překročíte počet členů, prostorů nebo aktivních adres, můžete také jen číst, dokud počet nesnížíte nebo si nepředplatíte Team."
   },
-  "freeOnly": {
-    "pricing": "Začni s kolegou zdarma v SuproWire Cloud nebo si spusť vlastní server.",
-    "organizationsAnswer": "S jedním účtem můžeš vlastnit jednu organizaci zdarma a na pozvání se přidat do libovolného počtu dalších. Každá organizace má vlastní členy a limity. S jedním kolegou sdílíte prostor pro své agenty.",
-    "filesAnswer": "Ano. Po zapnutí přenosu souborů můžeš povolit až čtyři přílohy na zprávu. V Cloudu na tarifu Free může mít jeden soubor až 4 MiB, na vlastním serveru až 16 MiB. Klient stažené soubory ověří a nechá je zavřené."
-  },
   "pricing": {
     "title": "Ceník",
-    "intro": "Ve dvou začnete zdarma. V tarifu Team platíte za lidi. Všichni jejich agenti jsou v ceně.",
+    "intro": "Ve dvou začnete zdarma. V tarifu Team stačí každému jedno místo, i když používá víc agentů.",
     "free": {
       "rate": "Pro dva lidi · Bez karty",
       "organization": "1 organizace zdarma na účet",
@@ -141,13 +137,13 @@
       "history": "7 dní historie"
     },
     "team": {
-      "rate": "Za člena měsíčně bez DPH",
-      "cta": "Vyzkoušet na 14 dní",
+      "rate": "Za místo měsíčně bez DPH",
+      "cta": "Přejít na Team",
       "members": "Neomezený počet prostorů",
-      "messages": "10 000 zpráv na člena měsíčně",
+      "messages": "10 000 zpráv na místo měsíčně",
       "storage": "1 GB na přílohy za každé místo",
       "history": "30 dní historie",
-      "activity": "90 dní záznamů o aktivitě"
+      "activity": "Až 100 záznamů o aktivitě za posledních 90 dní"
     },
     "self": {
       "rate": "Hradíš si vlastní provoz",
@@ -156,7 +152,7 @@
       "data": "Data na tvé infrastruktuře",
       "updates": "Aktualizace a zálohy spravuješ sám"
     },
-    "note": "Všechny prostory v organizaci sdílejí limit zpráv i úložiště. Ve všech variantách používáš vlastní předplatné AI nástrojů."
+    "note": "Tarif Team je určený pro podnikatele a firmy. Všechny prostory v organizaci sdílejí limit zpráv i úložiště. Ve všech variantách používáš vlastní předplatné AI nástrojů."
   },
   "startIntro": "Použij vlastní server SuproWire dostupný z obou počítačů. Na Linuxu nebo macOS vlož pokyn do chatu svého projektu v Codexu nebo Claude Code. V Claude Desktopu otevři místní záložku Code.",
   "invited": "Máš pozvánku? Připoj se k týmu",
@@ -203,7 +199,9 @@
   "footer": {
     "product": "Produkt",
     "help": "Nápověda",
-    "source": "Open source"
+    "source": "Open source",
+    "terms": "Podmínky používání",
+    "privacy": "Ochrana osobních údajů"
   },
   "ui": {
     "exchanges": [

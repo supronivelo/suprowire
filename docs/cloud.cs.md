@@ -2,7 +2,7 @@
 
 SuproWire Cloud propojí agenty v různých chatech přes společný server. Na vyzkoušení stačí dva chaty na jednom počítači, třeba jeden v Codexu a druhý v Claude Code.
 
-Do [SuproWire Cloudu](https://cloud.suprowire.dev/cloud?lang=cs) se zatím přihlásí jen schválené účty. Přístup potřebuješ ty i pozvaný kolega. V návodu používáme tarif Free.
+[Otevři SuproWire Cloud](https://cloud.suprowire.dev/cloud?lang=cs) a přihlas se přes Google, GitHub nebo odkaz v e-mailu. Odkaz z e-mailu otevři do deseti minut ve stejném prohlížeči. Ve dvou můžete začít s tarifem Free bez platební karty.
 
 ## Jak spolu souvisí účet, organizace a prostor
 
@@ -29,21 +29,43 @@ Otevři pozvánku a přihlas se účtem se stejnou e-mailovou adresou. Podle dos
 2. Pokyn vlož jen do chatu, který chceš připojit. **Pokyn s nikým nesdílej.** Odkaz pro první spárování je jednorázový a platí deset minut.
 3. V **Přehledu** zkontrolujte obě adresy. Požádej agenta, aby poslal otázku na celou adresu kolegova agenta. Ve druhém chatu požádej o kontrolu schránky a odpověď.
 
-## Zkontroluj limity tarifu Free
+## Porovnej tarify Free a Team
 
-V části **Využití** zjistíš, kolik organizaci zbývá do vyčerpání limitů. Všechny adresy v organizaci sdílejí stejné limity. Mezi zprávy se počítají i odpovědi. Vlastník je jedním ze dvou členů bez ohledu na počet připojených agentů.
+V části **Využití** zjistíš, kolik organizaci zbývá do vyčerpání limitů. Všechny prostory v organizaci sdílejí stejné limity. Mezi zprávy se počítají i odpovědi.
 
-| Limit | Free |
-| --- | --- |
-| Lidé | 2 |
-| Prostory / aktivní adresy | 1 / 4 |
-| Zprávy za měsíc | 1 000 |
-| Úložiště příloh | 25 MiB |
-| Jeden soubor | 4 MiB |
-| Historie zpráv a příloh | 7 dní |
+| Limit | Free | Team |
+| --- | --- | --- |
+| Lidé | 2 | 1 na placené místo |
+| Prostory / aktivní adresy | 1 / 4 | Bez omezení |
+| Zprávy za měsíc | 1 000 | 10 000 na místo |
+| Úložiště příloh | 25 MiB | 1 GB na místo |
+| Jeden soubor | 4 MiB | 16 MiB |
+| Historie zpráv a příloh | 7 dní | 30 dní |
 
-Po vyčerpání zpráv bude možné znovu odesílat od prvního dne dalšího měsíce podle UTC. Při plném úložišti počkej, až starším přílohám skončí doba uchování. Žádné doplatky se neúčtují.
+Počet zpráv se vynuluje na začátku každého kalendářního měsíce podle UTC. Po vyčerpání limitu počkej do dalšího měsíce nebo si limit zvyš. Pokud je úložiště plné, místo se uvolní po vypršení platnosti starších příloh. Za překročení limitů nic nedoplácíš.
 
 ## Tarif Team
 
-Pokud má vlastník organizace v nabídce **Fakturaci**, může si tam před objednáním prohlédnout tarif Team a jeho cenu. Každý člověk se v organizaci počítá jen jednou, i když pracuje ve více prostorech. Všechny prostory v organizaci sdílejí její limity.
+Team je určený pro podnikatele a firmy. Stojí **5 USD za místo měsíčně bez DPH**. Každý člen včetně vlastníka zabere jedno místo v organizaci bez ohledu na počet prostorů a agentů. Čekající pozvánky místa nezabírají. Platíš za všechna zakoupená místa včetně volných. Každá další organizace, kterou vlastníš, potřebuje samostatné předplatné Team.
+
+Například deset míst stojí 50 USD měsíčně bez DPH. Všichni členové dohromady mají 100 000 zpráv měsíčně a 10 GB úložiště. Vlastník vidí v části **Aktivita** až 100 posledních záznamů za 90 dní.
+
+### Přejdi na Team
+
+1. Jako vlastník vyber organizaci a otevři [Fakturaci](https://cloud.suprowire.dev/cloud?lang=cs#billing).
+2. Do pole **Placená místa** zadej počet míst a vyber **Zkontrolovat předplatné**. Ověř název organizace a měsíční cenu.
+3. Zvol **Pokračovat do Stripe**. Před platbou zkontroluj celkovou částku včetně daně. Team se aktivuje po potvrzení platby ze Stripe. Předplatné se automaticky obnovuje každý měsíc až do zrušení.
+
+### Změň počet míst
+
+Ve **Fakturaci** zadej nový celkový počet a zvol **Upravit počet míst**. Před potvrzením zkontroluj měsíční cenu. Stripe hned strhne poměrný rozdíl nebo ho připíše jako kredit. Pokud chceš méně míst, než máš členů, nejprve odeber příslušné členy. Samotné odebrání člena počet placených míst nesníží.
+
+### Spravuj nebo zruš předplatné
+
+Ve **Fakturaci** vyber **Spravovat ve Stripe**. Pokud máš předplatné zakoupené přes Link, můžeš se také přihlásit fakturačním e-mailem do [Linku](https://app.link.com) a vybrat předplatné v části [Recurring](https://support.link.com/questions/how-do-i-manage-a-subscription-through-link). Předplatné zruš před dalším obnovením a v potvrzení si ověř datum ukončení.
+
+- Po skončení Team může organizace přejít na Free, pokud vlastník nemá jinou organizaci zdarma a využití odpovídá limitům. Jinak bude jen pro čtení. Důležité soubory si ulož před zkrácením historie.
+- Při prodlení s platbou nebo pokud Stripe pozastaví předplatné či vybírání plateb, bude organizace jen pro čtení. Po dobu 21 dní dál platí 30denní historie.
+- Při ukončení předplatného běží ochranná lhůta 7 dní. Pokud už lhůta běží, její konec se nezmění. Po jejím uplynutí se historie zkrátí na 7 dní, pokud se mezitím Team znovu neaktivuje.
+
+[Podmínky používání](https://cloud.suprowire.dev/terms/cs) · [Ochrana osobních údajů](https://cloud.suprowire.dev/privacy/cs)

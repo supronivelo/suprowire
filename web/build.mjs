@@ -9,24 +9,31 @@ const out = process.argv[2] || 'dist';
 const read = file => readFileSync(join(root, file), 'utf8');
 const site = 'https://www.suprowire.dev';
 const path = lang => lang === 'en' ? '/' : '/' + lang;
-// The local emulator serves the dashboard on the same origin. Published Pages
-// builds link to the separate, Free-only Cloud service.
+// Only an explicit production origin can produce a publishable build.
+// The local emulator serves the dashboard and simulated billing on its own origin.
 const cloudOrigin = process.env.SUPROWIRE_CLOUD_ORIGIN || '';
 if (cloudOrigin && cloudOrigin !== 'https://cloud.suprowire.dev') {
   throw new Error('Unsupported SUPROWIRE_CLOUD_ORIGIN');
 }
-// Keep the standalone website usable before the documentation site goes live.
-const docsBase = (process.env.SUPROWIRE_DOCS_BASE || '').replace(/\/$/, '');
-if (docsBase && !['/docs', 'https://docs.suprowire.dev'].includes(docsBase)) {
+const publicDocs = 'https://docs.suprowire.dev';
+const docsBase = (process.env.SUPROWIRE_DOCS_BASE || (cloudOrigin ? publicDocs : '')).replace(/\/$/, '');
+const allowedDocs = cloudOrigin ? [publicDocs] : ['', '/docs', publicDocs];
+if (!allowedDocs.includes(docsBase)) {
   throw new Error('Unsupported SUPROWIRE_DOCS_BASE');
 }
 function documentation(html, lang, docsFile) {
   if (!docsBase) return html;
-  const base = docsBase + (lang === 'cs' ? '/cs/' : '/');
-  const recovery = lang === 'cs' ? 'deaktivace-a-obnova-účtu' : 'disable-and-recover-a-member';
+  const base = docsBase + (lang === 'en' ? '/' : '/' + lang + '/');
+  const recovery = {
+    en: 'disable-and-recover-a-member',
+    cs: 'deaktivace-a-obnova-účtu',
+    de: 'ein-mitglied-sperren-und-den-zugriff-wiederherstellen',
+  }[lang] ?? 'disable-and-recover-a-member';
   const links = {
     ['docs/' + docsFile]: '',
     'docs/start.md': 'start/',
+    'docs/cloud.md': 'cloud/',
+    'docs/cloud.cs.md': 'cloud/',
     'docs/operations.md': 'operations/',
     'docs/operations.md#disable-and-recover-a-member': 'operations/#' + recovery,
     'docs/invitations.md': 'invitations/',
@@ -69,11 +76,7 @@ function versioned(html) {
   return html;
 }
 
-const template = versioned(read('index.html')).replace(
-  /<!-- preview-billing -->([\s\S]*?)<!-- \/preview-billing -->/g,
-  cloudOrigin ? '' : '$1'
-);
-if (template.includes('preview-billing')) throw new Error('Unmatched preview billing block');
+const template = versioned(read('index.html'));
 const alternates = [...languages, 'x-default'].map(lang =>
   `<link rel="alternate" hreflang="${lang}" href="${site}${lang === 'x-default' ? '/' : path(lang)}">`
 ).join('\n  ');
@@ -84,13 +87,12 @@ for (const lang of languages) {
   check(text, translations.en, lang);
   const fields = {
     ...text, lang, code: lang.toUpperCase(), canonical: site + path(lang),
+    billing: cloudOrigin ? 'live' : 'preview',
     cloudUrl: cloudOrigin + '/cloud?lang=' + lang,
-    ...(cloudOrigin && {
-      pricing: { ...text.pricing, intro: text.freeOnly.pricing },
-      cloud: { ...text.cloud, organizationsAnswer: text.freeOnly.organizationsAnswer },
-      filesAnswer: text.freeOnly.filesAnswer,
-    }),
+    privacyUrl: cloudOrigin + '/privacy' + (lang === 'en' ? '' : '/' + lang),
+    termsUrl: cloudOrigin + '/terms' + (lang === 'en' ? '' : '/' + lang),
     docsFile: lang === 'cs' ? 'cesky.md' : 'agents.md',
+    cloudGuideFile: lang === 'cs' ? 'cloud.cs.md' : 'cloud.md',
   };
   const markup = {
     alternates, languageScript,

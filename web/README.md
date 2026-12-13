@@ -21,22 +21,25 @@ the Cloudflare dependencies.
 To include the [documentation site](../docs-site/README.md) in this preview,
 run `npm --prefix docs-site ci --ignore-scripts` and
 `npm --prefix docs-site run build:preview` before starting the emulator.
-English and German pages link to `/docs/`, Czech pages to `/docs/cs/`.
+English pages link to `/docs/`, Czech pages to `/docs/cs/` and German pages to `/docs/de/`.
 The standalone build retains GitHub links unless `SUPROWIRE_DOCS_BASE` is set.
 
-## Free Cloud preview
+## Production build
 
-To inspect the Free-only site locally, run the following command at the repository root.
+To build the commercial website locally, run the following command at the repository root.
 
 ```sh
 SUPROWIRE_CLOUD_ORIGIN=https://cloud.suprowire.dev node web/build.mjs dist
 ```
 
-This preview links to the separate Cloud sign-in page in each visitor's
-language. The pricing section offers Cloud Free and self-hosting. It omits the
-local Team plan, trial and billing controls. Only the exact HTTPS origin above
-is accepted. Leaving the variable unset produces the local preview with
-relative dashboard links and simulated subscriptions.
+This builds static pages without publishing them. The links lead to the real
+Cloud sign-in and billing pages, terms, privacy notice and documentation in
+each visitor's language. Team costs 5 USD per purchased seat per month before
+tax. The Free plan and self-hosted option remain available.
+
+Only the exact Cloud origin above and public documentation origin are
+accepted in production. Leave `SUPROWIRE_CLOUD_ORIGIN` unset for relative
+dashboard links and simulated subscriptions in the emulator.
 
 ## Languages
 
@@ -58,29 +61,27 @@ translation keys and generates the pages, language menu and alternate
 links. Add a recovery link in `404.html` and cover the new path in
 `tests/website.mjs` and `verify.sh`.
 
-## Website publication is locked
+## Publish the website
 
-Keep the current [www.suprowire.dev](https://www.suprowire.dev/) site in
-place until production payments work. Both builds above are previews.
-The [website workflow](../.github/workflows/website.yml) has no push or release
-trigger. A hard-coded `false` in the deployment job prevents even an approved
-manual run from publishing. Changing repository variables cannot unlock it.
+1. Publish the stable client required by `CLOUD_CLIENT_VERSION` and deploy
+   [SuproWire Cloud](../cloudflare/production/README.md) from the current
+   `main` revision with public access and live Stripe checkout.
+2. Set the repository variable `SUPROWIRE_CLOUD_ORIGIN` to
+   `https://cloud.suprowire.dev`. Manually run the
+   [website workflow](../.github/workflows/website.yml) on `main` and select
+   `approve_publication`. Pushes and releases never trigger publication.
+3. Check the workflow results. Every language page must have the live
+   billing marker. The workflow links to the latest stable client and
+   requires it to meet the Cloud version requirement.
 
-A future reviewed code change must implement the paid website and verify the
-live payment flow before removing the lock. The workflow retains these checks
-for that change.
-
-- A manual run on `main` must explicitly approve publication. The repository
-  variable `SUPROWIRE_CLOUD_ORIGIN` must be `https://cloud.suprowire.dev`.
-- Every translated landing page must declare
-  `<meta name="suprowire-billing" content="live">`. Neither preview emits it.
-  The latest stable client must be at least `v0.16.0`.
-- `/healthz` must identify a healthy public `suprowire-cloud` service that
-  reports `"billing": "live"` and `"checkoutReady": true`. The current service
-  has billing disabled and cannot satisfy this check.
-- `/cloud?lang=en` must serve the sign-in page. The anonymous `/api/session`
-  must report public access, `"freeOnly": false`, a verified login method and
-  no simulated sign-in or billing.
+Before and after upload, the [Cloud checks](../cloudflare/production/smoke.mjs)
+verify the deployed revision, login, legal notices, app files and access
+controls. The public `/healthz` must report `"billing": "stripe-live"` and
+`"checkoutReady": true`. Guests at `/api/session` must have `"freeOnly": true`
+with no local or simulated login or billing. Owners see the paid controls
+after signing in. These checks do not start a checkout or make a payment.
+[verify.sh](verify.sh) compares each deployed page with the staged files
+and checks public redirects.
 
 The Cloudflare Pages Direct Upload project is `suprowire`. Its publication
 workflow is independent of the Cloud app and native client releases.

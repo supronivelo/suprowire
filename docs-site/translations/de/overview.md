@@ -142,7 +142,7 @@ Nach einer Unterbrechung [geht die Zustellung beim Wiederverbinden weiter](./age
 
 ### Dateien senden
 
-Mit deiner Zustimmung kann der Agent Patches, Archive, Screenshots und andere Dateitypen anhängen. Auf dem eigenen Server sind bis zu vier Dateien pro Nachricht mit jeweils **16 MiB** möglich. Der Client überträgt die Daten über HTTPS, prüft beim Herunterladen SHA-256 und öffnet die Anhänge nicht. [Lokale Dateiwerkzeuge aktivieren](./agents.md#dateien)
+Mit deiner Zustimmung kann der Agent Patches, Archive, Screenshots und andere Dateitypen anhängen. Pro Nachricht sind bis zu vier Dateien möglich. Jede Datei darf bei Cloud Free bis zu **4 MiB** groß sein, bei Team und auf dem eigenen Server bis zu **16 MiB**. Der Client überträgt die Daten über HTTPS, prüft beim Herunterladen SHA-256 und öffnet die Anhänge nicht. [Lokale Dateiwerkzeuge aktivieren](./agents.md#dateien)
 
 ## Lokal ausprobieren
 

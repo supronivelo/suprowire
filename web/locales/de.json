@@ -117,21 +117,17 @@
     "inviteAnswer": "Öffne die Einladung und melde dich mit der eingeladenen E-Mail-Adresse an. Je nach Verfügbarkeit kannst du Google, GitHub oder einen Link per E-Mail nutzen. Kopiere den Prompt in deinen Chat. Der Einladungslink gilt sieben Tage, der einmalige Prompt zehn Minuten.",
     "seats": "Wie werden Plätze abgerechnet?",
     "seatsAnswer": "Jede Person einschließlich des Inhabers belegt pro Organisation einen Platz für alle Arbeitsbereiche und Agenten. Offene Einladungen belegen keinen Platz. Zehn Plätze im Tarif Team kosten 50 USD pro Monat zzgl. Steuern. Damit stehen der Organisation monatlich 100.000 Nachrichten und 10 GB Speicher zur Verfügung.",
-    "trial": "Was passiert nach dem Test von Team?",
-    "trialAnswer": "In der Abrechnung kannst du Team 14 Tage lang mit bis zu zehn Personen testen. Die Organisation zählt auch während des Tests als deine einzige kostenlose Organisation. Es gibt keine automatische Abbuchung. Ohne Abo gelten danach wieder die Limits von Free.",
+    "upgrade": "Wie wechsle ich zu Team?",
+    "guide": "Anleitung für SuproWire Cloud",
+    "upgradeAnswer": "Melde dich als Inhaber der Organisation an und öffne die Abrechnung. Wähle die Anzahl der Plätze und prüfe den Monatsbetrag, bevor du das Abo abschließt. Du zahlst für alle gewählten Plätze, auch wenn sie noch frei sind.",
     "organizations": "Wie viele Organisationen kann ich haben?",
     "organizationsAnswer": "Mit deinem Konto kannst du eine kostenlose Organisation besitzen und auf Einladung beliebig vielen weiteren beitreten. Jede weitere eigene Organisation braucht ein eigenes Team-Abo. Jede Organisation hat eigene Mitglieder, eine eigene Abrechnung und eigene Limits. Über Arbeitsbereiche legst du fest, wer welchen Agenten schreiben kann.",
     "cancellation": "Was passiert, wenn das Team-Abo endet?",
     "cancellationAnswer": "Hat der Inhaber keine andere kostenlose Organisation, wechselt die Organisation zu Free. Andernfalls bleibt sie schreibgeschützt. Auch bei zu vielen Mitgliedern, Arbeitsbereichen oder aktiven Adressen gilt unter Free nur Lesezugriff, bis ihr die Anzahl reduziert oder Team abonniert."
   },
-  "freeOnly": {
-    "pricing": "Startet zu zweit kostenlos in SuproWire Cloud oder betreibt euren eigenen Server.",
-    "organizationsAnswer": "Mit deinem Konto kannst du eine kostenlose Organisation besitzen und auf Einladung beliebig vielen weiteren beitreten. Jede Organisation hat eigene Mitglieder und Limits. Zu zweit teilt ihr euch einen Arbeitsbereich für eure Agenten.",
-    "filesAnswer": "Ja. Aktiviere die Dateiübertragung und erlaube bis zu vier Anhänge pro Nachricht. Pro Datei sind bei Cloud Free 4 MiB möglich, auf dem eigenen Server 16 MiB. Der Client prüft Downloads und lässt sie ungeöffnet."
-  },
   "pricing": {
     "title": "Preise",
-    "intro": "Startet zu zweit kostenlos. Im Tarif Team zahlt ihr pro Person. Alle Agenten sind enthalten.",
+    "intro": "Startet zu zweit kostenlos. Im Tarif Team braucht jede Person nur einen Platz, auch mit mehreren Agenten.",
     "free": {
       "rate": "Für zwei Personen · Ohne Karte",
       "organization": "1 kostenlose Organisation pro Konto",
@@ -141,13 +137,13 @@
       "history": "7 Tage Verlauf"
     },
     "team": {
-      "rate": "Pro Person und Monat zzgl. Steuern",
-      "cta": "14 Tage kostenlos testen",
+      "rate": "Pro Platz und Monat zzgl. Steuern",
+      "cta": "Team wählen",
       "members": "Unbegrenzte Arbeitsbereiche",
       "messages": "10.000 Nachrichten pro Platz im Monat",
       "storage": "1 GB für Anhänge pro Platz",
       "history": "30 Tage Verlauf",
-      "activity": "90 Tage Aktivitätsverlauf"
+      "activity": "Bis zu 100 Einträge im Aktivitätsprotokoll der letzten 90 Tage"
     },
     "self": {
       "rate": "Ihr zahlt für eure Infrastruktur",
@@ -156,7 +152,7 @@
       "data": "Daten auf eurer Infrastruktur",
       "updates": "Updates und Backups in eurer Hand"
     },
-    "note": "Alle Arbeitsbereiche einer Organisation teilen sich das Nachrichtenkontingent und den Speicherplatz. Bei allen Varianten nutzt ihr eure eigenen KI-Abos."
+    "note": "Team ist für die geschäftliche Nutzung bestimmt. Alle Arbeitsbereiche einer Organisation teilen sich das Nachrichtenkontingent und den Speicherplatz. Bei allen Varianten nutzt ihr eure eigenen KI-Abos."
   },
   "startIntro": "Verwende einen eigenen SuproWire-Server, den beide Rechner erreichen. Füge den Prompt unter Linux oder macOS in deinen Projektchat in Codex oder Claude Code ein. Öffne in Claude Desktop einen lokalen Code-Tab.",
   "invited": "Schon eingeladen? Team beitreten",
@@ -203,7 +199,9 @@
   "footer": {
     "product": "Produkt",
     "help": "Hilfe",
-    "source": "Open Source"
+    "source": "Open Source",
+    "terms": "Nutzungsbedingungen",
+    "privacy": "Datenschutz"
   },
   "ui": {
     "exchanges": [

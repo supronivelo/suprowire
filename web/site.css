@@ -755,7 +755,6 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
 .plans li::before { content: ''; flex: none; width: 6px; height: 11px; margin: 3px 3px 0; border: solid #008769; border-width: 0 2px 2px 0; transform: rotate(45deg) }
 .plan-note { color: var(--text); font-size: 15px; margin-top: 26px; line-height: 1.6 }
 @media (min-width: 961px) {
-  .plans:not(:has(.team-plan)) { grid-template-columns: repeat(2, 1fr); max-width: 830px; margin-inline: auto }
   .plans article { display: grid; grid-row: span 4; grid-template-rows: subgrid; row-gap: 0 }
   .plans ul { align-self: start }
 }
@@ -834,6 +833,7 @@ footer a:hover { color: var(--blue) }
 .footer-grid > * { display: grid; align-content: start; justify-items: start }
 .footer-grid h2 { font-size: 15px; font-weight: 640; letter-spacing: -.015em; line-height: 32px; margin-bottom: 5px }
 .footer-brand { gap: 12px }
+.footer-brand .legal { display: flex; flex-wrap: wrap; gap: 0 18px }
 footer noscript .wrap { border-top: 1px solid var(--line) }
 
 @media (max-width: 1260px) {
