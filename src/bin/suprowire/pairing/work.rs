@@ -75,15 +75,15 @@ pub(super) fn project_sender(
             Binding::row,
         )?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    // A reply-only sender must not introduce ambiguity for a subsequent
-    // normal pairing. Prefer explicitly connected senders when possible.
-    if candidates.iter().any(|b| !b.session.is_empty()) {
-        candidates.retain(|b| !b.session.is_empty());
-    }
+    // A main chat in another app must not replace this app's existing
+    // reply-only sender when the two checkouts start sharing a repository.
     if candidates.iter().any(|b| b.host == host) {
         candidates.retain(|b| b.host == host);
     }
-    // Keep an existing checkout's choice when another worktree is connected.
+    if candidates.iter().any(|b| !b.session.is_empty()) {
+        candidates.retain(|b| !b.session.is_empty());
+    }
+    // Break ties in favor of a sender from the current checkout.
     if candidates.iter().any(|b| scope.local(&b.generation)) {
         candidates.retain(|b| scope.local(&b.generation));
     }

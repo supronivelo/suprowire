@@ -802,8 +802,8 @@ pub fn origins() -> Result<Vec<String>> {
 pub fn status() -> Result<Value> {
     let conn = db()?;
     let scope = match project() {
-        Ok(root) => projects::Scope::at(&conn, &root)?,
-        Err(_) => projects::Scope::default(),
+        Ok(root) if root.to_str().is_some() => projects::Scope::at(&conn, &root)?,
+        _ => projects::Scope::default(),
     };
     let mut stmt = conn.prepare(
         "SELECT project,host,session,visibility,namespace,agent,origin,state,agent_id,

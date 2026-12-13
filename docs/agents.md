@@ -76,7 +76,13 @@ Your local thread ID stays on your computer.
 - Separate clones and submodules are separate projects, even if they have
   the same name or remote URL. Outside Git, chats must use the same directory.
   A repository rooted in your home directory does not group its subdirectories.
-- The client prefers a connected main address over an automatic sender.
+- A main checkout created with `--separate-git-dir` or the main checkout
+  of a submodule can have a `.git` file with no matching worktree record
+  pointing back to it. SuproWire cannot verify that checkout's link to its
+  worktrees. Worktrees with valid links can still share a sender with each other.
+- The client first prefers senders from the same app (Codex or Claude).
+  Among those still eligible, it prefers an explicitly connected main chat
+  over an automatic sender, then a sender from the current checkout.
   For a full address of your own agent, it sorts equivalent senders from the
   same account by address and uses the first. If the sender is still ambiguous,
   the plugin lists the choices and waits for your selection.

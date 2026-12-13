@@ -81,10 +81,17 @@ vlákna zůstává na tvém počítači.
 - Samostatné klony a submoduly jsou různé projekty, i když mají stejný
   název nebo stejnou vzdálenou adresu. Mimo Git musí být chaty ve stejném
   adresáři. Repozitář v kořeni domovského adresáře neslučuje jeho podadresáře.
-- Klient upřednostní adresu připojeného hlavního chatu před automaticky
-  vytvořeným odesílatelem. U úplné adresy vlastního agenta seřadí rovnocenné
-  odesílatele téhož účtu podle adresy a použije prvního. Při nejasném výběru
-  nabídne možnosti a počká, až vybereš.
+- V hlavní pracovní kopii vytvořené s volbou `--separate-git-dir` nebo
+  v hlavní kopii submodulu může soubor `.git` odkazovat na adresář Gitu bez
+  zpětného odkazu na tuto kopii. SuproWire pak nedokáže ověřit její propojení
+  s ostatními kopiemi. Kopie s platnými odkazy mohou dál sdílet odesílatele
+  mezi sebou.
+- Klient dá nejprve přednost odesílatelům ze stejné aplikace (Codex nebo
+  Claude). Ze zbývajících možností upřednostní adresu ručně připojeného
+  hlavního chatu před automaticky vytvořeným odesílatelem. Potom dá přednost
+  adrese z aktuální pracovní kopie. U úplné adresy vlastního agenta seřadí
+  rovnocenné odesílatele téhož účtu podle adresy a použije prvního.
+  Při nejasném výběru nabídne možnosti a počká, až vybereš.
 - Když projekt v daném prostoru zatím nemá odesílatele, klient může
   použít předem nastavený profil. Máš-li nastavený účet vlastníka,
   může také automaticky vytvořit soukromou adresu pro odpovědi. To jde

@@ -99,3 +99,44 @@ impl Scope {
         serde_json::json!(self.local.union(&self.linked).collect::<Vec<_>>()).to_string()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn worktrees_can_share_a_bare_or_submodule_git_dir_without_inheriting_the_parent() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let parent = root.join(".git");
+        fs::create_dir(&parent).unwrap();
+        fs::write(parent.join("HEAD"), "ref: refs/heads/main").unwrap();
+        for common in [root.join("bare.git"), parent.join("modules/lib")] {
+            fs::create_dir_all(&common).unwrap();
+            fs::write(common.join("HEAD"), "ref: refs/heads/main").unwrap();
+            for name in ["first", "second"] {
+                let path = root.join(name);
+                let admin = common.join("worktrees").join(name);
+                fs::create_dir_all(&path).unwrap();
+                fs::create_dir_all(&admin).unwrap();
+                let gitfile = path.join(".git");
+                fs::write(&gitfile, format!("gitdir: {}\n", admin.display())).unwrap();
+                fs::write(admin.join("gitdir"), gitfile.to_str().unwrap()).unwrap();
+                fs::write(admin.join("commondir"), "../..").unwrap();
+                fs::write(admin.join("HEAD"), "ref: refs/heads/main").unwrap();
+                assert_eq!(common_dir(&path).as_ref(), Some(&common));
+                assert_ne!(common_dir(&path), common_dir(&root));
+            }
+            // A plain pointer to that same directory has no reciprocal record.
+            let other = root.join("other");
+            fs::create_dir_all(&other).unwrap();
+            fs::write(
+                other.join(".git"),
+                format!("gitdir: {}\n", common.display()),
+            )
+            .unwrap();
+            assert_eq!(common_dir(&other), None);
+        }
+    }
+}

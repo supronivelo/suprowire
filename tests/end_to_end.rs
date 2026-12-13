@@ -5528,6 +5528,79 @@ async fn linked_worktrees_share_a_connected_private_sender_without_owner() {
 }
 
 #[tokio::test]
+async fn linked_worktrees_prefer_same_host_over_another_hosts_main_pairing() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    lab.cli("owner", &["setup"], b"").await;
+    let [checkout, left, right] = git_checkouts(root);
+    let [first, main, sibling] = std::array::from_fn(|_| Uuid::new_v4().to_string());
+    let send = ["send", "review", "--body", "Question"];
+    let original = value(session_cmd(root, "codex", &first, &send).current_dir(&left)).await;
+    let sender = &original["message"]["sender"];
+    assert_ne!(sender, "alice/team/code");
+    value(
+        session_cmd(
+            root,
+            "claude",
+            &main,
+            &["connect", "--profile", root.join("code").to_str().unwrap()],
+        )
+        .current_dir(&checkout),
+    )
+    .await;
+    let next = value(session_cmd(root, "codex", &sibling, &send).current_dir(&right)).await;
+    assert_eq!(&next["message"]["sender"], sender);
+    assert_eq!(
+        value(session_cmd(root, "claude", &sibling, &["contacts"]).current_dir(&right)).await["agent"],
+        "alice/team/code"
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn project_diagnostics_handle_non_utf8_directories_and_reject_git_symlinks() {
+    use std::os::unix::{ffi::OsStrExt, fs::symlink};
+
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let [checkout, left, _] = git_checkouts(root);
+    let [main, work] = std::array::from_fn(|_| Uuid::new_v4().to_string());
+    value(
+        session_cmd(
+            root,
+            "codex",
+            &main,
+            &["connect", "--profile", root.join("code").to_str().unwrap()],
+        )
+        .current_dir(&checkout),
+    )
+    .await;
+    let non_utf8 = root.join(std::ffi::OsStr::from_bytes(b"other-\xff"));
+    let fake = root.join("fake");
+    let alias = root.join("alias");
+    for path in [&non_utf8, &fake, &alias] {
+        fs::create_dir(path).unwrap();
+    }
+    symlink(checkout.join(".git"), fake.join(".git")).unwrap();
+    symlink(left.join(".git"), alias.join(".git")).unwrap();
+    for path in [&fake, &alias, &non_utf8] {
+        let status =
+            value(session_cmd(root, "codex", &work, &["status", "--diagnostic"]).current_dir(path))
+                .await;
+        assert_eq!(status["bindings"][0]["same_project"], false);
+        assert!(
+            !execute(
+                session_cmd(root, "codex", &work, &["contacts"]).current_dir(path),
+                b""
+            )
+            .await
+            .status
+            .success()
+        );
+    }
+}
+
+#[tokio::test]
 async fn linked_worktrees_prefer_local_pairings_and_respect_revocation() {
     let lab = Lab::new().await;
     let root = lab.root.path();
