@@ -63,35 +63,35 @@ links. Add a recovery link in `404.html` and cover the new path in
 
 ## Publish the website
 
-1. Publish the stable client required by `CLOUD_CLIENT_VERSION` and deploy
-   [SuproWire Cloud](../cloudflare/production/README.md) from the current
-   `main` revision with public access and live Stripe checkout.
-2. Set the repository variable `SUPROWIRE_CLOUD_ORIGIN` to
-   `https://cloud.suprowire.dev`. Manually run the
-   [website workflow](../.github/workflows/website.yml) on `main` and select
-   `approve_publication`. Pushes and releases never trigger publication.
-3. Check the workflow results. Every language page must have the live
-   billing marker. The workflow links to the latest stable client and
-   requires it to meet the Cloud version requirement.
+The [Pages workflow](../.github/workflows/website.yml) follows a successful
+**Release** on this repository. It handles releases started by a version tag
+and by manual dispatch. The workflow on `main` verifies the latest stable
+tag, its commit on main, the signed checksums and the client version. The
+automatic build uses that released commit. It ignores superseded runs.
 
-Before and after upload, the [Cloud checks](../cloudflare/production/smoke.mjs)
-verify the deployed revision, login, legal notices, app files and access
-controls. The public `/healthz` must report `"billing": "stripe-live"` and
-`"checkoutReady": true`. Guests at `/api/session` must have `"freeOnly": true`
-with no local or simulated login or billing. Owners see the paid controls
-after signing in. These checks do not start a checkout or make a payment.
-[verify.sh](verify.sh) compares each deployed page with the staged files
-and checks public redirects.
+Both sites must build and pass checks before upload. The workflow publishes
+[documentation](../docs-site/README.md) first, verifies the published pages
+and search index, then publishes the website. Every language links to the
+signed release. [verify.sh](verify.sh) compares each deployed page with the
+staged files and checks public redirects.
 
-The Cloudflare Pages Direct Upload project is `suprowire`. Its publication
-workflow is independent of the Cloud app and native client releases.
+The Pages workflow does not deploy Cloud. It runs the [Cloud checks](../cloudflare/production/smoke.mjs)
+against the live revision on main, which can still be the preceding release.
+It checks sign-in, guest access, legal notices, app files and live checkout
+readiness without starting a payment. A failed gate stops publication.
+
+For a retry or a site-only update, manually run the Pages workflow on `main`
+and select `approve_publication`. This builds the current main checkout,
+which must still target the latest published client. Keep the repository
+variable `SUPROWIRE_CLOUD_ORIGIN` set to `https://cloud.suprowire.dev`.
+The two direct upload projects are `suprowire-docs` and `suprowire`.
 
 The GitHub environment `suprowire-website` only allows the `main` branch.
 It holds the variable `CLOUDFLARE_ACCOUNT_ID` and the encrypted secret
 `CLOUDFLARE_API_TOKEN`. To rotate the token, create a replacement with
 only `Pages Write` on the Supro Nivelo account, update the environment secret,
 verify a manual run and revoke the previous token. This permission covers
-all Pages projects on that account. The private mailbox has its own environment.
+all Pages projects on that account. Cloud uses a separate environment.
 
 ## Public domains
 

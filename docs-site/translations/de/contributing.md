@@ -47,3 +47,10 @@ Schlüssel mit `src/bin/suprowire/release.pub` ab. Bewahre den privaten
 Schlüssel außerhalb der Arbeitskopie auf. Prüfe die Signatur, die Archive und
 das Image, bevor du den zugehörigen Server bereitstellst. Laufende verwaltete
 Clients [übernehmen die Serverversion](./upgrade.md).
+
+Nach dem erfolgreichen Abschluss von **Release** veröffentlicht der
+[Pages-Workflow](https://github.com/supronivelo/suprowire/actions/workflows/website.yml)
+die Dokumentation und die Website aus dem Commit der signierten Version.
+Prüfe beide Ergebnisse. Bei Bedarf kannst du den Workflow auf `main`
+[manuell starten](https://github.com/supronivelo/suprowire/blob/main/web/README.md#publish-the-website).
+Stelle den Cloud Worker separat bereit.

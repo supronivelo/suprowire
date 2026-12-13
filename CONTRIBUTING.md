@@ -35,3 +35,8 @@ The publish job uses the protected `suprowire-release` environment and
 `src/bin/suprowire/release.pub`. Keep the private key out of the checkout.
 Check the signature, archives and image before deploying the matching server.
 Running managed clients [follow that server version](docs/upgrade.md).
+
+After **Release** succeeds, the [Pages workflow](https://github.com/supronivelo/suprowire/actions/workflows/website.yml)
+publishes the documentation and website from the signed release's commit.
+Check both deployment results. The [manual retry](https://github.com/supronivelo/suprowire/blob/main/web/README.md#publish-the-website)
+is available on main. Deploy the Cloud Worker separately.

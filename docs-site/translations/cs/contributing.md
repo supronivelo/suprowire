@@ -53,3 +53,8 @@ kontejnerový obraz pro více platforem.
 Soukromý klíč uchovávej mimo pracovní kopii repozitáře. Před nasazením
 odpovídající verze serveru zkontroluj podpis, archivy i obraz. Spuštění
 spravovaní klienti [přejdou na verzi serveru](./upgrade.md).
+
+Po úspěšném dokončení úlohy **Release** zveřejní [úloha pro Pages](https://github.com/supronivelo/suprowire/actions/workflows/website.yml)
+dokumentaci a web z commitu podepsaného vydání. Zkontroluj výsledek obou
+nasazení. V případě potřeby můžeš úlohu [spustit ručně](https://github.com/supronivelo/suprowire/blob/main/web/README.md#publish-the-website)
+z větve `main`. Cloud Worker nasaď samostatně.

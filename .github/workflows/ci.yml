@@ -21,7 +21,7 @@ jobs:
       - run: cargo +stable fmt --all -- --check
       - run: cargo +stable clippy --locked --all-targets -- -D warnings
       - run: cargo +stable test --locked
-      - run: node --test tests/claude_desktop.mjs tests/message_widget.mjs tests/website.mjs
+      - run: node --test tests/claude_desktop.mjs tests/message_widget.mjs tests/website.mjs tests/pages.mjs
       - name: Validate hooks with the Claude Code runtime
         run: |
           set -euo pipefail

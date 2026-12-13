@@ -1,10 +1,15 @@
-name: Deploy suprowire.dev
+name: Deploy suprowire.dev and documentation
 
 on:
+  # Release publishes with GITHUB_TOKEN. Listen for that workflow to finish,
+  # including tag pushes and manual releases, on the trusted default branch.
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
   workflow_dispatch:
     inputs:
       approve_publication:
-        description: "I approve publishing the reviewed website with live payments"
+        description: "Publish the website and documentation from main with live checkout"
         required: true
         type: boolean
         default: false
@@ -12,90 +17,107 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: suprowire-website
-  cancel-in-progress: false
-
 jobs:
   deploy:
     if: >-
-      github.event_name == 'workflow_dispatch' &&
-      inputs.approve_publication == true &&
       github.repository == 'supronivelo/suprowire' &&
-      github.ref == 'refs/heads/main'
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.approve_publication == true) ||
+       (github.event_name == 'workflow_run' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.path == '.github/workflows/release.yml' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')))
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    env:
-      SUPROWIRE_CLOUD_ORIGIN: ${{ vars.SUPROWIRE_CLOUD_ORIGIN }}
-      CLOUD_ACCESS: public
-      CLOUD_BILLING: stripe-live
+    timeout-minutes: 20
+    concurrency:
+      group: suprowire-website
+      cancel-in-progress: false
     environment:
       name: suprowire-website
       url: https://www.suprowire.dev/
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
           package-manager-cache: false
-      - name: Check and stage public files
-        run: |
-          set -euo pipefail
-          [[ "$SUPROWIRE_CLOUD_ORIGIN" == https://cloud.suprowire.dev ]] || {
-            echo 'Set SUPROWIRE_CLOUD_ORIGIN to the production Cloud origin before publishing.' >&2
-            exit 1
-          }
-          node --check web/site.js
-          test -z "$(find web -type l -print -quit)"
-          test -s web/assets/suprowire-share.jpg
-          node --test tests/website.mjs
-          node web/build.mjs _site
-          for page in _site/*.html; do
-            [[ "$page" == _site/404.html ]] && continue
-            grep -Fq '<meta name="suprowire-billing" content="live">' "$page" || {
-              echo "Refusing to publish a preview website ($page)." >&2
-              exit 1
-            }
-          done
-      - name: Link to the latest published release
+      - id: pages
+        name: Select and authenticate the latest stable client
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: node .github/scripts/pages.mjs prepare
+      - name: Build and test both sites before uploading either one
+        if: steps.pages.outputs.source
+        env:
+          SOURCE: ${{ steps.pages.outputs.source }}
+          VERSION: ${{ steps.pages.outputs.version }}
+          SUPROWIRE_CLOUD_ORIGIN: ${{ vars.SUPROWIRE_CLOUD_ORIGIN }}
+          ASTRO_TELEMETRY_DISABLED: '1'
         run: |
           set -euo pipefail
-          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
-          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          required=$(jq -er '.vars.CLOUD_CLIENT_VERSION' cloudflare/production/wrangler.json)
-          if ! printf 'v%s\n%s\n' "$required" "$tag" | sort -V -C; then
-            echo "Cloud requires a published client release of v$required or later." >&2
-            exit 1
-          fi
-          for page in _site/*.html; do
-            [[ "$page" == _site/404.html ]] && continue
-            sed -E -i "/class=\"release\"/,/<\/a>/s/v[0-9]+\.[0-9]+\.[0-9]+/$tag/g" "$page"
-            grep -Fq "releases/tag/$tag\"" "$page"
-          done
-      - name: Require public Cloud with live checkout before publishing
+          [[ "$SUPROWIRE_CLOUD_ORIGIN" == https://cloud.suprowire.dev ]]
+          mkdir _source
+          git archive "$SOURCE" | tar -xf - -C _source
+          (
+            cd _source
+            test -z "$(find web docs-site -type l -print -quit)"
+            test -s web/assets/suprowire-share.jpg
+            node --check web/site.js
+            node --test tests/website.mjs
+            node web/build.mjs ../_site
+            cd docs-site
+            npm ci --no-fund --ignore-scripts
+            npm run build
+            npm test
+          )
+          mv _source/docs-site/dist docs-site/dist
+          node .github/scripts/pages.mjs stage "$VERSION"
+          node docs-site/verify.mjs "$VERSION" --staged
+      - name: Check release freshness and public Cloud with live checkout
+        if: steps.pages.outputs.source
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          # Check checkoutReady on the same revision, the guest session,
-          # login, legal notices and the deployed app before exposing paid links.
-          node cloudflare/production/smoke.mjs
-          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" == "$GITHUB_SHA" ]] || {
-            echo 'main changed. Deploy Cloud and the website from the current revision.' >&2
-            exit 1
-          }
-      - name: Publish to Cloudflare Pages
+          VERSION: ${{ steps.pages.outputs.version }}
+          RELEASE: ${{ steps.pages.outputs.release }}
+        run: node .github/scripts/pages.mjs check "$VERSION" "$RELEASE"
+      - name: Publish documentation to Cloudflare Pages
+        if: steps.pages.outputs.source
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           wranglerVersion: '4.173.1'
-          command: pages deploy _site --project-name=suprowire --branch=main --commit-hash=${{ github.sha }}
-      - name: Verify the deployment, public redirects and Cloud
+          command: pages deploy docs-site/dist --project-name=suprowire-docs --branch=main --commit-hash=${{ steps.pages.outputs.source }}
+      - name: Verify published documentation and search, then recheck the release
+        if: steps.pages.outputs.source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.pages.outputs.version }}
+          RELEASE: ${{ steps.pages.outputs.release }}
         run: |
+          set -euo pipefail
+          node docs-site/verify.mjs "$VERSION"
+          node .github/scripts/pages.mjs check "$VERSION" "$RELEASE"
+      - name: Publish website to Cloudflare Pages
+        if: steps.pages.outputs.source
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: '4.173.1'
+          command: pages deploy _site --project-name=suprowire --branch=main --commit-hash=${{ steps.pages.outputs.source }}
+      - name: Verify the website, redirects and Cloud
+        if: steps.pages.outputs.source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.pages.outputs.version }}
+          RELEASE: ${{ steps.pages.outputs.release }}
+        run: |
+          set -euo pipefail
           bash web/verify.sh _site
-          node cloudflare/production/smoke.mjs
+          node .github/scripts/pages.mjs check "$VERSION" "$RELEASE"

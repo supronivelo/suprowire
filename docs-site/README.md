@@ -28,6 +28,11 @@ Edit the original Markdown in the repository. The build regenerates `src/content
 
 ## Publishing
 
-The standalone Cloudflare Pages project `suprowire-docs` serves `docs.suprowire.dev`. After a fresh build and passing tests, publish only `dist/` to that project's production branch `main` in the Supro Nivelo account. The project uses direct uploads. A Git push alone does not publish the site.
+The [Pages workflow](../.github/workflows/website.yml) builds this site
+after each successful stable Release. It uploads only `dist/` to the
+`suprowire-docs` production branch on Cloudflare Pages. The workflow verifies
+all three language homepages, upgrade versions and search indexes at
+`docs.suprowire.dev` before publishing the main website. For a retry, follow
+the [manual publication instructions](../web/README.md#publish-the-website).
 
 The Cloud Worker uses `SUPROWIRE_DOCS_BASE=https://docs.suprowire.dev/` with a trailing slash. The emulator uses `preview/` when present. The [marketing website](../web/README.md) links to the localized documentation in production and falls back to GitHub in standalone local builds.

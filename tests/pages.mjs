@@ -1,0 +1,49 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { select, stagePage } from "../.github/scripts/pages.mjs";
+
+const release = "a".repeat(40);
+const head = "b".repeat(40);
+const info = { tag: "v1.2.3", release, head, event: "workflow_run", trigger: release };
+
+test("automatic builds use the release commit even if main has advanced", () => {
+  assert.equal(select(info), release);
+  assert.equal(select({ ...info, event: "workflow_dispatch", trigger: "" }), head);
+  assert.equal(select({ ...info, trigger: "c".repeat(40) }), null);
+});
+
+test("reject malformed refs, non-stable versions and unrelated event types", () => {
+  for (const item of [
+    { trigger: "" }, { release: "HEAD" }, { head: "main" }, { event: "push" },
+    { tag: "v1.2.3-beta" }, { tag: "v01.2.3" }, { tag: "v1.2.3\nextra" },
+  ]) assert.throws(() => select({ ...info, ...item }));
+});
+
+const live = '<meta name="suprowire-billing" content="live">';
+const badge = '<a class="release" href="https://github.com/supronivelo/suprowire/releases/tag/v1.0.0">\n' +
+  '  Open source <span>·</span> v1.0.0 <svg></svg></a>';
+test("only the production badge and its destination follow the verified version", () => {
+  assert.equal(stagePage(live + badge + " v1.0.0", "1.2.3"), live + badge.replaceAll("1.0.0", "1.2.3") + " v1.0.0");
+  for (const html of [live, badge, live + badge + badge, live + badge.replace("github.com", "example.org")])
+    assert.throws(() => stagePage(html, "1.2.3"));
+  assert.throws(() => stagePage(live + badge, "1.2.3-rc"));
+});
+
+test("only the trusted successful Release or a confirmed manual dispatch can publish both Pages projects", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/website.yml", import.meta.url), "utf8");
+  for (const guard of [
+    "workflows: [Release]", "types: [completed]", "github.ref == 'refs/heads/main'",
+    "inputs.approve_publication == true", "workflow_run.conclusion == 'success'",
+    "workflow_run.head_repository.full_name == github.repository", "workflow_run.path == '.github/workflows/release.yml'",
+    "persist-credentials: false", "fetch-depth: 0",
+  ]) assert.ok(workflow.includes(guard), guard);
+  assert.doesNotMatch(workflow, /deploy-public-live|cloud-production\.yml|actions: write/);
+  const order = ["pages.mjs prepare", "npm test", "--staged", "pages.mjs check", "--project-name=suprowire-docs ",
+    'node docs-site/verify.mjs "$VERSION"\n', "--project-name=suprowire ", "web/verify.sh", "pages.mjs check"];
+  let position = -1;
+  for (const item of order) {
+    position = workflow.indexOf(item, position + 1);
+    assert.ok(position >= 0, item);
+  }
+});

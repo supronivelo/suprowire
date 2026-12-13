@@ -294,7 +294,7 @@ Read the [upgrade guide](docs/upgrade.md) before switching versions.
 cargo fmt --all -- --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
-node --test tests/claude_desktop.mjs tests/message_widget.mjs tests/website.mjs
+node --test tests/claude_desktop.mjs tests/message_widget.mjs tests/website.mjs tests/pages.mjs
 claude plugin validate integrations/claude/suprowire
 cargo build --locked --release --bins
 ```
