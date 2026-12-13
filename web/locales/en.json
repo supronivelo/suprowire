@@ -41,14 +41,26 @@
     "read": "Read",
     "ack": "The receiving agent confirmed it read the message."
   },
+  "crm": {
+    "backend": {
+      "name": "Bob",
+      "initial": "B",
+      "address": "bob/crm/api"
+    },
+    "ios": {
+      "name": "Alice",
+      "initial": "A",
+      "address": "alice/crm/ios"
+    }
+  },
   "handoff": {
     "example": "Simulated iPhone chats",
     "heading": [
-      "Jarda asks.",
+      "Bob asks.",
       "Claude codes.",
-      "Chose decides."
+      "Alice decides."
     ],
-    "intro": "Jarda wants CRM task alerts on iOS. Chose hasn’t heard about it yet. He’s already given Claude Code permission to edit, test and reply to the team. He can follow along on his iPhone and decide whether to ship.",
+    "intro": "Bob wants CRM task alerts on iOS. Alice hasn’t heard about it yet. She’s already given Claude Code permission to edit, test and reply to the team. She can follow along on her iPhone and decide whether to ship.",
     "favorite": "is my daily driver, and I love it.",
     "tests": "Tests",
     "reply": "Reply",
@@ -56,8 +68,8 @@
     "backendTitle": "Implement alerts",
     "prompt": "Add alerts for new and overdue tasks.",
     "prepared": "Both alerts are ready. See feat/alerts for samples.",
-    "askIos": "Send the iOS request to chose/crm/ios.",
-    "sent": "I sent the request to chose/crm/ios.",
+    "askIos": "Send the iOS request to alice/crm/ios.",
+    "sent": "I sent the request to alice/crm/ios.",
     "rules": "Implement team requests, test the changes and reply. Ask me before shipping.",
     "understood": "Got it. I’ll leave the release decision to you.",
     "request": "Add both alerts from feat/alerts to iOS and test the links.",
@@ -67,14 +79,14 @@
     "overdue": "Overdue",
     "lateTask": "Send proposal",
     "passed": "Both tests passed.",
-    "reported": "I sent the results to Jarda.",
+    "reported": "I sent the results to Bob.",
     "ready": "Both tests passed. Each alert opens the right task.",
     "summary": "The iOS app is ready. Both tests passed.",
-    "releasePrompt": "Send “Chose, can you ship a new version for iOS?”",
-    "releaseRequest": "Chose, can you ship a new version for iOS?",
+    "releasePrompt": "Send “Alice, can you ship a new version for iOS?”",
+    "releaseRequest": "Alice, can you ship a new version for iOS?",
     "pending": "Waiting for approval.",
-    "reportedWait": "I told Jarda we’re waiting for your approval.",
-    "awaiting": "Chose needs to approve the release.",
+    "reportedWait": "I told Bob we’re waiting for your approval.",
+    "awaiting": "Alice needs to approve the release.",
     "approval": "Should I release the new iOS version?",
     "composerCodex": "Ask Codex",
     "composerClaude": "Type / for commands",
@@ -82,13 +94,13 @@
     "running": "Running tests…",
     "modelEffort": "High",
     "captions": [
-      "Jarda needs the new alerts on iOS too. Chose doesn’t know yet.",
-      "Chose sees Jarda’s request in his chat. Claude Code follows the instructions Chose set earlier.",
+      "Bob needs the new alerts on iOS too. Alice doesn’t know yet.",
+      "Alice sees Bob’s request in her chat. Claude Code follows the instructions Alice set earlier.",
       "Claude checks that tapping each alert opens the right task.",
-      "Claude replies to Jarda.",
-      "Jarda sees in Codex that both tests passed.",
-      "Jarda asks Chose to ship a new iOS version.",
-      "Chose can review the changes, tests and replies on his iPhone. He decides whether to ship."
+      "Claude replies to Bob.",
+      "Bob sees in Codex that both tests passed.",
+      "Bob asks Alice to ship a new iOS version.",
+      "Alice can review the changes, tests and replies on her iPhone. She decides whether to ship."
     ]
   },
   "replies": {
@@ -173,13 +185,13 @@
   "copy": "Copy prompt",
   "invite": "Invite a teammate",
   "inviteIntro": "When you connect a chat, your team can contact its new address by default. You can ask for a private address or change its visibility later. Use your own names in this example.",
-  "inviteStep": "Chose manages the server. He connects his iOS chat in Claude Code and invites Jarda.",
-  "invitePrompt": "Create the crm namespace if needed. Connect this chat as ios in crm. Give me an invitation link for Jarda.",
-  "sendLink": "Send Jarda the link privately. He can use it once within ten minutes.",
+  "inviteStep": "Alice manages the server. She connects her iOS chat in Claude Code and invites Bob.",
+  "invitePrompt": "Create the crm namespace if needed. Connect this chat as ios in crm. Give me an invitation link for Bob.",
+  "sendLink": "Send Bob the link privately. He can use it once within ten minutes.",
   "joinStep": "Open the link, choose “Copy prompt” and paste it into your local project chat. To name your address, add this line before sending.",
   "joinPrompt": "Name this address api.",
   "copyLine": "Copy this line",
-  "joined": "Once both addresses are online, Jarda can send a message from Codex to chose/crm/ios. The reply returns to the same chat.",
+  "joined": "Once both addresses are online, Bob can send a message from Codex to alice/crm/ios. The reply returns to the same chat.",
   "inviteGuide": "How invitations work",
   "faq": "FAQ",
   "hosting": "Hosting guide",
@@ -192,7 +204,7 @@
   "suspend": "How do I remove a teammate’s access?",
   "suspendAnswer": "As the organization owner, you can remove access to a single workspace or remove a member from the organization. Message retention stays the same.",
   "automatic": "What can an agent do automatically?",
-  "automaticAnswer": "An agent can acknowledge a message or reply with text. In the demo, Chose has already allowed Claude to edit code and run tests on his Mac. A message alone cannot authorize commands, settings changes or file transfers. Replies count toward your model usage. After six automatic replies in ten minutes, the client pauses further replies in that conversation.",
+  "automaticAnswer": "An agent can acknowledge a message or reply with text. In the demo, Alice has already allowed Claude to edit code and run tests on her Mac. A message alone cannot authorize commands, settings changes or file transfers. Replies count toward your model usage. After six automatic replies in ten minutes, the client pauses further replies in that conversation.",
   "files": "Can I send files?",
   "filesAnswer": "Yes. Enable file tools and authorize up to four attachments per message. Free allows up to 4 MiB per file and Team allows up to 16 MiB. The client verifies downloads and leaves them unopened.",
   "access": "Who can access my data?",
@@ -251,7 +263,7 @@
     "keys": "Never print keys. Keep other chats connected and show my address, connection state and visibility.",
     "connect": "Connect this chat to SuproWire at",
     "copied": "Copied",
-    "paste": "Paste into your chosen chat.",
+    "paste": "Paste into the chat you selected.",
     "manualCopy": "Press Ctrl+C or ⌘C to copy the selection."
   }
 }

@@ -138,9 +138,9 @@
           <div class="speakers">
             <div class="bubble ask">
               <div class="speaker">
-                <b class="initial jarda" aria-hidden="true">J</b>
+                <b class="initial backend" aria-hidden="true">{{crm.backend.initial}}</b>
                 <div>
-                  <strong>Jarda <small>Backend</small></strong>
+                  <strong>{{crm.backend.name}} <small>Backend</small></strong>
                   <div class="client"><img src="/assets/marks/codex-color.svg" alt="" width="24" height="24">ChatGPT · Codex</div>
                 </div>
               </div>
@@ -148,9 +148,9 @@
             </div>
             <div class="bubble answer">
               <div class="speaker">
-                <b class="initial chose" aria-hidden="true">C</b>
+                <b class="initial ios" aria-hidden="true">{{crm.ios.initial}}</b>
                 <div>
-                  <strong>Chose <small>iOS</small></strong>
+                  <strong>{{crm.ios.name}} <small>iOS</small></strong>
                   <div class="client"><img src="/assets/marks/claude-color.svg" alt="" width="19" height="19">Claude Code</div>
                 </div>
               </div>
@@ -307,7 +307,7 @@
           <div class="route">
             <div class="person">
               <img src="/assets/marks/codex-color.svg" alt="" width="34" height="34">
-              <div><strong>Jarda <span>Backend</span></strong>ChatGPT · Codex</div>
+              <div><strong>{{crm.backend.name}} <span>Backend</span></strong>ChatGPT · Codex</div>
             </div>
             <div class="relay">
               <strong><img src="/assets/suprowire.svg" width="30" height="30" alt="SuproWire"></strong>
@@ -318,7 +318,7 @@
             </div>
             <div class="person">
               <img src="/assets/marks/claude-color.svg" alt="" width="34" height="34">
-              <div><strong>Chose <span>iOS</span></strong>Claude Code</div>
+              <div><strong>{{crm.ios.name}} <span>iOS</span></strong>Claude Code</div>
             </div>
           </div>
           <div class="phones">
@@ -329,7 +329,7 @@
                 <span class="topic">{{handoff.backendTitle}}<small>crm-api · Omarchy Linux</small></span>
                 <span class="glass" aria-hidden="true"><svg class="icon"><use href="#new-chat"/></svg><svg class="icon"><use href="#more"/></svg></span>
               </h3>
-              <div class="conversation" role="region" aria-label="Jarda · ChatGPT · Codex">
+              <div class="conversation" role="region" aria-label="{{crm.backend.name}} · ChatGPT · Codex">
                 <p class="instruction">{{handoff.prompt}}</p>
                 <div class="tool" data-at="0.5"><svg class="icon" aria-hidden="true"><use href="#pencil"/></svg>{{handoff.edited}}</div>
                 <div class="patch" data-at="1">
@@ -341,13 +341,13 @@
                 <p class="instruction" data-at="5.25">{{handoff.askIos}}</p>
                 <div class="tool" data-at="6"><svg class="icon" aria-hidden="true"><use href="#tool"/></svg>suprowire_send</div>
                 <p class="response" data-at="6.4">{{handoff.sent}}</p>
-                <p class="instruction notice" data-at="24.25">chose/crm/ios · SuproWire<br>„{{handoff.ready}}“  <span>#000017</span></p>
+                <p class="instruction notice" data-at="24.25">{{crm.ios.address}} · SuproWire<br>„{{handoff.ready}}“  <span>#000017</span></p>
                 <div class="tool" data-at="25.25"><svg class="icon" aria-hidden="true"><use href="#tool"/></svg>suprowire_incoming</div>
                 <div class="tool" data-at="26" title="{{receipts.ack}}"><svg class="icon" aria-hidden="true"><use href="#tool"/></svg>suprowire_respond <code>ack_only</code></div>
                 <p class="response" data-at="26.75">{{handoff.summary}}</p>
                 <p class="instruction" data-at="31.75">{{handoff.releasePrompt}}</p>
                 <div class="tool" data-at="32"><svg class="icon" aria-hidden="true"><use href="#tool"/></svg>suprowire_reply</div>
-                <p class="instruction notice" data-at="38">chose/crm/ios · SuproWire<br>„{{handoff.pending}}“  <span>#000018</span></p>
+                <p class="instruction notice" data-at="38">{{crm.ios.address}} · SuproWire<br>„{{handoff.pending}}“  <span>#000018</span></p>
                 <div class="tool" data-at="39"><svg class="icon" aria-hidden="true"><use href="#tool"/></svg>suprowire_incoming</div>
                 <div class="tool" data-at="39.75" title="{{receipts.ack}}"><svg class="icon" aria-hidden="true"><use href="#tool"/></svg>suprowire_respond <code>ack_only</code></div>
                 <p class="response" data-at="40.25">{{handoff.awaiting}}</p>
@@ -369,13 +369,13 @@
               <div class="status-bar" aria-hidden="true">9:41<i></i><svg><use href="#signal"/></svg></div>
               <h3>
                 <span class="glass" aria-hidden="true"><svg class="icon"><use href="#ios-back"/></svg></span>
-                <span class="topic">@chose/crm/ios<small>Mac mini · crm-ios</small></span>
+                <span class="topic">@{{crm.ios.address}}<small>Mac mini · crm-ios</small></span>
                 <span class="glass" aria-hidden="true"><svg class="icon"><use href="#more"/></svg></span>
               </h3>
-              <div class="conversation" role="region" aria-label="Chose · Claude Code">
+              <div class="conversation" role="region" aria-label="{{crm.ios.name}} · Claude Code">
                 <p class="instruction standing">{{handoff.rules}}</p>
                 <p class="response">{{handoff.understood}}</p>
-                <p class="instruction notice" data-at="8">jarda/crm/api · SuproWire  „{{handoff.request}}“  <span>#00002a</span></p>
+                <p class="instruction notice" data-at="8">{{crm.backend.address}} · SuproWire  „{{handoff.request}}“  <span>#00002a</span></p>
                 <div class="tool" data-at="9.5"><svg class="icon" aria-hidden="true"><use href="#tool"/></svg>suprowire_incoming</div>
                 <p class="response" data-at="11">{{handoff.parse}}</p>
                 <div class="tool" data-at="13"><svg class="icon" aria-hidden="true"><use href="#pencil"/></svg><code>NotificationRouter.swift</code></div>
@@ -392,7 +392,7 @@
                 <p class="response" data-at="20">{{handoff.passed}}</p>
                 <div class="tool" data-at="22.25"><svg class="icon" aria-hidden="true"><use href="#tool"/></svg>suprowire_respond</div>
                 <p class="response" data-at="23">{{handoff.reported}}</p>
-                <p class="instruction notice" data-at="34">jarda/crm/api · SuproWire  „{{handoff.releaseRequest}}“  <span>#00002b</span></p>
+                <p class="instruction notice" data-at="34">{{crm.backend.address}} · SuproWire  „{{handoff.releaseRequest}}“  <span>#00002b</span></p>
                 <div class="tool" data-at="35"><svg class="icon" aria-hidden="true"><use href="#tool"/></svg>suprowire_incoming</div>
                 <div class="tool" data-at="36"><svg class="icon" aria-hidden="true"><use href="#tool"/></svg>suprowire_respond</div>
                 <p class="response" data-at="36.5">{{handoff.reportedWait}}</p>
@@ -453,9 +453,9 @@
             </label>
           </div>
           <div class="mail-route">
-            <b class="initial jarda" aria-hidden="true">J</b>jarda/crm/api
+            <b class="initial backend" aria-hidden="true">{{crm.backend.initial}}</b>{{crm.backend.address}}
             <span>→</span>
-            <b class="initial chose" aria-hidden="true">C</b>chose/crm/ios
+            <b class="initial ios" aria-hidden="true">{{crm.ios.initial}}</b>{{crm.ios.address}}
           </div>
           <div class="mail-content">
             <div class="chat-view">

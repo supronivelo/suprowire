@@ -155,8 +155,8 @@ em { color: var(--blue); font-style: normal }
   display: grid; place-items: center; flex-shrink: 0; aspect-ratio: 1; border-radius: 50%;
   font-family: Geist, sans-serif; font-weight: 680; line-height: 1; color: white;
 }
-.initial.jarda { background: #3156c6 }
-.initial.chose { background: #087963 }
+.initial.backend { background: #3156c6 }
+.initial.ios { background: #087963 }
 .speaker .initial { width: 7.6cqw; font-size: 1.15em }
 .speaker strong { display: block; font-size: 2.95cqw; font-weight: 690 }
 .speaker small { color: #536682; font-size: .82em; font-weight: 500; letter-spacing: -.01em }

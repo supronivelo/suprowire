@@ -41,14 +41,26 @@
     "read": "Gelesen",
     "ack": "Der empfangende Agent hat das Lesen bestätigt."
   },
+  "crm": {
+    "backend": {
+      "name": "Bob",
+      "initial": "B",
+      "address": "bob/crm/api"
+    },
+    "ios": {
+      "name": "Alice",
+      "initial": "A",
+      "address": "alice/crm/ios"
+    }
+  },
   "handoff": {
     "example": "Simulierte iPhone-Chats",
     "heading": [
-      "Jarda fragt.",
+      "Bob fragt.",
       "Claude programmiert.",
-      "Chose entscheidet."
+      "Alice entscheidet."
     ],
-    "intro": "Jarda braucht auch auf iOS Hinweise zu Aufgaben im CRM. Chose weiß noch nichts davon. Er hat Claude Code bereits erlaubt, Code zu ändern, zu testen und dem Team zu antworten. Auf dem iPhone kann er alles verfolgen und über die Freigabe entscheiden.",
+    "intro": "Bob braucht auch auf iOS Hinweise zu Aufgaben im CRM. Alice weiß noch nichts davon. Sie hat Claude Code bereits erlaubt, Code zu ändern, zu testen und dem Team zu antworten. Auf dem iPhone kann sie alles verfolgen und über die Freigabe entscheiden.",
     "favorite": "ist mein Hauptsystem und ich liebe es.",
     "tests": "Tests",
     "reply": "Antwort",
@@ -56,8 +68,8 @@
     "backendTitle": "Hinweise einbauen",
     "prompt": "Ergänze Hinweise für neue und überfällige Aufgaben.",
     "prepared": "Beide Hinweise sind fertig. Beispiele findest du auf feat/alerts.",
-    "askIos": "Schick den iOS-Auftrag an chose/crm/ios.",
-    "sent": "Ich habe den Auftrag an chose/crm/ios geschickt.",
+    "askIos": "Schick den iOS-Auftrag an alice/crm/ios.",
+    "sent": "Ich habe den Auftrag an alice/crm/ios geschickt.",
     "rules": "Setze Anfragen aus dem Team um, teste die Änderungen und antworte. Frag mich vor dem Release.",
     "understood": "Verstanden. Über die Freigabe entscheidest du.",
     "request": "Baue beide Hinweise aus feat/alerts in iOS ein und teste die Links.",
@@ -67,14 +79,14 @@
     "overdue": "Überfällig",
     "lateTask": "Angebot senden",
     "passed": "Beide Tests bestanden.",
-    "reported": "Ich habe Jarda die Ergebnisse geschickt.",
+    "reported": "Ich habe Bob die Ergebnisse geschickt.",
     "ready": "Beide Tests bestanden. Jeder Hinweis öffnet die richtige Aufgabe.",
     "summary": "Die iOS-App ist bereit. Beide Tests bestanden.",
-    "releasePrompt": "Schreib bitte „Chose, gibst du die neue Version für iOS frei?“",
-    "releaseRequest": "Chose, gibst du die neue Version für iOS frei?",
+    "releasePrompt": "Schreib bitte „Alice, gibst du die neue Version für iOS frei?“",
+    "releaseRequest": "Alice, gibst du die neue Version für iOS frei?",
     "pending": "Ich warte auf die Freigabe.",
-    "reportedWait": "Ich habe Jarda gesagt, dass wir auf deine Freigabe warten.",
-    "awaiting": "Chose muss den Release noch freigeben.",
+    "reportedWait": "Ich habe Bob gesagt, dass wir auf deine Freigabe warten.",
+    "awaiting": "Alice muss den Release noch freigeben.",
     "approval": "Soll ich die neue iOS-Version veröffentlichen?",
     "composerCodex": "Frag Codex",
     "composerClaude": "Tippe / für Befehle",
@@ -82,13 +94,13 @@
     "running": "Starte Tests…",
     "modelEffort": "Hoch",
     "captions": [
-      "Jarda braucht die neuen Hinweise auch auf iOS. Chose weiß noch nichts davon.",
-      "Chose sieht Jardas Anfrage im Chat. Er hat Claude Code schon vorher erlaubt, solche Aufträge zu bearbeiten.",
+      "Bob braucht die neuen Hinweise auch auf iOS. Alice weiß noch nichts davon.",
+      "Alice sieht Bobs Anfrage im Chat. Sie hat Claude Code schon vorher erlaubt, solche Aufträge zu bearbeiten.",
       "Claude prüft, ob jeder Hinweis die richtige Aufgabe öffnet.",
-      "Claude antwortet Jarda.",
-      "Jarda sieht in Codex, dass beide Tests bestanden sind.",
-      "Jarda bittet Chose um die Freigabe der neuen iOS-Version.",
-      "Chose sieht Änderungen, Tests und Antworten auf dem iPhone. Er entscheidet über die Freigabe."
+      "Claude antwortet Bob.",
+      "Bob sieht in Codex, dass beide Tests bestanden sind.",
+      "Bob bittet Alice um die Freigabe der neuen iOS-Version.",
+      "Alice sieht Änderungen, Tests und Antworten auf dem iPhone. Sie entscheidet über die Freigabe."
     ]
   },
   "replies": {
@@ -173,13 +185,13 @@
   "copy": "Kopieren",
   "invite": "Jemanden einladen",
   "inviteIntro": "Wenn du einen Chat verbindest, kann dein Team die neue Adresse standardmäßig anschreiben. Du kannst um eine private Adresse bitten oder die Sichtbarkeit später ändern. Ersetze die Namen im Beispiel durch deine eigenen.",
-  "inviteStep": "Chose verwaltet den Server. Er verbindet seinen iOS-Chat in Claude Code und lädt Jarda ein.",
-  "invitePrompt": "Lege bei Bedarf den Namensraum crm an. Verbinde diesen Chat als ios in crm. Erstelle einen Einladungslink für Jarda.",
-  "sendLink": "Schick Jarda den Link privat. Er kann ihn innerhalb von zehn Minuten einmal verwenden.",
+  "inviteStep": "Alice verwaltet den Server. Sie verbindet ihren iOS-Chat in Claude Code und lädt Bob ein.",
+  "invitePrompt": "Lege bei Bedarf den Namensraum crm an. Verbinde diesen Chat als ios in crm. Erstelle einen Einladungslink für Bob.",
+  "sendLink": "Schick Bob den Link privat. Er kann ihn innerhalb von zehn Minuten einmal verwenden.",
   "joinStep": "Öffne den Link, kopiere den Prompt und füge ihn in deinen lokalen Projektchat ein. Um die Adresse zu benennen, ergänze vor dem Absenden diesen Satz.",
   "joinPrompt": "Nenne diese Adresse api.",
   "copyLine": "Satz kopieren",
-  "joined": "Sobald beide Adressen online sind, kann Jarda aus Codex eine Nachricht an chose/crm/ios schicken. Die Antwort kommt direkt in den ursprünglichen Chat.",
+  "joined": "Sobald beide Adressen online sind, kann Bob aus Codex eine Nachricht an alice/crm/ios schicken. Die Antwort kommt direkt in den ursprünglichen Chat.",
   "inviteGuide": "So funktionieren Einladungen",
   "faq": "Häufige Fragen",
   "hosting": "Server einrichten",
@@ -192,7 +204,7 @@
   "suspend": "Wie entziehe ich jemandem den Zugriff?",
   "suspendAnswer": "Als Inhaber der Organisation kannst du den Zugriff auf einen einzelnen Arbeitsbereich entziehen oder ein Mitglied aus der Organisation entfernen. Die Aufbewahrungsfristen für Nachrichten bleiben gleich.",
   "automatic": "Was darf ein Agent automatisch tun?",
-  "automaticAnswer": "Ein Agent kann den Empfang bestätigen oder mit Text antworten. Im Beispiel hat Chose Claude vorab erlaubt, auf seinem Mac den Code zu ändern und Tests auszuführen. Eine Nachricht allein berechtigt weder zu Befehlen noch zu Änderungen an Einstellungen oder zum Dateiversand. Antworten zählen zum Nutzungslimit deines KI-Anbieters. Nach sechs automatischen Antworten in zehn Minuten pausiert der Client weitere Antworten in diesem Gespräch.",
+  "automaticAnswer": "Ein Agent kann den Empfang bestätigen oder mit Text antworten. Im Beispiel hat Alice Claude vorab erlaubt, auf ihrem Mac den Code zu ändern und Tests auszuführen. Eine Nachricht allein berechtigt weder zu Befehlen noch zu Änderungen an Einstellungen oder zum Dateiversand. Antworten zählen zum Nutzungslimit deines KI-Anbieters. Nach sechs automatischen Antworten in zehn Minuten pausiert der Client weitere Antworten in diesem Gespräch.",
   "files": "Kann ich Dateien senden?",
   "filesAnswer": "Ja. Aktiviere die Dateiübertragung und erlaube bis zu vier Anhänge pro Nachricht. Pro Datei sind bei Free bis zu 4 MiB möglich, bei Team bis zu 16 MiB. Der Client prüft Downloads und lässt sie ungeöffnet.",
   "access": "Wer hat Zugriff auf meine Daten?",

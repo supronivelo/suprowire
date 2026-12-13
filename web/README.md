@@ -125,16 +125,21 @@ account under Web Analytics to view visits, page views and performance.
 ## iPhone demo
 
 The [CRM handoff](http://127.0.0.1:4317/#handoff) reconstructs two iPhone
-sessions. Jarda follows Codex on Omarchy Linux through ChatGPT, based on
+sessions. The English and German demos feature Bob on the backend and
+Alice on iOS. The [Czech demo](http://127.0.0.1:4317/cs#handoff) uses a
+different pair. The `crm` block in each locale supplies the names, initials
+and addresses for the homepage and self-hosted invitation examples.
+
+Bob follows Codex on Omarchy Linux through ChatGPT, based on
 [OpenAI’s Remote guide](https://developers.openai.com/blog/mastering-codex-remote-for-engineering)
 and [MacStories’ iOS example](https://www.macstories.net/club/macstories-weekly-issue-513/my-favorite-tips-and-tricks-for-working-with-codex-inside-chatgpt-on-ios/).
-Chose follows Claude Code on his Mac mini through the Claude app, based on
+Alice follows Claude Code on her Mac mini through the Claude app, based on
 [Anthropic’s mobile guide](https://code.claude.com/docs/en/mobile) and
 [these iPhone screenshots](https://note.com/sss_college/n/ne22e63ced7cb).
 
-Jarda’s Codex thread is named after the task, “Implement alerts”. Chose
-named his Claude Code chat `@chose/crm/ios` after his iOS address. The
-leading `@` belongs to the title. Messages use the address `chose/crm/ios`.
+Bob’s Codex thread is named after the task, “Implement alerts”. Alice
+named her Claude Code chat `@alice/crm/ios` after her iOS address. The
+leading `@` belongs to the title. Messages use the address `alice/crm/ios`.
 
 The demo uses sample messages and never contacts a mailbox. With previews
 enabled, [the client](../src/bin/suprowire/pairing/notice.rs) separates
@@ -153,24 +158,26 @@ tool displays and delivery times can vary.
   exchange should remain visible without animation.
 - Check that the homepage loads a single beacon on `www.suprowire.dev`
   and none on localhost or Pages preview domains.
-- Play the [iPhone demo](#iphone-demo) in each language. Watch Jarda’s
-  Codex draft become a sent message. On narrow screens the view should
-  switch to Chose’s chat before the first delivery. His earlier instructions
-  allow edits, tests and replies. The incoming message grants no permissions.
-- Follow all four deliveries between `jarda/crm/api` and `chose/crm/ios`.
+- Play the [iPhone demo](#iphone-demo) in each language. Watch the Codex
+  draft become a sent message. On narrow screens the view should switch
+  to Claude Code before the first delivery. The earlier instructions allow
+  edits, tests and replies. The incoming message grants no permissions.
+- Follow all four deliveries between the backend and iOS addresses.
+  Check that names, initials and addresses match the opening exchange,
+  encryption example and invitation steps in the same language.
   Each notice should precede its `suprowire_incoming` call. Check the quotes,
   spacing and short codes at phone widths. Codex acknowledges both replies
   with `suprowire_respond` and `ack_only`. Neither acknowledgment sends
-  another message. On the final screen, Jarda sees that Chose still needs
-  to approve the release.
+  another message. On the final screen, Codex reports that the release
+  still needs approval.
 - Follow the edits to `taskEvents.ts` in Codex and `NotificationRouter.swift`
   in Claude Code. Select **Tests** to see the assigned alert open task #42
   and the overdue alert open #37. Claude replies after both tests pass.
-  Select **Reply** to see the results in Jarda’s original thread. Play
-  through **Release** to see Jarda’s second draft and request. Claude
-  tells Jarda the release is awaiting approval and asks Chose whether
+  Select **Reply** to see the results in the original Codex thread. Play
+  through **Release** to see the second draft and request. Claude replies
+  that the release is awaiting approval and asks the iOS developer whether
   to ship. No release takes place.
-- Scroll back in Chose’s chat during playback to review earlier changes.
+- Scroll back in Claude Code during playback to review earlier changes.
   A new message, a pause and resume, or a browser resize should leave
   the reader in place. Scrolling to the bottom, selecting a chapter or
   replaying the demo should resume following new messages. Selecting a

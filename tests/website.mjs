@@ -134,6 +134,23 @@ function transcript(chat) {
 }
 
 for (const [lang, path] of Object.entries(routes)) {
+  const [backend, ios] = lang === 'cs' ? ['Jarda', 'Chose'] : ['Bob', 'Alice'];
+  const apiAddress = backend.toLowerCase() + '/crm/api';
+  const iosAddress = ios.toLowerCase() + '/crm/ios';
+  const backendBadge = `<b class="initial backend" aria-hidden="true">${backend[0]}</b>`;
+  const iosBadge = `<b class="initial ios" aria-hidden="true">${ios[0]}</b>`;
+
+  test(path + ' uses only the local CRM names and addresses', () => {
+    // The separate shop example uses Alice and Bob in every language.
+    const html = page(lang);
+    if (lang === 'cs') {
+      assert.doesNotMatch(html, /(?:alice|bob)\/crm\//i);
+      assert.doesNotMatch(html.split('id="faq"')[0] + setupPage(lang), /\b(?:Alice|Bob)/i);
+    } else {
+      assert.doesNotMatch(html + setupPage(lang), /\b(?:Jard\p{L}*|Chose\b|(?:jarda|chose)\/crm\/)/u);
+    }
+  });
+
   test(path + ' links to the encryption example from the introduction and pricing without scripts', () => {
     const html = page(lang);
     const { encryption, ui, accessAnswer } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
@@ -150,6 +167,10 @@ for (const [lang, path] of Object.entries(routes)) {
     assert.ok(example.includes('https://github.com/supronivelo/suprowire/tree/main/src/bin/suprowire/encryption'));
     assert.ok(example.includes('role="radiogroup" aria-labelledby="mail-views"'));
     assert.match(example, /name="mail-view" value="chat"[\s\S]*name="mail-view" value="server" checked/);
+    const route = example.split('class="mail-route">')[1].split('</div>')[0];
+    assert.deepEqual(route.split('<span>→</span>').map(side => side.trim()), [
+      backendBadge + apiAddress, iosBadge + iosAddress
+    ]);
     const [chat, server] = example.split('class="chat-view"')[1].split('class="server-view"');
     assert.ok(chat.includes(`<strong>${encryption.chat}</strong>`));
     assert.ok(server.includes(`<strong>${encryption.server}</strong>`));
@@ -233,15 +254,20 @@ for (const [lang, path] of Object.entries(routes)) {
     }
   });
 
-  test(path + ' shows Jarda’s Codex and Chose’s Claude Code sessions on iPhone', () => {
+  test(`${path} shows ${backend}’s Codex and ${ios}’s Claude Code sessions on iPhone`, () => {
     const { html, handoff, receipts, ui, section, header, linux, mac } = handoffDemo(lang);
     const speakers = html.split('class="speakers"')[1].split('class="computers"')[0];
-    assert.match(speakers, /Jarda <small>Backend[\s\S]*ChatGPT · Codex[\s\S]*Chose <small>iOS[\s\S]*Claude Code/);
-    assert.match(html, /class="mail-route">[\s\S]*jarda\/crm\/api[\s\S]*chose\/crm\/ios/);
+    const [ask, answer] = speakers.split('class="bubble answer"');
+    for (const [bubble, badge, name, role, app] of [
+      [ask, backendBadge, backend, 'Backend', 'ChatGPT · Codex'],
+      [answer, iosBadge, ios, 'iOS', 'Claude Code'],
+    ]) {
+      assert.ok(bubble.includes(badge) && bubble.includes(`${name} <small>${role}</small>`) && bubble.includes(app));
+      assert.ok(header.includes(`<strong>${name} <span>${role}</span></strong>${app}`));
+    }
     const { automaticAnswer } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
-    assert.ok(automaticAnswer.includes('Chose') && html.includes(automaticAnswer));
+    assert.ok(automaticAnswer.includes(ios) && html.includes(automaticAnswer));
     assert.match(html, /href="#handoff" id="watch"/);
-    assert.match(header, /Jarda <span>Backend[\s\S]*ChatGPT · Codex[\s\S]*Chose <span>iOS[\s\S]*Claude Code/);
     assert.ok(html.includes(`<a href="https://omarchy.org/">Omarchy Linux</a> ${handoff.favorite}`));
     assert.equal(ui.exchanges.length, 4);
     for (const line of ui.exchanges[0]) assert.ok(html.includes(`<span>${line}</span>`));
@@ -251,18 +277,18 @@ for (const [lang, path] of Object.entries(routes)) {
     assert.ok(header.includes(handoff.example));
     const [request, work, decision] = handoff.heading;
     assert.ok(header.includes(`<span>${request}</span> <em>${work}</em> <span>${decision}</span>`));
-    assert.match(request, /Jarda/);
+    assert.ok(request.includes(backend));
     assert.match(work, /Claude/);
-    assert.match(decision, /Chose/);
+    assert.ok(decision.includes(ios));
     assert.ok(header.includes(handoff.intro));
+    assert.ok(handoff.intro.includes(backend) && handoff.intro.includes(ios));
     assert.match(handoff.intro, /CRM/);
     assert.match(handoff.intro, /iPhon[eu]/);
 
-    if (lang === 'cs') assert.equal(handoff.backendTitle, 'Implementace upozornění');
-    assert.doesNotMatch(handoff.backendTitle, /@|\/crm\//);
+    const backendTitle = { en: 'Implement alerts', de: 'Hinweise einbauen', cs: 'Implementace upozornění' }[lang];
     for (const [chat, label, title, device, placeholder] of [
-      [linux, 'Jarda · ChatGPT · Codex', handoff.backendTitle, 'crm-api · Omarchy Linux', handoff.composerCodex],
-      [mac, 'Chose · Claude Code', '@chose/crm/ios', 'Mac mini · crm-ios', handoff.composerClaude],
+      [linux, `${backend} · ChatGPT · Codex`, backendTitle, 'crm-api · Omarchy Linux', handoff.composerCodex],
+      [mac, `${ios} · Claude Code`, '@' + iosAddress, 'Mac mini · crm-ios', handoff.composerClaude],
     ]) {
       assert.ok(chat.includes(`role="region" aria-label="${label}"`));
       const heading = chat.split('<h3>')[1].split('</h3>')[0];
@@ -273,7 +299,7 @@ for (const [lang, path] of Object.entries(routes)) {
     }
     assert.ok(linux.includes(handoff.modelEffort));
     assert.match(mac, /Opus/);
-    assert.doesNotMatch(section, /sw-bubble|sw-receipt|alice\/crm|bob\/crm/);
+    assert.doesNotMatch(section, /sw-bubble|sw-receipt/);
     // The rich receipts are still illustrated in the FAQ.
     assert.ok(html.includes(readFileSync('src/bin/suprowire/mcp/bubble.css', 'utf8')));
     assert.match(html, /id="receipts"/);
@@ -283,12 +309,16 @@ for (const [lang, path] of Object.entries(routes)) {
 
   test(path + ' formats each incoming preview with the receiver’s own sequence of short codes', () => {
     const { handoff, linux, mac } = handoffDemo(lang);
-    for (const key of ['askIos', 'sent']) assert.match(handoff[key], /chose\/crm\/ios/);
+    for (const key of ['askIos', 'sent']) assert.ok(handoff[key].includes(iosAddress), key);
+    const recipient = lang === 'cs' ? 'Jardovi' : backend;
+    for (const key of ['reported', 'reportedWait']) assert.ok(handoff[key].includes(recipient), key);
+    assert.ok(handoff.releaseRequest.includes(ios) && handoff.releasePrompt.includes(handoff.releaseRequest));
+    assert.ok(handoff.awaiting.includes(ios));
     assert.ok(handoff.request.length <= 76 && handoff.ready.length <= 74);
     // Match format_notice in src/bin/suprowire/pairing/notice.rs, including its separators.
     for (const [chat, sender, separator, bodies] of [
-      [mac, 'jarda/crm/api', '  ', [handoff.request, handoff.releaseRequest]],
-      [linux, 'chose/crm/ios', '\n', [handoff.ready, handoff.pending]],
+      [mac, apiAddress, '  ', [handoff.request, handoff.releaseRequest]],
+      [linux, iosAddress, '\n', [handoff.ready, handoff.pending]],
     ]) {
       const { notices } = transcript(chat);
       assert.equal(notices.length, 2);
@@ -382,9 +412,11 @@ for (const [lang, path] of Object.entries(routes)) {
     }
     assert.ok(setup.includes('id="start"'));
     assert.ok(setup.includes('id="join"'));
-    assert.match(setup, /<h3>Chose · Claude Code<\/h3><code>chose\/crm\/ios<\/code>/);
-    assert.match(setup, /<h3>Jarda · Codex<\/h3><code>jarda\/crm\/api<\/code>/);
-    assert.doesNotMatch(setup, /\b(?:Alice|Bob)|@chose\/crm\/ios/i);
+    const [invite, join] = setup.split('class="teammates"')[1].split('<article id="join">');
+    assert.ok(invite.includes(iosBadge) && invite.includes(`<h3>${ios} · Claude Code</h3><code>${iosAddress}</code>`));
+    assert.ok(join.includes(backendBadge) && join.includes(`<h3>${backend} · Codex</h3><code>${apiAddress}</code>`));
+    assert.ok(join.includes(iosAddress));
+    assert.doesNotMatch(setup, /@\w+\/crm\/ios/);
     assert.match(setup, /name="mode" value="remote" checked/);
     assert.match(setup, /name="mode" value="docker"/);
     assert.match(setup, /href="#join"/);
@@ -394,8 +426,10 @@ for (const [lang, path] of Object.entries(routes)) {
       de: /Team [^<]*standardmäßig anschreiben[^<]*private Adresse/,
     };
     assert.match(setup.split('id="invite"')[1].split('class="teammates"')[0], visibility[lang]);
-    assert.match(setup, /id="invite-prompt">[^<]*crm[^<]*ios[^<]*Jard[au]\b/);
-    assert.match(setup, /id="join-prompt">[^<]*\bapi\b/);
+    const prompt = invite.split('id="invite-prompt">')[1].split('</p>')[0];
+    assert.match(prompt, /\bcrm\b.*\bios\b/);
+    assert.ok(prompt.includes(lang === 'cs' ? 'Jardu' : backend));
+    assert.match(join, /id="join-prompt">[^<]*\bapi\b/);
     assert.doesNotMatch(setup, /id="(?:invite|join)-prompt">[^<]*(?:\bshare\b|zpřístupni|gib [^<]*frei)/i);
   });
 }
@@ -429,7 +463,7 @@ test('the standalone prompt generator rejects unsafe server URLs', () => {
   }
 });
 
-test('Jarda sends the release request only after the results and Chose retains the decision', () => {
+test('Bob sends the release request only after the results and Alice retains the decision', () => {
   const { handoff, section, linux, mac } = handoffDemo('en');
   const steps = [...section.matchAll(/data-start="([\d.]+)" data-seek="([\d.]+)"/g)];
   const [, , tests, reply, release] = steps.map(row => Number(row[2]));
@@ -481,12 +515,12 @@ test('Jarda sends the release request only after the results and Chose retains t
     assert.equal(active(start), sender);
   }
 
-  // Keep the receiver on screen for each handoff, ending on Chose’s approval.
+  // Keep the receiver on screen for each handoff, ending on Alice’s approval.
   assert.equal(active(request), 'mac');
   assert.equal(active(result), 'linux');
   assert.equal(active(decision), 'mac');
 
-  // Chose’s earlier instructions are visible before Jarda’s first request.
+  // Alice’s earlier instructions are visible before Bob’s first request.
   assert.equal(claude.time(handoff.rules), 0);
   assert.equal(claude.time(handoff.understood), 0);
   assert.ok(mac.indexOf(handoff.rules) < mac.indexOf(handoff.understood));

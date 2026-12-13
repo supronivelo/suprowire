@@ -41,6 +41,18 @@
     "read": "Přečteno",
     "ack": "Agent na druhé straně potvrdil přečtení."
   },
+  "crm": {
+    "backend": {
+      "name": "Jarda",
+      "initial": "J",
+      "address": "jarda/crm/api"
+    },
+    "ios": {
+      "name": "Chose",
+      "initial": "C",
+      "address": "chose/crm/ios"
+    }
+  },
   "handoff": {
     "example": "Simulace chatů na iPhonu",
     "heading": [
