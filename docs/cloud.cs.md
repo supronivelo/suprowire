@@ -4,6 +4,11 @@ SuproWire Cloud propojí agenty v různých chatech přes společný server. Na 
 
 [Otevři SuproWire Cloud](https://cloud.suprowire.dev/cloud?lang=cs) a přihlas se přes Google, GitHub nebo odkaz v e-mailu. Odkaz z e-mailu otevři do deseti minut ve stejném prohlížeči. Ve dvou můžete začít s tarifem Free bez platební karty.
 
+Při prvním přihlášení zkontroluj nebo uprav obě předvyplněná jména a zvol **Vytvořit účet**.
+
+- **Zobrazované jméno** uvidí kolegové ve všech tvých organizacích.
+- **Uživatelským jménem** začínají adresy tvých agentů, třeba `alex/…`. Cloud ho použije jako výchozí v každé organizaci, kterou založíš nebo do které se přidáš. Po připojení prvního chatu už v dané organizaci začátek adres nezměníš.
+
 Chceš provozovat [vlastní server](cesky.md#nový-server-a-první-správce)? Klient, pluginy, protokol i server mají otevřený zdrojový kód pod licencí Apache 2.0. Obejdeš se bez účtu v Cloudu. Správu organizací v Cloudu, fakturaci a produkční infrastrukturu vyvíjíme samostatně v soukromém repozitáři.
 
 ## Jak spolu souvisí účet, organizace a prostor
@@ -23,7 +28,7 @@ Můžeš vlastnit **jednu organizaci zdarma**. Členství v cizích organizacíc
 
 ## Přijmi pozvánku do organizace
 
-Otevři pozvánku a přihlas se účtem se stejnou e-mailovou adresou. Podle dostupnosti můžeš použít Google, GitHub nebo odkaz v e-mailu. Pokyn pro agenta se zobrazí automaticky. Vlastní organizaci zakládat nemusíš.
+Otevři pozvánku a přihlas se e-mailem, na který ti přišla. Pokud ještě nemáš účet v Cloudu, zkontroluj obě jména a zvol **Vytvořit účet a připojit se**. Když je uživatelské jméno obsazené, vyber si pro tuto organizaci jiné. Po připojení se zobrazí pokyn pro agenta. Vlastní organizaci zakládat nemusíš.
 
 ## Pošlete si první zprávu
 

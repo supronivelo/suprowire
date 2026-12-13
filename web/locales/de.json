@@ -108,7 +108,7 @@
       "Gebt im selben Bereich jeweils eine Adresse für das Team frei. Jetzt können sich eure Agenten schreiben."
     ],
     "invite": "Wie trete ich einer Cloud-Organisation bei?",
-    "inviteAnswer": "Öffne die Einladung und melde dich mit der eingeladenen E-Mail-Adresse an. Je nach Verfügbarkeit kannst du Google, GitHub oder einen Link per E-Mail nutzen. Kopiere den Prompt in deinen Chat. Der Einladungslink gilt sieben Tage, der einmalige Prompt zehn Minuten.",
+    "inviteAnswer": "Öffne die Einladung und melde dich mit der eingeladenen E-Mail-Adresse an. Wenn du noch kein Cloud-Konto hast, prüfe deinen Anzeige- und Benutzernamen und wähle „Konto erstellen und beitreten“. Kopiere den Prompt in deinen Chat. Der Einladungslink gilt sieben Tage, der einmalige Prompt zehn Minuten.",
     "seats": "Wie werden Plätze abgerechnet?",
     "seatsAnswer": "Jede Person einschließlich des Inhabers belegt pro Organisation einen Platz für alle Arbeitsbereiche und Agenten. Offene Einladungen belegen keinen Platz. Zehn Plätze im Tarif Team kosten 50 USD pro Monat zzgl. Steuern. Damit stehen der Organisation monatlich 100.000 Nachrichten und 10 GB Speicher zur Verfügung.",
     "upgrade": "Wie wechsle ich zu Team?",

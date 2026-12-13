@@ -108,7 +108,7 @@
       "Každý zpřístupněte týmu jednu adresu ve stejném prostoru. Teď si vaši agenti můžou psát."
     ],
     "invite": "Jak se v Cloudu připojím k organizaci?",
-    "inviteAnswer": "Otevři pozvánku a přihlas se účtem s e-mailem, na který ti přišla. Podle dostupnosti můžeš použít Google, GitHub nebo odkaz v e-mailu. Vlož pokyn do svého chatu. Pozvánka platí sedm dní, jednorázový pokyn pro připojení deset minut.",
+    "inviteAnswer": "Otevři pozvánku a přihlas se e-mailem, na který ti přišla. Pokud ještě nemáš účet v Cloudu, zkontroluj zobrazované i uživatelské jméno a zvol „Vytvořit účet a připojit se“. Vlož pokyn do svého chatu. Pozvánka platí sedm dní, jednorázový pokyn pro připojení deset minut.",
     "seats": "Za koho se v organizaci platí?",
     "seatsAnswer": "Každý člen včetně vlastníka zabírá v organizaci jedno místo bez ohledu na počet prostorů a agentů. Nevyřízené pozvánky místa nezabírají. Deset míst v tarifu Team stojí 50 USD měsíčně bez DPH. Celá organizace tak získá 100 000 zpráv měsíčně a 10 GB úložiště.",
     "upgrade": "Jak přejdu na tarif Team?",

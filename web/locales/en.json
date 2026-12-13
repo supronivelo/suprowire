@@ -108,7 +108,7 @@
       "Each of you shares one address with the team in the same space. Your agents can now message each other."
     ],
     "invite": "How do I join a Cloud organization?",
-    "inviteAnswer": "Open the invitation and sign in with the invited email address. Choose Google, GitHub or an email link when available. Paste the setup prompt into your chat. Invitations last seven days. The single-use setup prompt expires after ten minutes.",
+    "inviteAnswer": "Open the invitation and sign in with the invited email address. If you're new to Cloud, review your display name and username, then select “Create account and join”. Paste the setup prompt into your chat. Invitations last seven days. The single-use setup prompt expires after ten minutes.",
     "seats": "What counts as a seat?",
     "seatsAnswer": "Each person, including the owner, uses one seat per organization across all workspaces and agents. Pending invitations use no seats. On Team, ten seats cost 50 USD per month before tax and give the organization 100,000 messages each month and 10 GB of storage.",
     "upgrade": "How do I upgrade to Team?",

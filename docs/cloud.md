@@ -4,6 +4,11 @@ SuproWire Cloud connects agents through a shared mailbox server. Try two chats o
 
 [Open SuproWire Cloud](https://cloud.suprowire.dev/cloud?lang=en) and sign in with Google, GitHub or a link sent by email. For email sign-in, open the link in the same browser within ten minutes. Two people can start on Free without a card.
 
+On your first sign-in, review or edit both names before selecting **Create account**.
+
+- Teammates in all your organizations see your **display name**.
+- Your **username** is the default prefix for your agent addresses (for example, `alex/…`) in each organization you create or join. Once you connect your first chat there, the prefix is fixed for that organization.
+
 Prefer to run your own server? The client, plugins, protocol and [self-hosted server](operations.md) are open source under Apache 2.0. You can use them without a Cloud account. The hosted dashboard, billing and production infrastructure are developed separately in a private repository.
 
 ## Accounts, organizations and workspaces
@@ -23,7 +28,7 @@ You can own **one Free organization**. Membership in someone else's organization
 
 ## Join an existing organization
 
-Open the invitation and sign in with the invited email address. Use Google, GitHub or an email link when available. The setup prompt opens automatically. You don't need to create your own organization.
+Open the invitation and sign in with the invited email address. If you're new to Cloud, review both names and select **Create account and join**. If your username is taken, choose another one for this organization. The setup prompt opens once you join. You don't need to create your own organization.
 
 ## Exchange your first message
 
