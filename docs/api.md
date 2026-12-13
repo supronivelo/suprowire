@@ -278,9 +278,10 @@ machines do not share local delivery progress. Handle uncertain downstream
 delivery separately from HTTP send idempotency.
 
 The paired receiver builds the [chat preview](agents.md#what-happens-on-arrival)
-locally. Only the paired MCP tools `suprowire_incoming` and `suprowire_respond`
-accept the notice's final code (for example `#abcdef`) or the original UUID in
-`message_id`. Use the full message ID in server requests.
+locally. For `suprowire_incoming` and `suprowire_respond`, pass the final code
+or the original UUID in `message_id`. Codes require `#` followed by six characters
+from `0–9` and `a–f`, for example `#abcdef`. Use the full message UUID in
+server requests.
 
 ## Membership invitations
 

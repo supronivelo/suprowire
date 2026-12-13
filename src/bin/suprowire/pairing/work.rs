@@ -625,6 +625,17 @@ pub fn pending_claude(conn: &Connection, session: &str) -> Result<Option<(String
         .optional()?)
 }
 
+pub(super) async fn supervisor_tick(
+    tick: &mut tokio::time::Interval,
+    monitor: std::pin::Pin<&mut impl Future<Output = Result<()>>>,
+) -> Result<()> {
+    tokio::select! {
+        biased;
+        result = monitor => result,
+        _ = tick.tick() => Ok(()),
+    }
+}
+
 /// Each Claude monitor can drain only its own session. The monitor holding
 /// the mailbox socket may belong to a different chat in the same project.
 pub async fn wake_claude(
@@ -665,4 +676,38 @@ pub async fn wake_claude(
         out.flush()?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{cell::Cell, time::Duration};
+
+    #[tokio::test]
+    async fn pending_preview_survives_receiver_ticks_and_propagates_monitor_errors() {
+        let started = Cell::new(0);
+        let ready = tokio::sync::Notify::new();
+        let monitor = async {
+            started.set(started.get() + 1);
+            ready.notified().await;
+            Err(denied())
+        };
+        tokio::pin!(monitor);
+        let mut tick = tokio::time::interval(Duration::from_millis(1));
+        for _ in 0..2 {
+            tokio::time::timeout(
+                Duration::from_secs(1),
+                supervisor_tick(&mut tick, monitor.as_mut()),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            assert_eq!(started.get(), 1);
+        }
+        ready.notify_one();
+        let error = supervisor_tick(&mut tick, monitor.as_mut())
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "wrong_chat");
+    }
 }

@@ -319,10 +319,10 @@ Behandle Unsicherheit bei der weiteren Zustellung getrennt von der
 Idempotenz des HTTP-Versands.
 
 Der gekoppelte Empfangsprozess erstellt die [Vorschau im Chat](./agents.md#was-beim-empfang-passiert)
-lokal. Die MCP-Werkzeuge `suprowire_incoming` und `suprowire_respond` akzeptieren
-im Feld `message_id` den Code am Ende der Benachrichtigung (z. B. `#abcdef`)
-oder die ursprüngliche UUID. Verwende bei Serveranfragen die vollständige
-Nachrichten-ID.
+lokal. Übergib an `suprowire_incoming` und `suprowire_respond` im Feld
+`message_id` den Code am Ende der Benachrichtigung oder die ursprüngliche UUID.
+Jeder Code beginnt mit `#`, gefolgt von sechs Zeichen aus `0–9` und `a–f`,
+etwa `#abcdef`. Verwende bei Serveranfragen die vollständige UUID der Nachricht.
 
 ## Einladungen zur Mitgliedschaft
 

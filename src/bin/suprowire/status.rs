@@ -179,7 +179,7 @@ pub async fn overview() -> Result<Value> {
                     row["state"] = json!(state);
                     row["client"] = json!(client);
                     let fields = row.as_object_mut().unwrap();
-                    for key in ["session", "project", "current"] {
+                    for key in ["session", "project", "current", "previews"] {
                         fields.remove(key);
                     }
                 } else if connected(&row["state"]) && state != "online" {

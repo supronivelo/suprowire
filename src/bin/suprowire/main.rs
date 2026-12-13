@@ -285,10 +285,10 @@ enum Command {
         #[arg(long)]
         client: Option<Host>,
     },
-    /// Show or hide quoted previews of future messages in this chat.
+    /// Check the preview preference for this chat, or change it with on or off.
     Previews {
         #[arg(value_parser = ["on", "off"])]
-        mode: String,
+        mode: Option<String>,
         #[arg(long)]
         client: Option<Host>,
     },
@@ -393,7 +393,9 @@ async fn run(cli: Cli) -> Result<()> {
         Pause(opts) => opts.run()?,
         Resume { client } => pairing::set_pause(Host::detect(client)?, None)?,
         Disconnect { client } => pairing::disconnect(Host::detect(client)?).await?,
-        Previews { mode, client } => pairing::notice::set(Host::detect(client)?, mode == "on")?,
+        Previews { mode, client } => {
+            pairing::notice::preferences(Host::detect(client)?, mode.map(|v| v == "on"))?
+        }
         Incoming { message_id } => {
             let (binding, mid) = pairing::work::notice(Host::detect(None)?, None, &message_id)?;
             pairing::handle(&binding, &mid, pairing::Action::Read).await?

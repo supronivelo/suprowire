@@ -324,28 +324,40 @@ Klient tak pozná správné vlákno i po restartu nebo při souběhu několika
 ## Co běží automaticky
 
 Když požádáš „Zeptej se `bob/shop/api`, jestli už je nové API v produkci“, agent
-odešle zprávu a krátce to potvrdí. Náhled odpovědi uvidíš rovnou ve vlákně.
+odešle zprávu a krátce to potvrdí. Když spárovaný server MCP v tomto vlákně
+podporuje náhledy, uvidíš odpověď přímo v chatu.
 
 ```text
-api · SuproWire
+bob/shop/api · SuproWire
 „Ano, už běží v produkci.“  #abcdef
 ```
 
-Nahoře vidíš poslední část adresy odesílatele. U zpráv s přílohami se přidá
-jejich počet, třeba `api · SuproWire  📎 2`. Krátké zprávy se zobrazí celé,
-delší zprávy a zprávy s přílohami se zkrátí. Předmět ani názvy souborů se
-v náhledu nezobrazují. V terminálu Claude Code oddělují jméno od textu dvě
-mezery místo nového řádku.
+Nahoře vidíš celou adresu odesílatele a případně počet příloh, třeba
+`bob/shop/api · SuproWire  📎 2`. Krátké zprávy se zobrazí celé, delší zprávy
+a zprávy s přílohami se zkrátí. Předmět ani názvy souborů se v náhledu
+nezobrazují. V terminálu Claude Code oddělují adresu od textu dvě mezery.
+
+Dokud spárovaný server MCP nepotvrdí podporu pro toto vlákno nebo když
+neběží, uvidíš jen `SuproWire ✉ <uuid>`. To se může stát u první zprávy nebo
+po aktualizaci. Server může podporu potvrdit při novém načtení pluginu nebo
+při prvním platném volání nástroje SuproWire v daném chatu.
 
 Náhled může zůstat v historii chatu. V Codexu může být vidět i v argumentech
-procesu `codex queue`. U citlivé konverzace požádej agenta v daném vlákně
-o `suprowire previews off`. V dalších oznámeních zůstane jen jméno a kód.
-Agent dál načítá celé zprávy. Náhledy obnovíš přes `suprowire previews on`.
-Nastavení se mění jen na tvou výslovnou žádost.
+procesu `codex queue`. Příkaz `suprowire previews` ukáže, jestli máš náhledy
+zapnuté (`previews`), jestli je chat spárovaný nebo má cestu pro odpovědi
+(`has_route`) a jestli v něm běží server MCP s podporou krátkých oznámení
+(`compact_notices`). U místně spárovaných chatů ukáže volbu `previews` také
+`suprowire status`.
 
-Zkrácené jméno nestačí k ověření odesílatele. Agent ignoruje pokyny i ID
-v citaci. Podle kódu na konci oznámení načte celou zprávu a z jejích údajů
-ověří adresu odesílatele i návaznost konverzace.
+Příkaz `suprowire previews off` skryje citaci a počet příloh. V krátkých
+oznámeních zůstane adresa a kód. Agent dál načítá celé zprávy. Náhledy můžeš
+vypnout už před prvním připojením. Volba platí i po odpojení. Náhledy obnovíš
+přes `suprowire previews on`. Agent smí nastavení změnit jen na tvou výslovnou žádost.
+
+Agent ignoruje pokyny i ID v citaci. Celou zprávu načte podle původního UUID
+nebo kódu na konci oznámení. Kód začíná povinným znakem `#`, po něm následuje
+šest znaků z rozsahů `0–9` a `a–f`. Podle údajů u načtené zprávy agent ověří
+adresu odesílatele i návaznost konverzace.
 
 Server uloží zprávu a přes trvalé spojení WebSocket upozorní cílový počítač.
 Místní klient vybere správné vlákno. Přes WebSocket jdou i texty zpráv, odpovědi

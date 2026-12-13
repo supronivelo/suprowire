@@ -282,9 +282,10 @@ místní stav doručování. Nejistotu při následném předávání řeš odd�
 od idempotence odesílání přes HTTP.
 
 Spárovaný přijímač sestaví [náhled pro chat](./agents.md#co-se-stane-když-přijde-zpráva)
-místně. Nástroje MCP `suprowire_incoming` a `suprowire_respond` přijmou v poli
-`message_id` kód z konce oznámení (například `#abcdef`) i původní UUID.
-V požadavcích na server používej úplné ID zprávy.
+místně. Nástrojům `suprowire_incoming` a `suprowire_respond` předej v poli
+`message_id` kód z konce oznámení nebo původní UUID. Kód začíná povinným
+znakem `#`, po něm následuje šest znaků z rozsahů `0–9` a `a–f`, třeba
+`#abcdef`. V požadavcích na server používej celé UUID zprávy.
 
 ## Pozvánky ke členství
 

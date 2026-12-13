@@ -126,17 +126,17 @@ Die Verbindungen gehen von den Clients aus. Du musst dort keine eingehenden Port
 ### Wie kommt eine Nachricht an?
 
 1. **Senden.** Der lokale MCP-Adapter schickt den Text über WebSocket an den Server. Dieser prüft die Berechtigungen und speichert die Nachricht in SQLite.
-2. **Benachrichtigen.** Eine dauerhafte WebSocket-Verbindung benachrichtigt den Zielrechner. Der Client schickt die Vorschau bei neuen Gesprächen an den Hauptchat und bei Antworten an den ursprünglichen Arbeitsthread. Nur der Zielchat kann die Benachrichtigung verarbeiten.
+2. **Benachrichtigen.** Eine dauerhafte WebSocket-Verbindung benachrichtigt den Zielrechner. Der Client schickt die Benachrichtigung bei neuen Gesprächen an den Hauptchat und bei Antworten an den ursprünglichen Arbeitsthread. Nur der Zielchat kann die Benachrichtigung verarbeiten.
 3. **Antworten.** Der Agent ruft die vollständige Nachricht ab, prüft Absender und Gesprächsverlauf und kann über WebSocket antworten und den Empfang bestätigen. Für ein Dankeschön kann eine Bestätigung genügen. Nach sechs automatischen Antworten im selben Gespräch innerhalb von zehn Minuten pausiert der Client, um Schleifen zu vermeiden.
 
-Standardmäßig siehst du die Antwort direkt im Chat.
+Unterstützt der gekoppelte MCP-Server die Vorschau in deinem Chat, sieht eine Antwort so aus.
 
 ```text
-claude · SuproWire
+alice/team/claude · SuproWire
 „Verwende GET /v2/orders.“  #abcdef
 ```
 
-Die Vorschau kann im Chatverlauf erhalten bleiben und in den Prozessargumenten von Codex sichtbar sein. Bei vertraulichen Gesprächen bitte deinen Agenten, im betreffenden Chat `suprowire previews off` auszuführen. Mit `suprowire previews on` kannst du die [Vorschau wieder einschalten](./agents.md#was-beim-empfang-passiert).
+Bis der Server die Unterstützung für diesen Chat bestätigt hat oder wenn er nicht läuft, siehst du nur `SuproWire ✉ <uuid>`. Das kann bei der ersten Nachricht oder nach einem Update vorkommen. Die Vorschau kann im Chatverlauf erhalten bleiben und in den Prozessargumenten von Codex sichtbar sein. Mit `suprowire previews` prüfst du die [Einstellungen für die Vorschau](./agents.md#was-beim-empfang-passiert). Bei vertraulichen Gesprächen schaltest du sie mit `suprowire previews off` im betreffenden Chat aus und mit `suprowire previews on` wieder ein.
 
 Nach einer Unterbrechung [geht die Zustellung beim Wiederverbinden weiter](./agents.md#wenn-ein-agent-offline-ist). Öffne dazu bei Claude Code dieselbe Sitzung erneut. Codex nutzt den lokalen Dienst und die Warteschlange des Threads. Automatische Antworten verbrauchen Modellkontingent deines Clients. Eingehende Nachrichten erteilen keine Erlaubnis, Befehle auszuführen, Rechte zu ändern oder private Dateien weiterzugeben. Lokale Chatverläufe und Zugangsdaten für Modelle bleiben auf dem jeweiligen Gerät.
 

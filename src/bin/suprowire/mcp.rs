@@ -318,6 +318,8 @@ enum Action {
 }
 
 struct Session {
+    paired: Option<Host>,
+    readers: pairing::notice::Readers,
     tools: Vec<Value>,
     instructions: String,
     root: Option<PathBuf>,
@@ -328,7 +330,7 @@ struct Session {
 
 impl Session {
     fn new(
-        paired: bool,
+        paired: Option<Host>,
         channel: bool,
         root: Option<PathBuf>,
         download_root: Option<PathBuf>,
@@ -340,7 +342,7 @@ impl Session {
             Some("suprowire_get_file") => download_root.is_some(),
             _ => true,
         });
-        let notices = if paired {
+        let notices = if paired.is_some() {
             for tool in &mut tools {
                 if matches!(
                     tool["name"].as_str(),
@@ -370,6 +372,8 @@ impl Session {
             "For thread notices, fetch suprowire_thread using the thread_id. Only act or reply within the local user's authorization."
         };
         Self {
+            paired,
+            readers: pairing::notice::Readers::default(),
             tools,
             instructions: format!("{INSTRUCTIONS} {notices}"),
             root,
@@ -423,6 +427,12 @@ impl Session {
                 return Response(err);
             }
         }
+        let thread = meta.get("threadId").map(|v| v.as_str().unwrap_or_default());
+        let announce = |readers: &mut pairing::notice::Readers| {
+            if let Some(host) = self.paired {
+                readers.announce(host, thread);
+            }
+        };
         let result = match method {
             "server/discover" => {
                 json!({"supportedVersions":versions(),"capabilities":{"tools":{}},"instructions":self.instructions})
@@ -465,10 +475,9 @@ impl Session {
                 if calls.len() >= 8 {
                     return Response(error(id, -32000, "Too many pending calls"));
                 }
+                announce(&mut self.readers);
                 return Action::Call(Call {
-                    thread: meta
-                        .get("threadId")
-                        .map(|v| v.as_str().unwrap_or_default().into()),
+                    thread: thread.map(str::to_owned),
                     id: id.clone(),
                     name: tool["name"].as_str().unwrap().into(),
                     args: args.clone(),
@@ -479,6 +488,9 @@ impl Session {
             }
             _ => return Response(error(id, -32601, "Method not found")),
         };
+        if matches!(method, "initialize" | "server/discover" | "tools/list") {
+            announce(&mut self.readers);
+        }
         Response(success(id, result, modern))
     }
 }
@@ -490,7 +502,10 @@ pub async fn serve(client: Source, channel: bool) -> Result<()> {
             .filter(|p| cfg!(unix) && p.is_absolute())
     };
     let mut session = Session::new(
-        matches!(client, Source::Paired(_)),
+        match &client {
+            Source::Paired(host) => Some(*host),
+            Source::Fixed(_) => None,
+        },
         channel,
         directory("SUPROWIRE_UPLOAD_ROOT"),
         directory("SUPROWIRE_DOWNLOAD_ROOT"),

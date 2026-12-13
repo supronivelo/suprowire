@@ -93,7 +93,7 @@ test('Desktop resumes when a turn completes during the blocked report', async ()
       run([, , flag]) {
         calls.push(flag)
         if (flag === '--blocked') return blocked.promise
-        const notice = { prompt: 'review · SuproWire  📎 2\n„Two comments.“  #abcdef', generation: 'gen', message_id: 'test' }
+        const notice = { prompt: 'alice/team/review · SuproWire  📎 2\n„Two comments.“  #abcdef', generation: 'gen', message_id: 'test' }
         return { exitCode: 0, stdout: JSON.stringify(flag === '--accepted' ? null : notice) }
       },
     },
@@ -149,7 +149,7 @@ test('Desktop verifies the session without a prompt and never confirms altered o
         run([, command, flag]) {
           calls.push([command, flag])
           return { exitCode: 0, stdout: JSON.stringify(mode === 'empty' || flag === '--blocked'
-            ? null : { prompt: 'review · SuproWire  📎 2\n„Two comments.“  #abcdef', generation: 'gen', message_id: 'test' }) }
+            ? null : { prompt: 'alice/team/review · SuproWire  📎 2\n„Two comments.“  #abcdef', generation: 'gen', message_id: 'test' }) }
         },
       },
       prompt: mode === 'missing' ? undefined : {

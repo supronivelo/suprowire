@@ -109,7 +109,7 @@ fn db() -> Result<Connection> {
         ("chat_state", include_str!("chat.sql")),
         ("send_sources", include_str!("pairing/work.sql")),
         ("forget_work_projects", include_str!("pairing/projects.sql")),
-        ("notice_refs", include_str!("pairing/notice.sql")),
+        ("notice_cursor", include_str!("pairing/notice.sql")),
     ] {
         if !conn
             .prepare_cached("SELECT 1 FROM sqlite_schema WHERE name=?")?
@@ -802,7 +802,8 @@ pub fn status() -> Result<Value> {
     let conn = db()?;
     let mut stmt = conn.prepare(
         "SELECT project,host,session,visibility,namespace,agent,origin,state,agent_id,
-        CASE WHEN paused_until>unixepoch() THEN strftime('%Y-%m-%dT%H:%M:%SZ',paused_until,'unixepoch') END,route,generation,generation IN work_senders
+        CASE WHEN paused_until>unixepoch() THEN strftime('%Y-%m-%dT%H:%M:%SZ',paused_until,'unixepoch') END,route,generation,generation IN work_senders,
+        NOT EXISTS(SELECT 1 FROM hidden_previews h WHERE h.host=bindings.host AND h.session=bindings.session)
         FROM bindings LEFT JOIN chat_state USING(generation) ORDER BY namespace,project,host,agent",
     )?;
     let dir = receiver::state_dir(None)?;
@@ -850,6 +851,9 @@ pub fn status() -> Result<Value> {
         let mut item = json!({"project":short,"client":host,"session":session,
            "visibility":row.get::<_,Option<String>>(3)?,"namespace":row.get::<_,String>(4)?,"agent":agent,
            "server":server,"state":state,"current":here,"agent_id":agent_id,"route":route.as_deref().unwrap_or("unverified")});
+        if session.is_some() {
+            item["previews"] = json!(row.get::<_, bool>(13)?);
+        }
         if state == "paused" {
             item["paused_until"] = json!(until);
         }
@@ -1789,13 +1793,24 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
         HashMap::new();
     let mut reports: HashMap<String, JoinHandle<()>> = HashMap::new();
     let mut queues: HashMap<String, JoinHandle<()>> = HashMap::new();
-    let mut tick = interval(Duration::from_secs(1));
-    let mut signalled = None;
-    loop {
-        tick.tick().await;
-        if let Some(session) = session.as_deref() {
+    // Keep a single ordered monitor alive across receiver ticks. Fetching a
+    // preview must neither delay socket changes nor restart on each tick.
+    let monitor = async {
+        let Some(session) = session.as_deref() else {
+            return std::future::pending().await;
+        };
+        let mut signalled = None;
+        let mut poll = interval(Duration::from_secs(1));
+        poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            poll.tick().await;
             work::wake_claude(&conn, session, desktop, &mut signalled).await?;
         }
+    };
+    tokio::pin!(monitor);
+    let mut tick = interval(Duration::from_secs(1));
+    loop {
+        work::supervisor_tick(&mut tick, monitor.as_mut()).await?;
         let mut stmt = conn.prepare_cached(&format!(
             "{SELECT_ALL} WHERE generation IN active_receivers AND
              ((host=?1 AND (?2 IS NULL OR session=?2)) OR

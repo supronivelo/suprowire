@@ -3,21 +3,83 @@
 use super::{Action, Binding, Host, db, handle, stopped, work};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::{Value, json};
-use std::time::Duration;
-use suprowire::{Address, Error, Result, canonical_id};
-use uuid::Uuid;
+use std::{
+    collections::VecDeque,
+    fs::{File, TryLockError},
+    path::{Path, PathBuf},
+    time::Duration,
+};
+use suprowire::{Address, Error, Result, canonical_id, files};
 
-pub fn set(host: Host, enabled: bool) -> Result<Value> {
+fn reader_path(dir: &Path, host: Host, session: &str) -> PathBuf {
+    dir.join(format!("notices-v1-{}-{session}.lock", host.key()))
+}
+
+// Updates restart receivers but not open MCP servers. Advertise the paired
+// tools only while a compatible server is alive for this exact chat. One
+// Codex process can serve multiple threads. Bound its open descriptors.
+#[derive(Default)]
+pub struct Readers(VecDeque<(String, File)>);
+
+impl Readers {
+    pub fn announce(&mut self, host: Host, thread: Option<&str>) {
+        let Ok(session) = host.session(if host == Host::Codex { thread } else { None }) else {
+            return;
+        };
+        if let Some(i) = self.0.iter().position(|(id, _)| id == &session) {
+            self.0.swap(0, i);
+            return;
+        }
+        let Ok(dir) = crate::receiver::state_dir(None) else {
+            return;
+        };
+        if let Ok(file) = files::receiver_file(&reader_path(&dir, host, &session))
+            && file.try_lock_shared().is_ok()
+        {
+            if self.0.len() >= 128 {
+                self.0.pop_back();
+            }
+            self.0.push_front((session, file));
+        }
+    }
+}
+
+// Probe only inside an IMMEDIATE transaction. Two concurrent probes must
+// never mistake each other's exclusive lock for a live reader.
+fn compact(dir: &Path, host: Host, session: &str) -> bool {
+    if !canonical_id(session) {
+        return false;
+    }
+    let path = reader_path(dir, host, session);
+    path.exists()
+        && files::receiver_file(&path)
+            .is_ok_and(|f| matches!(f.try_lock(), Err(TryLockError::WouldBlock)))
+}
+
+pub fn preferences(host: Host, enabled: Option<bool>) -> Result<Value> {
     let session = host.session(None)?;
-    db()?.execute(
-        if enabled {
-            "DELETE FROM hidden_previews WHERE host=? AND session=?"
-        } else {
-            "INSERT OR IGNORE INTO hidden_previews(host,session) VALUES(?,?)"
-        },
-        params![host.key(), session],
+    let mut conn = db()?;
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    // Allow hiding previews before pairing or sending a first message.
+    if let Some(enabled) = enabled {
+        tx.execute(
+            if enabled {
+                "DELETE FROM hidden_previews WHERE host=? AND session=?"
+            } else {
+                "INSERT OR IGNORE INTO hidden_previews(host,session) VALUES(?,?)"
+            },
+            params![host.key(), session],
+        )?;
+    }
+    let (previews, routed): (bool, bool) = tx.query_row(
+        "SELECT NOT EXISTS(SELECT 1 FROM hidden_previews WHERE host=?1 AND session=?2),
+            EXISTS(SELECT 1 FROM bindings WHERE host=?1 AND session=?2 AND generation IN active_receivers
+            UNION ALL SELECT 1 FROM work_routes WHERE host=?1 AND session=?2 AND generation IN active_receivers)",
+        params![host.key(), session], |r| Ok((r.get(0)?, r.get(1)?))
     )?;
-    Ok(json!({"previews":enabled}))
+    let supported = compact(&crate::receiver::state_dir(None)?, host, &session);
+    tx.commit()?;
+    Ok(json!({"previews":previews, "has_route":routed, "compact_notices":supported}))
 }
 
 // The write transaction serializes allocation, including retries of a pending handoff.
@@ -35,8 +97,20 @@ fn reference(conn: &Connection, generation: &str, mid: &str) -> Result<String> {
     {
         return Ok(format!("#{tag}"));
     }
-    let mut tag = mid[..6].to_owned();
+    // Skip any codes reserved by a previous preview build. Limit work per
+    // transaction even on an installation with many old codes.
     for _ in 0..16 {
+        let Some(tag) = conn
+            .query_row(
+                "UPDATE notice_cursor SET issued=issued+1 WHERE issued<16777215
+             RETURNING printf('%06x',issued)",
+                [],
+                |r| r.get::<_, String>(0),
+            )
+            .optional()?
+        else {
+            break;
+        };
         if conn.execute(
             "INSERT INTO notice_refs(tag,generation,mid) VALUES(?,?,?) ON CONFLICT(tag) DO NOTHING",
             params![tag, generation, mid],
@@ -44,7 +118,10 @@ fn reference(conn: &Connection, generation: &str, mid: &str) -> Result<String> {
         {
             return Ok(format!("#{tag}"));
         }
-        tag = Uuid::new_v4().simple().to_string()[..6].to_owned();
+        conn.execute(
+            "DELETE FROM notice_refs WHERE tag=? AND generation IS NULL",
+            [&tag],
+        )?;
     }
     // A full reference is still usable even if the local short-code space fills up.
     Ok(mid.to_owned())
@@ -63,7 +140,9 @@ pub(super) fn lookup(
             id,
         )
     } else {
-        let tag = id.strip_prefix('#').unwrap_or(id);
+        let tag = id
+            .strip_prefix('#')
+            .ok_or_else(|| Error::invalid("message ID"))?;
         if tag.len() != 6 || !tag.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f')) {
             return Err(Error::invalid("message ID"));
         }
@@ -80,19 +159,41 @@ pub(super) fn lookup(
         .optional()?)
 }
 
+// Strip hidden payloads, bidi overrides and blank fillers. Keep individual
+// joiners in common emoji and writing systems that use them for shaping.
+fn hidden(c: char, before: &str, after: &str) -> bool {
+    let prev = || before.chars().next_back().unwrap_or(' ');
+    let next = || after.chars().next().unwrap_or(' ');
+    let emoji = |ch| matches!(ch, '\u{2600}'..='\u{27bf}' | '\u{1f000}'..='\u{1faff}');
+    let shaping = |ch| matches!(ch, '\u{0600}'..='\u{0dff}');
+    match c {
+        '\u{fe0f}' => !emoji(prev()),
+        '\u{200d}' if (emoji(prev()) || prev() == '\u{fe0f}') && emoji(next()) => false,
+        '\u{200c}' | '\u{200d}' => !(shaping(prev()) && shaping(next())),
+        _ => {
+            c.is_control()
+                || matches!(c,
+                    '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}'..='\u{1160}' | '\u{17b4}'..='\u{17b5}'
+                    | '\u{180b}'..='\u{180f}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}'
+                    | '\u{2060}'..='\u{206f}' | '\u{2800}' | '\u{3164}' | '\u{fe00}'..='\u{fe0e}'
+                    | '\u{feff}' | '\u{ffa0}' | '\u{fff0}'..='\u{fffb}' | '\u{13430}'..='\u{13440}'
+                    | '\u{1bca0}'..='\u{1bca3}' | '\u{1d173}'..='\u{1d17a}' | '\u{e0000}'..='\u{e0fff}'
+                )
+        }
+    }
+}
+
 fn excerpt(body: &str, limit: usize) -> String {
     let mut text = String::new();
     let mut space = false;
     let mut remaining = limit;
-    for c in body.chars() {
+    let mut chars = body.chars();
+    while let Some(c) = chars.next() {
         if c.is_whitespace() {
             space = !text.is_empty();
             continue;
         }
-        if c.is_control()
-            || matches!(c, '\u{ad}' | '\u{61c}' | '\u{200b}'..='\u{200f}'
-            | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
-        {
+        if hidden(c, if space { "" } else { &text }, chars.as_str()) {
             continue;
         }
         if remaining <= usize::from(space) {
@@ -113,8 +214,8 @@ fn excerpt(body: &str, limit: usize) -> String {
         }
         // Keep the quote boundary and the final routing token unambiguous.
         text.push(match c {
-            '„' | '“' | '”' => '"',
-            '#' => '＃',
+            '“'..='‟' | '＂' | '〝'..='〟' | '❝' | '❞' | '«' | '»' => '"',
+            '#' | '＃' | '﹟' | '♯' => '№',
             '✉' => '✧',
             '`' => '′',
             '<' => '‹',
@@ -131,7 +232,7 @@ fn format_notice(item: Option<&Value>, enabled: bool, multiline: bool, code: &st
     else {
         return format!("SuproWire  {code}");
     };
-    let mut output = format!("{} · SuproWire", sender.agent);
+    let mut output = format!("{sender} · SuproWire");
     if enabled {
         let count = item["attachments"].as_array().map_or(0, Vec::len);
         if count > 0 {
@@ -166,6 +267,7 @@ impl Delivery<'_> {
     fn render(
         &self,
         conn: &mut Connection,
+        dir: &Path,
         item: Option<&Value>,
         multiline: bool,
         queued: bool,
@@ -189,6 +291,12 @@ impl Delivery<'_> {
         else {
             return Ok(None);
         };
+        if !canonical_id(self.mid) {
+            return Err(Error::invalid("message ID"));
+        }
+        if !compact(dir, self.host, self.session) {
+            return Ok(Some(format!("SuproWire ✉ {}", self.mid)));
+        }
         let code = reference(&tx, self.generation, self.mid)?;
         tx.commit()?;
         Ok(Some(format_notice(item, enabled, multiline, &code)))
@@ -203,7 +311,13 @@ pub fn direct(binding: &Binding, mid: &str, item: &Value) -> Result<String> {
         session: &binding.session,
     };
     delivery
-        .render(&mut db()?, Some(item), binding.host == Host::Codex, false)?
+        .render(
+            &mut db()?,
+            &crate::receiver::state_dir(None)?,
+            Some(item),
+            binding.host == Host::Codex,
+            false,
+        )?
         .ok_or_else(stopped)
 }
 
@@ -216,6 +330,16 @@ pub async fn pending(
     session: &str,
     multiline: bool,
 ) -> Result<Option<String>> {
+    let dir = crate::receiver::state_dir(None)?;
+    let delivery = Delivery {
+        generation,
+        mid,
+        host,
+        session,
+    };
+    if !canonical_id(session) || !reader_path(&dir, host, session).exists() {
+        return delivery.render(&mut db()?, &dir, None, multiline, true);
+    }
     let binding = match work::by_generation(&db()?, generation) {
         Ok(binding) => binding,
         Err(e) if e.code == "wrong_chat" => return Ok(None),
@@ -225,14 +349,9 @@ pub async fn pending(
         .await
         .ok()
         .and_then(Result::ok);
-    let delivery = Delivery {
-        generation,
-        mid,
-        host,
-        session,
-    };
     delivery.render(
         &mut db()?,
+        &dir,
         result.as_ref().and_then(|v| v.get("message")),
         multiline,
         true,
@@ -242,6 +361,7 @@ pub async fn pending(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use uuid::Uuid;
 
     const MID: &str = "abcdef00-1234-4567-89ab-000000000001";
     const SECOND: &str = "abcdef00-1234-4567-89ab-000000000002";
@@ -280,15 +400,15 @@ mod tests {
                 .map(|(_, mid)| mid)
         };
         assert_eq!(find(MID).as_deref(), Some(MID));
-        assert!(find("abcdef").is_none()); // Not a UUID prefix search
+        assert!(find("#abcdef").is_none()); // Not a UUID prefix search
         let first = reference(&conn, "g", MID).unwrap();
         let second = reference(&conn, "g", SECOND).unwrap();
-        assert_eq!(first, "#abcdef");
+        assert_eq!(first, "#000001");
         assert_ne!(first, second);
         assert_eq!(second.len(), 7);
         assert_eq!(second, reference(&conn, "g", SECOND).unwrap());
         assert_eq!(find(&second).as_deref(), Some(SECOND));
-        assert_eq!(find("abcdef").as_deref(), Some(MID));
+        assert!(lookup(&conn, Host::Claude, "chat", &first[1..]).is_err());
         assert!(
             lookup(&conn, Host::Codex, "chat", &first)
                 .unwrap()
@@ -306,6 +426,12 @@ mod tests {
         }
         conn.execute("DELETE FROM notices WHERE mid=?", [MID])
             .unwrap();
+        assert_eq!(
+            conn.query_row("SELECT count(*) FROM notice_refs", [], |r| r
+                .get::<_, i64>(0))
+                .unwrap(),
+            1
+        );
         conn.execute(
             "INSERT INTO notices(generation,mid,tid,seq) VALUES('g',?,'t',2)",
             [MID],
@@ -316,37 +442,99 @@ mod tests {
     }
 
     #[test]
+    fn cursor_preserves_old_codes_and_falls_back_to_uuid_on_exhaustion() {
+        let conn = upgraded();
+        conn.execute_batch(
+            "DROP TABLE notice_cursor;
+             INSERT INTO notice_refs VALUES('000001',NULL,NULL);
+             INSERT INTO notice_refs VALUES('000002','g','abcdef00-1234-4567-89ab-000000000001');",
+        )
+        .unwrap();
+        conn.execute_batch(include_str!("notice.sql")).unwrap();
+        assert_eq!(reference(&conn, "g", MID).unwrap(), "#000002");
+        conn.execute("DELETE FROM notices WHERE mid=?", [MID])
+            .unwrap();
+        assert_eq!(reference(&conn, "g", SECOND).unwrap(), "#000003");
+        conn.execute("UPDATE notice_cursor SET issued=16777215", [])
+            .unwrap();
+        conn.execute(
+            "INSERT INTO notices(generation,mid,tid,seq) VALUES('g',?,'t',2)",
+            [MID],
+        )
+        .unwrap();
+        assert_eq!(reference(&conn, "g", MID).unwrap(), MID);
+        assert_eq!(reference(&conn, "g", SECOND).unwrap(), "#000003");
+    }
+
+    #[test]
     fn pending_preview_rechecks_current_destination_and_preference() {
         let mut conn = upgraded();
+        let dir = tempfile::tempdir().unwrap();
+        let session = Uuid::new_v4().to_string();
+        conn.execute("UPDATE bindings SET session=?", [&session])
+            .unwrap();
         let delivery = Delivery {
             generation: "g",
             mid: MID,
             host: Host::Claude,
-            session: "chat",
+            session: &session,
         };
         let item =
             json!({"sender":"alice/sw/review","body":"A sensitive message","attachments":[{}]});
-        let render =
-            |conn: &mut Connection| delivery.render(conn, Some(&item), false, true).unwrap();
+        let render = |conn: &mut Connection| {
+            delivery
+                .render(conn, dir.path(), Some(&item), false, true)
+                .unwrap()
+        };
+        let legacy = format!("SuproWire ✉ {MID}");
+        assert_eq!(render(&mut conn).unwrap(), legacy);
+        let reader =
+            files::receiver_file(&reader_path(dir.path(), Host::Claude, &session)).unwrap();
+        reader.try_lock_shared().unwrap();
         conn.execute("INSERT INTO chat_state VALUES('g',unixepoch()+60,NULL)", [])
             .unwrap();
         assert!(render(&mut conn).is_none());
-        conn.execute_batch(
-            "DELETE FROM chat_state; INSERT INTO hidden_previews VALUES('claude','chat');",
-        )
-        .unwrap();
-        assert_eq!(render(&mut conn).unwrap(), "review · SuproWire  #abcdef");
+        conn.execute("DELETE FROM chat_state", []).unwrap();
+        conn.execute("INSERT INTO hidden_previews VALUES('claude',?)", [&session])
+            .unwrap();
+        assert_eq!(
+            render(&mut conn).unwrap(),
+            "alice/sw/review · SuproWire  #000001"
+        );
         conn.execute("DELETE FROM hidden_previews", []).unwrap();
         assert_eq!(
             render(&mut conn).unwrap(),
-            "review · SuproWire  📎 1  „A sensitive message“  #abcdef"
+            "alice/sw/review · SuproWire  📎 1  „A sensitive message“  #000001"
         );
+        drop(reader);
+        assert_eq!(render(&mut conn).unwrap(), legacy);
         conn.execute("UPDATE notices SET desktop_pending=0", [])
             .unwrap();
         assert!(render(&mut conn).is_none());
         conn.execute_batch("UPDATE notices SET desktop_pending=1; DELETE FROM bindings;")
             .unwrap();
         assert!(render(&mut conn).is_none());
+    }
+
+    #[test]
+    fn excerpt_filters_hidden_payloads_and_lookalikes_but_keeps_contextual_joiners() {
+        assert_eq!(
+            excerpt(
+                "OK‟\u{3164}\u{2800}\u{180e}\u{fe0f}\u{e0001}\u{e0061}\u{e007f}\u{e0100}﹟1a2b3c",
+                80
+            ),
+            "OK\"№1a2b3c"
+        );
+        assert_eq!(
+            excerpt("＂Ａ〝Ｂ〞❝Ｃ❞ ＃ # ♯", 80),
+            "\"Ａ\"Ｂ\"\"Ｃ\" № № №"
+        );
+        assert_eq!(
+            excerpt("\u{115f}\u{1160}\u{fff9}\u{fffa}\u{fffb}\u{200d}", 80),
+            ""
+        );
+        let natural = "Rodina 👨‍👩‍👧 ❤️ می\u{200c}روم क्\u{200d}ष";
+        assert_eq!(excerpt(natural, 80), natural);
     }
 
     #[test]
@@ -360,7 +548,7 @@ mod tests {
         let result = format_notice(Some(&item), true, true, "#abcdef");
         assert_eq!(
             result,
-            "review · SuproWire  📎 1\n„Příliš žluťoučký 🐎 \" ＃123456 \"text\"“  #abcdef"
+            "bob/review · SuproWire  📎 1\n„Příliš žluťoučký 🐎 \" №123456 \"text\"“  #abcdef"
         );
         assert_eq!(result.matches('#').count(), 1);
         assert_eq!(
@@ -385,25 +573,31 @@ mod tests {
         let body = "č".repeat(140);
         let mut item = json!({"sender":"bob/agent","body":body});
         let show = |item: &Value| format_notice(Some(item), true, true, "#abcdef");
-        assert_eq!(show(&item), format!("agent · SuproWire\n„{body}“  #abcdef"));
+        assert_eq!(
+            show(&item),
+            format!("bob/agent · SuproWire\n„{body}“  #abcdef")
+        );
         item["body"] = json!(format!("{body}x"));
         assert_eq!(
             show(&item),
-            format!("agent · SuproWire\n„{body}…“  #abcdef")
+            format!("bob/agent · SuproWire\n„{body}…“  #abcdef")
         );
         item["subject"] = json!("Code Review");
         assert_eq!(
             show(&item),
-            format!("agent · SuproWire\n„{}…“  #abcdef", "č".repeat(80))
+            format!("bob/agent · SuproWire\n„{}…“  #abcdef", "č".repeat(80))
         );
         item["subject"] = Value::Null;
         item["attachments"] = json!([{}, {}]);
         assert_eq!(
             show(&item),
-            format!("agent · SuproWire  📎 2\n„{}…“  #abcdef", "č".repeat(80))
+            format!(
+                "bob/agent · SuproWire  📎 2\n„{}…“  #abcdef",
+                "č".repeat(80)
+            )
         );
         item["body"] = json!("  ");
-        assert_eq!(show(&item), "agent · SuproWire  📎 2  #abcdef");
+        assert_eq!(show(&item), "bob/agent · SuproWire  📎 2  #abcdef");
         assert_eq!(excerpt("První druhé třetí", 14), "První druhé…");
     }
 }

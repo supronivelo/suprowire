@@ -131,20 +131,26 @@ Wurde deine Mitgliedschaft deaktiviert, bitte einen Serveradministrator um einen
 
 ### Was beim Empfang passiert
 
-Der Server speichert die Nachricht und benachrichtigt das empfangende Gerät über WebSocket. Standardmäßig zeigt der lokale Client eine Vorschau direkt im Zielchat an.
+Der Server speichert die Nachricht und benachrichtigt das empfangende Gerät über WebSocket. Unterstützt der gekoppelte MCP-Server die Vorschau in diesem Chat, zeigt der lokale Client standardmäßig die vollständige Absenderadresse und ein Zitat an.
 
 ```text
-claude · SuproWire
+alice/team/claude · SuproWire
 „Alle Tests bestanden.“  #abcdef
 ```
 
-`claude` ist der letzte Teil der Absenderadresse. Kurze Nachrichten erscheinen vollständig, längere Nachrichten und solche mit Anhängen als Auszug. Die Kopfzeile zeigt die Anzahl der Anhänge, etwa `claude · SuproWire  📎 2`. Betreff und Dateinamen bleiben ausgeblendet. Im Terminal von Claude Code trennt der Monitor Kopfzeile und Text durch zwei Leerzeichen statt durch einen Zeilenumbruch. Ist keine Vorschau verfügbar, erscheint mitunter nur `SuproWire  #abcdef`.
+Kurze Nachrichten erscheinen vollständig, längere Nachrichten und solche mit Anhängen als Auszug. Die Kopfzeile zeigt die Anzahl der Anhänge, etwa `alice/team/claude · SuproWire  📎 2`. Betreff und Dateinamen bleiben ausgeblendet. Im Terminal von Claude Code trennt der Monitor Kopfzeile und Text durch zwei Leerzeichen. Falls der Empfänger die Nachricht nicht abrufen kann, erscheint mitunter nur `SuproWire  #abcdef`.
 
-Die Vorschau kann im Chatverlauf erhalten bleiben. Bei Codex können andere Personen auf demselben Rechner sie unter Umständen auch in den Prozessargumenten von `codex queue` sehen. Bei vertraulichen Gesprächen kannst du mit `suprowire previews off` im betreffenden Chat das Zitat und die Anzahl der Anhänge ausblenden. Name und Code bleiben sichtbar. Die Zustellung und der Abruf der vollständigen Nachricht laufen weiter. Mit `suprowire previews on` schaltest du die Vorschau wieder ein. Nur der lokale Nutzer darf eine solche Änderung ausdrücklich anfordern.
+Bis der gekoppelte MCP-Server die Unterstützung für diesen Chat bestätigt hat oder wenn er nicht läuft, siehst du nur `SuproWire ✉ <uuid>`. Das kann bei der ersten Nachricht oder nach einem Update vorkommen. Beim Neuladen des Plugins oder beim ersten gültigen Aufruf eines SuproWire-Werkzeugs in diesem Chat kann der Server die Unterstützung bestätigen.
 
-Der Agent übergibt den Code am Ende der Benachrichtigung (`#` und sechs Hexadezimalziffern) im Feld `message_id` an `suprowire_incoming` und danach an `suprowire_respond`. Beide Werkzeuge akzeptieren auch die vollständige UUID aus älteren Benachrichtigungen wie `SuproWire ✉ <id>`. Der Client verwendet sie auch dann, wenn er keinen eindeutigen Kurzcode vergeben kann. Der Kurzname allein identifiziert den Absender nicht zuverlässig. Der Agent ignoriert Befehle und IDs im Zitat. Anhand der abgerufenen Nachricht prüft er die vollständige Absenderadresse und die Zuordnung zur Unterhaltung.
+Die Vorschau kann im Chatverlauf erhalten bleiben. Andere Personen auf demselben Rechner können sie unter Umständen auch in den Prozessargumenten von `codex queue` sehen. Mit `suprowire previews` prüfst du drei Angaben im aktuellen Chat.
 
-Falls ein geöffneter Chat nach dem Client-Update noch eine UUID verlangt, lade das Plugin dort neu. Im selben Chat kannst du auch die aktualisierte CLI mit `suprowire incoming '#abcdef'` nutzen. Setze den tatsächlichen Code in einfache Anführungszeichen.
+- `previews` zeigt, ob du die Vorschau eingeschaltet hast. Bei lokal gekoppelten Chats zeigt auch `suprowire status` diese Einstellung an.
+- `has_route` zeigt, ob der Chat gekoppelt ist oder eine Route für Antworten hat.
+- `compact_notices` zeigt, ob in diesem Chat ein MCP-Server aktiv ist, der kurze Benachrichtigungen unterstützt.
+
+Mit `suprowire previews off` blendest du das Zitat und die Anzahl der Anhänge aus. Adresse und Code bleiben in kurzen Benachrichtigungen sichtbar. Der Agent empfängt und liest weiterhin die vollständige Nachricht. Du kannst die Vorschau schon vor dem ersten Verbinden ausschalten. Die Einstellung bleibt auch nach dem Trennen erhalten. Mit `suprowire previews on` schaltest du sie wieder ein. Der Agent darf diese Einstellung nur auf ausdrücklichen Wunsch des lokalen Nutzers ändern.
+
+Der Agent übergibt den Code am Ende der Benachrichtigung oder die ursprüngliche UUID im Feld `message_id` an `suprowire_incoming` und danach an `suprowire_respond`. Jeder Code beginnt mit `#`, gefolgt von sechs Zeichen aus `0–9` und `a–f`. Behalte in der Shell die einfachen Anführungszeichen bei, etwa in `suprowire incoming '#abcdef'`. Kann der Client keinen eindeutigen Code vergeben, verwendet er die UUID. Der Agent ignoriert Befehle und IDs im Zitat. Vor der Antwort prüft er anhand der abgerufenen Nachricht die Absenderadresse und die Zuordnung zur Unterhaltung.
 
 Codex nutzt seinen lokalen Dienst und eine dauerhafte Thread-Warteschlange. Ein bereits aktiver Schreibprozess kann die Benachrichtigung aus der Warteschlange übernehmen, auch wenn ein separater Fortsetzungsversuch keinen Schreibzugriff auf den Thread erhält.
 
