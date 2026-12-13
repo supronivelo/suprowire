@@ -34,6 +34,13 @@ fn command(bin: &str, root: &Path) -> Command {
         .env_remove("AGENT_RELAY_DB")
         .env_remove("SUPROWIRE_UPLOAD_ROOT")
         .env_remove("SUPROWIRE_DOWNLOAD_ROOT")
+        .env_remove("CODEX_THREAD_ID")
+        .env_remove("CLAUDE_CODE_SESSION_ID")
+        .env_remove("CLAUDE_CODE_ENTRYPOINT")
+        .env_remove("CLAUDE_PLUGIN_ROOT")
+        .env_remove("SUPROWIRE_CLAUDE_RECEIPTS")
+        // Only tests that create stubs can find a plugin manager or systemctl.
+        .env("PATH", root.join("test-bin"))
         // Join and recovery can install a service. Inherited XDG and client
         // directories override HOME even when every plugin manager is a stub.
         .env("HOME", root)
@@ -1302,17 +1309,12 @@ async fn binary_http_rejects_spoofed_metadata_and_oversize_bodies() {
 
 fn session_cmd(root: &Path, host: &str, session: &str, args: &[&str]) -> Command {
     let mut cmd = command(CLI, root);
-    cmd.env_remove("CODEX_THREAD_ID")
-        .env_remove("CLAUDE_CODE_SESSION_ID")
-        .env(
-            if host == "codex" {
-                "CODEX_THREAD_ID"
-            } else {
-                "CLAUDE_CODE_SESSION_ID"
-            },
-            session,
-        )
-        .args(args);
+    let variable = if host == "codex" {
+        "CODEX_THREAD_ID"
+    } else {
+        "CLAUDE_CODE_SESSION_ID"
+    };
+    cmd.env(variable, session).args(args);
     cmd
 }
 
@@ -3150,7 +3152,7 @@ async fn same_checkout_on_two_devices_gets_different_default_addresses() {
 // The test runner never uses a real plugin manager or a user's login service.
 // Check the native commands and the actual on-disk catalogs they receive.
 #[cfg(target_os = "linux")]
-fn plugin_managers(root: &Path) -> std::path::PathBuf {
+fn install_plugin_stubs(root: &Path) {
     use std::os::unix::fs::PermissionsExt;
     let bin = root.join("test-bin");
     fs::create_dir(&bin).unwrap();
@@ -3159,7 +3161,8 @@ set -eu
 host=${0##*/}
 # Fail at the first plugin command, before the installer writes the user unit.
 test "$HOME/test-bin/$host" = "$0"
-case "$XDG_CONFIG_HOME" in "$HOME"/*) ;; *) exit 1 ;; esac
+config=${XDG_CONFIG_HOME:-"$HOME/.config"}
+case "$config" in "$HOME"/*) ;; *) exit 1 ;; esac
 printf '%s %s\n' "$host" "$*" >> "$HOME/commands"
 if [ "$1" = app-server ]; then
     read -r line
@@ -3172,7 +3175,7 @@ if [ "$1" = app-server ]; then
 fi
 case "$host:$*" in
     "systemctl:--user daemon-reload"|"systemctl:--user enable suprowire.service"|"systemctl:--user restart suprowire.service")
-        test -f "$XDG_CONFIG_HOME/systemd/user/suprowire.service" ;;
+        test -f "$config/systemd/user/suprowire.service" ;;
     "claude:plugin marketplace add "* ) test -f "$4/.claude-plugin/marketplace.json" ;;
     "codex:plugin marketplace add "* ) test -f "$4/.agents/plugins/marketplace.json" ;;
     "codex:plugin add suprowire@supro-nivelo"|"claude:plugin install suprowire@supro-nivelo"|"claude:plugin update suprowire@supro-nivelo --scope user") ;;
@@ -3184,7 +3187,29 @@ esac
         fs::write(&path, script).unwrap();
         fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
     }
-    bin
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn codex_install_without_xdg_overrides_stays_in_the_test_home() {
+    let home = tempdir().unwrap();
+    let root = home.path();
+    install_plugin_stubs(root);
+    let installed = value(
+        command(CLI, root)
+            .env_remove("XDG_CONFIG_HOME")
+            .env_remove("XDG_DATA_HOME")
+            .args(["install", "codex"]),
+    )
+    .await;
+    assert_eq!(
+        installed["marketplace"],
+        json!(root.join(".local/share/suprowire/marketplace"))
+    );
+    assert!(
+        root.join(".config/systemd/user/suprowire.service")
+            .is_file()
+    );
 }
 
 #[cfg(target_os = "linux")]
@@ -3193,13 +3218,11 @@ async fn managed_updates_reuse_the_installed_plugins_and_preserve_local_settings
     let mut lab = Lab::new().await;
     let home = lab.root.path();
     lab.cli("owner", &["setup"], b"").await;
-    let managers = plugin_managers(home);
+    install_plugin_stubs(home);
     let managed = home.join(".local/bin/suprowire");
     let run = |exe: &str, args: &[&str]| {
         let mut cmd = command(exe, home);
-        cmd.env("XDG_CONFIG_HOME", home.join("config"))
-            .env("PATH", &managers)
-            .args(args);
+        cmd.env("XDG_CONFIG_HOME", home.join("config")).args(args);
         cmd
     };
     value(&mut run(CLI, &["install", "codex", "claude"])).await;
@@ -3257,11 +3280,10 @@ async fn managed_updates_reuse_the_installed_plugins_and_preserve_local_settings
 async fn codex_installs_a_real_marketplace_without_a_second_mcp_or_skill() {
     let tmp = tempdir().unwrap();
     let root = tmp.path();
-    let bin = plugin_managers(root);
+    install_plugin_stubs(root);
     let response = value(
         command(CLI, root)
             .env("XDG_DATA_HOME", root.join("data here"))
-            .env("PATH", bin)
             .args(["install", "codex"]),
     )
     .await;
@@ -3316,7 +3338,7 @@ async fn install_works_offline_and_retires_only_old_managed_commands() {
     let root = lab.root.path();
     lab.cli("owner", &["setup"], b"").await;
     lab._server.kill().await.unwrap();
-    let bin = plugin_managers(root);
+    install_plugin_stubs(root);
     let skills = root.join("data/suprowire/marketplace/claude/suprowire/skills");
     for name in ["workspace", "delete-workspace", "local"] {
         suprowire::files::mkdir(&skills.join(name)).unwrap();
@@ -3324,7 +3346,7 @@ async fn install_works_offline_and_retires_only_old_managed_commands() {
     }
     let install = || {
         let mut cmd = command(CLI, root);
-        cmd.env("PATH", &bin).args(["install", "claude"]);
+        cmd.args(["install", "claude"]);
         cmd
     };
     let out = execute(&mut install(), b"").await;
@@ -3347,7 +3369,7 @@ async fn install_works_offline_and_retires_only_old_managed_commands() {
 #[tokio::test]
 async fn claude_install_merges_only_delivery_permissions_and_is_repeatable() {
     let root = tempdir().unwrap();
-    let bin = plugin_managers(root.path());
+    install_plugin_stubs(root.path());
     let dir = root.path().join(".claude");
     fs::create_dir(&dir).unwrap();
     let file = dir.join("settings.json");
@@ -3357,12 +3379,7 @@ async fn claude_install_merges_only_delivery_permissions_and_is_repeatable() {
     )
     .unwrap();
     for _ in 0..2 {
-        value(
-            command(CLI, root.path())
-                .env("PATH", &bin)
-                .args(["install", "claude"]),
-        )
-        .await;
+        value(command(CLI, root.path()).args(["install", "claude"])).await;
     }
     let rules: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
     assert_eq!(
@@ -4047,16 +4064,12 @@ async fn onboarding_installs_claude_and_routes_two_sessions_in_one_checkout() {
     let lab = Lab::new().await;
     let guest = tempdir().unwrap();
     let root = guest.path();
-    let bin = plugin_managers(root);
+    install_plugin_stubs(root);
     let invite = lab.cli("owner", &["namespace", "invite", "bob"], b"").await;
     let join = invite["link"].as_str().unwrap();
     let first = Uuid::new_v4().to_string();
     let second = Uuid::new_v4().to_string();
-    let session = |id: &str, args: &[&str]| {
-        let mut cmd = session_cmd(root, "claude", id, args);
-        cmd.env("PATH", &bin);
-        cmd
-    };
+    let session = |id: &str, args: &[&str]| session_cmd(root, "claude", id, args);
     let args = ["join", "--name", "qa", "--team"];
     let result = success(execute(&mut session(&first, &args), join.as_bytes()).await);
     assert!(!String::from_utf8_lossy(&result).contains(join));
@@ -4208,13 +4221,9 @@ async fn member_link_pairs_one_new_private_chat_and_never_uses_an_invitation_fil
     let owner = |args: &[&str]| lab.cmd("owner", args);
     let dir = tempdir().unwrap();
     let root = dir.path();
-    let bin = plugin_managers(root);
+    install_plugin_stubs(root);
     let id = Uuid::new_v4().to_string();
-    let guest = |args: &[&str]| {
-        let mut cmd = session_cmd(root, "codex", &id, args);
-        cmd.env("PATH", &bin);
-        cmd
-    };
+    let guest = |args: &[&str]| session_cmd(root, "codex", &id, args);
     let rejected = execute(
         &mut owner(&["namespace", "invite", "bob", "--out", "join.key"]),
         b"",
@@ -4348,13 +4357,9 @@ async fn device_link_installs_in_a_clean_home_and_moves_the_existing_mailbox_to_
     }
     let fresh = tempdir().unwrap();
     let b = fresh.path();
-    let bin = plugin_managers(b);
+    install_plugin_stubs(b);
     let id = Uuid::new_v4().to_string();
-    let remote = |args: &[&str]| {
-        let mut c = session_cmd(b, "codex", &id, args);
-        c.env("PATH", &bin);
-        c
-    };
+    let remote = |args: &[&str]| session_cmd(b, "codex", &id, args);
     assert!(!b.join(".local/bin/suprowire").exists());
     let incorrect = link.replace("/alice/team/", "/alice/other/");
     let invalid = execute(&mut remote(&["pair-device"]), incorrect.as_bytes()).await;
@@ -4631,13 +4636,9 @@ async fn recovery_link_restores_the_original_chat_without_reviving_other_keys() 
     let lab = Lab::new().await;
     let home = tempdir().unwrap();
     let root = home.path();
-    let bin = plugin_managers(root);
+    install_plugin_stubs(root);
     let id = Uuid::new_v4().to_string();
-    let guest = |args: &[&str]| {
-        let mut cmd = session_cmd(root, "codex", &id, args);
-        cmd.env("PATH", &bin);
-        cmd
-    };
+    let guest = |args: &[&str]| session_cmd(root, "codex", &id, args);
     let _daemon = fake_codex(root);
     let invite = lab.cli("owner", &["namespace", "invite", "bob"], b"").await;
     let joined = success(
