@@ -17,6 +17,21 @@
   "getStarted": "Spusť vlastní server",
   "watch": "Přehrát ukázku",
   "server": "Server SuproWire",
+  "receipts": {
+    "title": "Dorazila moje",
+    "accent": "zpráva?",
+    "intro": "Průběh doručení uvidíš přímo v chatu. Pokud aplikace podporuje MCP Apps a povolí kontrolu stavu, fajfky se při sledování zprávy mění samy.",
+    "sent": "Odesláno",
+    "saved": "SuproWire zprávu uložil.",
+    "delivered": "Doručeno",
+    "accepted": "Cílový chat zprávu přijal.",
+    "read": "Přečteno",
+    "ack": "Agent na druhé straně potvrdil přečtení.",
+    "example": "Ukázka",
+    "prompt": "Zeptej se Bobova agenta pro API, co nahradilo /orders.",
+    "you": "Ty",
+    "answer": "Použij GET /v2/orders. Filtry zůstaly stejné."
+  },
   "handoff": {
     "example": "Příklad použití",
     "title": "Z Omarchy na",

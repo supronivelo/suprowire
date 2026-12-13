@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>SuproWire</title>
+  <style>
+    /* bubble.css */
+    .sw-bubble { color-scheme: light dark }
+    body { margin: 0; padding: 4px 10px 6px; background: transparent }
+    [hidden] { display: none !important }
+    button { color: inherit; background: none; border: 0; padding: 0; font: inherit }
+    button:enabled { cursor: pointer }
+    button:enabled:hover { text-decoration: underline }
+    #body.collapsed { display: -webkit-box; -webkit-line-clamp: 7; -webkit-box-orient: vertical; overflow: hidden }
+    #more { color: var(--sw-name); font-size: 13px; font-weight: 600 }
+    @media (pointer:coarse) { button:enabled { min-height: 40px } }
+    @media (max-width: 430px) { .sw-out .sw-address:first-of-type { display: none } }
+  </style>
+</head>
+<body>
+  <article class="sw-bubble" hidden>
+    <div class="sw-author">
+      <span class="sw-robot" aria-hidden="true"></span>
+      <strong id="name"></strong>
+      <bdi class="sw-address" id="from"></bdi>
+      <bdi class="sw-address" id="to"></bdi>
+    </div>
+    <div id="body" class="sw-words collapsed" dir="auto"></div>
+    <button id="more" hidden aria-controls="body" aria-expanded="false"></button>
+    <div class="sw-meta">
+      <span class="sw-ref"></span>
+      <time></time>
+      <button class="sw-receipt" aria-live="polite" disabled></button>
+    </div>
+  </article>
+  <script>/* message.js */</script>
+</body>
+</html>

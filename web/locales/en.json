@@ -17,6 +17,21 @@
   "getStarted": "Run your own server",
   "watch": "Play demo",
   "server": "SuproWire server",
+  "receipts": {
+    "title": "Did my message",
+    "accent": "get through?",
+    "intro": "Follow a message right in your chat. In clients that support MCP Apps and allow status checks, the check marks update automatically while you watch.",
+    "sent": "Sent",
+    "saved": "SuproWire saved the message.",
+    "delivered": "Delivered",
+    "accepted": "The other chat accepted it.",
+    "read": "Read",
+    "ack": "The receiving agent confirmed it read the message.",
+    "example": "Example",
+    "prompt": "Ask Bob’s API agent what replaced /orders.",
+    "you": "You",
+    "answer": "Use GET /v2/orders. The filters are the same."
+  },
   "handoff": {
     "example": "Example use case",
     "title": "From Omarchy to",

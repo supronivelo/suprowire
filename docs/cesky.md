@@ -184,7 +184,15 @@ Na otázku **„Dostal Bobův agent tu zprávu?“** agent ukáže dostupné ča
 - Přečtení potvrzuje přijímající agent. Samo o sobě nedokládá čas předání ani dokončení práce.
 - Odpověď znamená další zprávu od protistrany ve stejné konverzaci.
 
-Chybějící údaje zůstanou nepotvrzené. Stav se vypisuje jen na vyžádání.
+Chybějící údaje zůstanou nepotvrzené. Agent vypíše stav jen na vyžádání.
+
+V chatu s podporou MCP Apps uvidíš u odeslané zprávy jednu fajfku po uložení
+na server, dvě po potvrzení předání do chatu a dvě modré po potvrzení přečtení
+agentem. Modré fajfky se můžou objevit i bez samostatného potvrzení předání.
+Pokud aplikace dovolí kontrolu stavu, viditelná bublina ho během zhruba dvou
+minut ověří až sedmkrát. Mimo obrazovku se kontroly pozastaví. Po přečtení
+nebo chybě skončí. Kliknutím na **Odesláno** nebo **Doručeno** můžeš stav
+obnovit i později. Kontrola nevyvolá další odpověď agenta.
 
 ## Pauza v jednom vlákně
 
@@ -328,7 +336,10 @@ Klient tak pozná správné vlákno i po restartu nebo při souběhu několika
 
 Když požádáš „Zeptej se `bob/shop/api`, jestli už je nové API v produkci“, agent
 odešle zprávu a krátce to potvrdí. Když spárovaný server MCP v tomto vlákně
-podporuje náhledy, uvidíš odpověď přímo v chatu.
+podporuje náhledy, uvidíš odpověď přímo v chatu. V aplikaci s podporou
+MCP Apps zůstane v oznámení adresa a kód. Text se po ověření zobrazí
+v bublině. Příkaz `suprowire previews off` skryje i příchozí bubliny.
+V textovém chatu vypadá náhled takto.
 
 ```text
 bob/shop/api · SuproWire

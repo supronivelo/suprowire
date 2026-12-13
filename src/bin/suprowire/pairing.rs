@@ -1669,6 +1669,16 @@ pub enum Action<'a> {
     Answer(Option<&'a str>),
 }
 pub async fn handle(binding: &Binding, mid: &str, action: Action<'_>) -> Result<Value> {
+    Ok(handle_with_reply(binding, mid, action).await?.0)
+}
+
+// Keep the acknowledgement and any outgoing send receipt distinct. They
+// refer to different message IDs and have independent read timestamps.
+pub async fn handle_with_reply(
+    binding: &Binding,
+    mid: &str,
+    action: Action<'_>,
+) -> Result<(Value, Option<Value>)> {
     if !canonical_id(mid) {
         return Err(Error::invalid("message ID"));
     }
@@ -1712,7 +1722,7 @@ pub async fn handle(binding: &Binding, mid: &str, action: Action<'_>) -> Result<
         return Err(wrong_identity());
     }
     if message["read_at"].is_string() {
-        return Ok(json!({"already_read":true,"message_id":mid}));
+        return Ok((json!({"already_read":true,"message_id":mid}), None));
     }
     if message.get("read_at") != Some(&Value::Null) {
         return Err(bad_response());
@@ -1730,29 +1740,35 @@ pub async fn handle(binding: &Binding, mid: &str, action: Action<'_>) -> Result<
             .as_object_mut()
             .ok_or_else(bad_response)?
             .remove("return_id");
-        return Ok(json!({"message":visible}));
+        return Ok((json!({"message":visible}), None));
     };
     if body.is_some_and(|s| s.trim().is_empty() || s.contains('\0') || s.chars().count() > 16000) {
         return Err(Error::invalid("body"));
     }
-    if let Some(text) = body {
+    let reply = if let Some(text) = body {
         // Count reservations atomically. A retry of the same message consumes no additional quota.
         if conn.execute("UPDATE notices SET answered=coalesce(answered,unixepoch()) WHERE generation=? AND mid=?
             AND (answered IS NOT NULL OR (SELECT count(*) FROM notices WHERE tid=? AND answered>unixepoch()-600)<6)",
             params![binding.generation,mid,tid])?==0 {
             return Err(Error::local("loop_guard","Six automatic replies in this conversation in ten minutes. Leave this message unread for human review."))
         }
-        client
+        let sent = client
             .call(
                 "suprowire_reply",
                 json!({"thread_id":tid,"body":text,"idempotency_key":format!("auto-{mid}")}),
             )
             .await?;
-    }
+        Some(sent)
+    } else {
+        None
+    };
     let ack = client
         .call("suprowire_acknowledge", json!({"message_id":mid}))
         .await?;
-    Ok(json!({"message_id":mid,"read_at":ack["read_at"],"replied":body.is_some()}))
+    Ok((
+        json!({"message_id":mid,"read_at":ack["read_at"],"replied":body.is_some()}),
+        reply,
+    ))
 }
 
 // One supervisor per machine for Codex. Claude starts a monitor in each interactive

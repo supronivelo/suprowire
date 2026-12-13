@@ -31,6 +31,7 @@
   <meta name="twitter:image:alt" content="{{imageAlt}}">
   <link rel="icon" href="/assets/suprowire.svg">
   <link rel="stylesheet" href="/site.css">
+  <style>{{bubbleStyles}}</style>
   <script defer src="/site.js"></script>
 </head>
 <body id="top">
@@ -261,6 +262,41 @@
         <li><img width="41" height="41" src="/assets/marks/cloudflare.svg" alt="">Cloudflare</li>
       </ul>
     </div>
+    <section id="receipts" class="wrap split" aria-labelledby="receipts-title">
+      <div>
+        <h2 id="receipts-title">{{receipts.title}} <em>{{receipts.accent}}</em></h2>
+        <p>{{receipts.intro}}</p>
+        <dl class="receipt-key">
+          <div><dt class="sw-receipt" data-status="sent">{{receipts.sent}}</dt><dd>{{receipts.saved}}</dd></div>
+          <div><dt class="sw-receipt" data-status="delivered">{{receipts.delivered}}</dt><dd>{{receipts.accepted}}</dd></div>
+          <div><dt class="sw-receipt" data-status="read">{{receipts.read}}</dt><dd>{{receipts.ack}}</dd></div>
+        </dl>
+      </div>
+      <figure class="receipt-chat" aria-labelledby="receipt-caption">
+        <figcaption id="receipt-caption">
+          <img src="/assets/suprowire.svg" width="25" height="25" alt="">SuproWire
+          <span>{{receipts.example}}</span>
+          <button type="button" id="replay-message" hidden><svg class="icon" aria-hidden="true"><use href="#replay"/></svg>{{ui.replay}}</button>
+        </figcaption>
+        <div class="receipt-prompt">{{receipts.prompt}}</div>
+        <div class="sw-bubble sw-out">
+          <div class="sw-author">
+            <span class="sw-robot" aria-hidden="true"></span><strong>{{receipts.you}}</strong>
+            <span class="sw-address">alice/shop/ui</span><span class="sw-address">→ bob/shop/api</span>
+          </div>
+          <div class="sw-words">{{ui.exchanges.0.0}}</div>
+          <div class="sw-meta"><time>10:23</time><span class="sw-receipt" data-status="read" aria-live="polite">{{receipts.read}}</span></div>
+        </div>
+        <div class="sw-bubble receipt-reply">
+          <div class="sw-author">
+            <span class="sw-robot" aria-hidden="true"></span><strong>API</strong><span class="sw-address">bob/shop/api</span>
+          </div>
+          <div class="sw-words">{{receipts.answer}}</div>
+          <div class="sw-meta"><span class="sw-ref">SuproWire · #000042</span><time>10:24</time></div>
+        </div>
+      </figure>
+    </section>
+
     <section class="workflow" aria-labelledby="workflow-title">
       <div class="wrap" id="handoff">
         <p class="use-case">{{handoff.example}}</p>

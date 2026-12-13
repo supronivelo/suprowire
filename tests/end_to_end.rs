@@ -479,6 +479,97 @@ async fn stdio_negotiates_versions_and_exposes_only_agent_tools() {
 }
 
 #[tokio::test]
+async fn message_app_is_negotiated_per_client_and_reads_only_static_html() {
+    let lab = Lab::new().await;
+    let mut mcp = Mcp::new(&mut lab.cmd("code", &["mcp"]));
+    let mime = "text/html;profile=mcp-app";
+    let caps = json!({"extensions":{"io.modelcontextprotocol/ui":{"mimeTypes":[mime]}}});
+    let meta = json!({"io.modelcontextprotocol/protocolVersion":"2026-07-28",
+        "io.modelcontextprotocol/clientCapabilities":caps});
+    let args = json!({"_meta":meta});
+    let discover = mcp.call("server/discover", args.clone()).await;
+    assert!(discover["result"]["capabilities"]["resources"].is_object());
+    let resource = mcp.call("resources/list", args.clone()).await;
+    let uri = &resource["result"]["resources"][0]["uri"];
+    assert!(uri.as_str().unwrap().starts_with("ui://"));
+    let catalog = mcp.call("tools/list", args.clone()).await;
+    for tool in catalog["result"]["tools"].as_array().unwrap() {
+        let ui = &tool["_meta"]["ui"];
+        assert_eq!(
+            ui["resourceUri"] == *uri,
+            matches!(
+                tool["name"].as_str(),
+                Some("suprowire_send" | "suprowire_reply")
+            )
+        );
+        assert_eq!(
+            ui["visibility"].as_array().unwrap().contains(&json!("app")),
+            tool["name"] == "suprowire_delivery"
+        );
+    }
+    let mut incompatible = args;
+    incompatible["_meta"]["io.modelcontextprotocol/clientCapabilities"]["extensions"]["io.modelcontextprotocol/ui"]
+        ["mimeTypes"] = json!(["text/plain"]);
+    assert!(
+        !mcp.call("tools/list", incompatible.clone())
+            .await
+            .to_string()
+            .contains("resourceUri")
+    );
+    assert_eq!(
+        mcp.call("resources/list", incompatible).await["error"]["code"],
+        -32601
+    );
+    let read = json!({"uri":uri,"_meta":meta});
+    let resource = mcp.call("resources/read", read).await;
+    let contents = &resource["result"]["contents"][0];
+    assert_eq!(contents["mimeType"], mime);
+    assert_eq!(contents["uri"], *uri);
+    let html = contents["text"].as_str().unwrap();
+    assert!(html.contains("ui/initialize") && html.contains("sw-bubble"));
+    assert!(!html.contains("alice/team/"));
+    assert_eq!(
+        mcp.call("resources/read", json!({"uri":uri})).await["error"]["code"],
+        -32602
+    );
+    let init = mcp.call("initialize", json!({"capabilities":caps})).await;
+    assert!(init["result"]["capabilities"]["resources"].is_object());
+    assert_eq!(
+        mcp.call("resources/read", json!({"uri":"file:///not-allowed"}))
+            .await["error"]["code"],
+        -32002
+    );
+    let body = "Hello </script> & <b>literal</b>";
+    let sent = mcp
+        .call(
+            "tools/call",
+            json!({"name":"suprowire_send","arguments":{"to":"review","body":body}}),
+        )
+        .await;
+    let data = &sent["result"]["structuredContent"];
+    assert_eq!(data["message"]["body"], body);
+    assert_eq!(data["presentation"]["direction"], "outgoing");
+    assert_eq!(
+        mcp.call("resources/read", json!({"uri":uri})).await["result"]["contents"][0],
+        *contents
+    );
+    let query =
+        json!({"name":"suprowire_delivery","arguments":{"message_id":data["message"]["id"]}});
+    let initial = mcp.call("tools/call", query.clone()).await;
+    assert!(initial["result"]["structuredContent"]["read_at"].is_null());
+    let id = data["message"]["id"].as_str().unwrap();
+    lab.cli("review", &["ack", id], b"").await;
+    let report = mcp.call("tools/call", query).await;
+    let status = &report["result"]["structuredContent"];
+    assert_eq!(status["message_id"], id);
+    assert_eq!(status["thread_id"], data["message"]["thread_id"]);
+    assert!(status["read_at"].is_string());
+    assert!(status["delivered_at"].is_null());
+    assert!(status.get("presentation").is_none());
+    mcp.close().await;
+}
+
+#[tokio::test]
 async fn mcp_send_can_recover_a_lost_receipt_without_duplicate_mail() {
     let lab = Lab::new().await;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1297,6 +1388,140 @@ async fn delivered(root: &Path, session: &str, mid: &str) -> String {
     })
     .await
     .expect("notification did not reach the expected chat")
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn widget_receives_verified_mail_only_in_the_right_chat_with_previews_enabled() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let id = Uuid::new_v4().to_string();
+    let chat = |args: &[&str]| session_cmd(root, "codex", &id, args);
+    let _daemon = fake_codex(root);
+    value(&mut chat(&["connect", "--profile", "review"])).await;
+    online(root, &id).await;
+    let mut mcp = Mcp::new(&mut chat(&["mcp", "--paired", "codex"]));
+    mcp.call(
+        "initialize",
+        json!({"capabilities":{"extensions":{"io.modelcontextprotocol/ui":{}}}}),
+    )
+    .await;
+    let list = mcp.call("tools/list", json!({})).await;
+    let incoming = list["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["name"] == "suprowire_incoming")
+        .unwrap();
+    assert!(incoming["_meta"]["ui"]["resourceUri"].is_string());
+    let sent = lab.send("Hello <agent>").await;
+    let mid = sent["id"].as_str().unwrap();
+    let notice = delivered(root, &id, mid).await;
+    let code = notice_code(root, mid);
+    assert_eq!(notice, format!("alice/team/code · SuproWire  {code}\n"));
+    let read = json!({"name":"suprowire_incoming","arguments":{"message_id":code}});
+    let mut other = read.clone();
+    other["_meta"] = json!({"threadId":Uuid::new_v4().to_string()});
+    assert_eq!(
+        mcp.call("tools/call", other).await["result"]["isError"],
+        true
+    );
+    let result = mcp.call("tools/call", read.clone()).await;
+    let data = &result["result"]["structuredContent"];
+    assert_eq!(data["message"]["body"], "Hello <agent>");
+    assert_eq!(
+        data["presentation"],
+        json!({"direction":"incoming","reference":code})
+    );
+    value(&mut chat(&["previews", "off"])).await;
+    let hidden = mcp.call("tools/call", read.clone()).await;
+    assert!(
+        hidden["result"]["structuredContent"]
+            .get("presentation")
+            .is_none()
+    );
+    assert_eq!(hidden["result"]["structuredContent"]["message"]["id"], mid);
+    let ack = mcp
+        .call(
+            "tools/call",
+            json!({"name":"suprowire_respond","arguments":{"message_id":code,"ack_only":true}}),
+        )
+        .await;
+    assert!(
+        ack["result"]["structuredContent"]
+            .get("presentation")
+            .is_none()
+    );
+    let duplicate = mcp.call("tools/call", read).await;
+    assert_eq!(
+        duplicate["result"]["structuredContent"]["already_read"],
+        true
+    );
+    assert!(
+        duplicate["result"]["structuredContent"]
+            .get("presentation")
+            .is_none()
+    );
+    mcp.close().await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn work_chat_widget_tracks_the_sent_answer_separately_from_the_incoming_ack() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let [main, work, other] = std::array::from_fn(|_| Uuid::new_v4().to_string());
+    let _daemon = fake_codex(root);
+    value(&mut session_cmd(
+        root,
+        "codex",
+        &main,
+        &["connect", "--profile", "code"],
+    ))
+    .await;
+    online(root, &main).await;
+    let mut mcp = Mcp::new(&mut session_cmd(
+        root,
+        "codex",
+        &work,
+        &["mcp", "--paired", "codex"],
+    ));
+    mcp.call(
+        "initialize",
+        json!({"capabilities":{"extensions":{"io.modelcontextprotocol/ui":{}}}}),
+    )
+    .await;
+    let send = json!({"name":"suprowire_send","arguments":{"to":"review","body":"Please check"}});
+    let result = mcp.call("tools/call", send).await;
+    let tid = result["result"]["structuredContent"]["message"]["thread_id"]
+        .as_str()
+        .unwrap();
+    let reply = lab
+        .cli("review", &["reply", tid, "--body", "Which branch?"], b"")
+        .await;
+    let mid = reply["message"]["id"].as_str().unwrap();
+    delivered(root, &work, mid).await;
+    let answer = json!({"name":"suprowire_respond","arguments":{"message_id":mid,"body":"Main"}});
+    let result = mcp.call("tools/call", answer).await;
+    let data = &result["result"]["structuredContent"];
+    assert_eq!(data["message_id"], mid);
+    assert!(data["read_at"].is_string());
+    assert_eq!(data["presentation"]["direction"], "outgoing");
+    let sent = &data["message"];
+    assert_eq!(sent["body"], "Main");
+    assert!(sent["read_at"].is_null());
+    assert_ne!(sent["id"], mid);
+    let report = |thread: &str| json!({"_meta":{"threadId":thread},"name":"suprowire_delivery","arguments":{"message_id":sent["id"]}});
+    let status = mcp.call("tools/call", report(&work)).await;
+    assert_eq!(
+        status["result"]["structuredContent"]["message_id"],
+        sent["id"]
+    );
+    assert_eq!(
+        mcp.call("tools/call", report(&other)).await["result"]["isError"],
+        true
+    );
+    mcp.close().await;
 }
 
 #[cfg(unix)]

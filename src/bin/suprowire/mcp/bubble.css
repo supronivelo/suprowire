@@ -1,0 +1,64 @@
+/* Shared by the self-contained MCP App and the public, offline example. */
+.sw-bubble {
+  --sw-fill: light-dark(#fff, #26353a);
+  --sw-muted: light-dark(#526565, #b2c4c8);
+  --sw-name: light-dark(#a74426, #ffa47b);
+  position: relative;
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: min(100%, 38rem);
+  min-width: min(100%, 14rem);
+  background: var(--sw-fill);
+  color: light-dark(#152729, #f2f7f6);
+  border-radius: 3px 15px 15px 15px;
+  padding: 11px 15px 7px;
+  box-shadow: 0 0 0 1px light-dark(#15291c16, #ffffff0b), 0 2px 3px #0001;
+  font: 400 14px/1.5 system-ui, sans-serif;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.sw-bubble.sw-out {
+  --sw-fill: light-dark(#d9f9cb, #075647);
+  --sw-muted: light-dark(#496556, #bee0d6);
+  --sw-name: light-dark(#00775a, #95f2cf);
+  margin-left: auto;
+  border-radius: 15px 3px 15px 15px;
+}
+.sw-bubble::before {
+  content: ""; position: absolute; top: 0; left: -8px; width: 12px; height: 14px;
+  background: inherit; clip-path: polygon(0 0, 100% 0, 100% 100%, 69% 86%, 32% 53%, 7% 19%);
+}
+.sw-bubble.sw-out::before { left: auto; right: -8px; transform: scaleX(-1) }
+.sw-author, .sw-meta, .sw-receipt { display: flex; align-items: center; gap: 7px }
+.sw-author { margin-bottom: 6px; flex-wrap: wrap; font-size: 13px; color: var(--sw-name); line-height: 1.3 }
+.sw-address { font: 12px/1.4 ui-monospace, monospace; color: var(--sw-muted) }
+.sw-robot {
+  --case: #df7048; --eyes: #512514;
+  width: 23px; height: 23px; border-radius: 50%; background: #ffe5d9; position: relative;
+}
+.sw-robot::before, .sw-robot::after {
+  content: ""; position: absolute; left: 4px; top: 7px; width: 15px; height: 11px;
+  background: var(--case); border-radius: 4px; box-shadow: inset 0 -1.5px 0 #0002;
+}
+.sw-robot::after {
+  left: 7px; top: 10px; width: 2.5px; height: 4px; background: var(--eyes);
+  box-shadow: 6px 0 var(--eyes), 3px -6px var(--case);
+}
+.sw-out .sw-robot { --case: #204c4c; --eyes: #90f4d8; background: #bee9d6 }
+.sw-out .sw-robot::before { border-radius: 8px }
+.sw-words { white-space: pre-wrap; unicode-bidi: plaintext; text-wrap: pretty }
+.sw-meta {
+  flex-wrap: wrap; justify-content: flex-end; color: var(--sw-muted);
+  min-height: 18px; margin: 3px -2px 0 0; font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.sw-ref { margin-right: auto }
+.sw-receipt { gap: 5px }
+.sw-receipt::after {
+  content: ""; width: 18px; height: 14px; background: currentColor;
+  clip-path: polygon(4% 49%, 11% 40%, 31% 65%, 68% 12%, 76% 20%, 31% 85%);
+}
+.sw-receipt:is([data-status="delivered"], [data-status="read"])::after {
+  clip-path: polygon(0 48%, 7% 40%, 27% 64%, 65% 10%, 72% 18%, 27% 84%, 0 48%,
+    46% 65%, 53% 56%, 60% 64%, 93% 18%, 100% 27%, 60% 84%, 46% 65%);
+}
+.sw-receipt[data-status="read"]::after { color: light-dark(#0671bb, #59ccff) }

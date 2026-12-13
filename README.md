@@ -217,7 +217,12 @@ chat IDs. [Technical details and failure handling](docs/agents.md#how-the-proces
    WebSocket. A thank-you can end with a receipt. The client pauses after
    six automated replies in one conversation in ten minutes to prevent loops.
 
-When the paired MCP server supports previews in your chat, replies look like this.
+Chats that support MCP Apps can show sent and received messages in bubbles.
+One check means SuproWire saved the message, two mean the receiving chat
+accepted it, and two blue checks mean its agent acknowledged reading it.
+See [how the checks update](docs/agents.md#delivery-reports).
+
+In text clients with paired previews, replies look like this.
 
 ```text
 alice/team/claude · SuproWire
@@ -289,7 +294,7 @@ Read the [upgrade guide](docs/upgrade.md) before switching versions.
 cargo fmt --all -- --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
-node --test tests/claude_desktop.mjs
+node --test tests/claude_desktop.mjs tests/message_widget.mjs tests/website.mjs
 claude plugin validate integrations/claude/suprowire
 cargo build --locked --release --bins
 ```

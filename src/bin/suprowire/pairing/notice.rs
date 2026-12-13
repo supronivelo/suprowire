@@ -15,20 +15,34 @@ fn reader_path(dir: &Path, host: Host, session: &str) -> PathBuf {
     dir.join(format!("notices-v1-{}-{session}.lock", host.key()))
 }
 
+fn widget_path(dir: &Path, host: Host, session: &str) -> PathBuf {
+    dir.join(format!("messages-v1-{}-{session}.lock", host.key()))
+}
+
+pub fn show_preview(host: Host, thread: Option<&str>) -> Result<bool> {
+    let session = host.session(if host == Host::Codex { thread } else { None })?;
+    Ok(!db()?
+        .prepare("SELECT 1 FROM hidden_previews WHERE host=? AND session=?")?
+        .exists(params![host.key(), session])?)
+}
+
 // Updates restart receivers but not open MCP servers. Advertise the paired
 // tools only while a compatible server is alive for this exact chat. One
 // Codex process can serve multiple threads. Bound its open descriptors.
 #[derive(Default)]
-pub struct Readers(VecDeque<(String, File)>);
+pub struct Readers(VecDeque<(String, File, Option<File>)>);
 
 impl Readers {
-    pub fn announce(&mut self, host: Host, thread: Option<&str>) {
+    pub fn announce(&mut self, host: Host, thread: Option<&str>, widget: bool) {
         let Ok(session) = host.session(if host == Host::Codex { thread } else { None }) else {
             return;
         };
-        if let Some(i) = self.0.iter().position(|(id, _)| id == &session) {
+        if let Some(i) = self.0.iter().position(|(id, ..)| id == &session) {
             self.0.swap(0, i);
-            return;
+            if self.0[0].2.is_some() == widget {
+                return;
+            }
+            self.0.pop_front();
         }
         let Ok(dir) = crate::receiver::state_dir(None) else {
             return;
@@ -39,7 +53,14 @@ impl Readers {
             if self.0.len() >= 128 {
                 self.0.pop_back();
             }
-            self.0.push_front((session, file));
+            let view = if widget {
+                files::receiver_file(&widget_path(&dir, host, &session))
+                    .ok()
+                    .filter(|file| file.try_lock_shared().is_ok())
+            } else {
+                None
+            };
+            self.0.push_front((session, file, view));
         }
     }
 }
@@ -50,9 +71,12 @@ fn compact(dir: &Path, host: Host, session: &str) -> bool {
     if !canonical_id(session) {
         return false;
     }
-    let path = reader_path(dir, host, session);
+    held(&reader_path(dir, host, session))
+}
+
+fn held(path: &Path) -> bool {
     path.exists()
-        && files::receiver_file(&path)
+        && files::receiver_file(path)
             .is_ok_and(|f| matches!(f.try_lock(), Err(TryLockError::WouldBlock)))
 }
 
@@ -297,6 +321,9 @@ impl Delivery<'_> {
         if !compact(dir, self.host, self.session) {
             return Ok(Some(format!("SuproWire ✉ {}", self.mid)));
         }
+        // Keep the wakeup and its routing code, but let the verified incoming
+        // tool result show the body once in an Apps-capable chat.
+        let enabled = enabled && !held(&widget_path(dir, self.host, self.session));
         let code = reference(&tx, self.generation, self.mid)?;
         tx.commit()?;
         Ok(Some(format_notice(item, enabled, multiline, &code)))

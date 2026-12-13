@@ -9,6 +9,10 @@
 !src/bin/suprowire/tools.json
 !src/bin/suprowire/release.pub
 !src/bin/suprowire/paired-tools.json
+!src/bin/suprowire/mcp/
+!src/bin/suprowire/mcp/*.css
+!src/bin/suprowire/mcp/*.html
+!src/bin/suprowire/mcp/*.js
 !integrations/
 !integrations/**
 !LICENSE

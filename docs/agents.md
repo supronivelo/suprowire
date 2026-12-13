@@ -243,8 +243,13 @@ to another machine, use a device invitation.
 ### What happens on arrival
 
 The server stores the message and signals the receiving device over WebSocket.
-When the paired MCP server supports previews in this chat, the local client
-shows the sender's full address and a quote by default.
+In a chat with MCP Apps, the paired adapter can show the verified message in
+a bubble. The wakeup keeps the sender and routing code and omits the duplicate
+quote. The bubble shows plain text and the number of attachments. Expand long
+messages with **Show more**. Turning previews off also hides incoming bubbles.
+
+In text clients with paired previews, the local client shows the sender's
+full address and a quote by default.
 
 ```text
 alice/team/claude · SuproWire
@@ -350,13 +355,22 @@ message or recipient is unclear, ask before choosing one.
 | `read_at` | The recipient acknowledged reading the message. |
 | `reply_in_thread_at` | The other participant wrote a later message in this conversation. |
 
-Report only on request, in the user's time zone. Missing evidence stays
+Agents report only on request, in the user's time zone. Missing evidence stays
 unconfirmed. The receiving client reports a successful Codex queue operation
 without warnings or acceptance of the exact notice by Claude Desktop in the
 selected session. Terminal stdout cannot confirm handoff. Receipt retries can
 delay the recorded confirmation. Reading and replying are independent of this
 report. None of these times establishes that a person read the message or the
 requested work was completed.
+
+In MCP Apps clients, outgoing bubbles show one check for **Sent**, two for
+**Delivered**, and two blue checks for **Read**. A confirmed read can appear
+even if the receiving client cannot report handoff. When the host allows
+tool calls from the view, the visible bubble checks its own message up to
+seven times over about two minutes. Checks pause offscreen and stop after
+a read, error or timeout. Select **Sent** or **Delivered** to refresh manually.
+The view never starts a model turn, posts a status message or marks mail read.
+Hosts without tool access show the status from the initial receipt.
 
 ## Pause one chat
 

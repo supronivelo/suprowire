@@ -165,6 +165,19 @@ for (const [lang, path] of Object.entries(routes)) {
     }
   });
 
+  test(path + ' shares the widget styles and shows the finished example without scripts', () => {
+    const html = page(lang);
+    const { receipts, ui } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
+    assert.ok(html.includes(readFileSync('src/bin/suprowire/mcp/bubble.css', 'utf8')));
+    const section = html.split('id="receipts"')[1].split('</section>')[0];
+    for (const text of Object.values(receipts)) assert.ok(section.includes(text), text);
+    const example = section.split('<figure')[1];
+    assert.ok(example.includes(ui.exchanges[0][0]));
+    assert.match(example, /id="replay-message" hidden/);
+    assert.match(example, /sw-bubble sw-out[\s\S]+data-status="read"[\s\S]+sw-bubble receipt-reply/);
+    assert.ok(example.includes(receipts.answer));
+  });
+
   test(path + ' maps both CRM notifications to the right iOS task before release', () => {
     const html = page(lang);
     const { handoff } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
@@ -246,6 +259,38 @@ for (const [lang, path] of Object.entries(routes)) {
     assert.match(html, /id="join-prompt">[^<]*\bapi\b/);
   });
 }
+
+test('message replay advances in order, and restarting cancels the previous replay', () => {
+  const steps = ['sent', 'delivered', 'read'].map(status => ({ dataset: { status }, textContent: status }));
+  const label = { dataset: {} };
+  let click, hidden;
+  const selectors = {
+    '#replay-message': { addEventListener(event, fn) { click = fn; } },
+    '.receipt-chat .sw-receipt': label,
+    '.receipt-reply': { setAttribute(key, value) { hidden = value; } },
+  };
+  const timers = new Set();
+  const source = readFileSync(join(out, 'site.js'), 'utf8');
+  runInNewContext(source.match(/function messageExample\(\)[\s\S]+?\nmessageExample\(\);/)[0], {
+    window: { matchMedia: () => ({ matches: true }) },
+    document: { querySelector: key => selectors[key], querySelectorAll: () => steps },
+    setTimeout(fn) { timers.add(fn); return fn; }, clearTimeout(fn) { timers.delete(fn); },
+  });
+  assert.equal(timers.size, 0);
+  click();
+  click();
+  for (const step of steps) {
+    assert.equal(label.textContent, step.textContent);
+    assert.equal(label.dataset.status, step.dataset.status);
+    assert.equal(hidden, 'true');
+    assert.equal(timers.size, 1);
+    const [fn] = timers;
+    timers.delete(fn);
+    fn();
+  }
+  assert.equal(hidden, 'false');
+  assert.equal(timers.size, 0);
+});
 
 // Run the actual early language selector with browser preferences and a simulated menu.
 function navigate(path, languages, saved, choice) {

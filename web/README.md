@@ -125,6 +125,12 @@ account under Web Analytics to view visits, page views and performance.
   exchange should remain visible without animation.
 - Check that the homepage loads a single beacon on `www.suprowire.dev`
   and none on localhost or Pages preview domains.
+- Replay the [message example](http://127.0.0.1:4317/#receipts) in each
+  language. Check for one check mark, two, then two blue checks before
+  the reply appears. It plays once when scrolled into view. With reduced
+  motion or JavaScript disabled it opens on the finished exchange.
+  The build shares the MCP App's `src/bin/suprowire/mcp/bubble.css` styles.
+  The example runs locally and never calls a mailbox.
 - Use **Play demo** in each language to watch the
   [Omarchy to iPhone handoff](http://127.0.0.1:4317/#handoff).
   Pause the outgoing envelope, resume and confirm that the Mac gets the

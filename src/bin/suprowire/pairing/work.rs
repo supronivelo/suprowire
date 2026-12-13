@@ -212,9 +212,11 @@ pub async fn resolve(
             .ok_or_else(|| Error::invalid("message ID"))?;
         let (binding, mid) = notice(host, meta, id)?;
         args["message_id"] = json!(mid);
+        let session = host.session(meta)?;
+        let direct = binding.host == host && binding.session == session;
         return Ok(Sender {
             binding,
-            work: None,
+            work: (!direct).then_some((host, session)),
         });
     }
     let session = host.session(meta)?;

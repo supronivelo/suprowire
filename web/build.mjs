@@ -77,6 +77,7 @@ function versioned(html) {
 }
 
 const template = versioned(read('index.html'));
+const bubbleStyles = read('../src/bin/suprowire/mcp/bubble.css');
 const alternates = [...languages, 'x-default'].map(lang =>
   `<link rel="alternate" hreflang="${lang}" href="${site}${lang === 'x-default' ? '/' : path(lang)}">`
 ).join('\n  ');
@@ -95,7 +96,7 @@ for (const lang of languages) {
     cloudGuideFile: lang === 'cs' ? 'cloud.cs.md' : 'cloud.md',
   };
   const markup = {
-    alternates, languageScript,
+    alternates, languageScript, bubbleStyles,
     options: languages.map(code =>
       `<option lang="${code}" value="${code}"${lang === code ? ' selected' : ''}>${escape(translations[code].name)}</option>`
     ).join('\n            '),

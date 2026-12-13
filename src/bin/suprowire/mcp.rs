@@ -1,4 +1,6 @@
 //! JSON-RPC over local stdio only. This allowlist never exposes owner operations.
+mod widget;
+
 use crate::{
     attachments,
     client::{Client, bad_response},
@@ -71,7 +73,11 @@ fn success(id: &Value, mut result: Value, modern: bool) -> Value {
     if modern {
         result["resultType"] = json!("complete");
         result["_meta"] = json!({"io.modelcontextprotocol/serverInfo":server_info()});
-        if result.get("tools").is_some() || result.get("supportedVersions").is_some() {
+        if result.get("tools").is_some()
+            || result.get("supportedVersions").is_some()
+            || result.get("resources").is_some()
+            || result.get("resourceTemplates").is_some()
+        {
             result["cacheScope"] = json!("private");
             result["ttlMs"] = json!(0);
         }
@@ -88,6 +94,7 @@ pub enum Source {
 }
 
 struct Call {
+    widget: bool,
     thread: Option<String>,
     id: Value,
     name: String,
@@ -183,6 +190,11 @@ impl Call {
             .prepare_upload(matches!(source, Source::Paired(_)))
             .await?;
         let mut args = self.args;
+        // The resolver replaces a local #code with the original UUID.
+        let reference = args["message_id"]
+            .as_str()
+            .filter(|s| s.starts_with('#'))
+            .map(str::to_owned);
         if self.name == "suprowire_send" && matches!(source, Source::Paired(_)) {
             let body = args["body"]
                 .as_str()
@@ -215,7 +227,8 @@ impl Call {
             Source::Paired(_) => binding.unwrap().client(),
         };
         let mut content = Vec::new();
-        let result = if matches!(
+        let mut reply = None;
+        let mut result = if matches!(
             self.name.as_str(),
             "suprowire_incoming" | "suprowire_respond"
         ) {
@@ -234,12 +247,14 @@ impl Call {
                 };
                 pairing::Action::Answer(body)
             };
-            pairing::handle(
+            let (result, sent) = pairing::handle_with_reply(
                 binding.as_ref().ok_or_else(|| Error::invalid("binding"))?,
                 id,
                 action,
             )
-            .await?
+            .await?;
+            reply = sent;
+            result
         } else if matches!(self.name.as_str(), "suprowire_send" | "suprowire_reply") {
             send_message(&client()?, sender.as_ref(), &self.name, args).await?
         } else if let Some(upload) = upload {
@@ -256,7 +271,7 @@ impl Call {
                     result
                 }
             };
-            if let Some(s) = sender {
+            if let Some(s) = &sender {
                 s.uploaded(&result)?;
             }
             result
@@ -288,6 +303,32 @@ impl Call {
             result
         };
         content.push(json!({"type":"text","text":result.to_string()}));
+        // A text answer sent through respond has its own receipt. Keep the
+        // normal acknowledgement even if its local reply route was retired.
+        if self.widget
+            && let Some(mut sent) = reply
+            && let Some(sender) = sender.as_ref()
+            && sender.sent(None, &sent).is_ok()
+        {
+            result["message"] = sent["message"].take();
+        }
+        if self.widget && result["message"].is_object() {
+            match self.name.as_str() {
+                "suprowire_send" | "suprowire_reply" | "suprowire_respond" => {
+                    result["presentation"] = json!({"direction":"outgoing"});
+                }
+                "suprowire_incoming" => {
+                    if let Source::Paired(host) = source
+                        && pairing::notice::show_preview(host, self.thread.as_deref())
+                            .unwrap_or(false)
+                    {
+                        result["presentation"] =
+                            json!({"direction":"incoming","reference":reference});
+                    }
+                }
+                _ => {}
+            }
+        }
         Ok(Value::Object(
             [
                 ("content".into(), Value::Array(content)),
@@ -325,6 +366,7 @@ struct Session {
     root: Option<PathBuf>,
     download_root: Option<PathBuf>,
     initialized: bool,
+    legacy_ui: bool,
     channel: bool,
 }
 
@@ -380,6 +422,7 @@ impl Session {
             download_root,
             channel,
             initialized: false,
+            legacy_ui: false,
         }
     }
 
@@ -427,15 +470,24 @@ impl Session {
                 return Response(err);
             }
         }
+        if method == "initialize" && !modern {
+            self.legacy_ui = widget::supported(&params["capabilities"]);
+        }
+        // Modern clients negotiate independently on every request.
+        let ui = if modern {
+            widget::supported(&meta[CAPABILITIES_KEY])
+        } else {
+            self.legacy_ui
+        };
         let thread = meta.get("threadId").map(|v| v.as_str().unwrap_or_default());
         let announce = |readers: &mut pairing::notice::Readers| {
             if let Some(host) = self.paired {
-                readers.announce(host, thread);
+                readers.announce(host, thread, ui);
             }
         };
         let result = match method {
             "server/discover" => {
-                json!({"supportedVersions":versions(),"capabilities":{"tools":{}},"instructions":self.instructions})
+                json!({"supportedVersions":versions(),"capabilities":widget::capabilities(ui),"instructions":self.instructions})
             }
             "initialize" if !modern => {
                 self.initialized = true;
@@ -443,17 +495,37 @@ impl Session {
                     .as_str()
                     .filter(|s| PROTOCOLS.contains(s))
                     .unwrap_or(PROTOCOLS[0]);
-                let mut caps = json!({"tools":{}});
+                let mut caps = widget::capabilities(ui);
                 if self.channel {
                     caps["experimental"] = json!({"claude/channel":{}})
                 }
                 json!({"protocolVersion":requested,"capabilities":caps,"serverInfo":server_info(),"instructions":self.instructions})
             }
             "ping" => json!({}),
-            "tools/list" | "tools/call" if !modern && !self.initialized => {
+            "tools/list"
+            | "tools/call"
+            | "resources/list"
+            | "resources/read"
+            | "resources/templates/list"
+                if !modern && !self.initialized =>
+            {
                 return invalid("Initialize first or pass MCP metadata");
             }
-            "tools/list" => json!({"tools":self.tools}),
+            "resources/list" if ui => widget::list(),
+            "resources/templates/list" if ui => json!({"resourceTemplates":[]}),
+            "resources/read" if ui => {
+                if params["uri"] != widget::URI {
+                    return Response(error(id, -32002, "Resource not found"));
+                }
+                widget::read()
+            }
+            "tools/list" => {
+                let mut tools = self.tools.clone();
+                if ui {
+                    widget::decorate(&mut tools);
+                }
+                json!({"tools":tools})
+            }
             "tools/call" => {
                 let Some(tool) = self.tools.iter().find(|t| t["name"] == params["name"]) else {
                     return invalid("Unknown tool or invalid arguments");
@@ -477,6 +549,7 @@ impl Session {
                 }
                 announce(&mut self.readers);
                 return Action::Call(Call {
+                    widget: ui,
                     thread: thread.map(str::to_owned),
                     id: id.clone(),
                     name: tool["name"].as_str().unwrap().into(),

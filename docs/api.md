@@ -22,6 +22,32 @@ HTTP 400 indicates bad input, 401 invalid credentials for that operation,
 403 forbidden access, 404 an unavailable resource, 408 a request body timeout,
 409 a conflict, 413 a size limit, and 503 a busy or unavailable service.
 
+## Local MCP message view
+
+The stdio adapter recognizes `extensions["io.modelcontextprotocol/ui"]` in
+the client's initialization capabilities or, for protocol `2026-07-28`,
+in the per-request `_meta["io.modelcontextprotocol/clientCapabilities"]`.
+When present, the extension's `mimeTypes` array must include
+`text/html;profile=mcp-app`. Clients without the extension retain text results.
+
+For compatible clients, `resources/list` and `resources/read` expose a static
+`ui://suprowire/message-v1.html` resource. The tool catalog links it through
+`_meta.ui.resourceUri`. The app takes text from `structuredContent.message`
+and direction from `structuredContent.presentation.direction`. Successful
+`suprowire_send`, `suprowire_reply` and text answers via `suprowire_respond`
+use `outgoing`. For an answer, the outer `message_id` and `read_at` still refer
+to the incoming message. The nested message carries the separate send receipt.
+Verified `suprowire_incoming` results with previews enabled use `incoming`
+and may include a local `presentation.reference`. An acknowledgement alone,
+duplicate or hidden preview has no presentation.
+
+The resource contains no mail or credentials and makes no network requests.
+The only tool exposed to the app is `suprowire_delivery`. The view requests
+the sent message's UUID through the host and matches both the message and
+thread IDs on the result. The host supplies the same chat context and the
+adapter enforces the same access checks as for an explicit lookup.
+See [delivery reports](agents.md#delivery-reports) for refresh limits.
+
 ## Identities
 
 Mint new credentials locally using 32 cryptographically random bytes encoded

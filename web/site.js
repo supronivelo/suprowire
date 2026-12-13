@@ -85,6 +85,37 @@ function animateConversation() {
 }
 animateConversation();
 
+// Replay a fictional conversation locally. Keep the final state without JS.
+function messageExample() {
+  const replay = document.querySelector('#replay-message');
+  const label = document.querySelector('.receipt-chat .sw-receipt');
+  const reply = document.querySelector('.receipt-reply');
+  const steps = document.querySelectorAll('.receipt-key dt');
+  let timer;
+  function show(index) {
+    const step = steps[Math.min(index, steps.length - 1)];
+    label.dataset.status = step.dataset.status;
+    label.textContent = step.textContent;
+    reply.setAttribute('aria-hidden', String(index < steps.length));
+    if (index < steps.length) timer = setTimeout(() => show(index + 1), 1300);
+  }
+  replay.hidden = false;
+  let observer;
+  function play() {
+    observer?.disconnect();
+    clearTimeout(timer);
+    show(0);
+  }
+  replay.addEventListener('click', play);
+  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    observer = new IntersectionObserver(entries => {
+      if (entries.at(-1).intersectionRatio >= .6) play();
+    }, { threshold: .6 });
+    observer.observe(document.querySelector('.receipt-chat'));
+  }
+}
+messageExample();
+
 // Keep typing, message delivery and the simulator on a single clock.
 function animateHandoff() {
   const stage = document.querySelector('#handoff');

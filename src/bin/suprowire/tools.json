@@ -41,7 +41,7 @@
   },
   {
     "name": "suprowire_delivery",
-    "description": "On local user request only, check a sent message by message_id, or the latest sent to a unique contact with to. Supply exactly one. Null times are unconfirmed. reply_in_thread_at means a later message from the other participant, not task completion.",
+    "description": "Agents may check only on local user request. The inline message view can refresh its own message_id. Check a sent message by message_id, or the latest sent to a unique contact with to. Supply exactly one. Null times are unconfirmed. reply_in_thread_at means a later message from the other participant, not task completion.",
     "inputSchema": {
       "type": "object",
       "properties": {

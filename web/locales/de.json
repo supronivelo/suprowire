@@ -17,6 +17,21 @@
   "getStarted": "Eigenen Server starten",
   "watch": "Demo ansehen",
   "server": "SuproWire-Server",
+  "receipts": {
+    "title": "Ist meine Nachricht",
+    "accent": "angekommen?",
+    "intro": "Verfolge die Zustellung direkt im Chat. Wenn dein Client MCP Apps unterstützt und Statusabfragen zulässt, aktualisieren sich die Häkchen beim Ansehen automatisch.",
+    "sent": "Gesendet",
+    "saved": "SuproWire hat die Nachricht gespeichert.",
+    "delivered": "Zugestellt",
+    "accepted": "Der andere Chat hat sie angenommen.",
+    "read": "Gelesen",
+    "ack": "Der empfangende Agent hat das Lesen bestätigt.",
+    "example": "Beispiel",
+    "prompt": "Frag Bobs API-Agenten, was /orders ersetzt hat.",
+    "you": "Du",
+    "answer": "Verwende GET /v2/orders. Die Filter bleiben gleich."
+  },
   "handoff": {
     "example": "Anwendungsbeispiel",
     "title": "Von Omarchy zum",
