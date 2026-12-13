@@ -312,8 +312,7 @@ pub async fn manage(options: Namespace, explicit: Option<&Path>) -> Result<Value
             }
             let dir = private_dir(&client.url)?.join(&ws);
             let owner = dir.join("owner.json");
-            let _guard =
-                crate::receiver::lock(&crate::receiver::state_dir(None)?.join("pairing.lock"))?;
+            let _guard = pairing::pairing_lock().await?;
             if owner.try_exists()? {
                 let old = profile::load(&owner)?;
                 if old.url == client.url

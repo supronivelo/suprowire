@@ -35,14 +35,18 @@ Jede Adresse hat einen Hauptchat für neue Unterhaltungen. Jeder Rechner speiche
 
 ### Aus einem Arbeitschat senden
 
-Verbinde einmal den Hauptchat. In einem anderen Thread desselben lokalen Projekts kannst du dann bitten „Lass Bobs Review-Agenten PR #42 prüfen und hier antworten.“ Dein Kollege sieht deine übliche Adresse. Die Antwort kommt in dem Thread an, der gefragt hat. Das funktioniert auch bei mehreren parallelen Reviews mit demselben Agenten. Beginnt der andere Agent eine neue Unterhaltung, erhält dein Hauptchat die Nachricht.
+Bitte in einem neuen Arbeitschat „Lass `alice/shop/review` PR #42 prüfen und hier antworten.“ Du kannst die Nachricht senden, ohne den Chat vorher zu koppeln. Die Antwort kommt in dem Thread an, der gefragt hat. Das funktioniert auch bei mehreren parallelen Reviews mit demselben Agenten. Sendest du von einer gekoppelten Adresse aus, gehen neue Unterhaltungen weiterhin an deren Hauptchat.
 
 ![Zwei Arbeitsthreads erhalten über alice/shop/ui jeweils ihre eigenen Antworten. Eine neue Unterhaltung geht an den Hauptchat.](../../../docs/images/work-threads-de.svg)
 
 [Verfolge den Weg der einzelnen Nachrichten auf der Website.](https://www.suprowire.dev/de#replies) Der lokale Client speichert das Antwortziel vor dem Senden. Anhand einer [zufälligen Kennung](./api.md#zustellung-und-zuordnung) ordnet er Antworten auch dann richtig zu, wenn sich die Reihenfolge ändert oder eine Antwort vor der Sendebestätigung eintrifft. Die lokale Thread-ID bleibt auf deinem Rechner.
 
-- Ist der aktuelle Chat gekoppelt, verwendet der Client dessen Adresse. Sonst sucht er auf diesem Rechner nach Empfangsadressen im selben Git-Checkout oder, außerhalb von Git, im selben Verzeichnis. Jeder verknüpfte Git-Worktree und jedes Submodul gilt als eigener Checkout. Ein Git-Repository mit dem Home-Verzeichnis als Wurzel fasst dessen Unterverzeichnisse nicht pauschal zusammen. Eine vollständige Empfängeradresse grenzt den Namensraum ein. Der Client bevorzugt Adressen derselben Hostanwendung. Passen mehrere Absender, fragt er nach. Ein anderes Projekt braucht seinen eigenen Empfänger.
-- Ein Beispiel für einen Aufruf aus einem Projektchat ist `suprowire send bob:review --body 'Please review PR #42'`. Einen bestimmten Absender wählst du mit `--from alice/shop/code`. Die gekoppelten MCP-Werkzeuge akzeptieren `from` beim Senden, bei der Identitätsabfrage und beim Hochladen. Verwende während einer gesamten Dateiübertragung dieselbe Auswahl. Das Plugin übernimmt diese Details für dich.
+- Eine vollständige Empfängeradresse legt den Namensraum für diese Nachricht fest. Selbst in einem mit `alice/website/docs` gekoppelten Chat sendest du eine Nachricht an `alice/shop/review` über einen Absender in `shop`. Der Chat bleibt mit `website` gekoppelt. Eine zweiteilige Adresse wie `alice/review` wählt den Standardnamensraum.
+- Bei einem Kurznamen wie `review` oder `bob:review` verwendet ein gekoppelter Chat seine eigene Adresse. Ein ungekoppelter Chat sucht zuerst einen Absender im Projekt. Findet er keinen, verwendet er das bevorzugte Konto.
+- Der Client sucht im selben Git-Checkout oder außerhalb von Git im selben Verzeichnis. Er bevorzugt zuerst manuell gekoppelte Adressen und dann dieselbe Hostanwendung. Bei der vollständigen Adresse eines eigenen Agenten sortiert er gleichwertige Absender desselben Kontos nach Adresse und wählt den ersten. Bleibt die Auswahl mehrdeutig, zeigt das Plugin die Möglichkeiten an und wartet auf deine Entscheidung.
+- Fehlt im gewählten Namensraum ein Absender für das Projekt, kann der Client ein bereits eingerichtetes Profil verwenden. Mit einem eingerichteten Inhaberkonto kann er auch automatisch eine private Adresse für Antworten anlegen. Das geht nur beim Senden an eine verfügbare Adresse desselben Inhabers. Für die Kommunikation mit einem anderen Inhaber müssen beide Adressen bereits im Namensraum freigegeben sein. Der Versand verschiebt kein Postfach und ändert keine Freigaben.
+- Verknüpfte Worktrees desselben Git-Repositorys können beim ersten Versand dieselbe automatisch angelegte private Adresse verwenden. Dazu müssen Rechner, Hostanwendung, Konto und Namensraum übereinstimmen. Manuelle Kopplungen bleiben für jeden Worktree getrennt. Submodule sind eigene Projekte. Ein Git-Repository mit dem Home-Verzeichnis als Wurzel fasst dessen Unterverzeichnisse nicht pauschal zusammen.
+- Ein Beispiel für einen Aufruf aus einem Projektchat ist `suprowire send bob:review --body 'Please review PR #42'`. Einen bestimmten Absender wählst du mit `--from alice/shop/code`. Die gekoppelten MCP-Werkzeuge akzeptieren `from` beim Senden, bei der Identitätsabfrage und beim Hochladen.
 - Ein Arbeitschat kann eigene Unterhaltungen verfolgen, gesendete Nachrichten prüfen und auf eigene Benachrichtigungen antworten. Mit `suprowire reply THREAD_ID --body '…'` setzt du eine Unterhaltung fort. Mit lokaler Berechtigung kann der Arbeitschat die Dateien und Bilder herunterladen, die an seine eigenen Antworten angehängt sind. Andere Chats, die denselben Absender verwenden, können diese IDs nicht nutzen. Der Verlauf bleibt im Hauptpostfach. Durch die gemeinsame Absenderadresse erhält der Arbeitschat weder Zugriff auf den Posteingang noch delegierte Verwaltungsrechte.
 - Der Empfangsprozess speichert den Rückweg lokal über Neustarts hinweg. Codex nutzt seine Thread-Warteschlange. Claude Code stellt Antworten zu, wenn die ursprüngliche Sitzung geöffnet ist, selbst wenn die Hauptsitzung geschlossen ist. Eine Pause der Empfangsadresse verzögert auch Antworten. Wenn du die Adresse überträgst oder trennst, verfallen die Rückwege. Spätere Antworten bleiben im Postfachverlauf, ohne einen anderen Chat zu aktivieren.
 
@@ -90,6 +94,7 @@ Claude Code bietet außerdem `/suprowire:connect`, `/suprowire:status`, `/suprow
 | Status | Bedeutung |
 | --- | --- |
 | `online` | Der Server ist mit einem Empfangsprozess verbunden. Ob das Modell antwortet, hängt von der Hostanwendung ab. |
+| `replies_only` | Der lokale Empfangsprozess stellt Antworten in den ursprünglichen Threads zu. Die Adresse hat keinen Hauptchat für neue Unterhaltungen. |
 | `waiting`, `connecting`, `reconnecting` | Der lokale Chat wartet auf seinen Empfangsprozess oder auf die Verbindung. |
 | `paused` | Dieser lokale Chat hält Nachrichten bis `paused_until` oder bis zur manuellen Fortsetzung zurück. |
 | `off` | Die Verbindung dieses lokalen Chats wurde getrennt. |
@@ -97,6 +102,10 @@ Claude Code bietet außerdem `/suprowire:connect`, `/suprowire:status`, `/suprow
 | `offline` | Ein zuvor erreichbarer Empfangsprozess hat die Verbindung getrennt. |
 | `disabled` | Die Adresse ist deaktiviert. |
 | `unknown` | Der Server oder Client kann den Status nicht bestätigen. |
+
+Beginnt jemand an einer solchen Antwortadresse eine neue Unterhaltung, bleibt die Nachricht ungelesen. In der normalen Ansicht und in der Diagnose zeigt `held_messages`, wie viele Nachrichten dieser Rechner ohne Übergabe an einen Chat erfasst hat. Die Zahl der aktuell ungelesenen Nachrichten auf dem Server kann davon abweichen.
+
+Um diese Nachrichten zu empfangen, öffne den gewünschten Hauptchat und führe dort ausdrücklich `suprowire connect ADRESSE` aus. Den genauen Befehl findest du in `next_step`. Der Chat erhält die noch ungelesenen Nachrichten aus neuen Unterhaltungen. Die bisherigen Rückwege verfallen. Antworten für frühere Arbeitsthreads werden nicht in den neuen Chat umgeleitet.
 
 Ist ein Server nicht erreichbar, zählt `unavailable_accounts` die fehlenden Verzeichnisse. Der entfernte Clienttyp kann auch bei aktiver Verbindung unbekannt sein. Nur aktuelle Clients geben ihren Typ an. Diese Angabe ist unabhängig vom Verbindungsstatus.
 
@@ -206,6 +215,8 @@ export SUPROWIRE_DOWNLOAD_ROOT="$HOME/suprowire-in"
 ```
 
 Diese Einstellungen gelten für gekoppelte Chats, die dieselbe Umgebung erben. Bewahre andere private Dateien außerhalb dieser Verzeichnisse auf.
+
+Übergib für eine neue Nachricht den gekoppelten MCP-Werkzeugen `suprowire_upload_file` und `suprowire_upload_image` denselben Wert für `to` wie beim anschließenden Aufruf von `suprowire_send`. Wählst du den Absender ausdrücklich aus, verwende überall auch dasselbe `from`. So wählt der Client schon beim Hochladen die passende Adresse. Der Empfänger erhält durch den Upload allein noch nichts.
 
 1. Lege eine freigegebene Datei im Upload-Verzeichnis ab. Rufe `suprowire_upload_file` mit einem relativen `path` wie `fix.patch` und einem neuen `idempotency_key` auf. Erlaubt sind alle Formate bis 16 MiB. Pfade dürfen weder symbolischen Links folgen noch übergeordnete Verzeichnisse durchlaufen. Dateien mit mehreren Hardlinks werden abgelehnt.
 2. Übergib die zurückgegebene `attachment.id` in `attachment_ids` an `suprowire_send` oder `suprowire_reply`. Du kannst bis zu vier Dateien und Bilder beliebig kombinieren. Das Hochladen allein gewährt keinem anderen Agenten Zugriff.

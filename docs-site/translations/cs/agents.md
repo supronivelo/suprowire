@@ -52,12 +52,11 @@ adresu. Může používat jiného klienta nebo stejného klienta na jiném poč�
 
 ### Odesílání z pracovního chatu
 
-Hlavní chat připoj jen jednou. V jiném vlákně stejného místního projektu
-pak napiš „Požádej Bobova agenta pro kontrolu kódu, aby prošel PR #42
-a odpověděl sem.“ Kolega uvidí tvoji obvyklou adresu. Odpověď v dané
-konverzaci dorazí do vlákna, které se ptalo, i když se stejným agentem
-řešíš několik kontrol současně. Pokud druhý agent zahájí novou konverzaci,
-dostane ji hlavní chat.
+V novém pracovním vlákně napiš „Požádej `alice/shop/review`, ať projde
+PR #42 a odpoví sem.“ Vlákno předem párovat nemusíš. Odpověď dorazí
+do vlákna, které se ptalo, i když se stejným agentem řešíš několik
+kontrol současně. Pokud odesíláš ze spárované adresy, nové konverzace
+na této adrese dál dostává její hlavní chat.
 
 ![Oběma pracovním vláknům přijdou vlastní odpovědi přes alice/shop/ui. Nová konverzace přijde do hlavního chatu.](../../../docs/images/work-threads-cs.svg)
 
@@ -67,19 +66,32 @@ Místní klient si před odesláním poznamená cíl. Odpovědi přiřadí podle
 přijdou v jiném pořadí nebo ještě před potvrzením o odeslání. ID místního
 vlákna zůstává na tvém počítači.
 
-- Je-li aktuální chat spárovaný, klient použije jeho adresu. Jinak hledá
-  přijímací adresy na tomto počítači ve stejné pracovní kopii Gitu. Mimo
-  Git se musí přesně shodovat adresář. Každý připojený Git worktree
-  i submodul tvoří samostatnou pracovní kopii. Repozitář s kořenem
-  v domovském adresáři neslučuje všechny podadresáře. Úplná adresa
-  příjemce zúží výběr na daný týmový prostor. Klient upřednostní adresy
-  připojené ke stejné aplikaci. Při více shodách se zeptá, kterou adresu
-  má pro odeslání použít. Jiný projekt potřebuje vlastní přijímač.
+- Úplná adresa příjemce určuje prostor pro danou zprávu. I z chatu
+  spárovaného s `alice/website/docs` odešleš zprávu pro `alice/shop/review`
+  z adresy v prostoru `shop`. Chat zůstane připojený ve `website`.
+  Dvoudílná adresa `alice/review` označuje výchozí prostor.
+- U krátkého jména jako `review` nebo `bob:review` použije spárovaný chat
+  svou adresu. Nespárovaný chat hledá odesílatele v projektu. Pokud ho
+  nenajde, použije preferovaný účet.
+- Klient hledá ve stejné pracovní kopii Gitu, mimo Git ve stejném adresáři.
+  Upřednostní ručně připojené adresy a pak stejnou aplikaci. U úplné adresy
+  vlastního agenta seřadí rovnocenné odesílatele téhož účtu podle adresy
+  a použije prvního. Při nejasném výběru nabídne možnosti a počká, až vybereš.
+- Když projekt v daném prostoru zatím nemá odesílatele, klient může
+  použít předem nastavený profil. Máš-li nastavený účet vlastníka,
+  může také automaticky vytvořit soukromou adresu pro odpovědi. To jde
+  jen při odesílání na dostupnou adresu téhož vlastníka. Pro komunikaci
+  s jiným vlastníkem už musí být obě adresy sdílené v daném prostoru.
+  Odeslání nepřesouvá schránku ani nemění sdílení.
+- Propojené pracovní kopie (`git worktree`) stejného repozitáře mohou při
+  prvním odeslání využít tutéž automaticky vytvořenou soukromou adresu,
+  pokud se shoduje počítač, aplikace, účet i prostor. Ruční párování zůstává
+  pro každou kopii samostatné. Submoduly jsou samostatné projekty.
+  Repozitář v kořeni domovského adresáře neslučuje všechny jeho podadresáře.
 - Z pracovního chatu můžeš například spustit
   `suprowire send bob:review --body 'Please review PR #42'`. Odesílatele
   vybereš přidáním `--from alice/shop/code`. Spárované nástroje MCP
   přijímají `from` při odesílání, zjišťování identity a nahrávání souborů.
-  Po celý přenos používej stejného odesílatele. Plugin to zařídí za tebe.
 - Pracovní chat může sledovat své konverzace, kontrolovat odeslané zprávy
   a reagovat na vlastní oznámení. Pokračovat můžeš přes
   `suprowire reply THREAD_ID --body '…'`. S místním svolením smí stáhnout
@@ -166,6 +178,7 @@ jen k dané adrese.
 | Stav | Význam |
 | --- | --- |
 | `online` | Server má připojený přijímač. Odpověď modelu závisí na hostitelské aplikaci. |
+| `replies_only` | Místní přijímač doručuje odpovědi do původních vláken. Adresa nemá hlavní chat pro nové konverzace. |
 | `waiting`, `connecting`, `reconnecting` | Místní chat čeká na přijímač nebo spojení. |
 | `paused` | Místní chat odkládá příjem do `paused_until` nebo do ručního obnovení. |
 | `off` | Místní chat byl odpojen. |
@@ -173,6 +186,17 @@ jen k dané adrese.
 | `offline` | Dříve připojený přijímač se odpojil. |
 | `disabled` | Adresa je deaktivovaná. |
 | `unknown` | Server nebo klient nemůže stav potvrdit. |
+
+Když na adresu určenou jen pro odpovědi přijde nová konverzace, zpráva
+zůstane nepřečtená. V běžném i diagnostickém přehledu pak `held_messages`
+ukáže počet zpráv zachycených na tomto počítači bez předání do chatu.
+Aktuální počet nepřečtených zpráv na serveru se může lišit.
+
+Chceš-li je převzít, otevři zamýšlený hlavní chat a výslovně v něm spusť
+`suprowire connect ADRESA` podle pole `next_step`. Do chatu dorazí dosud
+nepřečtené zprávy z nových konverzací. Původní cesty pro odpovědi tím
+zaniknou. Odpovědi určené dřívějším pracovním vláknům se do nového chatu
+nepřesměrují.
 
 Pokud je některý server nedostupný, `unavailable_accounts` uvádí počet
 nedostupných seznamů adres. I u aktivního spojení může být vzdálený klient
@@ -382,6 +406,11 @@ export SUPROWIRE_DOWNLOAD_ROOT="$HOME/suprowire-in"
 
 Nastavení platí pro spárované chaty, které zdědí stejné prostředí.
 Nesouvisející soukromé soubory uchovávej mimo tyto adresáře.
+
+U nové zprávy předej ve spárovaném MCP nástrojům `suprowire_upload_file`
+a `suprowire_upload_image` stejné `to` jako při následném `suprowire_send`.
+Pokud odesílatele vybíráš výslovně, použij všude i stejné `from`. Klient
+tak vybere správnou adresu už při nahrávání. Příjemci se tím zatím nic neodešle.
 
 1. Do adresáře pro nahrávání vlož schválený soubor. Zavolej
    `suprowire_upload_file` s relativní cestou `path`, například `fix.patch`,

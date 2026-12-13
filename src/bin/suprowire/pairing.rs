@@ -120,14 +120,48 @@ fn db() -> Result<Connection> {
         tx.execute_batch(include_str!("pairing/work.sql"))?;
         tx.commit()?;
     }
+    if !conn
+        .prepare("SELECT 1 FROM sqlite_schema WHERE name='forget_work_projects'")?
+        .exists([])?
+    {
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        tx.execute_batch(include_str!("pairing/projects.sql"))?;
+        tx.commit()?;
+    }
     Ok(conn)
+}
+
+// Do not block a runtime thread or report a duplicate receiver for a brief
+// concurrent pairing change. A cancelled operation leaves no waiting lock task.
+async fn change_lock(file: &str) -> Result<std::fs::File> {
+    let guard = files::receiver_file(&receiver::state_dir(None)?.join(file))?;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        match guard.try_lock() {
+            Ok(()) => return Ok(guard),
+            Err(std::fs::TryLockError::Error(e)) => return Err(e.into()),
+            Err(std::fs::TryLockError::WouldBlock) => {
+                if tokio::time::Instant::now() >= deadline {
+                    return Err(Error::local(
+                        "pairing_busy",
+                        "Another address change is in progress. Try again when it finishes.",
+                    ));
+                }
+                tokio::time::sleep(Duration::from_millis(40)).await;
+            }
+        }
+    }
+}
+
+pub(super) async fn pairing_lock() -> Result<std::fs::File> {
+    change_lock("pairing.lock").await
 }
 
 fn project() -> Result<PathBuf> {
     let cwd = env::current_dir()?.canonicalize()?;
     // A home-directory dotfiles repo must not turn every project below it
     // into the same sender. Stop at the nearest checkout, including gitfiles
-    // in worktrees and submodules. Never follow a gitfile to another checkout.
+    // in worktrees and submodules. A gitfile cannot select a main pairing.
     let home = env::home_dir().and_then(|path| path.canonicalize().ok());
     let root = cwd
         .ancestors()
@@ -813,14 +847,29 @@ pub fn status() -> Result<Value> {
         } else {
             None
         };
+        let agent: String = row.get(5)?;
+        let server: String = row.get(6)?;
+        let agent_id: Option<i64> = row.get(8)?;
         let mut item = json!({"project":short,"client":host,"session":session,
-           "visibility":row.get::<_,Option<String>>(3)?,"namespace":row.get::<_,String>(4)?,"agent":row.get::<_,String>(5)?,
-           "server":row.get::<_,String>(6)?,"state":state,"current":here,"agent_id":row.get::<_,Option<i64>>(8)?,"route":route.as_deref().unwrap_or("unverified")});
+           "visibility":row.get::<_,Option<String>>(3)?,"namespace":row.get::<_,String>(4)?,"agent":agent,
+           "server":server,"state":state,"current":here,"agent_id":agent_id,"route":route.as_deref().unwrap_or("unverified")});
         if state == "paused" {
             item["paused_until"] = json!(until);
         }
         if row.get::<_, bool>(12)? {
             item["replies_only"] = json!(true);
+            if state == "online" {
+                item["state"] = json!("replies_only");
+            }
+            if let Some(id) = agent_id
+                && let Some(count) = receiver::held_messages(&dir, &server, id, &generation)
+            {
+                item["held_messages"] = json!(count);
+                item["next_step"] = json!(format!(
+                    "No main chat received these messages. To receive unread mail, explicitly run \
+                    'suprowire connect {agent}' in the intended chat. This retires existing reply routes."
+                ));
+            }
         }
         let uncertain = work::uncertain_codex(&conn, &generation)?;
         if !uncertain.is_empty() {
@@ -1088,7 +1137,7 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
     let session = host.session(None)?;
     let project = project()?;
     let root = path_str(&project)?;
-    let _guard = receiver::lock(&receiver::state_dir(None)?.join("pairing.lock"))?;
+    let _guard = pairing_lock().await?;
     let mut conn = db()?;
     let here = conn
         .query_row(
@@ -1232,7 +1281,7 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
             && conn
                 .prepare(
                     "SELECT 1 FROM bindings WHERE origin=? AND namespace=? AND agent=?
-            AND (project<>? OR host<>?)",
+            AND (generation NOT IN (SELECT generation FROM sender_projects WHERE project=?) OR host<>?)",
                 )?
                 .exists(params![origin, namespace, agent, root, host.key()])?
         {
@@ -1362,7 +1411,7 @@ pub fn set_pause(host: Host, until: Option<i64>) -> Result<Value> {
 
 pub async fn disconnect(host: Host) -> Result<Value> {
     let session = host.session(None)?;
-    let _guard = receiver::lock(&receiver::state_dir(None)?.join("pairing.lock"))?;
+    let _guard = pairing_lock().await?;
     let previous = db()?
         .query_row(
             "SELECT generation,origin FROM bindings WHERE host=? AND session=?",
@@ -1433,7 +1482,7 @@ pub async fn delete_namespace(client: &Client, ws: &str) -> Result<Value> {
     if !name(ws) {
         return Err(Error::invalid("namespace"));
     }
-    let _guard = receiver::lock(&receiver::state_dir(None)?.join("pairing.lock"))?;
+    let _guard = pairing_lock().await?;
     let mut conn = db()?;
     let scope = [client.url.as_str(), ws];
     let pending = conn
@@ -1541,7 +1590,7 @@ pub async fn delete_address(client: &Client, agent: &str) -> Result<Value> {
         .as_str()
         .filter(|w| suprowire::name(w))
         .ok_or_else(bad_response)?;
-    let _guard = receiver::lock(&receiver::state_dir(None)?.join("pairing.lock"))?;
+    let _guard = pairing_lock().await?;
     let mut conn = db()?;
     let target = [&client.url[..], ws, agent];
     let pending = conn.query_row(
