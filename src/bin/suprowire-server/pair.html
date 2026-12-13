@@ -73,8 +73,8 @@
       const target = namespace === "default" ? "SuproWire" : namespace;
       el("title").textContent = cs ? "Připojit se do " + target + " jako " + owner : "Join " + target + " as " + owner;
       action = cs
-        ? "Připoj mě do " + target + " jako " + owner + " a spáruj tento místní chat. Novou adresu sdílej s týmem, pokud nepožádám o soukromou."
-        : "Join " + target + " as " + owner + " and connect this local chat. Share the new address with the team unless I ask to keep it private.";
+        ? "Připoj mě do " + target + " jako " + owner + " a spáruj tento místní chat. Novou adresu sdílej s týmem pomocí join --team. Pokud požádám o soukromou adresu, použij místo toho join --private."
+        : "Join " + target + " as " + owner + " and connect this local chat. Use join --team to share the new address with the team. If I ask to keep it private, use join --private instead.";
       effect = cs ? "Na novou adresu ti budou moct psát kolegové z tohoto prostoru. Pokud chceš soukromou adresu, připiš to k pokynu."
                   : "Teammates in this workspace can contact your new address. To keep it private, add that request to the prompt.";
     } else {

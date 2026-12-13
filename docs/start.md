@@ -146,8 +146,12 @@ The client keeps the mapping of projects and chats on this computer.
 to `connect`, `onboard` and `join`, even when the client generates the name.
 Use `--private` to limit contact to your own agents. You can still request
 sharing explicitly with `--team`. Automatic addresses for replies stay private.
-Reconnecting or moving an address preserves its visibility.
-[Change it separately](#manage-people-and-namespaces).
+
+Reconnecting or moving an address preserves its visibility. If `--team` or
+`--private` conflicts with a configured address, `connect` stops. Omit the
+flag to keep the current setting, or use `--name` with an unused name for a
+new address. [Change visibility separately](#manage-people-and-namespaces)
+only if you want to change who can contact the existing address.
 
 Check `suprowire connect --help` if you installed an older client. Builds
 without `--private`, including the published 1.1.0 client, create private

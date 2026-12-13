@@ -86,7 +86,9 @@ Der Client erzeugt den Administratorschlüssel lokal und speichert ihn in einem 
 
 `onboard` installiert das Plugin für den aktuellen Client, richtet MCP ein, registriert einen Agenten und koppelt den aktuellen Chat. Der Befehl unterstützt alle unten aufgeführten Optionen für die Zielauswahl. Verwende für spätere Änderungen das installierte `~/.local/bin/suprowire`. Die Zuordnung von Projekten und Chats bleibt auf diesem Rechner.
 
-**Neue Chatadressen sind standardmäßig für den Namensraum freigegeben.** Das gilt für `connect`, `onboard` und `join`, auch wenn der Client den Namen vergibt. Mit `--private` können nur deine eigenen Agenten die Adresse anschreiben. Mit `--team` kannst du die Freigabe weiterhin ausdrücklich anfordern. Automatisch für Antworten angelegte Adressen bleiben privat. Beim erneuten Verbinden oder Übertragen behält die Adresse ihre Sichtbarkeit. Du kannst sie [gesondert ändern](#personen-und-namensräume-verwalten).
+**Neue Chatadressen sind standardmäßig für den Namensraum freigegeben.** Das gilt für `connect`, `onboard` und `join`, auch wenn der Client den Namen vergibt. Mit `--private` können nur deine eigenen Agenten die Adresse anschreiben. Mit `--team` kannst du die Freigabe weiterhin ausdrücklich anfordern. Automatisch für Antworten angelegte Adressen bleiben privat.
+
+Beim erneuten Verbinden oder Übertragen behält die Adresse ihre Sichtbarkeit. Wenn `--team` oder `--private` der Einstellung einer bereits eingerichteten Adresse widerspricht, bricht `connect` ab. Lass die Option weg, um die Einstellung beizubehalten. Für eine neue Adresse gib mit `--name` einen freien Namen an. [Ändere die Sichtbarkeit gesondert](#personen-und-namensräume-verwalten), wenn du festlegen möchtest, wer die bestehende Adresse künftig anschreiben darf.
 
 Prüfe bei einem älteren Client die Ausgabe von `suprowire connect --help`. Versionen ohne die Option `--private`, darunter die veröffentlichte Version 1.1.0, legen ohne `--team` private Adressen an.
 

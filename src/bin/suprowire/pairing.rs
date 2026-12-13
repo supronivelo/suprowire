@@ -947,13 +947,18 @@ enum Registration<'a> {
     Automatic(&'a str),
 }
 
+struct Allocation {
+    path: String,
+    registered: bool,
+}
+
 async fn allocate(
     host: Host,
     root: &str,
     namespace: Option<&str>,
     registration: Registration<'_>,
     requested_visibility: Option<&str>,
-) -> Result<String> {
+) -> Result<Allocation> {
     let (custom, creation) = match registration {
         Registration::Manual(name) => (Some(name), "manual"),
         Registration::Generated(retired) => (retired, "generated"),
@@ -989,7 +994,10 @@ async fn allocate(
                 // A visibility flag must not skip the configured mailbox and
                 // register a second one. Check the actual visibility before binding.
                 if custom.is_none_or(|s| s == first_address.agent) {
-                    return Ok(path);
+                    return Ok(Allocation {
+                        path,
+                        registered: false,
+                    });
                 }
             }
             Err(e) if e.code == "agent_deleted" => {
@@ -1070,7 +1078,8 @@ async fn allocate(
             std::fs::remove_file(&path)?;
         }
     }
-    if !path.try_exists()? {
+    let registered = !path.try_exists()?;
+    if registered {
         // Defaults apply only to new registrations. Reused profiles keep their visibility.
         profile::provision(
             &account,
@@ -1094,7 +1103,10 @@ async fn allocate(
             }
         })?;
     }
-    private_path(&path)
+    Ok(Allocation {
+        path: private_path(&path)?,
+        registered,
+    })
 }
 
 async fn reactivate(
@@ -1381,6 +1393,7 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
         }
         Ok(())
     };
+    let mut shared_by_default = false;
     let path = match (source, prior.as_ref()) {
         (Source::Profile(path), _) => private_path(path)?,
         (Source::Reactivate, _) => {
@@ -1421,7 +1434,7 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
             {
                 return Err(wrong_identity());
             }
-            allocate(
+            let allocation = allocate(
                 host,
                 root,
                 selected.as_deref(),
@@ -1431,7 +1444,9 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
                 },
                 opts.requested_visibility(),
             )
-            .await?
+            .await?;
+            shared_by_default = allocation.registered && opts.requested_visibility().is_none();
+            allocation.path
         }
     };
     let client = profile::load(Path::new(&path))?;
@@ -1465,7 +1480,7 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
                 "shared_agent"
             },
             format!(
-                "This address already exists with visibility '{visibility}'. To change it, run 'suprowire namespace -n {namespace} visibility {} {requested}'.",
+                "This address already exists with visibility '{visibility}'. Reconnect without the visibility flag to keep it. For a new address, keep the flag and add --name <new-name> in an unpaired chat. Only if the user requests changing this address, run 'suprowire namespace -n {namespace} visibility {} {requested}'.",
                 address.agent
             ),
         ));
@@ -1489,9 +1504,15 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
         params![root,host.key(),session,visibility,path,client.identity(),namespace,agent,Uuid::new_v4().to_string(),credential,positive_id(&identity,"namespace_id")?, positive_id(&identity,"agent_id")?,profile::creation_type(&identity)])?;
     tx.execute("DELETE FROM notices WHERE generation NOT IN (SELECT generation FROM bindings) AND (answered IS NULL OR answered<unixepoch()-600)",[])?;
     tx.commit()?;
-    Ok(
-        json!({"client":host.key(),"session":session,"agent":agent,"namespace":namespace,"server":client.identity()}),
-    )
+    let mut result = json!({"client":host.key(),"session":session,"agent":agent,"namespace":namespace,"server":client.identity()});
+    if shared_by_default && visibility == "namespace" {
+        let address = Address::parse(agent).ok_or_else(bad_response)?;
+        result["visibility_notice"] = json!(format!(
+            "Shared with the team by default since SuproWire 1.2. If the user asked for a private address, run 'suprowire namespace -n {namespace} visibility {} private'. Use --private for new private addresses.",
+            address.agent
+        ));
+    }
+    Ok(result)
 }
 
 pub fn set_pause(host: Host, until: Option<i64>) -> Result<Value> {

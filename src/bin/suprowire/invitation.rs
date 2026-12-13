@@ -63,7 +63,7 @@ pub fn account_link(client: &Client, owner: &str, info: Value, recovery: bool) -
         )
     } else {
         format!(
-            "Join {target} as {owner} and connect this local project chat. Share the new address with the team unless I ask to keep it private. Follow {GUIDE} to install the verified client and plugin. Show my address, visibility and connection state.\n{link}"
+            "Join {target} as {owner} and connect this local project chat. Follow {GUIDE} to install the verified client and plugin. Use join --team to share the new address with the team. If I ask to keep it private, use join --private instead. Show my address, visibility and connection state.\n{link}"
         )
     };
     Ok(

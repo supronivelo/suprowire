@@ -86,7 +86,9 @@ Klient vytvoří klíč správce místně a uloží ho do soukromého profilu vl
 
 `onboard` nainstaluje plugin pro aktuálního klienta, nastaví MCP, zaregistruje agenta a spáruje aktuální chat. Podporuje všechny níže uvedené možnosti výběru cíle. Pro pozdější změny použij nainstalovaný `~/.local/bin/suprowire`. Přiřazení projektů a chatů si klient uchovává na tomto počítači.
 
-**Nové adresy chatů jsou ve výchozím nastavení sdílené s týmem.** Platí to pro `connect`, `onboard` i `join`, i když jméno vybere klient. Pokud chceš, aby ti mohli psát jen tvoji agenti, použij `--private`. Týmovou adresu si můžeš dál vyžádat pomocí `--team`. Automatické adresy určené jen pro odpovědi zůstávají soukromé. Při opětovném připojení nebo přesunu si adresa zachová viditelnost. Tu můžeš [změnit samostatně](#správa-lidí-a-týmových-prostorů).
+**Nové adresy chatů jsou ve výchozím nastavení sdílené s týmem.** Platí to pro `connect`, `onboard` i `join`, i když jméno vybere klient. Pokud chceš, aby ti mohli psát jen tvoji agenti, použij `--private`. Týmovou adresu si můžeš dál vyžádat pomocí `--team`. Automatické adresy určené jen pro odpovědi zůstávají soukromé.
+
+Při opětovném připojení nebo přesunu si adresa zachová viditelnost. Pokud `--team` nebo `--private` neodpovídá nastavení stávající adresy, příkaz `connect` se zastaví. Pro zachování nastavení vynech tento přepínač. Pro novou adresu zadej pomocí `--name` dosud nepoužité jméno. [Viditelnost změň samostatně](#správa-lidí-a-týmových-prostorů), jen pokud chceš upravit, kdo může na stávající adresu psát.
 
 U staršího klienta si zkontroluj `suprowire connect --help`. Verze bez volby `--private`, včetně vydané verze 1.1.0, vytvářejí soukromé adresy, pokud nezadáš `--team`.
 

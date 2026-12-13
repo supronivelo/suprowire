@@ -3098,12 +3098,55 @@ async fn connect_visibility_flags_never_change_an_existing_mailbox() {
         let chat = |args: &[&str]| session_cmd(lab.root.path(), "codex", &id, args);
         let first = value(&mut chat(&["connect", "--name", name, flag])).await;
         assert_eq!(first["visibility"], visibility);
+        assert!(first.get("visibility_notice").is_none());
         let rejected = execute(&mut chat(&["connect", incompatible]), b"").await;
         assert!(!rejected.status.success());
+        let message = String::from_utf8_lossy(&rejected.stderr);
+        assert!(message.contains("--name") && message.contains("without the visibility flag"));
         let reconnected = value(&mut chat(&["connect"])).await;
         assert_eq!(reconnected["agent"], first["agent"]);
         assert_eq!(reconnected["visibility"], visibility);
+        assert!(reconnected.get("visibility_notice").is_none());
     }
+}
+
+#[tokio::test]
+async fn connect_can_resume_a_private_registration_started_before_the_team_default() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    lab.cli("owner", &["setup"], b"").await;
+    let original = lab.cli("review", &["contacts"], b"").await;
+    let before = lab.cli("owner", &["agents"], b"").await;
+
+    // The 1.1 client lost the registration response after the server committed.
+    // Only the pending profile holds the credential for that private address.
+    let args = json!({"name":"review","visibility":"private","creation_type":"manual"});
+    let digest = suprowire::fingerprint(&json!([lab.url, lab.key("owner"), "register", args]));
+    let record = json!({"url":lab.url,"token":lab.key("review"),"pending":digest});
+    let pending = root.join("agents/review.json.pending");
+    suprowire::files::mkdir(&root.join("agents")).unwrap();
+    fs::rename(root.join("review"), &pending).unwrap();
+    fs::write(&pending, record.to_string()).unwrap();
+
+    let session = Uuid::new_v4().to_string();
+    let chat = |args: &[&str]| session_cmd(root, "codex", &session, args);
+    let failed = execute(&mut chat(&["connect", "--name", "review"]), b"").await;
+    assert!(!failed.status.success());
+    let message = String::from_utf8_lossy(&failed.stderr);
+    assert!(message.contains("pending") && message.contains("--private"));
+    assert!(pending.exists());
+
+    let resumed = value(&mut chat(&["connect", "--name", "review", "--private"])).await;
+    assert_eq!(resumed["agent"], original["agent"]);
+    assert_eq!(resumed["visibility"], "private");
+    let identity = value(&mut chat(&["contacts"])).await;
+    assert_eq!(identity["agent_id"], original["agent_id"]);
+    assert!(!pending.exists());
+    let after = lab.cli("owner", &["agents"], b"").await;
+    assert_eq!(
+        after["agents"].as_array().unwrap().len(),
+        before["agents"].as_array().unwrap().len()
+    );
 }
 
 #[tokio::test]
@@ -3174,9 +3217,19 @@ async fn same_checkout_on_two_devices_gets_different_default_addresses() {
             c
         };
         value(&mut cmd(&["setup", "--profile", "owner"])).await;
-        let first = value(&mut cmd(&["connect"])).await;
+        let mut first = value(&mut cmd(&["connect"])).await;
         assert_eq!(first["creation_type"], "generated");
         assert_eq!(first["visibility"], "namespace");
+        // Only a new registration reports how to undo default team sharing.
+        let notice = first
+            .as_object_mut()
+            .unwrap()
+            .remove("visibility_notice")
+            .unwrap();
+        let name = first["agent"].as_str().unwrap().rsplit('/').next().unwrap();
+        let notice = notice.as_str().unwrap();
+        assert!(notice.contains(&format!("namespace -n team visibility {name} private")));
+        assert!(notice.contains("--private"));
         value(&mut cmd(&["disconnect"])).await;
         assert_eq!(first, value(&mut cmd(&["connect"])).await);
         assert!(
@@ -3526,6 +3579,12 @@ async fn empty_server_claim_roles_invitation_and_multiple_namespaces() {
     let link = invite["link"].as_str().unwrap();
     assert!(link.starts_with(&format!("{url}/pair#join/shop/bob/")));
     assert!(invite["prompt"].as_str().unwrap().ends_with(link));
+    assert!(
+        invite["prompt"]
+            .as_str()
+            .unwrap()
+            .contains("join --private")
+    );
     assert!(invite.get("invitation").is_none() && invite.get("file").is_none());
     let guest_dir = tempdir().unwrap();
     let id = Uuid::new_v4().to_string();
@@ -3864,9 +3923,15 @@ async fn moving_between_hosts_requires_explicit_consent_and_preserves_the_mailbo
     };
     let address = "alice/team/qa";
     let args = ["connect", address];
-    let connected = value(&mut codex(&args)).await;
+    let mut connected = value(&mut codex(&args)).await;
     assert_eq!(connected["thread"], format!("codex://threads/{src}"));
     assert_eq!(connected["visibility"], "namespace");
+    let notice = connected
+        .as_object_mut()
+        .unwrap()
+        .remove("visibility_notice")
+        .unwrap();
+    assert!(notice.as_str().unwrap().contains("visibility qa private"));
     let send = lab
         .cli("code", &["send", "qa", "--body", "Take a look"], b"")
         .await;
@@ -3880,6 +3945,7 @@ async fn moving_between_hosts_requires_explicit_consent_and_preserves_the_mailbo
     value(&mut codex(&["pause", "--for", "2h"])).await;
     let moved = value(&mut claude(&["connect", address, "--replace"])).await;
     assert_eq!(moved["state"], "waiting");
+    assert!(moved.get("visibility_notice").is_none());
     assert!(moved.get("paused_until").is_none());
     assert_eq!(moved["project"], "other");
     assert_eq!(moved["client"], "claude");
