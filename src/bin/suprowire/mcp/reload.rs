@@ -12,23 +12,20 @@ type Input = BufReader<Box<dyn AsyncRead + Send + Unpin>>;
 
 // Keep only the negotiated UI mode and the bounded local reader registrations.
 // The host and process must match. Every tool still resolves its own session.
+// Keep V1 readable across releases. Give future fields serde defaults.
 #[derive(Serialize, Deserialize)]
 struct State {
     pid: u32,
     host: String,
+    image: (u64, u64),
     initialized: bool,
     ui: widget::Support,
     unscoped_view: bool,
     readers: Vec<(String, bool)>,
 }
 
-pub(super) fn input(session: &mut Session) -> io::Result<(Input, Option<Managed>)> {
-    let managed = session
-        .paired
-        .and_then(|host| Managed::current().ok().map(|image| (host, image)));
-    let Some((host, image)) = managed else {
-        return Ok((BufReader::new(Box::new(tokio::io::stdin())), None));
-    };
+async fn restore(session: &mut Session) -> Option<Managed> {
+    let host = session.paired?;
     if let Ok(raw) = env::var(RESUME)
         && let Ok(state) = serde_json::from_str::<State>(&raw)
         && state.pid == process::id()
@@ -38,10 +35,20 @@ pub(super) fn input(session: &mut Session) -> io::Result<(Input, Option<Managed>
         session.initialized = state.initialized;
         session.legacy_ui = state.ui;
         session.unscoped_view = state.unscoped_view;
-        for (id, loaded) in state.readers.into_iter().rev() {
-            session.readers.announce(host, Some(&id), loaded);
+        if !state.readers.is_empty()
+            && let Ok(dir) = crate::receiver::state_dir(None)
+        {
+            session.readers.restore(host, state.readers, &dir).await;
         }
+        return Managed::after_exec(state.image);
     }
+    Managed::current().ok()
+}
+
+pub(super) async fn input(session: &mut Session) -> io::Result<(Input, Option<Managed>)> {
+    let Some(image) = restore(session).await else {
+        return Ok((BufReader::new(Box::new(tokio::io::stdin())), None));
+    };
     // std::io::Stdin has a second, invisible read-ahead buffer. Read a
     // close-on-exec duplicate directly so BufReader owns all prefetched bytes.
     let fd = io::stdin().as_fd().try_clone_to_owned()?;
@@ -70,17 +77,23 @@ pub(super) async fn ready() -> io::Result<bool> {
 
 pub(super) fn resume(image: &Managed, session: &Session) {
     let Some(host) = session.paired else { return };
-    let state = State {
-        pid: process::id(),
-        host: host.key().to_owned(),
-        initialized: session.initialized,
-        ui: session.legacy_ui,
-        unscoped_view: session.unscoped_view,
-        readers: session.readers.snapshot(),
+    // A cancelled tool may still be publishing a download on a blocking thread.
+    let Ok(_idle) = crate::updates::HANDOFF.try_write() else {
+        return;
     };
-    if let Ok(data) = serde_json::to_string(&state) {
-        image.reload(|cmd| {
-            cmd.env(RESUME, data);
-        });
-    }
+    image.reload(|cmd, next| {
+        let state = State {
+            pid: process::id(),
+            host: host.key().to_owned(),
+            image: next,
+            initialized: session.initialized,
+            ui: session.legacy_ui,
+            unscoped_view: session.unscoped_view,
+            readers: session.readers.snapshot(),
+        };
+        cmd.env(
+            RESUME,
+            serde_json::to_string(&state).expect("MCP resume state"),
+        );
+    });
 }

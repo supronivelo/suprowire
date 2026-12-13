@@ -24,8 +24,10 @@ Daten bis zur Löschung auf.
 
 Wenn du einen eigenen Server betreibst, sichere ihn und aktualisiere ihn
 zuerst. Aktualisiere dann den nativen Client auf allen Rechnern. Lade Plugins
-mit älteren Versionen neu. Öffne in Claude Code die Sitzung erneut
-oder führe `/reload-plugins` aus und wähle unter `/mcp` **Reload servers**.
+mit älteren Versionen neu. Öffne in Claude Code die Sitzung erneut.
+Im Terminal kannst du auch `/reload-plugins` ausführen und unter `/mcp`
+**Reload servers** wählen. Wenn du manuell zu einer Version vor 1.2.1
+zurückkehrst, lade offene Chats erneut.
 
 Verwaltete Empfangsprozesse registrieren ihre öffentlichen Schlüssel beim
 erneuten Verbinden. Führe für jedes separate Agentenprofil nach dem Update

@@ -42,37 +42,65 @@ impl Readers {
             .collect()
     }
 
+    #[cfg(unix)]
+    pub async fn restore(&mut self, host: Host, mut readers: Vec<(String, bool)>, dir: &Path) {
+        // A receiver probing for a live reader can briefly hold the exclusive
+        // lock across exec. Retry missing registrations with one bounded wait
+        // for the whole set, including any view that failed independently.
+        readers.reverse();
+        for delay in [0, 2, 8, 32] {
+            if delay != 0 {
+                tokio::time::sleep(Duration::from_millis(delay)).await;
+            }
+            readers.retain(|(id, loaded)| {
+                !self.register(host, Some(id), *loaded, || Some(dir.into()))
+            });
+            if readers.is_empty() {
+                break;
+            }
+        }
+    }
+
     pub fn announce(&mut self, host: Host, thread: Option<&str>, loaded_view: bool) {
+        self.register(host, thread, loaded_view, || {
+            crate::receiver::state_dir(None).ok()
+        });
+    }
+
+    fn register(
+        &mut self,
+        host: Host,
+        thread: Option<&str>,
+        loaded_view: bool,
+        directory: impl Fn() -> Option<PathBuf>,
+    ) -> bool {
         let Ok(session) = host.session(if host == Host::Codex { thread } else { None }) else {
-            return;
+            return false;
         };
-        let view = || {
-            let dir = crate::receiver::state_dir(None).ok()?;
-            let file = files::receiver_file(&widget_path(&dir, host, &session)).ok()?;
+        let shared = |path: PathBuf| {
+            let file = files::receiver_file(&path).ok()?;
             file.try_lock_shared().ok()?;
             Some(file)
         };
         if let Some(i) = self.0.iter().position(|(id, ..)| id == &session) {
             self.0.swap(0, i);
-            // A later tool request can omit UI capabilities even while the
-            // same chat still has the resource loaded.
-            if loaded_view && self.0[0].2.is_none() {
-                self.0[0].2 = view();
-            }
-            return;
-        }
-        let Ok(dir) = crate::receiver::state_dir(None) else {
-            return;
-        };
-        if let Ok(file) = files::receiver_file(&reader_path(&dir, host, &session))
-            && file.try_lock_shared().is_ok()
-        {
+        } else {
+            let Some(file) = directory().and_then(|d| shared(reader_path(&d, host, &session)))
+            else {
+                return false;
+            };
             if self.0.len() >= MAX_READERS {
                 self.0.pop_back();
             }
-            let view = loaded_view.then(view).flatten();
-            self.0.push_front((session, file, view));
+            self.0.push_front((session, file, None));
         }
+        // A later tool request can omit UI capabilities even while the
+        // same chat still has the resource loaded.
+        let (id, _, view) = &mut self.0[0];
+        if loaded_view && view.is_none() {
+            *view = directory().and_then(|d| shared(widget_path(&d, host, id)));
+        }
+        !loaded_view || view.is_some()
     }
 }
 
@@ -502,6 +530,27 @@ mod tests {
         .unwrap();
         assert_eq!(reference(&conn, "g", MID).unwrap(), MID);
         assert_eq!(reference(&conn, "g", SECOND).unwrap(), "#000003");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn restore_retries_a_probe_on_either_registration() {
+        let dir = tempfile::tempdir().unwrap();
+        let host = Host::Codex;
+        let expected = vec![(MID.to_string(), true), (SECOND.to_string(), true)];
+        let reader = files::receiver_file(&reader_path(dir.path(), host, MID)).unwrap();
+        let widget = files::receiver_file(&widget_path(dir.path(), host, SECOND)).unwrap();
+        reader.try_lock().unwrap();
+        widget.try_lock().unwrap();
+        let mut readers = Readers::default();
+        {
+            let restore = readers.restore(host, expected.clone(), dir.path());
+            tokio::pin!(restore);
+            assert!(futures_util::poll!(&mut restore).is_pending());
+            drop((reader, widget));
+            restore.await;
+        }
+        assert_eq!(readers.snapshot(), expected);
     }
 
     #[test]

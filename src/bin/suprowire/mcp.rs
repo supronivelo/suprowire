@@ -645,7 +645,7 @@ pub async fn serve(client: Source, channel: bool) -> Result<()> {
     let mut calls = HashMap::new();
     let mut pending = FuturesUnordered::new();
     #[cfg(unix)]
-    let (mut input, image) = reload::input(&mut session)?;
+    let (mut input, image) = reload::input(&mut session).await?;
     #[cfg(not(unix))]
     let mut input = io::BufReader::new(io::stdin());
     loop {

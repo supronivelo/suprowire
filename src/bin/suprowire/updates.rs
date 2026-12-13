@@ -155,18 +155,20 @@ fn installed() -> Result<PathBuf> {
 /// replacement current_exe() may point at the new image or a deleted file.
 pub struct Managed {
     path: PathBuf,
-    original: fs::Metadata,
+    original: (u64, u64),
 }
 
 impl Managed {
+    fn path() -> Option<PathBuf> {
+        Some(env::home_dir()?.join(".local/bin/suprowire"))
+    }
+
     pub fn current() -> Result<Self> {
-        let path = env::home_dir()
-            .ok_or_else(|| Error::invalid("home directory"))?
-            .join(".local/bin/suprowire");
+        let path = Self::path().ok_or_else(|| Error::invalid("home directory"))?;
         let info = path.symlink_metadata()?;
         if !info.is_file()
             || !files::private(&info)
-            || !same_file(&info, &env::current_exe()?.metadata()?)
+            || identity(&info) != identity(&env::current_exe()?.metadata()?)
         {
             return Err(Error::local(
                 "unmanaged",
@@ -175,32 +177,44 @@ impl Managed {
         }
         Ok(Self {
             path,
-            original: info,
+            original: identity(&info),
         })
     }
 
+    // A second installer can acquire the lock as soon as exec succeeds.
+    // Compare against the inode selected under the lock, even if the path
+    // already names another executable by the time the new process starts.
+    pub fn after_exec(original: (u64, u64)) -> Option<Self> {
+        let path = Self::path()?;
+        (env::args_os().next()? == path).then_some(Self { path, original })
+    }
+
+    fn replacement(&self) -> Option<(u64, u64)> {
+        let info = self.path.symlink_metadata().ok()?;
+        let next = identity(&info);
+        (info.is_file() && files::private(&info) && next != self.original).then_some(next)
+    }
+
     pub fn replaced(&self) -> bool {
-        self.path.symlink_metadata().is_ok_and(|info| {
-            info.is_file() && files::private(&info) && !same_file(&self.original, &info)
-        })
+        self.replacement().is_some()
     }
 
     /// Never switch during plugin refresh. A failed exec leaves the current
     /// process running and the next safe boundary can try again.
-    pub fn reload(&self, configure: impl FnOnce(&mut std::process::Command)) {
+    pub fn reload(&self, configure: impl FnOnce(&mut std::process::Command, (u64, u64))) {
         let Ok(_guard) = lock() else { return };
-        if self.replaced() {
+        if let Some(next) = self.replacement() {
             let mut command = std::process::Command::new(&self.path);
             command.args(env::args_os().skip(1));
-            configure(&mut command);
+            configure(&mut command, next);
             let err = command.exec();
             eprintln!("SuproWire reload failed: {err}");
         }
     }
 }
 
-fn same_file(a: &fs::Metadata, b: &fs::Metadata) -> bool {
-    (a.dev(), a.ino()) == (b.dev(), b.ino())
+fn identity(info: &fs::Metadata) -> (u64, u64) {
+    (info.dev(), info.ino())
 }
 
 async fn check(state: &mut State, apply: bool) -> Result<()> {
@@ -278,7 +292,7 @@ pub fn watch() {
             sleep(Duration::from_secs(15)).await;
             if image.replaced() {
                 let _idle = HANDOFF.write().await;
-                image.reload(|_| {});
+                image.reload(|_, _| {});
                 continue;
             }
             if State::load().is_ok_and(|s| s.due(now()))

@@ -21,8 +21,9 @@ The server retains the original data until deletion.
 
 If you run your own server, back it up and upgrade it first. Then update
 the native client on every computer. Reload plugins still running older versions.
-In Claude Code, reopen the session or run `/reload-plugins` and then select
-**Reload servers** in `/mcp`.
+In Claude Code, reopen the session. In the terminal you can also run
+`/reload-plugins` and then select **Reload servers** in `/mcp`.
+If you manually roll back to a version before 1.2.1, reload open chats again.
 
 Managed receivers register their public keys when they reconnect. For
 each standalone agent profile, run `suprowire --profile PATH contacts`

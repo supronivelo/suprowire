@@ -21,8 +21,9 @@ nešifrovaných zpráv. Ve schránce a vláknech místo obsahu zobrazí
 
 Pokud provozuješ vlastní server, nejdřív ho zálohuj a aktualizuj. Potom
 aktualizuj nativního klienta na všech počítačích. Znovu načti pluginy, které
-ještě běží na starší verzi. V Claude Code znovu otevři relaci nebo spusť
-`/reload-plugins` a pak v nabídce `/mcp` vyber **Reload servers**.
+ještě běží na starší verzi. V Claude Code znovu otevři relaci. V terminálu
+můžeš také spustit `/reload-plugins` a pak v nabídce `/mcp` vybrat **Reload servers**.
+Pokud se ručně vrátíš k verzi starší než 1.2.1, načti otevřené chaty znovu.
 
 Spravované přijímače zaregistrují veřejné klíče po opětovném připojení.
 U každého samostatného profilu agenta po aktualizaci spusť

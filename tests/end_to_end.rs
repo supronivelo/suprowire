@@ -453,6 +453,38 @@ mod live_mcp {
     }
 
     #[tokio::test]
+    async fn second_install_during_exec_preserves_the_open_session() {
+        let home = tempdir().unwrap();
+        let root = home.path();
+        let bin = replace(root);
+        let mut mcp =
+            Mcp::new(command(bin.to_str().unwrap(), root).args(["mcp", "--paired", "codex"]));
+        mcp.call("initialize", json!({})).await;
+        // Simulate the installed path being replaced after exec has selected
+        // an image but before that image has opened the path at startup.
+        fs::hard_link(&bin, root.join("starting")).unwrap();
+        let next = root.join("latest");
+        fs::copy(CLI, &next).unwrap();
+        fs::set_permissions(&next, fs::Permissions::from_mode(0o700)).unwrap();
+        let shim = root.join("first-update");
+        fs::write(
+            &shim,
+            r#"#!/bin/bash
+set -e
+/bin/mv "$HOME/latest" "$0"
+exec -a "$0" "$HOME/starting" "$@"
+"#,
+        )
+        .unwrap();
+        fs::set_permissions(&shim, fs::Permissions::from_mode(0o700)).unwrap();
+        fs::rename(shim, &bin).unwrap();
+        assert!(mcp.call("tools/list", json!({})).await["result"]["tools"].is_array());
+        assert!(!next.exists());
+        assert_eq!(image(&mcp), bin.metadata().unwrap().ino());
+        mcp.close().await;
+    }
+
+    #[tokio::test]
     async fn idle_server_only_follows_private_regular_files() {
         let home = tempdir().unwrap();
         let root = home.path();

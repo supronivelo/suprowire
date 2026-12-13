@@ -2,9 +2,12 @@
 
 import hashlib
 import json
+import select
 import shutil
 import subprocess
 import sys
+import tempfile
+import uuid
 from pathlib import Path
 from platform import machine
 
@@ -38,6 +41,46 @@ def notices(target, destination):
         raise RuntimeError(f"Missing dependency metadata for {used}")
 
 
+def check_mcp_reload(client):
+    """Exercise an actual in-place update on native Linux and macOS runners."""
+    with tempfile.TemporaryDirectory() as home:
+        installed = Path(home) / ".local/bin/suprowire"
+        installed.parent.mkdir(parents=True)
+        state = Path(home) / "state"
+        thread = str(uuid.uuid4())
+        env = {"HOME": home, "CODEX_THREAD_ID": thread, "SUPROWIRE_STATE_DIR": str(state)}
+
+        def install():
+            staged = installed.with_suffix(".new")
+            shutil.copyfile(client, staged)
+            staged.chmod(0o700)
+            staged.replace(installed)
+
+        install()
+        with subprocess.Popen([installed, "mcp", "--paired", "codex"], env=env, cwd=home,
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+            try:
+                init = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+                    "capabilities": {"extensions": {"io.modelcontextprotocol/ui": {}}}}}
+                proc.stdin.write((json.dumps(init) + "\n").encode())
+                proc.stdin.flush()
+                if not select.select([proc.stdout], [], [], 15)[0] or "result" not in json.loads(proc.stdout.readline()):
+                    raise RuntimeError("Failed to initialize the installed MCP server")
+                # Only restoring the reader recreates this file. resources/list
+                # needs a negotiated session and never registers a new reader.
+                reader = state / f"notices-v1-codex-{thread}.lock"
+                reader.rename(state / "before.lock")
+                install()
+                output, _ = proc.communicate(b'{"jsonrpc":"2.0","id":2,"method":"resources/list"}\n', timeout=15)
+                reply = json.loads(output)
+                if proc.returncode or reply["id"] != 2 or not reply["result"]["resources"] or not reader.exists():
+                    raise RuntimeError("The installed MCP server failed to reload in place")
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+    print("Verified in-place MCP reload", flush=True)
+
+
 def package(version, target):
     windows = "windows" in target
     platform = target.replace("-unknown-", "-").replace("-apple-darwin", "-macos")
@@ -69,6 +112,8 @@ def package(version, target):
                 reported = subprocess.check_output([str(path), "--version"], text=True).strip()
                 if reported != f"{binary} {version}":
                     raise RuntimeError(f"Wrong executable version: {reported}")
+                if binary == "suprowire" and not windows:
+                    check_mcp_reload(path)
             checksum = hashlib.sha256(data).hexdigest()
             print(f"{checksum}  bin/{filename}", file=sums)
     archive = Path(shutil.make_archive(f"dist/archives/{name}", "zip" if windows else "gztar", "target/bundle", name))
