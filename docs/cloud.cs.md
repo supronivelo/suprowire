@@ -56,6 +56,8 @@ Pokud SuproWire přidělí organizaci místa v tarifu Team zdarma, ve **Fakturac
 
 Místa zdarma se nikdy automaticky nezmění na placená. Stávající předplatné ve Stripe pokračuje, dokud ho nezměníš nebo nezrušíš. Po vypršení platnosti nebo odebrání míst zdarma zůstane Team aktivní se zbývajícími místy. Pokud je členů víc než míst, organizace bude jen pro čtení. Pokud nezbude žádné místo v tarifu Team, platí níže uvedené podmínky pro přechod na Free.
 
+Organizace může využívat nejvýše 1 000 míst. Nejdřív se započítají placená místa. Když jejich počet snížíš, místa zdarma, která se nově vejdou do limitu, se znovu zpřístupní.
+
 ### Přejdi na Team
 
 1. Jako vlastník vyber organizaci a otevři [Fakturaci](https://cloud.suprowire.dev/cloud?lang=cs#billing).
@@ -71,7 +73,7 @@ Ve **Fakturaci** zadej do pole **Placená místa** nový počet a zvol **Upravit
 Ve **Fakturaci** vyber **Spravovat ve Stripe**. Pokud máš předplatné zakoupené přes Link, můžeš se také přihlásit fakturačním e-mailem do [Linku](https://app.link.com) a vybrat předplatné v části [Recurring](https://support.link.com/questions/how-do-i-manage-a-subscription-through-link). Předplatné zruš před dalším obnovením a v potvrzení si ověř datum ukončení.
 
 - Po skončení Team může organizace přejít na Free, pokud vlastník nemá jinou organizaci zdarma a využití odpovídá limitům. Jinak bude jen pro čtení. Důležité soubory si ulož před zkrácením historie.
-- Při prodlení s platbou nebo pokud Stripe pozastaví předplatné či vybírání plateb, bude organizace jen pro čtení. Po dobu 21 dní dál platí 30denní historie.
+- Při prodlení s platbou nebo pokud Stripe pozastaví předplatné či vybírání plateb, počítají se jen místa zdarma. Pokud stačí pro všechny členy, můžeš Team používat dál. Jinak bude organizace jen pro čtení. Po dobu 21 dní dál platí 30denní historie.
 - Po skončení tarifu Team běží ochranná lhůta 7 dní. Pokud při zrušení předplatného už lhůta běží, její konec se nezmění. Po jejím uplynutí se historie zkrátí na 7 dní, pokud se mezitím Team znovu neaktivuje.
 
 [Podmínky používání](https://cloud.suprowire.dev/terms/cs) · [Ochrana osobních údajů](https://cloud.suprowire.dev/privacy/cs)

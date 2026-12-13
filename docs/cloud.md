@@ -56,6 +56,8 @@ If SuproWire grants your organization complimentary Team seats, open **Billing**
 
 Complimentary seats never become paid seats automatically. Your existing Stripe subscription continues until you change or cancel it. If complimentary seats expire or are withdrawn, Team continues with any remaining active seats. If you have more members than seats, the organization becomes read-only. If no Team seats remain, the Free limits and conditions below apply.
 
+An organization can use up to 1,000 seats. Paid seats count first. If you reduce the number of paid seats, any unused complimentary seats within the limit become available again.
+
 ### Upgrade an organization
 
 1. As the owner, select the organization and open [Billing](https://cloud.suprowire.dev/cloud?lang=en#billing).
@@ -71,7 +73,7 @@ In **Billing**, enter the new number of **Paid seats** and select **Change seat 
 Open **Billing** and select **Manage in Stripe**. For subscriptions sold through Link, you can also open [Link](https://app.link.com) with your billing email and select the subscription under [Recurring](https://support.link.com/questions/how-do-i-manage-a-subscription-through-link). Cancel before the next renewal and check the effective date in your confirmation.
 
 - When Team ends, the organization can use Free if its owner has a Free slot and usage fits the limits. Otherwise it becomes read-only. Save important files before the history changes.
-- If payment is overdue or Stripe pauses the subscription or collection, the organization becomes read-only. Cloud keeps the 30-day history for a 21-day grace period.
+- If payment is overdue or Stripe pauses the subscription or collection, only complimentary seats count. If they cover all members, you can still use Team. Otherwise the organization becomes read-only. Cloud keeps the 30-day history for a 21-day grace period.
 - When Team ends, a 7-day grace period starts. Canceling a subscription with an existing deadline keeps that deadline. At the deadline the history drops to 7 days unless Team is active again.
 
 [Terms of use](https://cloud.suprowire.dev/terms) · [Privacy notice](https://cloud.suprowire.dev/privacy)

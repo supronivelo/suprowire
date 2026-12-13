@@ -56,6 +56,8 @@ Wenn SuproWire deiner Organisation kostenlose Plätze im Tarif Team gewährt, si
 
 Kostenlose Plätze werden nie automatisch kostenpflichtig. Dein bestehendes Stripe-Abo läuft weiter, bis du es änderst oder kündigst. Wenn kostenlose Plätze ablaufen oder entfallen, bleibt Team mit den übrigen Plätzen aktiv. Gibt es mehr Mitglieder als Plätze, wird die Organisation schreibgeschützt. Bleiben keine Plätze im Tarif Team übrig, gelten die unten genannten Bedingungen für den Wechsel zu Free.
 
+Eine Organisation kann bis zu 1.000 Plätze nutzen. Bezahlte Plätze haben Vorrang. Reduzierst du ihre Anzahl, werden die kostenlosen Plätze wieder verfügbar, die dann unter das Limit fallen.
+
 ### Zu Team wechseln
 
 1. Wähle als Inhaber deine Organisation aus und öffne die [Abrechnung](https://cloud.suprowire.dev/cloud?lang=de#billing).
@@ -71,7 +73,7 @@ Gib unter **Abrechnung** im Feld **Bezahlte Plätze** die neue Anzahl ein und w�
 Wähle unter **Abrechnung** die Option **Bei Stripe verwalten**. Wurde das Abo über Link verkauft, kannst du dich auch mit deiner Rechnungs-E-Mail-Adresse bei [Link](https://app.link.com) anmelden und das Abo unter [Recurring](https://support.link.com/questions/how-do-i-manage-a-subscription-through-link) auswählen. Kündige vor der nächsten Verlängerung und prüfe das Enddatum in der Bestätigung.
 
 - Nach Ablauf von Team kann die Organisation Free nutzen, wenn der Inhaber keine andere kostenlose Organisation besitzt und die Limits eingehalten werden. Andernfalls bleibt die Organisation schreibgeschützt. Sichere wichtige Dateien, bevor sich der Verlauf verkürzt.
-- Bei Zahlungsverzug oder wenn Stripe das Abo oder den Zahlungseinzug aussetzt, wird die Organisation schreibgeschützt. Der 30-Tage-Verlauf bleibt während einer Frist von 21 Tagen erhalten.
+- Bei Zahlungsverzug oder wenn Stripe das Abo oder den Zahlungseinzug aussetzt, zählen nur kostenlose Plätze. Reichen sie für alle Mitglieder aus, kannst du Team weiter nutzen. Andernfalls wird die Organisation schreibgeschützt. Der 30-Tage-Verlauf bleibt während einer Frist von 21 Tagen erhalten.
 - Wenn der Tarif Team endet, gilt eine Frist von 7 Tagen. Läuft bei der Kündigung des Abos bereits eine Frist, bleibt deren Enddatum unverändert. Danach verkürzt sich der Verlauf auf 7 Tage, sofern Team nicht wieder aktiv ist.
 
 [Nutzungsbedingungen](https://cloud.suprowire.dev/terms/de) · [Datenschutzhinweise](https://cloud.suprowire.dev/privacy/de)
