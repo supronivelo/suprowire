@@ -137,14 +137,16 @@ account under Web Analytics to view visits, page views and performance.
   test changes. SuproWire delivers messages and grants no such permission.
 - Check the outgoing bubbles for one check, two checks, then two blue checks
   in both directions. The desktop chats share the MCP App styles from
-  `src/bin/suprowire/mcp/bubble.css`. At phone widths, the view follows
-  each message and the simulator. The demo never contacts a mailbox.
-- Select **iPhone**. Open the new task (#42, Studio Vega), return to the
-  alerts, then open the overdue task (#37, Orion). Try keyboard navigation.
-  On autoplay, both tests finish before Claude reports back to Codex.
+  `src/bin/suprowire/mcp/bubble.css`. On narrow screens the view follows
+  the active chat. The demo never contacts a mailbox.
+- Follow the edits to `taskEvents.ts` in Codex and `NotificationRouter.swift`
+  in Claude Code. Select **Tests** to see the assigned alert open task #42
+  and the overdue alert open #37. Claude replies after both tests pass.
   The example ends with the app ready for release. No release takes place.
 - Pause, resume, replay and select all four steps. With reduced motion the
   steps are manual. Without JavaScript both completed chats stay visible.
+  Check playback in landscape and navigate the steps with the keyboard.
+  Screen readers should only announce captions after a manual interaction.
   Links to `#how`, `#receipts` and `#handoff` all lead to this example.
 - In [One address, many threads](http://127.0.0.1:4317/#replies), select
   either reply or the new conversation. Check the highlighted destination

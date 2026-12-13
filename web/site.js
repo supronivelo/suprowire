@@ -85,18 +85,19 @@ function animateConversation() {
 }
 animateConversation();
 
-// Both desktop chats, the delivery checks and the phone use the same timeline.
+// In landscape, the workspace can be taller than the entire viewport.
+function handoffThreshold(height, viewport) {
+  return .45 * Math.min(1, viewport / height);
+}
+
+// Both desktop chats, code edits, tests and delivery checks share one timeline.
 // Without scripts the two conversations show the completed exchange.
 function animateHandoff() {
   const stage = document.querySelector('#handoff');
   const workspace = stage.querySelector('.workspace');
   const controls = stage.querySelector('.chapters');
   const toggle = stage.querySelector('#run-handoff');
-  const lockScreen = stage.querySelector('.lock-screen');
-  const taskDetail = stage.querySelector('.task-detail');
-  const simulator = stage.querySelector('.phone');
-  const back = stage.querySelector('#back-alerts');
-  const phone = stage.querySelector('#tap-alert');
+  const announcement = stage.querySelector('.announcement');
   const chapters = [...controls.querySelectorAll('[data-start]')];
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   const end = Number(chapters.at(-1).dataset.seek);
@@ -106,6 +107,7 @@ function animateHandoff() {
   let time = reduced.matches ? end : 0;
   let visible = false;
   let paused = false;
+  let announce = false;
   let previous, frame, lastCue;
   const times = [...new Set(cues.flatMap(cue => [cue.start, cue.stop]).concat(end))].sort((a, b) => a - b);
 
@@ -120,24 +122,19 @@ function animateHandoff() {
     }
     active.style.setProperty('--progress', (time - start) / (stop - start) * 100 + '%');
 
-    // Only the progress bar needs to update between message and phone events.
+    // Only the progress bar needs to update between cues.
     const cue = times.findLast(at => time >= at);
     if (cue === lastCue) return;
     lastCue = cue;
-    const focused = document.activeElement;
     for (const { element, start, stop } of cues) {
-      // Return to both tappable notifications after the simulated test.
-      const showAgain = time === end && element.classList.contains('task-alert');
-      element.toggleAttribute('hidden', !showAgain && (time < start || time >= stop));
+      element.toggleAttribute('hidden', time < start || time >= stop);
     }
-    const taskOpen = taskDetail.querySelector('.task-card:not([hidden])') !== null;
-    lockScreen.toggleAttribute('hidden', taskOpen);
-    taskDetail.toggleAttribute('hidden', !taskOpen);
-
-    // A small screen follows the reply from the Mac back to the original chat.
-    workspace.dataset.view = stage.querySelector('.narration p:not([hidden])').dataset.view;
-    if (simulator.contains(focused) && (focused.closest('[hidden]') || workspace.dataset.view !== 'phone')) {
-      phone.focus({ preventScroll: true });
+    const caption = stage.querySelector('.narration p:not([hidden])');
+    if (caption) {
+      workspace.dataset.view = caption.dataset.view;
+      if (announce && announcement.textContent !== caption.textContent) {
+        announcement.textContent = caption.textContent;
+      }
     }
   }
 
@@ -163,40 +160,53 @@ function animateHandoff() {
     }
   }
 
-  function seek(seconds, pause = true) {
+  function seek(seconds, pause) {
     paused = pause;
     time = seconds;
+    lastCue = undefined;
     draw();
     playback();
   }
   function restart() {
     seek(reduced.matches ? end : 0, false);
   }
-  chapters.forEach(button => button.addEventListener('click', () => seek(Number(button.dataset.seek))));
-  for (const alert of lockScreen.querySelectorAll('.task-alert')) {
-    alert.addEventListener('click', () => {
-      seek(Number(alert.dataset.until));
-      back.focus({ preventScroll: true });
-    });
-  }
-  back.addEventListener('click', () => {
-    seek(Number(phone.dataset.seek));
-    lockScreen.querySelector('.task-alert').focus({ preventScroll: true });
-  });
+  // Scrolling into the autoplay demo should never interrupt a screen reader.
+  chapters.forEach(button => button.addEventListener('click', () => {
+    announce = true;
+    seek(Number(button.dataset.seek), true);
+  }));
   toggle.addEventListener('click', () => {
+    announce = true;
+    if (!visible) controls.scrollIntoView({ block: 'start' });
     if (time === end) return restart();
-    paused = !paused;
-    playback();
+    seek(time, !paused);
   });
-  document.querySelector('#watch').addEventListener('click', restart);
+  document.querySelector('#watch').addEventListener('click', event => {
+    announce = true;
+    restart();
+    // Keep the final reply in view when the full introduction won't fit.
+    const height = workspace.getBoundingClientRect().bottom - stage.getBoundingClientRect().top;
+    if (height + parseFloat(getComputedStyle(stage).scrollMarginTop) > innerHeight) {
+      event.preventDefault();
+      controls.querySelector('[aria-current]').focus({ preventScroll: true });
+      controls.scrollIntoView({ block: 'start' });
+    }
+  });
   reduced.addEventListener('change', restart);
   document.addEventListener('visibilitychange', playback);
-  new IntersectionObserver(entries => {
-    visible = entries.at(-1).intersectionRatio >= .45;
-    playback();
-  }, { threshold: .45 }).observe(workspace);
+  let observer;
+  function observeWorkspace() {
+    const threshold = handoffThreshold(workspace.offsetHeight, innerHeight);
+    observer?.disconnect();
+    observer = new IntersectionObserver(entries => {
+      visible = entries.at(-1).intersectionRatio >= threshold;
+      playback();
+    }, { threshold });
+    observer.observe(workspace);
+  }
+  window.addEventListener('resize', observeWorkspace);
+  new ResizeObserver(observeWorkspace).observe(workspace);
   controls.hidden = false;
-  back.hidden = false;
   draw();
   playback();
 }

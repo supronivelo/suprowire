@@ -370,7 +370,7 @@ em { color: var(--blue); font-style: normal }
 h2 { font-size: clamp(42px, 3.75vw, 56px); letter-spacing: -.05em; font-weight: 650; line-height: 1.12 }
 h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px; letter-spacing: -.01em }
 
-/* One conversation across two desktop clients and an iPhone simulator. */
+/* One conversation across two desktop clients. */
 .workflow {
   padding-block: clamp(62px, 6vw, 96px) clamp(45px, 4vw, 68px);
   background: radial-gradient(ellipse at 38% 65%, #d7e6ff, transparent 70%), linear-gradient(white 20%, #f6f9ff);
@@ -387,17 +387,18 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
 .workflow h2, .workflow h2 + p, .narration { text-align: center; text-wrap: balance }
 #workflow-title > * { display: inline-block }
 .workflow h2 + p { max-width: 780px; margin: 16px auto 16px; color: var(--text); font-size: 18px; line-height: 1.6; letter-spacing: -.01em }
-.chapters { display: flex; align-items: center; justify-content: center; gap: clamp(16px, 2.5vw, 42px); margin-bottom: 22px }
-.chapters button { position: relative; font-size: 16px; font-weight: 560; letter-spacing: -.015em; color: var(--text); min-height: 42px }
+.chapters { display: flex; align-items: center; justify-content: center; gap: clamp(16px, 2.5vw, 42px); margin-bottom: 22px; scroll-margin-top: 6px }
+.chapters button { position: relative; font-size: 16px; font-weight: 560; letter-spacing: -.015em; color: var(--text); min-width: 44px; min-height: 44px }
 .chapters button:hover, .chapters [aria-current=step] { color: var(--blue) }
 .chapters [aria-current=step]::after {
   content: ''; position: absolute; inset: auto 0 0; height: 3px; border-radius: 2px;
   background: linear-gradient(to right, var(--blue) var(--progress), #c7d7fd var(--progress));
 }
-#run-handoff { display: flex; align-items: center; gap: 7px; width: 108px; font-size: 14px; padding-left: 21px }
+#run-handoff { display: flex; align-items: center; gap: 7px; width: 122px; font-size: 14px; padding-left: 21px }
 #run-handoff::before { content: ''; position: absolute; left: 0; height: 18px; width: 1px; background: #c3ccdd }
 .workspace {
   --pad: clamp(18px, 1.8vw, 26px);
+  scroll-margin-top: 72px;
   overflow: hidden; border-radius: 20px; color: #eef4ff; background: #172945;
   box-shadow: 0 24px 50px -18px #102e6940, 0 5px 12px #16356314;
 }
@@ -427,130 +428,91 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
   100% { left: calc(100% - var(--packet)) }
 }
 .desktops {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) clamp(214px, 18vw, 250px);
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
   background: #faf9f5; color: var(--ink);
 }
 .session h3 {
-  display: flex; gap: 8px; align-items: center; padding-inline: var(--pad); height: 52px;
+  position: relative; display: flex; gap: 8px; align-items: center; padding-inline: var(--pad); height: 52px;
   font-size: 16px; font-weight: 610; letter-spacing: -.02em; border-bottom: 1px solid #16243815;
 }
 .linux { color-scheme: dark; background: #1b1c20; color: #fafbff }
 .linux h3 { border-color: #ffffff19 }
 .mac { position: relative }
 .mac h3 span { background: #eeeae2; border-radius: 7px; padding: 4px 10px; font: 530 13px Geist, sans-serif }
-.mac h3 { justify-content: center; position: relative; font: 600 21px Georgia, serif }
+.mac h3 { justify-content: center; font: 600 21px Georgia, serif }
+.session h3 small {
+  position: absolute; right: var(--pad); display: flex; align-items: center; gap: 5px;
+  font: 12px var(--mono); color: #675f52;
+}
+.linux h3 small { color: #bebfcc }
 .empty-chat { position: absolute; inset: 52px 0 0; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px; color: #625e55; font: 21px Georgia, serif }
 .mac h3 i { position: absolute; left: 18px; width: 11px; height: 11px; border-radius: 50%; background: #ff605c; box-shadow: 17px 0 #ffbd44, 34px 0 #00ca4e }
 .conversation { padding: 18px var(--pad) 22px; display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; font-size: 14px }
-.instruction { justify-self: end; padding: 11px 15px; background: #edeae2; border-radius: 18px; max-width: 95%; text-wrap: pretty }
-.linux .instruction { background: #33343a }
-.success { display: flex; align-items: center; gap: 7px; font-size: 14px; color: #04644e }
+.instruction { justify-self: end; padding: 11px 15px; background: #33343a; border-radius: 18px; max-width: 91%; text-wrap: pretty }
+
+/* Work appears as small file edits and test results inside each conversation. */
+.activity, .test-run { display: grid }
+.agent-work p { display: flex; align-items: center; gap: 7px; grid-area: 1 / 1; font-weight: 500 }
+.working::before {
+  content: ''; width: 12px; height: 12px; flex-shrink: 0;
+  border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
+  animation: spin .75s linear infinite;
+}
+@keyframes spin { to { transform: rotate(1turn) } }
+.success { color: #04644e }
 .success .icon { stroke-width: 2.5 }
 .linux .success { color: #8cebc8 }
-.agent-work { display: flex; align-items: center; gap: 8px; color: #51493f }
-.agent-work code { font: 520 13px var(--mono) }
-.implementation { position: relative; min-height: 21px }
-.checklist { position: absolute; inset: 0 0 auto; display: grid; gap: 6px }
+.edit {
+  margin-top: 8px; border: 1px solid #dcdad4; overflow: hidden; border-radius: 10px;
+  background: #fff; font: 13px/1.65 var(--mono);
+}
+.linux .edit { background: #232529; border-color: #3a3b42 }
+.filename { display: flex; align-items: center; gap: 8px; padding: 6px 12px; font-size: 12px }
+.filename span { color: white; font: 670 10px/18px var(--mono); min-width: 18px; border-radius: 4px; text-align: center }
+.typescript { background: #2464bd }
+.swift { background: #c64418; padding-inline: 3px }
+.edit code { display: block; white-space: pre; font: inherit; background: #e4f5ea; color: #174e38; padding: 1px 12px }
+.edit code::before { content: '+ '; opacity: .8 }
+.edit b { font-weight: 550; color: #7d3885 }
+.linux code { background: #14382f; color: #d5fdec }
+.linux code b { color: #9ad7ff }
+.test-run { margin-top: 12px; gap: 3px }
+.test-run div { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #524d44; margin-left: 23px }
+.test-run strong { font-weight: 550; color: var(--ink) }
 .conversation .sw-bubble { max-width: 97% }
 .conversation .sw-address { font-size: 11.5px }
 .conversation .sw-author { row-gap: 2px }
 .conversation .sw-words { font-size: 15px; line-height: 1.4 }
-/* Reserve the translated messages' actual height so playback never moves the controls. */
-#handoff .conversation > [hidden] { display: block; visibility: hidden }
-#handoff .conversation > :is(.agent-work, .success)[hidden] { display: flex }
+/* Reserve each translation's space, including the longer of each pair of status lines. */
+#handoff .conversation [hidden]:not(.sw-receipt) { visibility: hidden; display: block }
+#handoff .conversation .test-run[hidden] { display: grid }
+#handoff .conversation :is(.agent-work p, .test-run div)[hidden] { display: flex }
 .narration { font-size: 16px; color: var(--text); margin: 22px auto 0; min-height: 3em }
-#handoff:not(.stopped) .conversation [data-at]:not([hidden]) { animation: reveal-line .3s ease-out both }
+.announcement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+.workspace[data-view] .conversation :is(.sw-bubble, .edit, .success, .test-run div):not([hidden]) { animation: reveal-line .3s ease-out }
+.workspace[data-view] .edit code:not([hidden]) { animation: write-code .85s steps(26) }
 @keyframes reveal-line {
   from { opacity: 0; transform: translateY(6px) }
   to { opacity: 1; transform: none }
 }
-#handoff.stopped .packet { animation-play-state: paused }
+@keyframes write-code {
+  from { clip-path: inset(0 100% 0 0) }
+  to { clip-path: inset(0 max(0px, 100% - 34ch) 0 0) }
+}
+#handoff.stopped .packet, #handoff.stopped .working::before { animation-play-state: paused }
 
-/* The iPhone simulator goes from a lock-screen alert to the assigned task. */
-.simulator { display: grid; place-items: center; padding: 20px; background: radial-gradient(ellipse at 50% 40%, #f1f7ff, #ccdfff) }
-.phone {
-  width: 100%; max-width: 200px; aspect-ratio: 1 / 2.04; position: relative; overflow: hidden;
-  border-radius: 2.45em; color: var(--ink); background: #f3f6fc;
-  border: .42em solid #060a11; box-shadow: 0 0 0 2px #a6b0bd, 0 0 0 3px #57637a, 0 14px 32px #0006;
-  font: 510 clamp(11.5px, 1vw, 14px)/1.35 Geist, sans-serif; letter-spacing: -.02em;
-}
-.phone::before, .phone::after { content: ''; position: absolute; z-index: 1; left: 50%; transform: translateX(-50%); background: #070a12; border-radius: 20px }
-.phone::before { top: .48em; width: 29%; height: 1.05em }
-.phone::after { bottom: .45em; width: 36%; height: .26em }
-.status-bar { position: relative; z-index: 1; display: flex; justify-content: space-between; align-items: center; height: 2.8em; padding: 0 1.65em; font-weight: 690; font-size: .73em }
-.status-bar svg { width: 2.6em; fill: currentColor }
-.phone:has(.lock-screen:not([hidden])) .status-bar { color: transparent }
-.phone:has(.lock-screen:not([hidden])) .status-bar svg { fill: white }
-.phone:has(.lock-screen:not([hidden]))::after { background: white }
-.lock-screen {
-  position: absolute; inset: 0; color: white;
-  background: radial-gradient(circle at 73% 47%, #fff4b1 0 3.5%, transparent 3.9%),
-              radial-gradient(ellipse at 73% 57%, #fff2aa 5%, transparent 32%),
-              linear-gradient(170deg, #182f77, #6c8fff 22%, #b598ee 37%, #ffb595 53%, #15235b 80%);
-}
-.peaks { position: absolute; bottom: 0; width: 100%; height: 54% }
-.lock-time { position: relative; margin-top: 3.6em; text-align: center; font-size: .91em; font-weight: 580 }
-.lock-time strong { display: block; font-size: 4.65em; font-weight: 580; line-height: 1; letter-spacing: -.065em }
-.app-icon {
-  width: 2.55em; height: 2.55em; padding: .38em; border-radius: .7em; color: white;
-  background: linear-gradient(145deg, #71b6ff, #2e60ff 70%); box-shadow: inset 0 1px 2px #ffffff57;
-}
-.alerts { position: absolute; bottom: 10%; inset-inline: 4%; display: grid; gap: .42em }
-.task-alert {
-  position: relative; display: flex; align-items: center; gap: .61em; width: 100%;
-  text-align: left; padding: .85em .7em; color: var(--ink); background: #f1f5fff0; font-size: .9em;
-  border: 1px solid #fff9; border-radius: 1.35em; box-shadow: 0 6px 18px #091c5d40;
-  animation: alert-in .42s cubic-bezier(.15,.83,.3,1.15);
-}
-.task-alert:hover { background: white }
-.task-alert:focus-visible { outline: 2px solid white; outline-offset: 2px }
-.task-alert > span { flex: 1 }
-.task-alert small { display: flex; justify-content: space-between; color: #43516c; font-weight: 540 }
-.task-alert strong { display: block; margin-block: .16em .08em; font-weight: 700 }
-.task-alert i {
-  position: absolute; right: 12%; width: 3.2em; aspect-ratio: 1; border-radius: 50%;
-  border: 2px solid #306aff; background: #6ea2ff59; animation: tap-alert .7s ease-out both;
-}
-#handoff.stopped .task-alert i { display: none }
-@keyframes alert-in { from { opacity: 0; transform: translateY(3em) scale(.91) } }
-@keyframes tap-alert {
-  from { opacity: 0; transform: scale(.2) }
-  35% { opacity: 1; transform: scale(.7) }
-  to { opacity: 0; transform: scale(1.35) }
-}
-.task-detail { padding: .8em .75em; animation: open-task .36s ease-out }
-@keyframes open-task { from { opacity: 0; transform: translateY(3em) scale(.83) } }
-.task-app { display: flex; align-items: center; gap: .5em; margin: 0 .2em .85em; font-size: 1.2em; font-weight: 660 }
-.task-app .app-icon { width: 1.9em; height: 1.9em; padding: .32em; border-radius: .52em }
-.task-card { background: white; border-radius: 1.1em; padding: 1.05em .9em .2em; box-shadow: 0 2px 6px #243a5a10 }
-.task-card > span:first-child { font-size: .9em; font-weight: 630; color: #2958d6 }
-.task-card strong { display: block; margin-block: .3em .54em; line-height: 1.17; font-size: 1.4em; letter-spacing: -.04em }
-.task-state { display: inline-flex; align-items: center; gap: .4em; margin-bottom: 1.3em; padding: .28em .62em; border-radius: 2em; color: #794600; background: #ffefd0; font-size: .84em }
-.task-state::before { content: ''; width: .56em; height: .56em; border-radius: 50%; background: #eb970d }
-.overdue .task-state { color: #aa2636; background: #ffe8ec }
-.overdue .task-state::before { background: #ea4259 }
-.task-alert.overdue strong, .overdue .task-field:last-child b { color: #ac2438 }
-.task-field { display: flex; align-items: center; gap: .35em; color: var(--text); font-size: .9em; border-top: 1px solid var(--line); min-height: 3.2em }
-.task-field > :first-child { margin-left: auto }
-.task-field img { width: 1.6em; height: 1.6em }
-.task-field b { font-weight: 590; color: var(--ink) }
-#back-alerts { display: grid; place-items: center; width: 30px; height: 34px; margin: -4px -6px -4px -8px; color: var(--blue); transform: rotate(180deg) }
-#back-alerts svg { width: 20px; height: 20px }
-
-@media (max-width: 1050px) {
-  #handoff { max-width: 740px }
-  .desktops { grid-template-columns: minmax(0, 1fr) 230px }
-  .phone { font-size: 13px }
+/* On a narrow screen, follow the active chat. Without scripts both stay visible. */
+@media (max-width: 780px) {
+  #handoff { width: min(91%, 560px) }
+  .desktops { grid-template-columns: minmax(0, 1fr) }
   .workspace[data-view] .session { grid-area: 1 / 1; visibility: hidden }
-  .workspace[data-view="linux"] .linux, .workspace:is([data-view="mac"],[data-view="phone"]) .mac { visibility: visible }
-  .workspace:not([data-view]) .simulator { grid-area: 1 / 2 / span 2 }
+  .workspace[data-view="linux"] .linux, .workspace[data-view="mac"] .mac { visibility: visible }
 }
 @media (max-width: 660px) {
   .workflow { padding-block: 42px 28px }
-  #handoff { width: min(91%, 480px) }
   .workflow h2 { font-size: clamp(28px, 8vw, 36px) }
   #workflow-title > * { display: block }
-  .workspace { --pad: 17px; border-radius: 16px }
+  .workspace { --pad: 17px; border-radius: 16px; scroll-margin-top: 62px }
   .route { padding: 12px; gap: 10px }
   .person { gap: 7px; font-size: 11.5px }
   .person img { width: 32px; height: 32px }
@@ -563,13 +525,8 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
   .relay strong span { display: none }
   .chapters { gap: 0; justify-content: space-between }
   .chapters [data-start] { padding-inline: 5px }
-  #run-handoff { width: 38px; justify-content: center; padding-left: 6px }
+  #run-handoff { width: 44px; justify-content: center; padding-left: 6px }
   #run-handoff span { position: absolute; width: 1px; height: 1px; overflow: hidden }
-  .desktops { grid-template-columns: minmax(0,1fr) }
-  .workspace[data-view] .simulator { grid-area: 1 / 1; visibility: hidden }
-  .workspace[data-view="phone"] .simulator { visibility: visible }
-  .workspace[data-view="phone"] .mac { visibility: hidden }
-  .workspace:not([data-view]) .simulator { grid-area: auto }
   .session h3 { height: 45px }
   .conversation { gap: 12px; padding-block: 15px 19px }
   .conversation .sw-bubble { max-width: 100%; padding: 10px 12px 7px }
@@ -580,7 +537,11 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
   .relay strong { padding: 0 2px }
   .person { gap: 5px; font-size: 11px }
   .person img { width: 27px; height: 27px }
-  .person strong span, .favorite { display: none }
+  .person strong span, .favorite, .mac h3 small { display: none }
+  .workspace { --pad: 14px }
+  .edit { font-size: 12px }
+  .filename { font-size: 11px }
+  .test-run div { margin-left: 0; font-size: 12px; gap: 5px }
   .conversation .sw-address { font-size: 10.5px }
   .conversation .sw-author { column-gap: 5px }
   .chapters [data-start] { padding-inline: 2px }

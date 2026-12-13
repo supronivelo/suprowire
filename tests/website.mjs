@@ -184,7 +184,8 @@ for (const [lang, path] of Object.entries(routes)) {
     assert.ok(linux.includes(handoff.prompt));
     assert.doesNotMatch(mac, /class="instruction"/);
     assert.ok(mac.includes(handoff.empty));
-    for (const field of ['parse', 'display', 'link', 'passed']) assert.ok(mac.includes(handoff[field]));
+    for (const field of ['backend', 'prepared']) assert.ok(linux.includes(handoff[field]));
+    for (const field of ['parse', 'display', 'implemented', 'testing', 'passed']) assert.ok(mac.includes(handoff[field]));
     for (const chat of [linux, mac]) {
       assert.ok(chat.indexOf(handoff.request) >= 0);
       assert.ok(chat.indexOf(handoff.ready) > chat.indexOf(handoff.request));
@@ -197,7 +198,7 @@ for (const [lang, path] of Object.entries(routes)) {
     assert.ok(html.includes(`<summary>${receipts.title}</summary>`));
   });
 
-  test(path + ' maps each alert to its iPhone task and keeps both available for testing', () => {
+  test(path + ' shows each agent’s code edits and the two notification test results', () => {
     const html = page(lang);
     const { handoff } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
     const section = html.split('id="handoff"')[1].split('</section>')[0];
@@ -206,21 +207,24 @@ for (const [lang, path] of Object.entries(routes)) {
     assert.ok(section.includes(handoff.intro));
     assert.match(handoff.intro, /CRM/);
     assert.equal(section.match(/data-start=/g).length, 4);
-    assert.ok(section.includes(`id="back-alerts" type="button" aria-label="${handoff.back}"`));
-    const seek = Number(section.match(/data-seek="([\d.]+)" id="tap-alert"/)[1]);
-    // Tapping an alert seeks to its end time, when the matching card must appear.
-    for (const [id, task] of [['#42', handoff.task], ['#37', handoff.lateTask]]) {
-      const alert = section.split('<button type="button" class="task-alert').slice(1)
-        .map(part => part.split('</button>')[0]).find(part => part.includes(id));
-      assert.ok(alert?.includes(task));
-      assert.ok(Number(alert.match(/data-at="([\d.]+)"/)[1]) <= seek);
-      const opens = alert.match(/data-until="([\d.]+)"/)[1];
-      assert.ok(seek < Number(opens));
-      const detail = section.split('<div class="task-card').slice(1)
-        .find(part => part.includes(`data-at="${opens}"`));
-      assert.ok(detail?.includes(id) && detail.includes(task));
+    assert.match(section, /class="chapters" role="group" aria-labelledby="workflow-title"/);
+    assert.doesNotMatch(section, /class="simulator"|class="narration" aria-live/);
+    assert.match(section, /class="announcement" aria-live="polite" aria-atomic="true"><\/span>/);
+    const [, linux, mac] = section.split(/<div class="session \w+">/);
+    assert.match(linux, /taskEvents\.ts[\s\S]*task\.assigned[\s\S]*task\.overdue/);
+    assert.match(mac, /NotificationRouter\.swift[\s\S]*\.assigned, \.overdue:[\s\S]*openTask\(alert\.taskId\)/);
+    const rows = [...mac.matchAll(/<div data-at="[\d.]+">([^<]+)<span[^>]*>→<\/span><strong>([^<]+)<\/strong>/g)];
+    assert.deepEqual(rows.map(row => row.slice(1)), [
+      [handoff.assigned, '#42 · ' + handoff.task], [handoff.overdue, '#37 · ' + handoff.lateTask]
+    ]);
+
+    // Keep every translated caption readable at normal playback speed.
+    const timings = [...section.matchAll(/<p data-view="\w+"(?: data-at="([\d.]+)")?(?: data-until="([\d.]+)")?[^>]*>([^<]+)<\/p>/g)];
+    const end = Number([...section.matchAll(/data-seek="([\d.]+)"/g)].at(-1)[1]);
+    assert.deepEqual(timings.map(row => row[3]), handoff.captions);
+    for (const [, start, stop, caption] of timings) {
+      assert.ok(caption.length <= 17 * (Number(stop ?? end) - Number(start ?? 0)), caption);
     }
-    for (const caption of handoff.captions) assert.ok(section.includes(caption));
   });
 
   test(path + ' shows both replies and a new conversation without JavaScript', () => {
@@ -278,10 +282,12 @@ test('the Mac learns about the feature on delivery and replies only after both t
   assert.ok(at(linux, 'sw-bubble sw-out') < arrival);
   assert.ok(mac.includes(`class="empty-chat" data-until="${arrival}"`));
   assert.ok(at(mac, 'agent-work') > arrival);
-  const tests = [...mac.matchAll(/class="task-card[^"]*" data-at="([\d.]+)" data-until="([\d.]+)"/g)];
+  const tests = [...mac.matchAll(/<div data-at="([\d.]+)">/g)].map(row => Number(row[1]));
   assert.equal(tests.length, 2);
-  assert.ok(tests.every(([, start, stop]) =>
-    at(mac, 'agent-work') < Number(start) && Number(stop) <= at(mac, 'sw-bubble sw-out')));
+  assert.ok(at(mac, 'success') < at(mac, 'test-run'));
+  assert.ok(at(mac, 'test-run') < tests[0] && tests[0] < tests[1]);
+  const testStep = Number(demo.match(/data-seek="([\d.]+)">Tests/)[1]);
+  assert.ok(tests[1] <= testStep && testStep < at(mac, 'sw-bubble sw-out'));
 
   // The phone follows one participant at a time. Stay on the sender through both blue checks.
   const views = [...demo.matchAll(/<p data-view="(\w+)"(?: data-at="([\d.]+)")?(?: data-until="([\d.]+)")?/g)];
@@ -298,6 +304,14 @@ test('the Mac learns about the feature on delivery and replies only after both t
     assert.ok(views.some(([, name, start, stop]) => name === view &&
       Number(start ?? 0) <= at(sender, 'sw-bubble sw-out') && Number(stop) > Number(read[2])));
   }
+});
+
+test('autoplay can start in a landscape viewport shorter than the chats', () => {
+  const script = readFileSync('web/site.js', 'utf8');
+  const helper = script.match(/function handoffThreshold\([\s\S]*?\n}/)[0];
+  const threshold = runInNewContext('(' + helper + ')');
+  assert.equal(threshold(525, 844), .45);
+  assert.equal(threshold(525, 200) * 525, 90);
 });
 
 // Run the actual early language selector with browser preferences and a simulated menu.
