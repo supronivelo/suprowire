@@ -432,7 +432,7 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
 /* iPhone sessions. The project lives on the computer named under each title. */
 .session {
   --surface: #fff; --edge: 47px; --pad: 16px; --subtle: #65656a;
-  position: relative; isolation: isolate; display: flex; flex-direction: column; min-width: 0;
+  position: relative; isolation: isolate; display: flex; flex-direction: column; min-width: 0; container-type: inline-size;
   background: var(--surface); color: #101013; overflow: hidden; border-radius: var(--edge);
   box-shadow: 0 0 0 6px #101114, 0 0 0 7px #c5c6c9, 0 0 0 8px #565864, 0 24px 48px -12px #12224944;
   font: 400 16px/1.39 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
@@ -462,6 +462,14 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
 .glass { display: flex; justify-content: center; align-items: center; height: 42px; min-width: 42px; border-radius: 30px; flex-shrink: 0 }
 .glass .icon { width: 21px; height: 21px }
 .linux .glass:last-child { padding: 0 14px; gap: 20px }
+/* The phone can be narrow on its own or beside the other chat. */
+@container (max-width: 375px) {
+  .session h3 { gap: 5px; padding-inline: 7px; font-size: clamp(13px, 4.1cqw, 15px) }
+  .topic small { font-size: clamp(10px, 3.2cqw, 12px) }
+  .glass { min-width: 36px; height: 36px }
+  .linux .glass:last-child { gap: 9px; padding: 0 10px }
+  .glass .icon { width: 17px; height: 17px }
+}
 .conversation {
   display: flex; flex-direction: column; min-width: 0; align-items: flex-start; gap: 15px;
   padding: 18px var(--pad) 22px; overflow-wrap: anywhere; scrollbar-width: thin; overflow-anchor: none;
@@ -571,11 +579,6 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
 @media (max-width: 380px) {
   .person strong span { display: none }
   .session { --pad: 11px; --edge: 38px }
-  .session h3 { gap: 7px; padding-inline: 10px; font-size: 13px }
-  .topic small { font-size: 10px }
-  .glass { min-width: 36px; height: 36px }
-  .linux .glass:last-child { gap: 9px; padding: 0 10px }
-  .glass .icon { width: 17px; height: 17px }
   .conversation { gap: 10px }
   .patch, .tool code { font-size: 11px }
   .accessories { gap: 9px; font-size: 13px }

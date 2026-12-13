@@ -53,7 +53,7 @@
     "tests": "Tests",
     "reply": "Reply",
     "release": "Release",
-    "iosTitle": "iOS alerts",
+    "backendTitle": "Implement alerts",
     "prompt": "Add alerts for new and overdue tasks.",
     "prepared": "Both alerts are ready. See feat/alerts for samples.",
     "askIos": "Send the iOS request to chose/crm/ios.",

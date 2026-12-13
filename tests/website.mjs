@@ -258,9 +258,11 @@ for (const [lang, path] of Object.entries(routes)) {
     assert.match(handoff.intro, /CRM/);
     assert.match(handoff.intro, /iPhon[eu]/);
 
+    if (lang === 'cs') assert.equal(handoff.backendTitle, 'Implementace upozornění');
+    assert.doesNotMatch(handoff.backendTitle, /@|\/crm\//);
     for (const [chat, label, title, device, placeholder] of [
-      [linux, 'Jarda · ChatGPT · Codex', '@chose/crm/ios', 'crm-api · Omarchy Linux', handoff.composerCodex],
-      [mac, 'Chose · Claude Code', handoff.iosTitle, 'Mac mini · crm-ios', handoff.composerClaude],
+      [linux, 'Jarda · ChatGPT · Codex', handoff.backendTitle, 'crm-api · Omarchy Linux', handoff.composerCodex],
+      [mac, 'Chose · Claude Code', '@chose/crm/ios', 'Mac mini · crm-ios', handoff.composerClaude],
     ]) {
       assert.ok(chat.includes(`role="region" aria-label="${label}"`));
       const heading = chat.split('<h3>')[1].split('</h3>')[0];

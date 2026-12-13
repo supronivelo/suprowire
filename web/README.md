@@ -132,8 +132,9 @@ Chose follows Claude Code on his Mac mini through the Claude app, based on
 [Anthropic’s mobile guide](https://code.claude.com/docs/en/mobile) and
 [these iPhone screenshots](https://note.com/sss_college/n/ne22e63ced7cb).
 
-Jarda named his Codex chat `@chose/crm/ios` after his contact. The leading
-`@` is part of his chosen title. Messages use the address `chose/crm/ios`.
+Jarda’s Codex thread is named after the task, “Implement alerts”. Chose
+named his Claude Code chat `@chose/crm/ios` after his iOS address. The
+leading `@` belongs to the title. Messages use the address `chose/crm/ios`.
 
 The demo uses sample messages and never contacts a mailbox. With previews
 enabled, [the client](../src/bin/suprowire/pairing/notice.rs) separates

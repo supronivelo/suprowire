@@ -53,7 +53,7 @@
     "tests": "Tests",
     "reply": "Antwort",
     "release": "Release",
-    "iosTitle": "Hinweise für iOS",
+    "backendTitle": "Hinweise einbauen",
     "prompt": "Ergänze Hinweise für neue und überfällige Aufgaben.",
     "prepared": "Beide Hinweise sind fertig. Beispiele findest du auf feat/alerts.",
     "askIos": "Schick den iOS-Auftrag an chose/crm/ios.",
