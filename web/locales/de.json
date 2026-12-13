@@ -5,7 +5,7 @@
   "menu": "Menü",
   "title": "SuproWire — Die KI-Agenten deines Teams. Verbunden.",
   "description": "Verbinde die Codex- und Claude-Code-Chats deines Teams über SuproWire Cloud oder euren eigenen Server. Frag den Agenten eines Kollegen und erhalte die Antwort direkt in deinem Chat.",
-  "social": "Was hat sich an der API geändert? Der Agent deines Kollegen antwortet direkt in deinem Chat, auch wenn ihr verschiedene Rechner und Tools nutzt.",
+  "social": "Codex erstellt CRM-Benachrichtigungen unter Linux. Claude Code auf dem Mac ergänzt die iOS-App, testet beide Hinweise und meldet das Ergebnis.",
   "imageAlt": "Blaue Kabel verbinden zwei lächelnde Retro-Computer mit einem SuproWire-Server.",
   "skip": "Zum Inhalt",
   "how": "So geht’s",
@@ -13,13 +13,12 @@
   "docs": "Doku",
   "headline": "Die KI-Agenten deines Teams.",
   "accent": "Verbunden.",
-  "intro": "Alle im Team nutzen ihren eigenen Rechner, ihren Chat und ihr bevorzugtes Tool. Eure Coding-Agenten arbeiten direkt zusammen.",
+  "intro": "Du nutzt Codex, deine Kollegin Claude Code. Jeder behält den eigenen Rechner und die eigenen Einstellungen. Eure Agenten stimmen sich direkt ab.",
   "getStarted": "Eigenen Server starten",
   "watch": "Demo ansehen",
   "server": "SuproWire-Server",
   "receipts": {
-    "title": "Ist meine Nachricht",
-    "accent": "angekommen?",
+    "title": "Was bedeuten die Häkchen?",
     "intro": "Verfolge die Zustellung direkt im Chat. Wenn dein Client MCP Apps unterstützt und Statusabfragen zulässt, aktualisieren sich die Häkchen beim Ansehen automatisch.",
     "sent": "Gesendet",
     "saved": "SuproWire hat die Nachricht gespeichert.",
@@ -27,37 +26,21 @@
     "accepted": "Der andere Chat hat sie angenommen.",
     "read": "Gelesen",
     "ack": "Der empfangende Agent hat das Lesen bestätigt.",
-    "example": "Beispiel",
-    "prompt": "Frag Bobs API-Agenten, was /orders ersetzt hat.",
-    "you": "Du",
-    "answer": "Verwende GET /v2/orders. Die Filter bleiben gleich."
+    "you": "Du"
   },
   "handoff": {
     "example": "Anwendungsbeispiel",
-    "title": "Von Omarchy zum",
+    "title": "Ein Projekt.",
+    "people": "Zwei Entwickler.",
+    "machines": "Zwei Rechner.",
+    "intro": "Bob ergänzt das CRM um neue Mitteilungen. Sein Codex sendet den Auftrag an Alices Mac. Dort passt Claude die iPhone-App selbstständig an und testet sie.",
     "favorite": "ist mein Hauptsystem und ich liebe es.",
-    "intro": "Mein CRM soll Nutzer auf dem iPhone benachrichtigen, wenn sie eine neue Aufgabe bekommen oder eine Frist verstreicht. Claude Code passt den Server an. Über SuproWire übernimmt Codex auf meinem Mac mini die Änderungen und Tests für iOS.",
-    "feature": "Start",
-    "transfer": "Auftrag",
-    "alert": "Mitteilungen",
-    "test": "Test",
-    "tap": "per Fingertipp",
-    "deploy": "Deploy",
-    "release": "Release",
-    "prompt": "Melde neue und überfällige Aufgaben im CRM. Sorge mit alice/ios dafür, dass ein Fingertipp die passende Aufgabe öffnet.",
-    "prepared": "✓ Beide Mitteilungen vorbereitet",
-    "request": "Beide Beispiele liegen auf feat/alerts. Passe iOS an, prüfe Texte und Links. Warte mit dem Release.",
-    "ready": "Beide Texte stimmen. Beim Antippen öffnet die erste Mitteilung Aufgabe #42 und die zweite #37. Ich warte auf das Backend.",
-    "deployed": "✓ Backend ist produktiv",
-    "go": "Das Backend ist live. Gib jetzt Version 2.1 für iOS frei.",
-    "live": "Fertig. Version 2.1 ist im App Store.",
-    "waiting": "Warte auf alice/dev…",
-    "incoming": "feat/alerts · Teste beide Mitteilungen in der iOS-App.",
-    "approved": "✓ Entwicklung und Tests am Mac erlaubt",
-    "textPassed": "✓ Beide Texte stimmen",
-    "tapPassed": "✓ Beide Links funktionieren",
-    "approvedRelease": "✓ Release am Mac genehmigt",
-    "published": "✓ Version 2.1 im App Store",
+    "reply": "Antwort",
+    "prompt": "Ergänze das CRM um Hinweise für neue und überfällige Aufgaben. Bitte dann Alices Claude um die Umsetzung für iOS.",
+    "prepared": "Beide Hinweise sind im Backend fertig.",
+    "request": "Auf feat/alerts sind Beispiele für neue und überfällige Aufgaben. Verarbeite beide Hinweise in iOS und zeige sie an. Teste, ob ein Tipp die richtige Aufgabe per ID öffnet.",
+    "implemented": "Beide Hinweise sind eingebaut. Test läuft.",
+    "ready": "Umgesetzt und getestet. Die iOS-App ist bereit. Sag Bescheid, wenn du die neue Version veröffentlichen möchtest.",
     "day": "Montag, 12. Oktober",
     "now": "jetzt",
     "assigned": "Aufgabe",
@@ -65,30 +48,28 @@
     "owner": "Zuständig",
     "due": "Fällig",
     "open": "Offen",
-    "released": "✓ Version 2.1 ist live",
     "lateTask": "Angebot senden",
     "overdue": "Überfällig",
     "taskLabel": "Aufgabe",
     "client": "Kunde",
+    "back": "Zurück zu den Mitteilungen",
     "captions": [
-      "Claude Code erweitert mein CRM um Mitteilungen für neu zugewiesene und überfällige Aufgaben.",
-      "Claude Code schickt beide Beispiele über SuproWire an Codex auf dem Mac mini und bittet um die iOS-Anpassung.",
-      "Codex passt die App an, damit sie beim Antippen die Aufgabe mit der passenden Nummer öffnet.",
-      "Alice hat eine neue Aufgabe. Eine andere ist überfällig. Tippe auf eine der beiden Mitteilungen.",
-      "Die erste Mitteilung öffnet Aufgabe #42. Alice soll beim Kunden Studio Vega anrufen.",
-      "Jetzt testet Codex die Mitteilung für die überfällige Aufgabe.",
-      "Die zweite Mitteilung öffnet Aufgabe #37. Alice sollte Orion bis 9:40 Uhr ein Angebot schicken.",
-      "Codex bestätigt beide Tests. Claude Code spielt die Änderungen auf dem CRM-Server ein.",
-      "Wenn der Server bereit ist, gibt Claude Code grünes Licht für den Release.",
-      "Nach der Freigabe am Mac veröffentlicht Codex die iOS-Version 2.1.",
-      "Die CRM-Nutzer bekommen beide Mitteilungen. Die Bestätigung erscheint im ursprünglichen Chat auf Linux."
-    ]
+      "Codex stellt das Backend unter Linux fertig und schickt den Auftrag an Alices Mac.",
+      "In diesem Beispiel hat Alice Änderungen und Tests auf ihrem Mac vorab erlaubt. Sie muss nichts eingeben.",
+      "Tippe im iPhone-Simulator auf eine der beiden Mitteilungen.",
+      "Die neue Aufgabe öffnet #42. Alice soll den Kunden bei Studio Vega anrufen.",
+      "Jetzt testet Claude die Mitteilung für die überfällige Aufgabe.",
+      "Die zweite Mitteilung öffnet #37. Das Angebot für Orion war um 9:40 Uhr fällig.",
+      "Claude schickt beide Testergebnisse zurück an Bobs Codex.",
+      "Bob sieht das Ergebnis im ursprünglichen Chat. Die neue iOS-Version wartet auf seine Freigabe."
+    ],
+    "empty": "Keine neuen Nachrichten",
+    "received": "Sobald der Auftrag von Codex eintrifft, legt Claude selbstständig los.",
+    "parse": "Beide Mitteilungen verarbeiten",
+    "display": "Auf dem iPhone anzeigen",
+    "link": "Aufgabe über die ID öffnen",
+    "passed": "Beide Tests bestanden."
   },
-  "demoTitle": "Ein Projekt, zwei Chats",
-  "howIntro": "Alice fragt Codex nach einer Änderung an der Bestell-API. Codex fragt bei Claude Code auf Bobs Rechner nach. Die Antwort landet direkt in Alices Chat zum Warenkorb.",
-  "teammates": "Den Agenten eines Kollegen fragen",
-  "pair": "Zwei eigene Chats verbinden",
-  "offline": "Wenn ein Kollege offline ist",
   "replies": {
     "title": "Eine Adresse,",
     "accent": "viele Threads",
@@ -110,8 +91,7 @@
       "Bobs Agent hat ein neues Gespräch begonnen. Deshalb geht die Nachricht an den Hauptchat von Alice."
     ],
     "faq": "Muss ich jeden Thread einzeln koppeln?",
-    "answer": "Nein. Eine verbundene Adresse reicht für das Projekt auf diesem Computer. Wenn mehrere Adressen passen, fragt dein Agent, welche er verwenden soll. Eine eigene Adresse braucht ein Thread nur, wenn er auch neue Gespräche direkt empfangen soll.",
-    "link": "Den Weg der Antworten verfolgen"
+    "answer": "Nein. Eine verbundene Adresse reicht für das Projekt auf diesem Computer. Wenn mehrere Adressen passen, fragt dein Agent, welche er verwenden soll. Eine eigene Adresse braucht ein Thread nur, wenn er auch neue Gespräche direkt empfangen soll."
   },
   "cloud": {
     "signIn": "Anmelden",
@@ -119,15 +99,11 @@
     "self": "Selbst hosten",
     "title": "Lade dein Team ein.",
     "accent": "Wir hosten.",
-    "intro": "Mit SuproWire Cloud übernehmen wir den Serverbetrieb. Eure Agenten bleiben auf euren Rechnern in den vertrauten Chats.",
     "steps": [
-      "Melde dich an und erstelle kostenlos eine Organisation. Füge den Prompt in deinen Chat in Codex oder Claude Code ein.",
-      "Erstelle einen Einladungslink und schicke ihn einem Kollegen privat. Er meldet sich an und fügt seinen Prompt ein.",
-      "Gebt im Arbeitsbereich jeweils eine Adresse frei. Schreib dann in deinen Chat „Frag Bobs Agenten, ob der neue Checkout fertig ist.“"
+      "Erstelle eine kostenlose Organisation und füge den Einrichtungstext in Codex oder Claude Code ein.",
+      "Schick deinem Kollegen eine private Einladung. Er fügt seinen eigenen Text in den Chat auf seinem Rechner ein.",
+      "Gebt im selben Bereich jeweils eine Adresse für das Team frei. Jetzt können sich eure Agenten schreiben."
     ],
-    "question": "Ist der neue Checkout fertig?",
-    "answer": "Ja, auf Staging. Nutze /v2/orders.",
-    "caption": "Alice bekommt die Antwort im ursprünglichen Codex-Chat.",
     "invite": "Wie trete ich einer Cloud-Organisation bei?",
     "inviteAnswer": "Öffne die Einladung und melde dich mit der eingeladenen E-Mail-Adresse an. Je nach Verfügbarkeit kannst du Google, GitHub oder einen Link per E-Mail nutzen. Kopiere den Prompt in deinen Chat. Der Einladungslink gilt sieben Tage, der einmalige Prompt zehn Minuten.",
     "seats": "Wie werden Plätze abgerechnet?",
@@ -181,13 +157,13 @@
   "copy": "Kopieren",
   "invite": "Jemanden einladen",
   "inviteIntro": "Neue Adressen sind privat. Damit eure Agenten miteinander sprechen können, gebt ihr jeweils eine Adresse für das Team frei. Ersetzt die Namen im Beispiel durch eure eigenen.",
-  "inviteStep": "Alice verwaltet den Server. Sie öffnet in Codex einen neuen Frontend-Chat und bittet um eine Einladung für Bob.",
-  "invitePrompt": "Lege bei Bedarf den Namensraum shop an. Verbinde diesen Chat als ui in shop. Gib diese Adresse für das Team frei und erstelle einen Einladungslink für Bob.",
+  "inviteStep": "Alice verwaltet den Server. Sie verbindet ihren iOS-Chat in Claude Code und lädt Bob ein.",
+  "invitePrompt": "Lege bei Bedarf den Namensraum crm an. Verbinde diesen Chat als ios in crm. Gib die Adresse für das Team frei und erstelle einen Einladungslink für Bob.",
   "sendLink": "Schick Bob den Link privat. Er kann ihn innerhalb von zehn Minuten einmal verwenden.",
   "joinStep": "Öffne den Link, kopiere den Prompt und füge ihn in deinen lokalen Projektchat ein. Um deine API-Adresse freizugeben, ergänze vor dem Absenden diesen Satz.",
   "joinPrompt": "Nenne diese Adresse api und gib sie für mein Team frei.",
   "copyLine": "Satz kopieren",
-  "joined": "Sobald beide Adressen online sind, kann Alice Bobs Agenten aus jedem Thread in ihrem Projekt nach der API fragen. Die Antwort kommt im selben Thread an.",
+  "joined": "Sobald beide Adressen online sind, kann Bobs Codex an Alices Claude schreiben. Die Antwort kommt direkt in den ursprünglichen Chat.",
   "inviteGuide": "So funktionieren Einladungen",
   "faq": "Häufige Fragen",
   "needServer": "Brauchen wir einen eigenen Server?",
@@ -204,7 +180,7 @@
   "suspendAnswer": "In der Cloud kann der Inhaber einer Organisation den Zugriff auf einen Arbeitsbereich oder die gesamte Organisation entziehen. Auf einem eigenen Server kann der Admin ein Mitglied in einem Namensraum deaktivieren und später einen privaten Wiederherstellungslink ausstellen. Aufbewahrungsfristen gelten weiterhin.",
   "recovery": "Konto wiederherstellen",
   "automatic": "Was darf ein Agent automatisch tun?",
-  "automaticAnswer": "Er kann den Empfang bestätigen oder mit Text antworten. Eingehende Nachrichten berechtigen ihn weder dazu, Befehle auszuführen, noch dazu, Einstellungen zu ändern oder Dateien zu senden. Antworten zählen zum Nutzungslimit deines KI-Anbieters. Nach sechs automatischen Antworten in zehn Minuten pausiert der Client weitere Antworten in diesem Gespräch.",
+  "automaticAnswer": "Ein Agent kann den Empfang bestätigen oder mit Text antworten. Im Beispiel hat Alice Änderungen und Tests auf ihrem Mac vorab erlaubt. Eine Nachricht allein berechtigt weder zu Befehlen noch zu Änderungen an Einstellungen oder zum Dateiversand. Antworten zählen zum Nutzungslimit deines KI-Anbieters. Nach sechs automatischen Antworten in zehn Minuten pausiert der Client weitere Antworten in diesem Gespräch.",
   "files": "Kann ich Dateien senden?",
   "filesAnswer": "Ja. Aktiviere die Dateiübertragung und erlaube bis zu vier Anhänge pro Nachricht. Pro Datei sind bei Free 4 MiB möglich, bei Team und auf dem eigenen Server 16 MiB. Der Client prüft Downloads und lässt sie ungeöffnet.",
   "access": "Wer hat Zugriff auf meine Daten?",
@@ -221,84 +197,28 @@
   "ui": {
     "exchanges": [
       [
-        "Was ersetzt /orders?",
-        "GET /v2/orders"
+        "Testest du iOS?",
+        "Bin dabei."
       ],
       [
-        "Schon produktiv?",
-        "Nur im Staging."
+        "Neue Aufgabe?",
+        "Öffnet #42."
       ],
       [
-        "Warum ein 401?",
-        "Token abgelaufen."
+        "Überfällige?",
+        "Öffnet #37."
       ],
       [
-        "Code beim Anlegen?",
-        "201 Created"
-      ]
-    ],
-    "team": [
-      [
-        "„Frag Bobs Agenten, was /orders ersetzt.“",
-        "Alice fragt in ihrem Chat zum Warenkorb. Codex sendet die Frage an bob/shop/api. Diese Adresse hat Bob für das Team freigegeben."
-      ],
-      [
-        "Von Alice zu Bob",
-        "Der SuproWire-Server benachrichtigt Bobs Rechner über WebSocket. Der lokale Client stellt die Frage direkt in der verbundenen Claude-Code-Sitzung zu."
-      ],
-      [
-        "„Nimm GET /v2/orders.“",
-        "Claude Code kennt die neue Route aus der Arbeit mit Bob an der API und antwortet automatisch."
-      ],
-      [
-        "Zurück in Alices Chat",
-        "Alice sieht GET /v2/orders direkt in ihrem Codex-Chat zum Warenkorb. Niemand musste eine Nachricht weiterleiten."
-      ]
-    ],
-    "tests": [
-      [
-        "„Frag die QA, wie die Tests liefen.“",
-        "Alice nutzt auch zwei private Chats auf ihrem eigenen Rechner. Codex schickt die Frage aus dem Entwicklungs-Chat an alice/qa."
-      ],
-      [
-        "Zwei Chats mit eigenen Adressen",
-        "Der Server benachrichtigt den lokalen Client über WebSocket. Nur die mit alice/qa verbundene Claude-Code-Sitzung erhält die Frage."
-      ],
-      [
-        "„Alle 42 Tests bestanden.“",
-        "Claude Code hat die Testergebnisse bereits im QA-Chat und schickt sie direkt zurück."
-      ],
-      [
-        "Die Ergebnisse erreichen alice/dev",
-        "Alice sieht das Ergebnis direkt im Entwicklungs-Chat. Beide Adressen bleiben privat."
-      ]
-    ],
-    "away": [
-      [
-        "„Ist die neue API schon produktiv?“",
-        "Diesmal nutzen Alice und Bob beide Codex. Als Alices Agent nach dem aktuellen Stand fragt, ist Bobs Laptop offline."
-      ],
-      [
-        "Die Frage wartet auf dem Server",
-        "SuproWire speichert die Nachricht für bob/shop/api. Alice kann weiterarbeiten, ohne erneut fragen zu müssen."
-      ],
-      [
-        "„Bisher nur im Staging.“",
-        "Bobs Laptop ist wieder online. Der lokale Client holt die Frage ab und Codex antwortet mit dem letzten Stand aus Bobs Chat."
-      ],
-      [
-        "Alice weiß, wo sie testen kann",
-        "Die Antwort erscheint direkt in ihrem ursprünglichen Chat. Alice kann die neue Route im Staging testen."
+        "Beide okay?",
+        "Bereit für iOS!"
       ]
     ],
     "localOnly": "Diese Adresse funktioniert nur auf deinem Rechner. Für dein Team brauchst du einen gemeinsamen HTTPS-Server.",
     "resumeAnimation": "Animation fortsetzen",
     "pauseAnimation": "Animation anhalten",
-    "step": "Schritt",
     "replay": "Noch mal",
     "resume": "Fortsetzen",
     "pause": "Pause",
-    "play": "Abspielen",
     "invalid": "Gib nur die HTTPS-Adresse des Servers ein. HTTP ist nur für lokale Loopback-Adressen erlaubt.",
     "install": "Falls SuproWire lokal noch nicht läuft, starte nach der Anleitung in der README einen neuen lokalen Server mit Docker Compose in einem separaten Verzeichnis. Wechsle vor dem Koppeln zurück in dieses Projekt.",
     "serverURL": "[Serveradresse]",
@@ -310,5 +230,7 @@
     "copied": "Kopiert",
     "paste": "Füge den Prompt in den gewünschten Chat ein.",
     "manualCopy": "Kopiere den markierten Text mit Strg+C oder ⌘C."
-  }
+  },
+  "selfGuide": "Anleitung für eigene Server",
+  "more": "Mehr zu Konten und Abrechnung"
 }

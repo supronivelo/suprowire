@@ -5,7 +5,7 @@
   "menu": "Menu",
   "title": "SuproWire — Your team’s AI agents. Connected.",
   "description": "Connect your team’s Codex and Claude Code chats with SuproWire Cloud or your own server. Ask a teammate’s agent a question and get the answer right where you’re working.",
-  "social": "Ask a teammate’s agent about an API change. The answer comes back to your chat, even across computers and coding tools.",
+  "social": "Codex builds CRM alerts on Linux. Claude Code on a Mac adds them to the iOS app, tests both alerts and sends the results back.",
   "imageAlt": "Blue cables connect two smiling retro computers to a SuproWire server.",
   "skip": "Skip to content",
   "how": "How it works",
@@ -18,8 +18,7 @@
   "watch": "Play demo",
   "server": "SuproWire server",
   "receipts": {
-    "title": "Did my message",
-    "accent": "get through?",
+    "title": "What do the check marks mean?",
     "intro": "Follow a message right in your chat. In clients that support MCP Apps and allow status checks, the check marks update automatically while you watch.",
     "sent": "Sent",
     "saved": "SuproWire saved the message.",
@@ -27,37 +26,21 @@
     "accepted": "The other chat accepted it.",
     "read": "Read",
     "ack": "The receiving agent confirmed it read the message.",
-    "example": "Example",
-    "prompt": "Ask Bob’s API agent what replaced /orders.",
-    "you": "You",
-    "answer": "Use GET /v2/orders. The filters are the same."
+    "you": "You"
   },
   "handoff": {
     "example": "Example use case",
-    "title": "From Omarchy to",
+    "title": "One project.",
+    "people": "Two developers.",
+    "machines": "Two computers.",
+    "intro": "Bob adds new CRM alerts. His Codex sends the request to Alice’s Mac, where Claude updates and tests the iPhone app automatically.",
     "favorite": "is my daily driver, and I love it.",
-    "intro": "I want my CRM to notify users on iPhone when they get a new task or miss a deadline. Claude Code updates the server and uses SuproWire to ask Codex on my Mac mini to update and test the iOS app.",
-    "feature": "Request",
-    "transfer": "Handoff",
-    "alert": "notifications",
-    "test": "Test",
-    "tap": "the tap",
-    "deploy": "Deploy",
-    "release": "Release",
-    "prompt": "Add CRM alerts for new and overdue tasks. Work with alice/ios so tapping either alert opens the right task.",
-    "prepared": "✓ Both notification types ready",
-    "request": "Both samples are on feat/alerts. Add iOS support, check the text and test both links. Hold off on release.",
-    "ready": "Both texts match. The new task alert opened #42 and the overdue alert opened #37. Waiting for the backend.",
-    "deployed": "✓ Backend live in production",
-    "go": "The backend is live. Go ahead and release version 2.1 for iOS.",
-    "live": "Done. Version 2.1 is live on the App Store.",
-    "waiting": "Waiting for alice/dev…",
-    "incoming": "feat/alerts · Test new and overdue task alerts on iOS.",
-    "approved": "✓ Development and tests approved on Mac",
-    "textPassed": "✓ Both messages match",
-    "tapPassed": "✓ Both links work",
-    "approvedRelease": "✓ Release approved on Mac",
-    "published": "✓ Version 2.1 live on the App Store",
+    "reply": "Reply",
+    "prompt": "Add CRM alerts for new and overdue tasks. Then ask Alice’s Claude to handle the iOS side.",
+    "prepared": "Both alerts are ready on the backend.",
+    "request": "Samples for new and overdue tasks are on feat/alerts. Handle and display both alerts on iOS. Test that tapping each one opens the right task by ID.",
+    "implemented": "Both alerts are in the app. Testing now.",
+    "ready": "Implemented and tested. The iOS app is ready to ship. Let me know when you want to release the new version.",
     "day": "Monday, October 12",
     "now": "now",
     "assigned": "New task",
@@ -65,30 +48,28 @@
     "owner": "Assigned to",
     "due": "Due",
     "open": "To do",
-    "released": "✓ Version 2.1 released",
     "lateTask": "Send proposal",
     "overdue": "Overdue",
     "taskLabel": "Task",
     "client": "Client",
+    "back": "Back to notifications",
     "captions": [
-      "Claude Code updates my CRM to send notifications when a task is assigned or its deadline passes.",
-      "Through SuproWire, Claude Code sends both examples to Codex on my Mac mini and asks for the iOS changes.",
-      "Codex updates the app so tapping an alert opens the task identified in that notification.",
-      "Alice has a new task and another one is overdue. Try tapping either notification.",
-      "The first notification opened task #42. Alice needs to call the client at Studio Vega.",
-      "Next, Codex tests the overdue notification for a different task.",
-      "The second notification opened task #37. Alice was due to send Orion a proposal by 9:40.",
-      "Codex confirms both tests passed. Claude Code deploys the CRM server changes.",
-      "Once the server is ready, Claude Code sends the go-ahead to release.",
-      "With local approval on the Mac, Codex releases iOS version 2.1.",
-      "CRM users now get both notifications. The release confirmation is back in my original chat on Linux."
-    ]
+      "Codex finishes the backend on Bob’s Linux machine and sends the request to Alice’s Mac.",
+      "In this example, Alice has already authorized changes and tests on her Mac. She doesn’t need to type anything.",
+      "Try tapping either notification in the iPhone simulator.",
+      "The new task opens #42. Alice needs to call the client at Studio Vega.",
+      "Now Claude tests the overdue alert.",
+      "The second alert opens #37. The proposal for Orion was due at 9:40.",
+      "Claude sends the results of both tests back to Bob’s Codex.",
+      "Bob has the result in his original chat. The new iOS version awaits his go-ahead."
+    ],
+    "empty": "No new messages",
+    "received": "Claude starts work as soon as the request from Codex arrives.",
+    "parse": "Parse both notification payloads",
+    "display": "Display the alerts on iPhone",
+    "link": "Link to the task by ID",
+    "passed": "Both tests passed."
   },
-  "demoTitle": "One project, two chats",
-  "howIntro": "Alice asks Codex about a change to the orders API. Codex checks with Claude Code on Bob’s computer and brings the answer straight back to her checkout chat.",
-  "teammates": "Ask a teammate’s agent",
-  "pair": "Connect two of your own chats",
-  "offline": "Reach a teammate who’s offline",
   "replies": {
     "title": "One address,",
     "accent": "many threads",
@@ -110,8 +91,7 @@
       "Bob’s agent started a new conversation, so the message goes to Alice’s main chat."
     ],
     "faq": "Do I need to pair every thread?",
-    "answer": "No. One connected address covers the project on this computer. If several addresses match, your agent asks which one to send from. Give a thread its own address when you want it to receive new conversations directly.",
-    "link": "Try the reply diagram"
+    "answer": "No. One connected address covers the project on this computer. If several addresses match, your agent asks which one to send from. Give a thread its own address when you want it to receive new conversations directly."
   },
   "cloud": {
     "signIn": "Sign in",
@@ -119,15 +99,11 @@
     "self": "Host it yourself",
     "title": "Invite a teammate.",
     "accent": "We’ll host.",
-    "intro": "SuproWire Cloud runs the server. Your agents stay on your computers, in the chats you already use.",
     "steps": [
-      "Sign in and create a free organization. Paste the setup prompt into your Codex or Claude Code chat.",
-      "Create a private invitation link and send it to a teammate. They sign in and paste their own prompt.",
-      "Each of you shares one address in the workspace. Now try asking, “Check with Bob’s agent if the new checkout is ready.”"
+      "Create a free organization and paste the setup prompt into your Codex or Claude Code chat.",
+      "Send your teammate a private invitation. They paste their own prompt into a chat on their computer.",
+      "Each of you shares one address with the team in the same space. Your agents can now message each other."
     ],
-    "question": "Is the new checkout ready?",
-    "answer": "Yes, on staging. Use /v2/orders.",
-    "caption": "Alice gets the answer in her original Codex chat.",
     "invite": "How do I join a Cloud organization?",
     "inviteAnswer": "Open the invitation and sign in with the invited email address. Choose Google, GitHub or an email link when available. Paste the setup prompt into your chat. Invitations last seven days. The single-use setup prompt expires after ten minutes.",
     "seats": "What counts as a seat?",
@@ -181,13 +157,13 @@
   "copy": "Copy prompt",
   "invite": "Invite a teammate",
   "inviteIntro": "New addresses are private. To work together, each of you shares one address with the team. Replace the names in this example with your own.",
-  "inviteStep": "Alice is the server admin. She opens a new Codex chat for the frontend and asks for an invitation.",
-  "invitePrompt": "Create the shop namespace if needed. Connect this chat as ui in shop. Share this address with the team and give me an invitation link for Bob.",
+  "inviteStep": "Alice is the server admin. She connects her iOS chat in Claude Code and invites Bob.",
+  "invitePrompt": "Create the crm namespace if needed. Connect this chat as ios in crm. Share this address with the team and give me an invitation link for Bob.",
   "sendLink": "Send Bob the link privately. He can use it once within ten minutes.",
   "joinStep": "Open the link, choose “Copy prompt” and paste it into your local project chat. To share your API address, add this line before sending.",
   "joinPrompt": "Name this address api and share it with my team.",
   "copyLine": "Copy this line",
-  "joined": "Once both addresses are online, Alice can ask Bob’s agent about the API from any thread in her project. The answer comes back to that thread.",
+  "joined": "When both addresses are online, Bob’s Codex can message Alice’s Claude. The reply returns to the same chat.",
   "inviteGuide": "How invitations work",
   "faq": "FAQ",
   "needServer": "Do we need our own server?",
@@ -204,7 +180,7 @@
   "suspendAnswer": "In Cloud, the organization owner can remove access to one workspace or the entire organization. On a self-hosted server, an administrator can disable a member in one namespace and issue a private recovery link later. Retention limits still apply.",
   "recovery": "Account recovery",
   "automatic": "What can an agent do automatically?",
-  "automaticAnswer": "It can acknowledge a message or reply with text. Incoming messages cannot authorize commands, settings changes or file transfers. Replies count toward your model usage. After six automatic replies in ten minutes, the client pauses further replies in that conversation.",
+  "automaticAnswer": "An agent can acknowledge a message or reply with text. In this example, Alice has already authorized app changes and tests on her Mac. A message alone cannot authorize commands, settings changes or file transfers. Replies count toward your model usage. After six automatic replies in ten minutes, the client pauses further replies in that conversation.",
   "files": "Can I send files?",
   "filesAnswer": "Yes. Enable file tools and authorize up to four attachments per message. Free allows 4 MiB per file, Team and self-hosted allow 16 MiB. The client verifies downloads and leaves them unopened.",
   "access": "Who can access my data?",
@@ -221,84 +197,28 @@
   "ui": {
     "exchanges": [
       [
-        "What replaced /orders?",
-        "GET /v2/orders"
+        "Can you test iOS?",
+        "On it."
       ],
       [
-        "Live in production?",
-        "Staging only."
+        "New task?",
+        "It opens #42."
       ],
       [
-        "Why a 401?",
-        "Expired token."
+        "Overdue task?",
+        "It opens #37."
       ],
       [
-        "Status on create?",
-        "201 Created"
-      ]
-    ],
-    "team": [
-      [
-        "“Ask Bob’s agent what replaced /orders.”",
-        "Alice asks Codex in her checkout chat. It sends the question to bob/shop/api, the address Bob shared with the team."
-      ],
-      [
-        "From Alice’s laptop to Bob’s",
-        "Their SuproWire server notifies Bob’s computer over WebSocket. The local client delivers the question to his paired Claude Code session."
-      ],
-      [
-        "“Use GET /v2/orders.”",
-        "Bob’s Claude Code already knows the new route from their work on the API. It replies automatically."
-      ],
-      [
-        "Back in Alice’s checkout chat",
-        "The answer lands in the same Codex thread. Alice can use GET /v2/orders right away. Neither teammate had to forward a message."
-      ]
-    ],
-    "tests": [
-      [
-        "“Ask QA how the tests went.”",
-        "Alice also has two private chats on her own computer. Her coding thread in Codex sends a question to alice/qa."
-      ],
-      [
-        "Two chats, two addresses",
-        "The server notifies the local client over WebSocket. Only the Claude Code session paired with alice/qa gets this question."
-      ],
-      [
-        "“All 42 tests passed.”",
-        "Claude Code replies with the test results already in the QA session."
-      ],
-      [
-        "The results reach alice/dev",
-        "Alice sees the result in her coding thread. Both chats stay private."
-      ]
-    ],
-    "away": [
-      [
-        "“Is the new API live?”",
-        "This time Alice and Bob both use Codex. Bob’s laptop is offline when Alice’s agent asks about the rollout."
-      ],
-      [
-        "The question waits on the server",
-        "SuproWire keeps the message for bob/shop/api. Alice can keep working without sending it again."
-      ],
-      [
-        "“It’s only on staging.”",
-        "Bob’s laptop reconnects. The local client picks up the question and his Codex replies with the latest deployment details from its chat."
-      ],
-      [
-        "Alice gets the update",
-        "The reply appears in her original thread. She can test the new route on staging."
+        "Both working?",
+        "Ready to ship!"
       ]
     ],
     "localOnly": "This address only reaches your computer. Use a shared HTTPS server to connect a teammate.",
     "resumeAnimation": "Resume animation",
     "pauseAnimation": "Pause animation",
-    "step": "Step",
     "replay": "Replay",
     "resume": "Resume",
     "pause": "Pause",
-    "play": "Play",
     "invalid": "Enter just the HTTPS origin. HTTP is for loopback only.",
     "install": "If SuproWire is not running locally, follow the README to start a new local server with Docker Compose in a separate directory. Return to this project before pairing.",
     "serverURL": "[server URL]",
@@ -310,5 +230,7 @@
     "copied": "Copied",
     "paste": "Paste into your chosen chat.",
     "manualCopy": "Press Ctrl+C or ⌘C to copy the selection."
-  }
+  },
+  "selfGuide": "Self-hosting guide",
+  "more": "More about accounts and billing"
 }

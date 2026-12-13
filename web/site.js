@@ -85,86 +85,60 @@ function animateConversation() {
 }
 animateConversation();
 
-// Replay a fictional conversation locally. Keep the final state without JS.
-function messageExample() {
-  const replay = document.querySelector('#replay-message');
-  const label = document.querySelector('.receipt-chat .sw-receipt');
-  const reply = document.querySelector('.receipt-reply');
-  const steps = document.querySelectorAll('.receipt-key dt');
-  let timer;
-  function show(index) {
-    const step = steps[Math.min(index, steps.length - 1)];
-    label.dataset.status = step.dataset.status;
-    label.textContent = step.textContent;
-    reply.setAttribute('aria-hidden', String(index < steps.length));
-    if (index < steps.length) timer = setTimeout(() => show(index + 1), 1300);
-  }
-  replay.hidden = false;
-  let observer;
-  function play() {
-    observer?.disconnect();
-    clearTimeout(timer);
-    show(0);
-  }
-  replay.addEventListener('click', play);
-  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    observer = new IntersectionObserver(entries => {
-      if (entries.at(-1).intersectionRatio >= .6) play();
-    }, { threshold: .6 });
-    observer.observe(document.querySelector('.receipt-chat'));
-  }
-}
-messageExample();
-
-// Keep typing, message delivery and the simulator on a single clock.
+// Both desktop chats, the delivery checks and the phone use the same timeline.
+// Without scripts the two conversations show the completed exchange.
 function animateHandoff() {
   const stage = document.querySelector('#handoff');
+  const workspace = stage.querySelector('.workspace');
   const controls = stage.querySelector('.chapters');
   const toggle = stage.querySelector('#run-handoff');
   const lockScreen = stage.querySelector('.lock-screen');
   const taskDetail = stage.querySelector('.task-detail');
-  const tap = stage.querySelector('#tap-alert');
+  const simulator = stage.querySelector('.phone');
+  const back = stage.querySelector('#back-alerts');
+  const phone = stage.querySelector('#tap-alert');
   const chapters = [...controls.querySelectorAll('[data-start]')];
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const end = 46;
+  const end = Number(chapters.at(-1).dataset.seek);
   const cues = [...stage.querySelectorAll('[data-at], [data-until]')].map(element => ({
     element, start: Number(element.dataset.at || 0), stop: Number(element.dataset.until || Infinity)
   }));
-  const prompts = [...stage.querySelectorAll('[data-type]')].map(element => ({
-    element, text: element.textContent, duration: Number(element.dataset.type),
-    start: Number(element.closest('[data-at]')?.dataset.at || 0)
-  }));
-  const starts = chapters.map(button => Number(button.dataset.start));
   let time = reduced.matches ? end : 0;
   let visible = false;
   let paused = false;
-  let frame;
-  let previous;
+  let previous, frame, lastCue;
+  const times = [...new Set(cues.flatMap(cue => [cue.start, cue.stop]).concat(end))].sort((a, b) => a - b);
 
   function draw() {
-    const alertFocused = lockScreen.contains(document.activeElement);
-    for (const { element, start, stop } of cues) {
-      element.toggleAttribute('hidden', time < start || time >= stop);
-    }
-    const taskOpen = taskDetail.querySelector('.task-card:not([hidden])') !== null;
-    lockScreen.toggleAttribute('hidden', taskOpen);
-    taskDetail.toggleAttribute('hidden', !taskOpen);
-    if (alertFocused && taskOpen) tap.focus({ preventScroll: true });
-    for (const { element, text, duration, start } of prompts) {
-      const progress = Math.max(0, Math.min(1, (time - start) / duration));
-      const count = Math.floor(text.length * progress);
-      if (element.textContent.length !== count) element.textContent = text.slice(0, count);
-      element.classList.toggle('writing', count < text.length);
-    }
-    const index = starts.findLastIndex(start => time >= start);
-    const stop = starts[index + 1] ?? end;
+    const index = chapters.findLastIndex(button => time >= Number(button.dataset.start));
     const active = chapters[index];
+    const start = Number(active.dataset.start);
+    const stop = Number(chapters[index + 1]?.dataset.start ?? end);
     if (!active.hasAttribute('aria-current')) {
       controls.querySelector('[aria-current]')?.removeAttribute('aria-current');
       active.setAttribute('aria-current', 'step');
     }
-    const progress = (time - starts[index]) / (stop - starts[index]);
-    active.style.setProperty('--progress', progress * 100 + '%');
+    active.style.setProperty('--progress', (time - start) / (stop - start) * 100 + '%');
+
+    // Only the progress bar needs to update between message and phone events.
+    const cue = times.findLast(at => time >= at);
+    if (cue === lastCue) return;
+    lastCue = cue;
+    const focused = document.activeElement;
+    for (const { element, start, stop } of cues) {
+      // Return to both tappable notifications after the simulated test.
+      const showAgain = time === end && element.classList.contains('task-alert');
+      element.toggleAttribute('hidden', !showAgain && (time < start || time >= stop));
+    }
+    const taskOpen = taskDetail.querySelector('.task-card:not([hidden])') !== null;
+    lockScreen.toggleAttribute('hidden', taskOpen);
+    taskDetail.toggleAttribute('hidden', !taskOpen);
+
+    // A small screen follows the reply from the Mac back to the original chat.
+    workspace.dataset.view = stage.querySelector('.narration p:not([hidden])').dataset.view;
+    if (simulator.contains(focused) && (focused.closest('[hidden]') || workspace.dataset.view !== 'phone')) {
+      phone.focus({ preventScroll: true });
+    }
   }
 
   function tick(now) {
@@ -189,28 +163,26 @@ function animateHandoff() {
     }
   }
 
-  function restart() {
-    paused = false;
-    time = reduced.matches ? end : 0;
+  function seek(seconds, pause = true) {
+    paused = pause;
+    time = seconds;
     draw();
     playback();
   }
-
-  chapters.forEach((button, i) => button.addEventListener('click', () => {
-    // When reading at rest, show the complete step including its result.
-    if (paused || reduced.matches) time = i + 1 < starts.length ? starts[i + 1] - .01 : end;
-    else time = starts[i];
-    draw();
-    playback();
-  }));
-  // Each alert ends at the instant its own task opens in the simulation.
+  function restart() {
+    seek(reduced.matches ? end : 0, false);
+  }
+  chapters.forEach(button => button.addEventListener('click', () => seek(Number(button.dataset.seek))));
   for (const alert of lockScreen.querySelectorAll('.task-alert')) {
     alert.addEventListener('click', () => {
-      time = Number(alert.dataset.until);
-      draw();
-      playback();
+      seek(Number(alert.dataset.until));
+      back.focus({ preventScroll: true });
     });
   }
+  back.addEventListener('click', () => {
+    seek(Number(phone.dataset.seek));
+    lockScreen.querySelector('.task-alert').focus({ preventScroll: true });
+  });
   toggle.addEventListener('click', () => {
     if (time === end) return restart();
     paused = !paused;
@@ -220,86 +192,26 @@ function animateHandoff() {
   reduced.addEventListener('change', restart);
   document.addEventListener('visibilitychange', playback);
   new IntersectionObserver(entries => {
-    visible = entries.at(-1).intersectionRatio >= .35;
+    visible = entries.at(-1).intersectionRatio >= .45;
     playback();
-  }, { threshold: .35 }).observe(stage.querySelector('.workspace'));
+  }, { threshold: .45 }).observe(workspace);
   controls.hidden = false;
+  back.hidden = false;
   draw();
   playback();
 }
 animateHandoff();
 
-const scenarios = [
-  { from: 'alice/shop/ui', peer: 'bob/shop/api', owner: 'Bob', tool: 'Claude Code', story: ui.team },
-  { from: 'alice/dev', peer: 'alice/qa', owner: 'Alice', tool: 'Claude Code', story: ui.tests },
-  { from: 'alice/shop/ui', peer: 'bob/shop/api', owner: 'Bob', tool: 'Codex', story: ui.away, offline: true }
-];
-
-const choices = document.querySelectorAll('.scenarios button');
-const player = document.querySelector('#playback');
-const demo = document.querySelector('#demo');
-const peer = document.querySelector('#peer');
-const [outbound, inbound] = demo.querySelectorAll('.wire');
-const steps = scenarios[0].story.map((_, i) => {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.addEventListener('click', () => showStep(i, false));
-  document.querySelector('.steps').append(button);
-  return button;
-});
-let scene = scenarios[0];
-let step = 0;
-let timer;
-
-function showStep(index, playing) {
-  clearTimeout(timer);
-  step = index;
-  const ended = step === steps.length - 1;
-  const offline = scene.offline && step < 2;
-  const [title, detail] = scene.story[step];
-
-  outbound.classList.toggle('active', step === 0 || ended);
-  inbound.classList.toggle('active', !offline && (step === 1 || step === 2));
-  demo.classList.toggle('running', playing && !ended);
-  demo.classList.toggle('returning', step >= 2);
-  demo.classList.toggle('arrived', playing && ended);
-  peer.classList.toggle('offline', Boolean(offline));
-  peer.querySelector('code').textContent = offline ? 'offline' : scene.peer;
-  document.querySelector('#caption').textContent = title;
-  document.querySelector('#detail').textContent = detail;
-  document.querySelector('#counter').textContent = '0' + (step + 1) + ' / 0' + steps.length;
-  steps.forEach((button, i) => {
-    button.setAttribute('aria-current', i === step ? 'step' : 'false');
-    button.setAttribute('aria-label', ui.step + ' ' + (i + 1) + ' — ' + scene.story[i][0]);
-    button.classList.toggle('complete', i <= step);
-  });
-
-  const icon = ended ? 'replay' : playing ? 'pause' : 'play';
-  player.querySelector('use').setAttribute('href', '#' + icon);
-  player.querySelector('span').textContent = ended ? ui.replay
-    : playing ? ui.pause : ui.play;
-  if (playing && !ended) {
-    timer = setTimeout(() => showStep(step + 1, true), 4200);
-  }
+// Open the matching guide even when a visitor follows a saved link or a
+// browser doesn't automatically reveal a fragment inside closed details.
+function revealGuide(hash) {
+  document.getElementById(hash.slice(1))?.closest('details')?.setAttribute('open', '');
 }
-
-function showScenario(index, playing) {
-  scene = scenarios[index];
-  choices.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
-  document.querySelector('.diagram .node code').textContent = scene.from;
-  peer.querySelector('strong').textContent = scene.tool;
-  peer.querySelector('img').src = '/assets/marks/' + (scene.tool === 'Codex' ? 'codex' : 'claude') + '-color.svg';
-  const portrait = peer.querySelector('.owner');
-  portrait.src = '/assets/' + scene.owner.toLowerCase() + '.svg';
-  portrait.alt = scene.owner;
-  showStep(0, playing);
-}
-
-choices.forEach((button, i) => button.addEventListener('click', () => showScenario(i, true)));
-player.addEventListener('click', () => {
-  showStep(step === steps.length - 1 ? 0 : step, !demo.classList.contains('running'));
+revealGuide(location.hash);
+window.addEventListener('hashchange', () => revealGuide(location.hash));
+document.querySelectorAll('a[href^="#"]').forEach(link => {
+  link.addEventListener('click', () => revealGuide(link.hash));
 });
-showScenario(0, false);
 
 // Only accept a server origin. Never insert an arbitrary URL or invitation into the prompt.
 function serverOrigin(value) {

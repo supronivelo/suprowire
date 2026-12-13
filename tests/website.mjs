@@ -63,7 +63,9 @@ test('only the production build offers live checkout and public links in each la
     assert.match(pricing.team.activity, /100 .*90 /);
     assert.match(filesAnswer, /4 MiB.*16 MiB/);
     assert.ok(html.includes(filesAnswer));
-    assert.doesNotMatch(plans + html.split('id="faq"')[1], /trial|zkoušk|Testphase|14 (?:days|dní|Tage)/i);
+    // The folded routing example mentions a 14-day invoice term, unrelated to plans.
+    const faq = html.split('id="faq"')[1].replace(/<section id="replies"[\s\S]*?<\/section>/, '');
+    assert.doesNotMatch(plans + faq, /trial|zkoušk|Testphase|14 (?:days|dní|Tage)/i);
     assert.ok(plans.includes('href="#start"'));
     assert.match(html, /class="release" href="https:\/\/github\.com\/supronivelo\/suprowire\/releases\/tag\/v\d+\.\d+\.\d+"/);
   }
@@ -165,47 +167,60 @@ for (const [lang, path] of Object.entries(routes)) {
     }
   });
 
-  test(path + ' shares the widget styles and shows the finished example without scripts', () => {
+  test(path + ' shows one handoff between two teammates in their desktop chats', () => {
     const html = page(lang);
-    const { receipts, ui } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
+    const { handoff, receipts, ui } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
+    const demo = html.split('id="handoff"')[1].split('</section>')[0];
+    const [header, linux, mac] = demo.split(/<div class="session \w+">/);
     assert.ok(html.includes(readFileSync('src/bin/suprowire/mcp/bubble.css', 'utf8')));
-    const section = html.split('id="receipts"')[1].split('</section>')[0];
-    for (const text of Object.values(receipts)) assert.ok(section.includes(text), text);
-    const example = section.split('<figure')[1];
-    assert.ok(example.includes(ui.exchanges[0][0]));
-    assert.match(example, /id="replay-message" hidden/);
-    assert.match(example, /sw-bubble sw-out[\s\S]+data-status="read"[\s\S]+sw-bubble receipt-reply/);
-    assert.ok(example.includes(receipts.answer));
+    assert.match(html, /href="#handoff" id="watch"/);
+    assert.match(header, /Bob <span>Backend[\s\S]*Omarchy Linux[\s\S]*Alice <span>iOS[\s\S]*Mac mini/);
+    assert.ok(html.includes(`<a href="https://omarchy.org/">Omarchy Linux</a> ${handoff.favorite}`));
+    assert.equal(ui.exchanges.length, 4);
+    for (const line of ui.exchanges[0]) assert.ok(html.includes(`<span>${line}</span>`));
+    assert.doesNotMatch(html.split('id="faq"')[0], /\/orders|class="scenarios"|class="team-example"/);
+    assert.match(linux, /codex-color.svg[^>]*>Codex/);
+    assert.match(mac, /claude-color.svg[^>]*>Claude <span>Code/);
+    assert.ok(linux.includes(handoff.prompt));
+    assert.doesNotMatch(mac, /class="instruction"/);
+    assert.ok(mac.includes(handoff.empty));
+    for (const field of ['parse', 'display', 'link', 'passed']) assert.ok(mac.includes(handoff[field]));
+    for (const chat of [linux, mac]) {
+      assert.ok(chat.indexOf(handoff.request) >= 0);
+      assert.ok(chat.indexOf(handoff.ready) > chat.indexOf(handoff.request));
+      assert.ok(chat.includes('bob/crm/api') && chat.includes('alice/crm/ios'));
+      assert.ok(chat.includes(`>${receipts.read}</span>`));
+    }
+    assert.ok(linux.includes('→ alice/crm/ios'));
+    assert.ok(mac.includes('→ bob/crm/api'));
+    assert.match(html, /id="receipts"/);
+    assert.ok(html.includes(`<summary>${receipts.title}</summary>`));
   });
 
-  test(path + ' maps both CRM notifications to the right iOS task before release', () => {
+  test(path + ' maps each alert to its iPhone task and keeps both available for testing', () => {
     const html = page(lang);
     const { handoff } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
-    assert.match(html, /href="#handoff" id="watch"/);
     const section = html.split('id="handoff"')[1].split('</section>')[0];
-    assert.ok(section.includes(`<a href="https://omarchy.org/">Omarchy Linux</a> ${handoff.favorite}`));
     assert.ok(section.includes(handoff.example));
+    assert.ok(section.includes(`<span>${handoff.title}</span> <em>${handoff.people}</em> <span>${handoff.machines}</span>`));
     assert.ok(section.includes(handoff.intro));
     assert.match(handoff.intro, /CRM/);
-    assert.equal(section.match(/data-start=/g).length, 6);
+    assert.equal(section.match(/data-start=/g).length, 4);
+    assert.ok(section.includes(`id="back-alerts" type="button" aria-label="${handoff.back}"`));
+    const seek = Number(section.match(/data-seek="([\d.]+)" id="tap-alert"/)[1]);
     // Tapping an alert seeks to its end time, when the matching card must appear.
     for (const [id, task] of [['#42', handoff.task], ['#37', handoff.lateTask]]) {
       const alert = section.split('<button type="button" class="task-alert').slice(1)
         .map(part => part.split('</button>')[0]).find(part => part.includes(id));
       assert.ok(alert?.includes(task));
+      assert.ok(Number(alert.match(/data-at="([\d.]+)"/)[1]) <= seek);
       const opens = alert.match(/data-until="([\d.]+)"/)[1];
+      assert.ok(seek < Number(opens));
       const detail = section.split('<div class="task-card').slice(1)
         .find(part => part.includes(`data-at="${opens}"`));
       assert.ok(detail?.includes(id) && detail.includes(task));
     }
-    assert.ok(section.includes(handoff.textPassed) && section.includes(handoff.tapPassed));
     for (const caption of handoff.captions) assert.ok(section.includes(caption));
-    const output = [handoff.request, handoff.ready, handoff.deployed, handoff.go, handoff.live];
-    let position = -1;
-    for (const message of output) {
-      position = section.indexOf(message, position + 1);
-      assert.notEqual(position, -1, message);
-    }
   });
 
   test(path + ' shows both replies and a new conversation without JavaScript', () => {
@@ -213,7 +228,7 @@ for (const [lang, path] of Object.entries(routes)) {
     const { replies } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
     const map = html.split('id="replies"')[1].split('</section>')[0];
     assert.ok(map.includes(replies.intro));
-    assert.ok(html.includes('href="#replies"'));
+    assert.match(html, /id="faq"[\s\S]+<details>\s+<summary>[^<]+<\/summary>\s+<p>[^<]+<\/p>\s+<section id="replies"/);
     assert.ok(html.includes(`<summary>${replies.faq}</summary>`));
     for (const address of ['alice/shop/ui', 'bob/shop/api']) {
       assert.equal(map.split(address).length, 2);
@@ -235,61 +250,54 @@ for (const [lang, path] of Object.entries(routes)) {
     assert.equal(map.match(/ checked>/g).length, 1);
   });
 
-  test(path + ' introduces the two teammates and their addresses before any animation', () => {
+  test(path + ' keeps the self-hosted setup and matching CRM invitation in a disclosure', () => {
     const html = page(lang);
-    const { exchanges, team, tests, away } = JSON.parse(html.match(/id="messages">(.+?)<\/script>/)[1]);
-    assert.equal(exchanges.length, 4);
-    for (const line of exchanges[0]) assert.ok(html.includes(`<span>${line}</span>`));
-    assert.ok(html.includes(`<h3 id="caption">${team[0][0]}</h3>`));
-    assert.ok(html.includes(`<p id="detail">${team[0][1]}</p>`));
-    assert.ok(team[2][0].includes(exchanges[0][1]));
-    for (const story of [team, tests, away]) assert.equal(story.length, 4);
-    for (const [name, address] of [['alice', 'ui'], ['bob', 'api']]) {
+    const setup = html.split('<details class="setup">')[1].split('</details>')[0];
+    assert.ok(setup.includes('id="start"'));
+    assert.ok(setup.includes('id="join"'));
+    for (const [name, address] of [['alice', 'ios'], ['bob', 'api']]) {
       const asset = 'assets/' + name + '.svg';
       assert.ok(readFileSync(join(out, asset), 'utf8').startsWith('<svg'));
       assert.ok(html.includes(`src="/${asset}"`));
-      const mailbox = `<code>${name}/shop/${address}</code>`;
-      assert.ok(html.split('<figure id="demo"')[1].split('</figure>')[0].includes(mailbox));
-      assert.ok(html.split('<section class="wrap" id="invite">')[1].includes(mailbox));
+      assert.ok(setup.includes(`<code>${name}/crm/${address}</code>`));
     }
-    assert.match(html, /name="mode" value="remote" checked/);
-    assert.match(html, /name="mode" value="docker"/);
-    assert.match(html, /href="#join"/);
-    assert.match(html, /id="invite-prompt">[^<]*shop[^<]*Bob/);
-    assert.match(html, /id="join-prompt">[^<]*\bapi\b/);
+    assert.match(setup, /name="mode" value="remote" checked/);
+    assert.match(setup, /name="mode" value="docker"/);
+    assert.match(setup, /href="#join"/);
+    assert.match(setup, /id="invite-prompt">[^<]*crm[^<]*ios[^<]*Bob/);
+    assert.match(setup, /id="join-prompt">[^<]*\bapi\b/);
   });
 }
 
-test('message replay advances in order, and restarting cancels the previous replay', () => {
-  const steps = ['sent', 'delivered', 'read'].map(status => ({ dataset: { status }, textContent: status }));
-  const label = { dataset: {} };
-  let click, hidden;
-  const selectors = {
-    '#replay-message': { addEventListener(event, fn) { click = fn; } },
-    '.receipt-chat .sw-receipt': label,
-    '.receipt-reply': { setAttribute(key, value) { hidden = value; } },
-  };
-  const timers = new Set();
-  const source = readFileSync(join(out, 'site.js'), 'utf8');
-  runInNewContext(source.match(/function messageExample\(\)[\s\S]+?\nmessageExample\(\);/)[0], {
-    window: { matchMedia: () => ({ matches: true }) },
-    document: { querySelector: key => selectors[key], querySelectorAll: () => steps },
-    setTimeout(fn) { timers.add(fn); return fn; }, clearTimeout(fn) { timers.delete(fn); },
-  });
-  assert.equal(timers.size, 0);
-  click();
-  click();
-  for (const step of steps) {
-    assert.equal(label.textContent, step.textContent);
-    assert.equal(label.dataset.status, step.dataset.status);
-    assert.equal(hidden, 'true');
-    assert.equal(timers.size, 1);
-    const [fn] = timers;
-    timers.delete(fn);
-    fn();
+test('the Mac learns about the feature on delivery and replies only after both tests', () => {
+  const demo = page('en').split('id="handoff"')[1].split('</section>')[0];
+  const [, linux, mac] = demo.split(/<div class="session \w+">/);
+  const at = (section, name) => Number(section.match(new RegExp('class="' + name + '" data-at="([0-9.]+)"'))[1]);
+  const arrival = at(mac, 'sw-bubble');
+  assert.ok(at(linux, 'success') < at(linux, 'sw-bubble sw-out'));
+  assert.ok(at(linux, 'sw-bubble sw-out') < arrival);
+  assert.ok(mac.includes(`class="empty-chat" data-until="${arrival}"`));
+  assert.ok(at(mac, 'agent-work') > arrival);
+  const tests = [...mac.matchAll(/class="task-card[^"]*" data-at="([\d.]+)" data-until="([\d.]+)"/g)];
+  assert.equal(tests.length, 2);
+  assert.ok(tests.every(([, start, stop]) =>
+    at(mac, 'agent-work') < Number(start) && Number(stop) <= at(mac, 'sw-bubble sw-out')));
+
+  // The phone follows one participant at a time. Stay on the sender through both blue checks.
+  const views = [...demo.matchAll(/<p data-view="(\w+)"(?: data-at="([\d.]+)")?(?: data-until="([\d.]+)")?/g)];
+  assert.equal(views[0][2], undefined);
+  assert.equal(views.at(-1)[3], undefined);
+  for (let i = 1; i < views.length; i++) assert.equal(views[i - 1][3], views[i][2]);
+  for (const [sender, recipient, view] of [[linux, mac, 'linux'], [mac, linux, 'mac']]) {
+    const checks = [...sender.matchAll(/data-status="(\w+)"(?: data-at="([\d.]+)")?(?: data-until="([\d.]+)")?/g)];
+    assert.deepEqual(checks.map(check => check[1]), ['sent', 'delivered', 'read']);
+    const [sent, delivered, read] = checks;
+    assert.equal(sent[3], delivered[2]);
+    assert.equal(delivered[3], read[2]);
+    assert.equal(Number(delivered[2]), at(recipient, 'sw-bubble'));
+    assert.ok(views.some(([, name, start, stop]) => name === view &&
+      Number(start ?? 0) <= at(sender, 'sw-bubble sw-out') && Number(stop) > Number(read[2])));
   }
-  assert.equal(hidden, 'false');
-  assert.equal(timers.size, 0);
 });
 
 // Run the actual early language selector with browser preferences and a simulated menu.

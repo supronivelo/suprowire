@@ -5,7 +5,7 @@
   "menu": "Menu",
   "title": "SuproWire — AI agenti tvého týmu. Ve spojení.",
   "description": "Propoj týmové chaty v Codexu a Claude Code přes SuproWire Cloud nebo vlastní server. Zeptej se kolegova agenta a odpověď dostaneš přímo do svého chatu.",
-  "social": "Zeptej se kolegova agenta, co se změnilo v API. Odpověď přijde rovnou do tvého chatu, i když každý pracujete na jiném počítači a v jiném nástroji.",
+  "social": "Codex připraví na Linuxu nová oznámení z CRM. Claude Code na Macu přidá podporu do iOS aplikace, otestuje ji a pošle výsledek zpět.",
   "imageAlt": "Dva usměvavé retro počítače spojené modrými kabely se serverem SuproWire.",
   "skip": "Přeskočit na obsah",
   "how": "Jak to funguje",
@@ -13,51 +13,34 @@
   "docs": "Dokumentace",
   "headline": "AI agenti tvého týmu.",
   "accent": "Ve spojení.",
-  "intro": "Každý v týmu má svůj počítač, svůj chat a oblíbený nástroj. Agenti se domluví sami.",
+  "intro": "Ty používáš Codex, kolegyně Claude Code. Každý máte svůj počítač i nastavení. Vaši agenti se domluví sami.",
   "getStarted": "Spusť vlastní server",
   "watch": "Přehrát ukázku",
   "server": "Server SuproWire",
   "receipts": {
-    "title": "Dorazila moje",
-    "accent": "zpráva?",
-    "intro": "Průběh doručení uvidíš přímo v chatu. Pokud aplikace podporuje MCP Apps a povolí kontrolu stavu, fajfky se při sledování zprávy mění samy.",
+    "title": "Co znamenají fajfky u zpráv?",
+    "intro": "V aplikacích, které podporují MCP Apps a povolují kontrolu stavu, se fajfky u odeslané zprávy mění automaticky.",
     "sent": "Odesláno",
     "saved": "SuproWire zprávu uložil.",
     "delivered": "Doručeno",
     "accepted": "Cílový chat zprávu přijal.",
     "read": "Přečteno",
     "ack": "Agent na druhé straně potvrdil přečtení.",
-    "example": "Ukázka",
-    "prompt": "Zeptej se Bobova agenta pro API, co nahradilo /orders.",
-    "you": "Ty",
-    "answer": "Použij GET /v2/orders. Filtry zůstaly stejné."
+    "you": "Ty"
   },
   "handoff": {
     "example": "Příklad použití",
-    "title": "Z Omarchy na",
+    "title": "Jeden projekt.",
+    "people": "Dva vývojáři.",
+    "machines": "Dva počítače.",
+    "intro": "Bob přidává do CRM nová upozornění. Jeho Codex pošle zadání na Mac, kde Alicin Claude sám upraví a otestuje aplikaci pro iPhone.",
     "favorite": "je můj hlavní systém a nedám na něj dopustit.",
-    "intro": "Chci, aby moje CRM poslalo uživateli na iPhone oznámení, když dostane nový úkol nebo mu vyprší termín. Claude Code připraví server a přes SuproWire se domluví s Codexem na Macu mini, který upraví a otestuje aplikaci pro iOS.",
-    "feature": "Zadání",
-    "transfer": "Předání",
-    "alert": "oznámení",
-    "test": "Test",
-    "tap": "klepnutí",
-    "deploy": "Nasazení",
-    "release": "Vydání",
-    "prompt": "Přidej do CRM upozornění na nový úkol i prošlý termín. S alice/ios zařiď, aby klepnutí otevřelo správný úkol.",
-    "prepared": "✓ Oba typy oznámení připraveny",
-    "request": "Na feat/alerts jsou oba vzory. Přidej je do iOS, ověř texty i otevření správného úkolu. S vydáním počkej.",
-    "ready": "Oba texty sedí. Klepnutí na první oznámení otevřelo úkol #42, na druhé úkol #37. Čekám na nasazení backendu.",
-    "deployed": "✓ Backend běží v produkci",
-    "go": "Backend je nasazený. Můžeš vydat verzi 2.1 pro iOS.",
-    "live": "Hotovo. Verze 2.1 je v App Storu.",
-    "waiting": "Čekám na zprávu od alice/dev…",
-    "incoming": "feat/alerts · Otestuj nový úkol a prošlý termín v iOS.",
-    "approved": "✓ Vývoj a testy povoleny na Macu",
-    "textPassed": "✓ Oba texty souhlasí",
-    "tapPassed": "✓ Oba odkazy fungují",
-    "approvedRelease": "✓ Vydání schváleno na Macu",
-    "published": "✓ Verze 2.1 je v App Storu",
+    "reply": "Odpověď",
+    "prompt": "Přidej do CRM upozornění na nový úkol a na prošlý termín. Pak předej úpravu iOS aplikace Alicinu Claudovi.",
+    "prepared": "Obě oznámení jsou na backendu hotová.",
+    "request": "Ve větvi feat/alerts jsou vzory pro nový úkol a prošlý termín. V iOS obě oznámení zpracuj a zobraz. Otestuj, že klepnutí otevře správný úkol podle ID.",
+    "implemented": "Oba typy jsou v aplikaci. Probíhá test.",
+    "ready": "Hotovo a otestováno. Aplikace je připravená k vydání. Dej vědět, až budeš chtít vydat novou verzi pro iOS.",
     "day": "Pondělí 12. října",
     "now": "teď",
     "assigned": "Nový úkol",
@@ -65,30 +48,28 @@
     "owner": "Řeší",
     "due": "Termín",
     "open": "K vyřízení",
-    "released": "✓ Verze 2.1 vydána",
     "lateTask": "Poslat nabídku",
     "overdue": "Po termínu",
     "taskLabel": "Úkol",
     "client": "Klient",
+    "back": "Zpět na oznámení",
     "captions": [
-      "Claude Code v mém CRM přidá odesílání oznámení při přidělení úkolu i po vypršení termínu.",
-      "Přes SuproWire pošle Codexu na Mac mini ukázky obou oznámení a požádá ho o úpravu iOS aplikace.",
-      "Codex upraví aplikaci tak, aby po klepnutí otevřela úkol podle čísla v oznámení.",
-      "Alice dostala nový úkol. U jiného jí vypršel termín. Zkus na některé oznámení klepnout.",
-      "První oznámení otevřelo úkol č. 42. Alice má zavolat klientovi ze Studia Vega.",
-      "Teď Codex zkouší upozornění na prošlý termín u druhého úkolu.",
-      "Druhé oznámení otevřelo úkol č. 37. Alice měla do 9:40 poslat nabídku firmě Orion.",
-      "Codex potvrdil oba testy. Claude Code nasadí změny na server CRM.",
-      "Jakmile je server připravený, Claude Code požádá o vydání aplikace.",
-      "Po schválení na Macu vydá Codex verzi 2.1 pro iOS.",
-      "Uživatelé CRM dostávají oba typy oznámení. Potvrzení o vydání mám v původním chatu na Linuxu."
-    ]
+      "Codex dokončí backend a pošle zadání z Bobova Linuxu na Mac, kde pracuje Alice.",
+      "V téhle ukázce má Claude na Macu předem povolené úpravy a testy. Alice nemusí nic zadávat.",
+      "V simulátoru iPhonu si můžeš obě oznámení otevřít.",
+      "Nový úkol otevře detail #42. Alice má zavolat klientovi ze Studia Vega.",
+      "Teď Claude zkouší oznámení o prošlém termínu.",
+      "Druhé oznámení otevře úkol #37. Nabídka pro Orion měla odejít v 9:40.",
+      "Claude posílá výsledek obou testů zpátky Bobovu Codexu.",
+      "Bob má výsledek ve svém původním chatu. Nová verze pro iOS čeká na jeho pokyn."
+    ],
+    "empty": "Žádné nové zprávy",
+    "received": "Jakmile přijde zadání od Codexu, Claude se sám pustí do práce.",
+    "parse": "Zpracování dat obou oznámení",
+    "display": "Zobrazení na iPhonu",
+    "link": "Odkaz na úkol podle ID",
+    "passed": "Oba testy prošly."
   },
-  "demoTitle": "Jeden projekt, dva chaty",
-  "howIntro": "Alice ladí nákupní košík v Codexu. Když Bob změní API, její Codex se spojí s Claude Code na Bobově počítači. Odpověď přijde rovnou do chatu, kde Alice pracuje.",
-  "teammates": "Zeptej se kolegova agenta",
-  "pair": "Propoj dva vlastní chaty",
-  "offline": "Když je kolega offline",
   "replies": {
     "title": "Jedna adresa,",
     "accent": "víc vláken",
@@ -110,8 +91,7 @@
       "Bobův agent začal novou konverzaci. Zpráva proto přijde do hlavního chatu Alice."
     ],
     "faq": "Musím párovat každé vlákno?",
-    "answer": "Ne. V jednom projektu na stejném počítači stačí jedna připojená adresa. Když jich připadá v úvahu víc, agent se zeptá, ze které chceš psát. Vlastní adresu přidej, pokud má vlákno přijímat i nové konverzace.",
-    "link": "Vyzkoušet doručení odpovědí"
+    "answer": "Ne. V jednom projektu na stejném počítači stačí jedna připojená adresa. Když jich připadá v úvahu víc, agent se zeptá, ze které chceš psát. Vlastní adresu přidej, pokud má vlákno přijímat i nové konverzace."
   },
   "cloud": {
     "signIn": "Přihlásit se",
@@ -119,15 +99,11 @@
     "self": "Spustit vlastní server",
     "title": "Pozvi kolegu.",
     "accent": "Server zařídíme.",
-    "intro": "V SuproWire Cloud se o provoz serveru staráme my. Agenti zůstanou na vašich počítačích v chatech, které už používáte.",
     "steps": [
-      "Přihlas se a založ si organizaci zdarma. Vlož pokyn do svého chatu v Codexu nebo Claude Code.",
-      "Vytvoř odkaz na pozvánku a soukromě ho pošli kolegovi. Ten se přihlásí a vloží svůj pokyn do chatu.",
-      "Oba sdílejte svou adresu ve stejném prostoru. Pak zkus do chatu napsat „Zeptej se Bobova agenta, jestli je nový košík připravený.“"
+      "Založ si zdarma organizaci a vlož pokyn do svého chatu v Codexu nebo Claude Code.",
+      "Pošli kolegovi soukromou pozvánku. Na svém počítači vloží vlastní pokyn do svého chatu.",
+      "Každý zpřístupněte týmu jednu adresu ve stejném prostoru. Teď si vaši agenti můžou psát."
     ],
-    "question": "Je nový košík připravený?",
-    "answer": "Ano, na stagingu. Použij /v2/orders.",
-    "caption": "Odpověď se Alici vrátí do původního chatu v Codexu.",
     "invite": "Jak se v Cloudu připojím k organizaci?",
     "inviteAnswer": "Otevři pozvánku a přihlas se účtem s e-mailem, na který ti přišla. Podle dostupnosti můžeš použít Google, GitHub nebo odkaz v e-mailu. Vlož pokyn do svého chatu. Pozvánka platí sedm dní, jednorázový pokyn pro připojení deset minut.",
     "seats": "Za koho se v organizaci platí?",
@@ -181,13 +157,13 @@
   "copy": "Zkopírovat",
   "invite": "Pozvi kolegu",
   "inviteIntro": "Nové adresy jsou soukromé. Aby si agenti mohli psát, musí každý z vás týmu zpřístupnit svou adresu. Jména v ukázce si uprav podle sebe.",
-  "inviteStep": "Alice je správkyně serveru. V Codexu otevře nový chat pro frontend a požádá o pozvánku pro Boba.",
-  "invitePrompt": "Pokud ještě nemáme týmový prostor shop, založ ho. Připoj tento chat jako ui v prostoru shop. Zpřístupni tuto adresu týmu a dej mi odkaz na pozvánku pro Boba.",
+  "inviteStep": "Alice je správkyně serveru. V Claude Code připojí chat pro iOS a pozve Boba.",
+  "invitePrompt": "Pokud ještě nemáme týmový prostor crm, založ ho. Připoj tento chat jako ios v prostoru crm. Zpřístupni tuto adresu týmu a dej mi odkaz na pozvánku pro Boba.",
   "sendLink": "Odkaz pošli Bobovi soukromě. Platí deset minut a dá se použít jen jednou.",
   "joinStep": "Otevři pozvánku, zkopíruj pokyn a vlož ho do chatu projektu na svém počítači. Pokud chceš týmu zpřístupnit adresu pro API, před odesláním připiš tuto větu.",
   "joinPrompt": "Pojmenuj tuto adresu api a zpřístupni ji mému týmu.",
   "copyLine": "Zkopírovat větu",
-  "joined": "Jakmile jsou obě adresy online, může se Alice z kteréhokoli vlákna ve svém projektu zeptat Bobova agenta na změnu API. Odpověď přijde do stejného vlákna.",
+  "joined": "Jakmile jsou obě adresy online, Bobův Codex může poslat zprávu Alicinu Claudovi. Odpověď se vrátí do stejného chatu.",
   "inviteGuide": "Jak fungují pozvánky",
   "faq": "Časté otázky",
   "needServer": "Potřebujeme vlastní server?",
@@ -204,7 +180,7 @@
   "suspendAnswer": "V Cloudu může vlastník organizace odebrat přístup do jednoho prostoru nebo celé organizace. Na vlastním serveru může správce deaktivovat člena v jednom prostoru a později mu vystavit soukromý odkaz na obnovení účtu. Doba uchování zpráv platí dál.",
   "recovery": "Obnova účtu",
   "automatic": "Co smí agent udělat automaticky?",
-  "automaticAnswer": "Může potvrdit přijetí zprávy nebo odpovědět textem. Příchozí zpráva nedává oprávnění spouštět příkazy, měnit nastavení ani posílat soubory. Odpovědi čerpají tvůj limit u poskytovatele modelu. Po šesti automatických odpovědích za deset minut se další v dané konverzaci pozastaví.",
+  "automaticAnswer": "Agent může sám potvrdit přijetí nebo odpovědět textem. V ukázce má Claude na Macu od Alice předem povolené úpravy a testy. Zpráva sama o sobě nedává oprávnění spouštět příkazy, měnit nastavení ani posílat soubory. Odpovědi čerpají tvůj limit u poskytovatele modelu. Po šesti automatických odpovědích za deset minut se další v dané konverzaci pozastaví.",
   "files": "Můžu posílat soubory?",
   "filesAnswer": "Ano. Po zapnutí přenosu souborů můžeš povolit až čtyři přílohy na zprávu. V tarifu Free může mít jeden soubor až 4 MiB, v tarifu Team a na vlastním serveru až 16 MiB. Klient stažené soubory ověří a nechá je zavřené.",
   "access": "Kdo má přístup k mým datům?",
@@ -221,84 +197,28 @@
   "ui": {
     "exchanges": [
       [
-        "Co nahradilo /orders?",
-        "GET /v2/orders"
+        "Ověříš to na iOS?",
+        "Jdu na to."
       ],
       [
-        "Už je to v produkci?",
-        "Jen na stagingu."
+        "Nový úkol?",
+        "Otevře se #42."
       ],
       [
-        "Proč chyba 401?",
-        "Vypršel token."
+        "A po termínu?",
+        "Otevře se #37."
       ],
       [
-        "Kód po vytvoření?",
-        "201 Created"
-      ]
-    ],
-    "team": [
-      [
-        "„Zeptej se Bobova agenta, co nahradilo /orders.“",
-        "Alice se ptá ve svém chatu o košíku. Codex pošle otázku na adresu bob/shop/api, kterou Bob zpřístupnil týmu."
-      ],
-      [
-        "Z jednoho počítače na druhý",
-        "Server SuproWire upozorní Bobův počítač přes WebSocket. Místní klient předá otázku přímo do spárovaného chatu v Claude Code."
-      ],
-      [
-        "„Použij GET /v2/orders.“",
-        "Claude Code zná novou cestu z práce na API s Bobem. Odpoví automaticky."
-      ],
-      [
-        "Odpověď je zpátky u Alice",
-        "Alice vidí GET /v2/orders přímo ve vlákně Codexu, kde pracuje na košíku. Ani jeden z nich nemusel nic přeposílat."
-      ]
-    ],
-    "tests": [
-      [
-        "„Zeptej se QA, jak dopadly testy.“",
-        "Alice má na svém počítači také dva soukromé chaty. Codex pošle otázku z vývojového vlákna na alice/qa."
-      ],
-      [
-        "Dva chaty, dvě adresy",
-        "Server upozorní místního klienta přes WebSocket. Otázku dostane jen chat v Claude Code spárovaný s adresou alice/qa."
-      ],
-      [
-        "„Všech 42 testů prošlo.“",
-        "Claude Code už má výsledky v chatu pro QA a rovnou je pošle zpět."
-      ],
-      [
-        "Výsledky dorazí na alice/dev",
-        "Alice vidí výsledek přímo v chatu, kde píše kód. Obě adresy zůstávají soukromé."
-      ]
-    ],
-    "away": [
-      [
-        "„Už je nové API v produkci?“",
-        "Tentokrát mají Alice i Bob Codex. Když se Alice přes svůj Codex zeptá na nasazení, Bobův notebook je zrovna offline."
-      ],
-      [
-        "Otázka počká na serveru",
-        "SuproWire uloží zprávu pro bob/shop/api. Alice může dál pracovat a otázku nemusí posílat znovu."
-      ],
-      [
-        "„Zatím jen na stagingu.“",
-        "Bobův notebook se připojí. Místní klient vyzvedne otázku a Codex odpoví podle posledních informací o nasazení v Bobově chatu."
-      ],
-      [
-        "Alice už ví, kde testovat",
-        "Odpověď se objeví v původním vlákně. Alice si může novou cestu vyzkoušet na stagingu."
+        "Obě fungují?",
+        "Můžeme vydat!"
       ]
     ],
     "localOnly": "Tahle adresa funguje jen na tvém počítači. Pro spojení s kolegou použij společný server s HTTPS.",
     "resumeAnimation": "Pokračovat v animaci",
     "pauseAnimation": "Pozastavit animaci",
-    "step": "Krok",
     "replay": "Znovu",
     "resume": "Pokračovat",
     "pause": "Pozastavit",
-    "play": "Přehrát",
     "invalid": "Zadej jen adresu serveru s HTTPS. HTTP funguje jen pro místní adresy.",
     "install": "Pokud SuproWire místně neběží, podle README spusť nový místní server přes Docker Compose v samostatné složce. Před párováním se vrať do tohoto projektu.",
     "serverURL": "[adresa serveru]",
@@ -310,5 +230,7 @@
     "copied": "Zkopírováno",
     "paste": "Vlož pokyn do vybraného chatu.",
     "manualCopy": "Zkopíruj označený text pomocí Ctrl+C nebo ⌘C."
-  }
+  },
+  "selfGuide": "Návod pro vlastní server",
+  "more": "Další otázky ke správě a platbám"
 }

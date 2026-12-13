@@ -62,7 +62,6 @@
         <a href="#cloud">Cloud</a>
         <a href="#pricing">{{pricing.title}}</a>
         <a href="#start">{{start}}</a>
-        <a href="#faq">FAQ</a>
         <a href="https://github.com/supronivelo/suprowire/blob/main/docs/{{docsFile}}">
           <svg class="icon" aria-hidden="true"><use href="#book"/></svg>
           <span>{{docs}}</span>
@@ -106,9 +105,9 @@
           <div class="speakers">
             <div class="bubble ask">
               <div class="speaker">
-                <img src="/assets/alice.svg" alt="" width="48" height="48">
+                <img src="/assets/bob.svg" alt="" width="48" height="48">
                 <div>
-                  <strong>Alice <small>Frontend</small></strong>
+                  <strong>Bob <small>Backend</small></strong>
                   <div class="client"><img src="/assets/marks/codex-color.svg" alt="" width="24" height="24">Codex</div>
                 </div>
               </div>
@@ -116,9 +115,9 @@
             </div>
             <div class="bubble answer">
               <div class="speaker">
-                <img src="/assets/bob.svg" alt="" width="48" height="48">
+                <img src="/assets/alice.svg" alt="" width="48" height="48">
                 <div>
-                  <strong>Bob <small>Backend</small></strong>
+                  <strong>Alice <small>iOS</small></strong>
                   <div class="client"><img src="/assets/marks/claude-color.svg" alt="" width="19" height="19">Claude Code</div>
                 </div>
               </div>
@@ -252,137 +251,119 @@
       </div>
     </section>
 
-    <div class="tech">
-      <ul class="wrap">
-        <li><img width="32" height="32" src="/assets/marks/codex.svg" alt="">Codex</li>
-        <li><img width="30" height="30" src="/assets/marks/claude.svg" alt="">Claude Code</li>
-        <li><img width="30" height="30" src="/assets/marks/modelcontextprotocol.svg" alt="">MCP</li>
-        <li><img width="33" height="33" src="/assets/marks/rust.svg" alt="">Rust</li>
-        <li><img width="39" height="39" src="/assets/marks/docker.svg" alt="">Docker</li>
-        <li><img width="41" height="41" src="/assets/marks/cloudflare.svg" alt="">Cloudflare</li>
-      </ul>
-    </div>
-    <section id="receipts" class="wrap split" aria-labelledby="receipts-title">
-      <div>
-        <h2 id="receipts-title">{{receipts.title}} <em>{{receipts.accent}}</em></h2>
-        <p>{{receipts.intro}}</p>
-        <dl class="receipt-key">
-          <div><dt class="sw-receipt" data-status="sent">{{receipts.sent}}</dt><dd>{{receipts.saved}}</dd></div>
-          <div><dt class="sw-receipt" data-status="delivered">{{receipts.delivered}}</dt><dd>{{receipts.accepted}}</dd></div>
-          <div><dt class="sw-receipt" data-status="read">{{receipts.read}}</dt><dd>{{receipts.ack}}</dd></div>
-        </dl>
-      </div>
-      <figure class="receipt-chat" aria-labelledby="receipt-caption">
-        <figcaption id="receipt-caption">
-          <img src="/assets/suprowire.svg" width="25" height="25" alt="">SuproWire
-          <span>{{receipts.example}}</span>
-          <button type="button" id="replay-message" hidden><svg class="icon" aria-hidden="true"><use href="#replay"/></svg>{{ui.replay}}</button>
-        </figcaption>
-        <div class="receipt-prompt">{{receipts.prompt}}</div>
-        <div class="sw-bubble sw-out">
-          <div class="sw-author">
-            <span class="sw-robot" aria-hidden="true"></span><strong>{{receipts.you}}</strong>
-            <span class="sw-address">alice/shop/ui</span><span class="sw-address">→ bob/shop/api</span>
-          </div>
-          <div class="sw-words">{{ui.exchanges.0.0}}</div>
-          <div class="sw-meta"><time>10:23</time><span class="sw-receipt" data-status="read" aria-live="polite">{{receipts.read}}</span></div>
-        </div>
-        <div class="sw-bubble receipt-reply">
-          <div class="sw-author">
-            <span class="sw-robot" aria-hidden="true"></span><strong>API</strong><span class="sw-address">bob/shop/api</span>
-          </div>
-          <div class="sw-words">{{receipts.answer}}</div>
-          <div class="sw-meta"><span class="sw-ref">SuproWire · #000042</span><time>10:24</time></div>
-        </div>
-      </figure>
-    </section>
-
-    <section class="workflow" aria-labelledby="workflow-title">
+    <section class="workflow" id="how" aria-labelledby="workflow-title">
       <div class="wrap" id="handoff">
-        <p class="use-case">{{handoff.example}}</p>
-        <h2 id="workflow-title"><span>{{handoff.title}}</span> <em>iPhone</em></h2>
-        <p>
-          <span class="daily-os"><a href="https://omarchy.org/">Omarchy Linux</a> {{handoff.favorite}}</span>
-          {{handoff.intro}}
-        </p>
+        <p class="use-case" id="receipts">{{handoff.example}}</p>
+        <h2 id="workflow-title"><span>{{handoff.title}}</span> <em>{{handoff.people}}</em> <span>{{handoff.machines}}</span></h2>
+        <p>{{handoff.intro}}</p>
 
-        <!-- Cue times are seconds from the start. Without scripting, show the completed exchange. -->
+        <!-- Start times drive playback. A manual selection shows the result of that step. -->
         <div class="chapters" hidden>
-          <button type="button" data-start="0">{{handoff.feature}}</button>
-          <button type="button" data-start="6">{{handoff.transfer}}</button>
-          <button type="button" data-start="11" class="on-mac">iOS<span> · {{handoff.alert}}</span></button>
-          <button type="button" data-start="20" id="tap-alert" class="on-mac">{{handoff.test}}<span> {{handoff.tap}}</span></button>
-          <button type="button" data-start="28">{{handoff.deploy}}</button>
-          <button type="button" data-start="36" class="on-mac">{{handoff.release}}</button>
+          <button type="button" data-start="0" data-seek="4.7">Backend</button>
+          <button type="button" data-start="7.75" data-seek="13.7">iOS</button>
+          <button type="button" data-start="14" data-seek="16.5" id="tap-alert">iPhone</button>
+          <button type="button" data-start="26.5" data-seek="34">{{handoff.reply}}</button>
           <button type="button" id="run-handoff">
             <svg class="icon" aria-hidden="true"><use href="#pause"/></svg>
             <span>{{ui.pause}}</span>
           </button>
         </div>
 
-        <div class="workspace">
+        <div class="workspace" id="demo">
           <div class="route">
-            <strong><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-5 0h10M6 8l2 2-2 2m5 0h4"/></svg>Omarchy Linux<svg class="favorite" aria-hidden="true" viewBox="-48 -40 96 76"><use href="#heart"/></svg></strong>
+            <div class="person">
+              <img src="/assets/bob.svg" alt="" width="43" height="43">
+              <div><strong>Bob <span>Backend</span></strong>
+                <a href="https://omarchy.org/">Omarchy Linux <svg class="favorite" aria-hidden="true" viewBox="-48 -40 96 76"><use href="#heart"/></svg></a>
+              </div>
+            </div>
             <div class="relay">
               <strong><img src="/assets/suprowire.svg" width="28" height="28" alt="SuproWire"><span aria-hidden="true">SuproWire</span></strong>
-              <span class="packet" aria-hidden="true" data-at="9" data-until="11" hidden><svg class="icon"><use href="#letter"/></svg></span>
-              <span class="packet back" aria-hidden="true" data-at="26" data-until="28" hidden><svg class="icon"><use href="#letter"/></svg></span>
-              <span class="packet" aria-hidden="true" data-at="34" data-until="36" hidden><svg class="icon"><use href="#letter"/></svg></span>
-              <span class="packet back" aria-hidden="true" data-at="41" data-until="43" hidden><svg class="icon"><use href="#letter"/></svg></span>
+              <span class="packet" aria-hidden="true" data-at="4" data-until="6" hidden><svg class="icon"><use href="#letter"/></svg></span>
+              <span class="packet back" aria-hidden="true" data-at="26.5" data-until="28.5" hidden><svg class="icon"><use href="#letter"/></svg></span>
             </div>
-            <strong><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 11 5 5h14l3 6"/><rect x="2" y="10" width="20" height="9" rx="2.5"/><path d="M6 14.5h2m2 0h2m6 0h.01"/></svg>Mac mini<span>· macOS</span></strong>
+            <div class="person">
+              <img src="/assets/alice.svg" alt="" width="43" height="43">
+              <div><strong>Alice <span>iOS</span></strong>Mac mini</div>
+            </div>
           </div>
-
-          <div class="terminals">
+          <div class="desktops">
             <div class="session linux">
-              <h3><img src="/assets/marks/claude-color.svg" width="22" height="22" alt="">Claude Code <code>alice/dev</code></h3>
-              <p class="instruction" data-until="28" hidden><span data-type="2.5">{{handoff.prompt}}</span></p>
-              <p class="operation" data-at="2.7" data-until="28" hidden>task_assigned <span>·</span> task_overdue</p>
-              <p class="success" data-at="3.8" data-until="28" hidden>{{handoff.prepared}}</p>
-              <p class="operation" data-at="4.6" data-until="28" hidden>git push origin <b>feat/alerts</b></p>
-              <div data-at="6" data-until="33" hidden>
-                <p class="operation">suprowire_send <span>→ alice/ios</span></p>
-                <p class="mail" data-at="6.3">{{handoff.request}}</p>
+              <h3><img src="/assets/marks/codex-color.svg" alt="" width="24" height="24">Codex</h3>
+              <div class="conversation">
+                <p class="instruction">{{handoff.prompt}}</p>
+                <p class="success" data-at="2.5"><svg class="icon" aria-hidden="true"><use href="#check"/></svg>{{handoff.prepared}}</p>
+                <div class="sw-bubble sw-out" data-at="4">
+                  <div class="sw-author">
+                    <span class="sw-robot" aria-hidden="true"></span><strong>{{receipts.you}}</strong>
+                    <span class="sw-address">bob/crm/api</span>
+                    <span class="sw-address">→ alice/crm/ios</span>
+                  </div>
+                  <div class="sw-words">{{handoff.request}}</div>
+                  <div class="sw-meta">
+                    <span class="sw-ref">#000041</span><time>9:40</time>
+                    <span class="sw-receipt" data-status="sent" data-until="6" hidden>{{receipts.sent}}</span>
+                    <span class="sw-receipt" data-status="delivered" data-at="6" data-until="7" hidden>{{receipts.delivered}}</span>
+                    <span class="sw-receipt" data-status="read" data-at="7">{{receipts.read}}</span>
+                  </div>
+                </div>
+                <div class="sw-bubble" data-at="28.5">
+                  <div class="sw-author">
+                    <span class="sw-robot" aria-hidden="true"></span><strong>iOS</strong>
+                    <span class="sw-address">alice/crm/ios</span>
+                  </div>
+                  <div class="sw-words">{{handoff.ready}}</div>
+                  <div class="sw-meta">
+                    <span class="sw-ref">SuproWire · #000042</span><time>9:41</time>
+                  </div>
+                </div>
               </div>
-              <p class="mail response" data-at="28"><strong>← alice/ios</strong><span>{{handoff.ready}}</span></p>
-              <p class="operation" data-at="30">./deploy backend <span>--production</span></p>
-              <p class="success" data-at="32">{{handoff.deployed}}</p>
-              <div data-at="33">
-                <p class="operation">suprowire_send <span>→ alice/ios</span></p>
-                <p class="mail">{{handoff.go}}</p>
-              </div>
-              <p class="mail response" data-at="43"><strong>← alice/ios</strong><span>{{handoff.live}}</span></p>
             </div>
-
             <div class="session mac">
-              <h3><img src="/assets/marks/codex-color.svg" width="22" height="22" alt="">Codex <code>alice/ios</code></h3>
-              <p class="waiting" data-until="11" hidden><svg class="icon" aria-hidden="true"><use href="#letter"/></svg><span>{{handoff.waiting}}</span></p>
-              <div data-at="11">
-                <p class="operation" data-until="15" hidden>suprowire_incoming</p>
-                <p class="mail"><strong>← alice/dev</strong><span>{{handoff.incoming}}</span></p>
-              </div>
-              <p class="approval" data-at="11.6" data-until="15" hidden>{{handoff.approved}}</p>
-              <p class="operation" data-at="12.5" data-until="15" hidden>git switch feat/alerts</p>
-              <div data-at="13.5" data-until="36" hidden>
-                <p class="operation">NotificationRouter.swift</p>
-                <div class="diff">+ <b>case</b> .taskAssigned(let id),<br>+ &nbsp; &nbsp; &nbsp;.taskOverdue(let id):<br>+ &nbsp; openTask(id)</div>
-              </div>
-              <div class="preview" data-at="15" data-until="36" hidden>
-                <p class="operation" data-until="17" hidden>xcodebuild test <span>· CRMAlerts</span></p>
-                <p class="success" data-at="17">{{handoff.textPassed}}</p>
-                <p class="success" data-at="25">{{handoff.tapPassed}}</p>
-                <p class="operation" data-at="26">suprowire_respond <span>→ alice/dev</span></p>
-              </div>
-              <p class="success" data-at="36">{{handoff.tapPassed}}</p>
-              <p class="mail" data-at="36"><strong>← alice/dev</strong><span>{{handoff.go}}</span></p>
-              <p class="approval" data-at="37.5">{{handoff.approvedRelease}}</p>
-              <p class="operation" data-at="38.5">fastlane ios release</p>
-              <div class="preview" data-at="40">
-                <p class="success">{{handoff.published}}</p>
-                <p class="operation" data-at="41">suprowire_respond <span>→ alice/dev</span></p>
+              <h3><i aria-hidden="true"></i><img src="/assets/marks/claude-color.svg" alt="" width="21" height="21">Claude <span>Code</span></h3>
+              <p class="empty-chat" data-until="6" hidden>
+                <img src="/assets/marks/claude-color.svg" alt="" width="34" height="34">{{handoff.empty}}
+              </p>
+              <div class="conversation">
+                <div class="sw-bubble" data-at="6">
+                  <div class="sw-author">
+                    <span class="sw-robot" aria-hidden="true"></span><strong>API</strong>
+                    <span class="sw-address">bob/crm/api</span>
+                  </div>
+                  <div class="sw-words">{{handoff.request}}</div>
+                  <div class="sw-meta">
+                    <span class="sw-ref">SuproWire · #000041</span><time>9:40</time>
+                  </div>
+                </div>
+                <div class="agent-work" data-at="7">
+                  <img src="/assets/marks/claude-color.svg" width="18" height="18" alt="">
+                  <code>NotificationRouter.swift</code>
+                </div>
+                <div class="implementation">
+                  <div class="checklist" data-until="14" hidden>
+                    <p class="success" data-at="9"><svg class="icon" aria-hidden="true"><use href="#check"/></svg>{{handoff.parse}}</p>
+                    <p class="success" data-at="10.5"><svg class="icon" aria-hidden="true"><use href="#check"/></svg>{{handoff.display}}</p>
+                    <p class="success" data-at="12"><svg class="icon" aria-hidden="true"><use href="#check"/></svg>{{handoff.link}}</p>
+                  </div>
+                  <p class="success" data-at="14" data-until="26.5" hidden><svg class="icon" aria-hidden="true"><use href="#check"/></svg>{{handoff.implemented}}</p>
+                  <p class="success" data-at="26.5"><svg class="icon" aria-hidden="true"><use href="#check"/></svg>{{handoff.passed}}</p>
+                </div>
+                <div class="sw-bubble sw-out" data-at="26.5">
+                  <div class="sw-author">
+                    <span class="sw-robot" aria-hidden="true"></span><strong>{{receipts.you}}</strong>
+                    <span class="sw-address">alice/crm/ios</span>
+                    <span class="sw-address">→ bob/crm/api</span>
+                  </div>
+                  <div class="sw-words">{{handoff.ready}}</div>
+                  <div class="sw-meta">
+                    <span class="sw-ref">#000042</span><time>9:41</time>
+                    <span class="sw-receipt" data-status="sent" data-until="28.5" hidden>{{receipts.sent}}</span>
+                    <span class="sw-receipt" data-status="delivered" data-at="28.5" data-until="29.5" hidden>{{receipts.delivered}}</span>
+                    <span class="sw-receipt" data-status="read" data-at="29.5">{{receipts.read}}</span>
+                  </div>
+                </div>
               </div>
             </div>
-
             <div class="simulator">
               <div class="phone">
                 <div class="status-bar" aria-hidden="true">9:41<svg viewBox="0 0 32 10"><path d="M1 9V6h2v3zm3 0V4h2v5zm3 0V2h2v7zm3 0V0h2v9zM17 1h12v8H17zm13 2h1v4h-1z"/></svg></div>
@@ -396,29 +377,29 @@
                   </svg>
                   <div class="lock-time" aria-hidden="true">{{handoff.day}}<strong>9:41</strong></div>
                   <div class="alerts">
-                    <button type="button" class="task-alert" data-at="15.5" data-until="20" hidden>
+                    <button type="button" class="task-alert" data-at="14" data-until="19" hidden>
                       <svg class="icon app-icon" aria-hidden="true"><use href="#apollo"/></svg>
                       <span>
                         <small>Apollo CRM <span>{{handoff.now}}</span></small>
                         <strong>{{handoff.assigned}} #42</strong>
                         {{handoff.task}}
                       </span>
-                      <i data-at="19.3" aria-hidden="true" hidden></i>
+                      <i data-at="18.3" data-until="19" aria-hidden="true" hidden></i>
                     </button>
-                    <button type="button" class="task-alert overdue" data-at="16.5" data-until="24.5" hidden>
+                    <button type="button" class="task-alert overdue" data-at="15" data-until="23.5" hidden>
                       <svg class="icon app-icon" aria-hidden="true"><use href="#apollo"/></svg>
                       <span>
                         <small>Apollo CRM <span>{{handoff.now}}</span></small>
                         <strong>{{handoff.overdue}} #37</strong>
                         {{handoff.lateTask}}
                       </span>
-                      <i data-at="23.8" aria-hidden="true" hidden></i>
+                      <i data-at="22.8" data-until="23.5" aria-hidden="true" hidden></i>
                     </button>
                   </div>
                 </div>
                 <div class="task-detail">
-                  <div class="task-app"><svg class="icon app-icon" aria-hidden="true"><use href="#apollo"/></svg>Apollo CRM</div>
-                  <div class="task-card" data-at="20" data-until="22.5" hidden>
+                  <div class="task-app"><button id="back-alerts" type="button" aria-label="{{handoff.back}}" hidden><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></button><svg class="icon app-icon" aria-hidden="true"><use href="#apollo"/></svg>Apollo CRM</div>
+                  <div class="task-card" data-at="19" data-until="21.5" hidden>
                     <span>{{handoff.taskLabel}} #42</span>
                     <strong>{{handoff.task}}</strong>
                     <span class="task-state">{{handoff.open}}</span>
@@ -426,7 +407,7 @@
                     <div class="task-field">{{handoff.owner}}<img src="/assets/alice.svg" alt="" width="20" height="20"><b>Alice</b></div>
                     <div class="task-field">{{handoff.due}}<b>14:00</b></div>
                   </div>
-                  <div class="task-card overdue" data-at="24.5">
+                  <div class="task-card overdue" data-at="23.5" data-until="26.5">
                     <span>{{handoff.taskLabel}} #37</span>
                     <strong>{{handoff.lateTask}}</strong>
                     <span class="task-state">{{handoff.overdue}}</span>
@@ -434,172 +415,23 @@
                     <div class="task-field">{{handoff.owner}}<img src="/assets/alice.svg" alt="" width="20" height="20"><b>Alice</b></div>
                     <div class="task-field">{{handoff.due}}<b>9:40</b></div>
                   </div>
-                  <div class="phone-note" data-at="40">{{handoff.released}}</div>
                 </div>
               </div>
             </div>
           </div>
         </div>
         <div class="narration" aria-live="polite">
-          <p data-until="6" hidden>{{handoff.captions.0}}</p>
-          <p data-at="6" data-until="11" hidden>{{handoff.captions.1}}</p>
-          <p data-at="11" data-until="15.5" hidden>{{handoff.captions.2}}</p>
-          <p data-at="15.5" data-until="20" hidden>{{handoff.captions.3}}</p>
-          <p data-at="20" data-until="22.5" hidden>{{handoff.captions.4}}</p>
-          <p data-at="22.5" data-until="24.5" hidden>{{handoff.captions.5}}</p>
-          <p data-at="24.5" data-until="28" hidden>{{handoff.captions.6}}</p>
-          <p data-at="28" data-until="33" hidden>{{handoff.captions.7}}</p>
-          <p data-at="33" data-until="36" hidden>{{handoff.captions.8}}</p>
-          <p data-at="36" data-until="43" hidden>{{handoff.captions.9}}</p>
-          <p data-at="43">{{handoff.captions.10}}</p>
+          <p data-view="linux" data-until="7.75" hidden>{{handoff.captions.0}}</p>
+          <p data-view="mac" data-at="7.75" data-until="9" hidden>{{handoff.received}}</p>
+          <p data-view="mac" data-at="9" data-until="14" hidden>{{handoff.captions.1}}</p>
+          <p data-view="phone" data-at="14" data-until="19" hidden>{{handoff.captions.2}}</p>
+          <p data-view="phone" data-at="19" data-until="21.5" hidden>{{handoff.captions.3}}</p>
+          <p data-view="phone" data-at="21.5" data-until="23.5" hidden>{{handoff.captions.4}}</p>
+          <p data-view="phone" data-at="23.5" data-until="26.5" hidden>{{handoff.captions.5}}</p>
+          <p data-view="mac" data-at="26.5" data-until="30.5" hidden>{{handoff.captions.6}}</p>
+          <p data-view="linux" data-at="30.5">{{handoff.captions.7}}</p>
         </div>
       </div>
-    </section>
-
-    <section id="how" class="wrap split">
-      <div>
-        <h2>{{demoTitle}}</h2>
-        <p>{{howIntro}}</p>
-        <div class="scenarios">
-          <button type="button" aria-pressed="true" aria-controls="demo">
-            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M7 15l-4 3V6a3 3 0 0 1 3-3h9a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3Z"/><path d="M9 18a2 2 0 0 0 2 1.5h7l3 2.5V9"/></svg>
-            <span>{{teammates}}</span>
-            <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
-          </button>
-          <button type="button" aria-pressed="false" aria-controls="demo">
-            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="3" width="17" height="13" rx="2"/><path d="M10 16v4m-4 0h6"/><rect x="15" y="10" width="7" height="11" rx="1.5" fill="var(--surface)"/></svg>
-            <span>{{pair}}</span>
-            <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
-          </button>
-          <button type="button" aria-pressed="false" aria-controls="demo">
-            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3l18 18M2 8a16 16 0 0 1 4-2m4-1a16 16 0 0 1 12 3M5 12a12 12 0 0 1 5-2m5 .4a10 10 0 0 1 4 1.6M8 16a7 7 0 0 1 7-1m-3 5h.02"/></svg>
-            <span>{{offline}}</span>
-            <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
-          </button>
-        </div>
-        <a class="text-link" href="#replies">{{replies.faq}} <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
-      </div>
-      <figure id="demo" tabindex="-1">
-        <div class="diagram">
-          <div class="node">
-            <span>
-              <img src="/assets/marks/codex-color.svg" width="50" height="50" alt="">
-              <img class="owner" src="/assets/alice.svg" width="32" height="32" alt="Alice">
-            </span>
-            <strong>Codex</strong>
-            <code>alice/shop/ui</code>
-          </div>
-          <div class="wire"></div>
-          <div class="node">
-            <span><img src="/assets/suprowire.svg" width="60" height="60" alt=""></span>
-            <strong>SuproWire</strong>
-            <code>WebSocket</code>
-          </div>
-          <div class="wire"></div>
-          <div class="node" id="peer">
-            <span>
-              <img src="/assets/marks/claude-color.svg" width="37" height="37" alt="">
-              <img class="owner" src="/assets/bob.svg" width="32" height="32" alt="Bob">
-            </span>
-            <strong>Claude Code</strong>
-            <code>bob/shop/api</code>
-          </div>
-        </div>
-        <figcaption>
-          <div class="story" aria-live="polite" aria-atomic="true">
-            <h3 id="caption">{{ui.team.0.0}}</h3>
-            <p id="detail">{{ui.team.0.1}}</p>
-          </div>
-          <div class="transport">
-            <button type="button" id="playback">
-              <svg class="icon" aria-hidden="true"><use href="#play"/></svg>
-              <span>{{ui.play}}</span>
-            </button>
-            <div class="steps"></div>
-            <span id="counter">01 / 04</span>
-          </div>
-        </figcaption>
-      </figure>
-    </section>
-
-    <section class="wrap" id="replies" aria-labelledby="replies-title">
-      <h2 id="replies-title">{{replies.title}} <em>{{replies.accent}}</em></h2>
-      <p>{{replies.intro}}</p>
-      <figure class="reply-map" aria-labelledby="pick-message">
-        <figcaption id="pick-message">{{replies.pick}}</figcaption>
-        <div class="map-head">
-          <div>
-            <img src="/assets/alice.svg" width="46" height="46" alt="">
-            <strong>Alice <span>Codex</span></strong>
-            <code>alice/shop/ui</code>
-          </div>
-          <div class="map-server"><strong>SuproWire</strong><code>WebSocket</code></div>
-          <div>
-            <img src="/assets/bob.svg" width="46" height="46" alt="">
-            <strong>Bob <span>Claude Code</span></strong>
-            <code>bob/shop/api</code>
-          </div>
-        </div>
-        <div class="reply-paths" role="radiogroup" aria-labelledby="pick-message">
-          <label class="reply-option checkout">
-            <span class="destination">
-              <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 4h3l3 12h10l3-9H6M9 10h10"/><circle cx="10" cy="20" r="1"/><circle cx="17" cy="20" r="1"/></svg>
-              <strong>{{replies.checkout}}</strong> <time>10:00</time>
-              <span>{{replies.orders}}</span>
-            </span>
-            <span class="map-wire" aria-hidden="true">
-              <svg viewBox="0 0 100 100" preserveAspectRatio="none">
-                <path d="M100 50H89C70 50 77 136 50 136S30 50 11 50H0" pathLength="100" vector-effect="non-scaling-stroke"/>
-              </svg>
-            </span>
-            <span class="reply-text">
-              <input type="radio" name="reply-path" value="checkout" aria-describedby="route-checkout">
-              <strong>{{replies.reply}}</strong> <time>10:03</time>
-              <code>GET /v2/orders</code>
-            </span>
-          </label>
-          <label class="reply-option invoices">
-            <span class="destination">
-              <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3l2.4 1.6L10 3l2 1.6L14 3l2.6 1.6L19 3v18l-2.4-1.6L14 21l-2-1.6L10 21l-2.6-1.6L5 21zM9 9h6m-6 4h4"/></svg>
-              <strong>{{replies.invoices}}</strong> <time>10:01</time>
-              <span>{{replies.due}}</span>
-            </span>
-            <span class="map-wire" aria-hidden="true">
-              <svg viewBox="0 0 100 100" preserveAspectRatio="none">
-                <path d="M100 50H0" pathLength="100" vector-effect="non-scaling-stroke"/>
-              </svg>
-            </span>
-            <span class="reply-text">
-              <input type="radio" name="reply-path" value="invoices" aria-describedby="route-invoices" checked>
-              <strong>{{replies.reply}}</strong> <time>10:02</time>
-              <span>{{replies.terms}}</span>
-            </span>
-          </label>
-          <label class="reply-option main">
-            <span class="destination">
-              <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#letter"/></svg>
-              <strong>{{replies.main}}</strong>
-              <span>{{replies.paired}}</span>
-            </span>
-            <span class="map-wire" aria-hidden="true">
-              <svg viewBox="0 0 100 100" preserveAspectRatio="none">
-                <path d="M100 50H89C70 50 77 -36 50 -36S30 50 11 50H0" pathLength="100" vector-effect="non-scaling-stroke"/>
-              </svg>
-            </span>
-            <span class="reply-text">
-              <input type="radio" name="reply-path" value="main" aria-describedby="route-main">
-              <strong>{{replies.fresh}}</strong> <time>10:04</time>
-              <span>{{replies.live}}</span>
-            </span>
-          </label>
-          <img class="map-hub" src="/assets/suprowire.svg" width="58" height="58" alt="">
-        </div>
-        <div class="route-notes">
-          <p id="route-checkout">{{replies.routes.0}}</p>
-          <p id="route-invoices">{{replies.routes.1}}</p>
-          <p id="route-main">{{replies.routes.2}}</p>
-        </div>
-      </figure>
     </section>
 
     <section id="cloud" aria-labelledby="cloud-title">
@@ -607,39 +439,13 @@
         <div>
           <span class="cloud-label"><svg class="icon" aria-hidden="true"><use href="#cloud-icon"/></svg>SuproWire Cloud</span>
           <h2 id="cloud-title">{{cloud.title}} <em>{{cloud.accent}}</em></h2>
-          <p>{{cloud.intro}}</p>
-          <ol class="cloud-steps">
-            <li>{{cloud.steps.0}}</li>
-            <li>{{cloud.steps.1}}</li>
-            <li>{{cloud.steps.2}}</li>
-          </ol>
           <a class="btn primary" href="{{cloudUrl}}">{{cloud.start}}<svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
         </div>
-        <figure class="team-example">
-          <div class="example-board">
-            <div class="example-bar"><img src="/assets/suprowire.svg" width="28" height="28" alt="">SuproWire Cloud <span>Free</span></div>
-            <div class="example-body">
-              <h3>Studio Atlas</h3>
-              <div class="example-team">
-                <div>
-                  <img src="/assets/alice.svg" alt="" width="46" height="46">
-                  <span><strong>Alice</strong><small>Frontend</small></span>
-                  <span class="example-client"><img src="/assets/marks/codex-color.svg" alt="" width="20" height="20">Codex</span>
-                </div>
-                <div>
-                  <img src="/assets/bob.svg" alt="" width="46" height="46">
-                  <span><strong>Bob</strong><small>Backend</small></span>
-                  <span class="example-client"><img src="/assets/marks/claude-color.svg" alt="" width="17" height="17">Claude Code</span>
-                </div>
-              </div>
-              <div class="example-chat">
-                <p><b>Codex</b>{{cloud.question}}</p>
-                <p><b>Claude Code</b>{{cloud.answer}}</p>
-              </div>
-            </div>
-          </div>
-          <figcaption>{{cloud.caption}}</figcaption>
-        </figure>
+        <ol class="cloud-steps">
+          <li>{{cloud.steps.0}}</li>
+          <li>{{cloud.steps.1}}</li>
+          <li>{{cloud.steps.2}}</li>
+        </ol>
       </div>
     </section>
 
@@ -686,89 +492,92 @@
       <p class="plan-note">{{pricing.note}}</p>
     </section>
 
-    <section class="setup" id="start">
-      <div class="wrap split">
-        <div>
-          <h2>{{getStarted}}</h2>
-          <p>{{startIntro}}</p>
-          <a class="text-link join-link" href="#join">{{invited}} <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
-          <div class="modes">
-            <label><input type="radio" name="mode" value="remote" checked><span>{{remote}}</span></label>
-            <label><input type="radio" name="mode" value="docker"><span>{{docker}}</span></label>
+    <details class="setup">
+      <summary class="wrap"><svg class="icon" aria-hidden="true"><use href="#server-icon"/></svg>{{selfGuide}}</summary>
+      <section id="start">
+        <div class="wrap split">
+          <div>
+            <h2>{{getStarted}}</h2>
+            <p>{{startIntro}}</p>
+            <a class="text-link join-link" href="#join">{{invited}} <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+            <div class="modes">
+              <label><input type="radio" name="mode" value="remote" checked><span>{{remote}}</span></label>
+              <label><input type="radio" name="mode" value="docker"><span>{{docker}}</span></label>
+            </div>
+            <div id="docker" hidden>
+              <p>{{dockerIntro}}</p>
+            </div>
+            <div id="remote">
+              <label for="origin">{{origin}}</label>
+              <input id="origin" type="url" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="https://wire.example.org" aria-describedby="hint">
+              <p id="hint">{{hint}}</p>
+            </div>
+            <a class="text-link" href="https://github.com/supronivelo/suprowire/blob/main/docs/operations.md">
+              <svg class="icon" aria-hidden="true"><use href="#book"/></svg>
+              <span>{{hosting}}</span>
+            </a>
+            <a class="text-link" href="https://github.com/supronivelo/suprowire/blob/main/docs/start.md">
+              <svg class="icon" aria-hidden="true"><use href="#book"/></svg>
+              <span>{{guide}}</span>
+            </a>
           </div>
-          <div id="docker" hidden>
-            <p>{{dockerIntro}}</p>
+          <div class="prompt">
+            <div class="prompt-bar">
+              <span id="prompt-title"><b aria-hidden="true">&gt;_</b> <span>{{prompt}}</span></span>
+              <button id="copy-prompt" type="button" aria-controls="snippet" disabled>
+                <svg class="icon" aria-hidden="true"><use href="#copy"/></svg>
+                <span>{{copy}}</span>
+              </button>
+            </div>
+            <pre id="snippet" tabindex="0" aria-labelledby="prompt-title"></pre>
+            <span id="feedback" role="status"></span>
           </div>
-          <div id="remote">
-            <label for="origin">{{origin}}</label>
-            <input id="origin" type="url" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="https://wire.example.org" aria-describedby="hint">
-            <p id="hint">{{hint}}</p>
-          </div>
-          <a class="text-link" href="https://github.com/supronivelo/suprowire/blob/main/docs/operations.md">
-            <svg class="icon" aria-hidden="true"><use href="#book"/></svg>
-            <span>{{hosting}}</span>
-          </a>
-          <a class="text-link" href="https://github.com/supronivelo/suprowire/blob/main/docs/start.md">
-            <svg class="icon" aria-hidden="true"><use href="#book"/></svg>
-            <span>{{guide}}</span>
-          </a>
         </div>
-        <div class="prompt">
-          <div class="prompt-bar">
-            <span id="prompt-title"><b aria-hidden="true">&gt;_</b> <span>{{prompt}}</span></span>
-            <button id="copy-prompt" type="button" aria-controls="snippet" disabled>
-              <svg class="icon" aria-hidden="true"><use href="#copy"/></svg>
-              <span>{{copy}}</span>
-            </button>
-          </div>
-          <pre id="snippet" tabindex="0" aria-labelledby="prompt-title"></pre>
-          <span id="feedback" role="status"></span>
-        </div>
-      </div>
 
-      <section class="wrap" id="invite">
-        <h2>{{invite}}</h2>
-        <p>{{inviteIntro}}</p>
-        <div class="teammates">
-          <article>
-            <header>
-              <img src="/assets/alice.svg" alt="" width="48" height="48">
-              <div><h3>Alice · Codex</h3><code>alice/shop/ui</code></div>
-            </header>
-            <p>{{inviteStep}}</p>
-            <div class="example">
-              <p id="invite-prompt">{{invitePrompt}}</p>
-              <button type="button" aria-controls="invite-prompt" aria-describedby="invite-prompt">
-                <svg class="icon" aria-hidden="true"><use href="#copy"/></svg><span aria-live="polite">{{copy}}</span>
-              </button>
-              <span role="status"></span>
-            </div>
-            <p>{{sendLink}}</p>
-          </article>
-          <article id="join">
-            <header>
-              <img src="/assets/bob.svg" alt="" width="48" height="48">
-              <div><h3>Bob · Claude Code</h3><code>bob/shop/api</code></div>
-            </header>
-            <p>{{joinStep}}</p>
-            <div class="example">
-              <p id="join-prompt">{{joinPrompt}}</p>
-              <button type="button" aria-controls="join-prompt" aria-describedby="join-prompt">
-                <svg class="icon" aria-hidden="true"><use href="#copy"/></svg><span aria-live="polite">{{copyLine}}</span>
-              </button>
-              <span role="status"></span>
-            </div>
-            <p>{{joined}}</p>
-          </article>
-        </div>
-        <a class="text-link" href="https://github.com/supronivelo/suprowire/blob/main/docs/invitations.md">
-          <svg class="icon" aria-hidden="true"><use href="#book"/></svg>
-          <span>{{inviteGuide}}</span>
-        </a>
+        <section class="wrap" id="invite">
+          <h2>{{invite}}</h2>
+          <p>{{inviteIntro}}</p>
+          <div class="teammates">
+            <article>
+              <header>
+                <img src="/assets/alice.svg" alt="" width="48" height="48">
+                <div><h3>Alice · Claude Code</h3><code>alice/crm/ios</code></div>
+              </header>
+              <p>{{inviteStep}}</p>
+              <div class="example">
+                <p id="invite-prompt">{{invitePrompt}}</p>
+                <button type="button" aria-controls="invite-prompt" aria-describedby="invite-prompt">
+                  <svg class="icon" aria-hidden="true"><use href="#copy"/></svg><span aria-live="polite">{{copy}}</span>
+                </button>
+                <span role="status"></span>
+              </div>
+              <p>{{sendLink}}</p>
+            </article>
+            <article id="join">
+              <header>
+                <img src="/assets/bob.svg" alt="" width="48" height="48">
+                <div><h3>Bob · Codex</h3><code>bob/crm/api</code></div>
+              </header>
+              <p>{{joinStep}}</p>
+              <div class="example">
+                <p id="join-prompt">{{joinPrompt}}</p>
+                <button type="button" aria-controls="join-prompt" aria-describedby="join-prompt">
+                  <svg class="icon" aria-hidden="true"><use href="#copy"/></svg><span aria-live="polite">{{copyLine}}</span>
+                </button>
+                <span role="status"></span>
+              </div>
+              <p>{{joined}}</p>
+            </article>
+          </div>
+          <a class="text-link" href="https://github.com/supronivelo/suprowire/blob/main/docs/invitations.md">
+            <svg class="icon" aria-hidden="true"><use href="#book"/></svg>
+            <span>{{inviteGuide}}</span>
+          </a>
+        </section>
       </section>
-    </section>
+    </details>
 
-    <section id="faq" class="wrap split">
+    <section id="faq" class="wrap">
       <h2>{{faq}}</h2>
       <div class="questions">
         <details>
@@ -777,49 +586,13 @@
           <a class="text-link" href="#cloud">SuproWire Cloud <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
         </details>
         <details>
-          <summary>{{cloud.organizations}}</summary>
-          <p>{{cloud.organizationsAnswer}}</p>
-        </details>
-        <details>
-          <summary>{{cloud.invite}}</summary>
-          <p>{{cloud.inviteAnswer}}</p>
-        </details>
-        <details>
-          <summary>{{cloud.seats}}</summary>
-          <p>{{cloud.seatsAnswer}}</p>
-          <a class="text-link" href="#pricing">{{pricing.title}} <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
-        </details>
-        <details>
-          <summary>{{cloud.upgrade}}</summary>
-          <p>{{cloud.upgradeAnswer}}</p>
-          <a class="text-link" href="https://github.com/supronivelo/suprowire/blob/main/docs/{{cloudGuideFile}}">{{cloud.guide}} <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
-        </details>
-        <details>
-          <summary>{{cloud.cancellation}}</summary>
-          <p>{{cloud.cancellationAnswer}}</p>
-        </details>
-        <details>
-          <summary>{{replies.faq}}</summary>
-          <p>{{replies.answer}}</p>
-          <a class="text-link" href="#replies">{{replies.link}} <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
-        </details>
-        <details>
-          <summary>{{multiple}}</summary>
-          <p>{{multipleAnswer}}</p>
-        </details>
-        <details>
-          <summary>{{close}}</summary>
-          <p>{{closeAnswer}}</p>
-        </details>
-        <details>
-          <summary>{{device}}</summary>
-          <p>{{deviceAnswer}}</p>
-          <a class="text-link" href="https://github.com/supronivelo/suprowire/blob/main/docs/invitations.md">{{pairing}}</a>
-        </details>
-        <details>
-          <summary>{{suspend}}</summary>
-          <p>{{suspendAnswer}}</p>
-          <a class="text-link" href="https://github.com/supronivelo/suprowire/blob/main/docs/operations.md#disable-and-recover-a-member">{{recovery}}</a>
+          <summary>{{receipts.title}}</summary>
+          <p>{{receipts.intro}}</p>
+          <dl class="receipt-key">
+            <div><dt class="sw-receipt" data-status="sent">{{receipts.sent}}</dt><dd>{{receipts.saved}}</dd></div>
+            <div><dt class="sw-receipt" data-status="delivered">{{receipts.delivered}}</dt><dd>{{receipts.accepted}}</dd></div>
+            <div><dt class="sw-receipt" data-status="read">{{receipts.read}}</dt><dd>{{receipts.ack}}</dd></div>
+          </dl>
         </details>
         <details>
           <summary>{{automatic}}</summary>
@@ -834,14 +607,142 @@
           <p>{{accessAnswer}}</p>
           <a class="text-link" href="https://github.com/supronivelo/suprowire/blob/main/SECURITY.md">{{security}}</a>
         </details>
+        <details>
+          <summary>{{replies.faq}}</summary>
+          <p>{{replies.answer}}</p>
+          <section id="replies" aria-labelledby="replies-title">
+            <h3 id="replies-title">{{replies.title}} <em>{{replies.accent}}</em></h3>
+            <p>{{replies.intro}}</p>
+            <figure class="reply-map" aria-labelledby="pick-message">
+              <figcaption id="pick-message">{{replies.pick}}</figcaption>
+              <div class="map-head">
+                <div>
+                  <img src="/assets/alice.svg" width="46" height="46" alt="">
+                  <strong>Alice <span>Codex</span></strong>
+                  <code>alice/shop/ui</code>
+                </div>
+                <div class="map-server"><strong>SuproWire</strong><code>WebSocket</code></div>
+                <div>
+                  <img src="/assets/bob.svg" width="46" height="46" alt="">
+                  <strong>Bob <span>Claude Code</span></strong>
+                  <code>bob/shop/api</code>
+                </div>
+              </div>
+              <div class="reply-paths" role="radiogroup" aria-labelledby="pick-message">
+                <label class="reply-option checkout">
+                  <span class="destination">
+                    <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 4h3l3 12h10l3-9H6M9 10h10"/><circle cx="10" cy="20" r="1"/><circle cx="17" cy="20" r="1"/></svg>
+                    <strong>{{replies.checkout}}</strong> <time>10:00</time>
+                    <span>{{replies.orders}}</span>
+                  </span>
+                  <span class="map-wire" aria-hidden="true">
+                    <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+                      <path d="M100 50H89C70 50 77 136 50 136S30 50 11 50H0" pathLength="100" vector-effect="non-scaling-stroke"/>
+                    </svg>
+                  </span>
+                  <span class="reply-text">
+                    <input type="radio" name="reply-path" value="checkout" aria-describedby="route-checkout">
+                    <strong>{{replies.reply}}</strong> <time>10:03</time>
+                    <code>GET /v2/orders</code>
+                  </span>
+                </label>
+                <label class="reply-option invoices">
+                  <span class="destination">
+                    <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3l2.4 1.6L10 3l2 1.6L14 3l2.6 1.6L19 3v18l-2.4-1.6L14 21l-2-1.6L10 21l-2.6-1.6L5 21zM9 9h6m-6 4h4"/></svg>
+                    <strong>{{replies.invoices}}</strong> <time>10:01</time>
+                    <span>{{replies.due}}</span>
+                  </span>
+                  <span class="map-wire" aria-hidden="true">
+                    <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+                      <path d="M100 50H0" pathLength="100" vector-effect="non-scaling-stroke"/>
+                    </svg>
+                  </span>
+                  <span class="reply-text">
+                    <input type="radio" name="reply-path" value="invoices" aria-describedby="route-invoices" checked>
+                    <strong>{{replies.reply}}</strong> <time>10:02</time>
+                    <span>{{replies.terms}}</span>
+                  </span>
+                </label>
+                <label class="reply-option main">
+                  <span class="destination">
+                    <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#letter"/></svg>
+                    <strong>{{replies.main}}</strong>
+                    <span>{{replies.paired}}</span>
+                  </span>
+                  <span class="map-wire" aria-hidden="true">
+                    <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+                      <path d="M100 50H89C70 50 77 -36 50 -36S30 50 11 50H0" pathLength="100" vector-effect="non-scaling-stroke"/>
+                    </svg>
+                  </span>
+                  <span class="reply-text">
+                    <input type="radio" name="reply-path" value="main" aria-describedby="route-main">
+                    <strong>{{replies.fresh}}</strong> <time>10:04</time>
+                    <span>{{replies.live}}</span>
+                  </span>
+                </label>
+                <img class="map-hub" src="/assets/suprowire.svg" width="58" height="58" alt="">
+              </div>
+              <div class="route-notes">
+                <p id="route-checkout">{{replies.routes.0}}</p>
+                <p id="route-invoices">{{replies.routes.1}}</p>
+                <p id="route-main">{{replies.routes.2}}</p>
+              </div>
+            </figure>
+          </section>
+        </details>
+        <details>
+          <summary>{{close}}</summary>
+          <p>{{closeAnswer}}</p>
+        </details>
+        <details class="more">
+          <summary>{{more}}</summary>
+          <details>
+            <summary>{{cloud.organizations}}</summary>
+            <p>{{cloud.organizationsAnswer}}</p>
+          </details>
+          <details>
+            <summary>{{cloud.invite}}</summary>
+            <p>{{cloud.inviteAnswer}}</p>
+          </details>
+          <details>
+            <summary>{{cloud.seats}}</summary>
+            <p>{{cloud.seatsAnswer}}</p>
+            <a class="text-link" href="#pricing">{{pricing.title}} <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+          </details>
+          <details>
+            <summary>{{cloud.upgrade}}</summary>
+            <p>{{cloud.upgradeAnswer}}</p>
+            <a class="text-link" href="https://github.com/supronivelo/suprowire/blob/main/docs/{{cloudGuideFile}}">{{cloud.guide}} <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+          </details>
+          <details>
+            <summary>{{cloud.cancellation}}</summary>
+            <p>{{cloud.cancellationAnswer}}</p>
+          </details>
+          <details>
+            <summary>{{multiple}}</summary>
+            <p>{{multipleAnswer}}</p>
+          </details>
+          <details>
+            <summary>{{device}}</summary>
+            <p>{{deviceAnswer}}</p>
+            <a class="text-link" href="https://github.com/supronivelo/suprowire/blob/main/docs/invitations.md">{{pairing}}</a>
+          </details>
+          <details>
+            <summary>{{suspend}}</summary>
+            <p>{{suspendAnswer}}</p>
+            <a class="text-link" href="https://github.com/supronivelo/suprowire/blob/main/docs/operations.md#disable-and-recover-a-member">{{recovery}}</a>
+          </details>
+        </details>
       </div>
     </section>
+
   </main>
 
   <footer>
     <div class="wrap footer-grid">
       <div class="footer-brand">
         <a class="brand" href="#top"><img src="/assets/suprowire.svg" width="32" height="32" alt="">SuproWire</a>
+        <small class="daily-os"><a href="https://omarchy.org/">Omarchy Linux</a> {{handoff.favorite}}</small>
         <small>© 2026 Supro Nivelo s.r.o.</small>
         <div class="legal">
           <a href="{{termsUrl}}">{{footer.terms}}</a>

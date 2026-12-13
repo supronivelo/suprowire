@@ -130,35 +130,30 @@ account under Web Analytics to view visits, page views and performance.
   exchange should remain visible without animation.
 - Check that the homepage loads a single beacon on `www.suprowire.dev`
   and none on localhost or Pages preview domains.
-- Replay the [message example](http://127.0.0.1:4317/#receipts) in each
-  language. Check for one check mark, two, then two blue checks before
-  the reply appears. It plays once when scrolled into view. With reduced
-  motion or JavaScript disabled it opens on the finished exchange.
-  The build shares the MCP App's `src/bin/suprowire/mcp/bubble.css` styles.
-  The example runs locally and never calls a mailbox.
-- Use **Play demo** in each language to watch the
-  [Omarchy to iPhone handoff](http://127.0.0.1:4317/#handoff).
-  Pause the outgoing envelope, resume and confirm that the Mac gets the
-  branch name. Check that Apollo CRM notifies Alice about a new task
-  (#42, Studio Vega) and an overdue task (#37, Orion). Tap either alert
-  or let the demo open both automatically. Check that the title, client
-  and task number match on each detail screen. The Mac should
-  report both checks and wait for the backend. Only after deployment should
-  Claude Code request the iOS release. Try replay and all six steps.
-  At phone widths the view follows the receiving chat. With reduced motion,
-  select steps manually. Without JavaScript, check the finished exchange.
-  The messages, terminal output, simulator, deployment and release are fictional.
-- Play the API walkthrough from Alice’s Codex to Bob’s Claude Code.
-  Try Alice’s two private chats, then both teammates using Codex with Bob
-  offline. Check portraits and addresses as you switch, pause and replay.
-  The walkthrough uses fictional agents and sends no messages.
+- Play the [CRM handoff](http://127.0.0.1:4317/#handoff) in each language.
+  Bob gives Codex the only prompt on Omarchy Linux. Alice’s Claude Code
+  chat on the Mac should be empty until the request arrives. The example
+  assumes a separate standing authorization on the Mac to implement and
+  test changes. SuproWire delivers messages and grants no such permission.
+- Check the outgoing bubbles for one check, two checks, then two blue checks
+  in both directions. The desktop chats share the MCP App styles from
+  `src/bin/suprowire/mcp/bubble.css`. At phone widths, the view follows
+  each message and the simulator. The demo never contacts a mailbox.
+- Select **iPhone**. Open the new task (#42, Studio Vega), return to the
+  alerts, then open the overdue task (#37, Orion). Try keyboard navigation.
+  On autoplay, both tests finish before Claude reports back to Codex.
+  The example ends with the app ready for release. No release takes place.
+- Pause, resume, replay and select all four steps. With reduced motion the
+  steps are manual. Without JavaScript both completed chats stay visible.
+  Links to `#how`, `#receipts` and `#handoff` all lead to this example.
 - In [One address, many threads](http://127.0.0.1:4317/#replies), select
   either reply or the new conversation. Check the highlighted destination
   and explanation. The radio group works with arrow keys and without
   JavaScript. Check the compact layout at phone widths. Keep the examples
   consistent with the English and Czech `docs/images/work-threads*.svg` files.
-- Try both setup modes. The team server is selected initially. Only the
-  local Docker mode suggests starting a server.
+- Open the [self-hosting guide](http://127.0.0.1:4317/#start). Try both
+  setup modes. The team server is selected initially. Only the local
+  Docker mode suggests starting a server.
   Server addresses stay in the page, and the browser never contacts them.
   An address containing credentials, a path or a query must block copying.
 - Follow the invitation shortcut to the recipient’s instructions. Check
