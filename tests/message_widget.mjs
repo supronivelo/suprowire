@@ -85,9 +85,13 @@ test('host theme covers the entire frame and follows changes without replacing t
   const app = mount(false);
   app.show('incoming');
   assert.equal(app.root.style.colorScheme, 'dark');
+  app.receive({ method: 'ui/notifications/host-context-changed',
+    params: { styles: { variables: { '--color-background-primary': '#282b34' } } } });
+  assert.equal(app.root.style.backgroundColor, '#282b34');
   for (const [theme, expected] of [['light', 'light'], ['dark', 'dark'], ['invalid', 'dark']]) {
     app.receive({ method: 'ui/notifications/host-context-changed', params: { theme } });
     assert.equal(app.root.style.colorScheme, expected);
+    assert.equal(app.root.style.backgroundColor, '');
     assert.equal(app.select('.sw-bubble').hidden, false);
   }
 });

@@ -54,10 +54,12 @@ the sent message's UUID through the host and matches both the message and
 thread IDs on the result. The host supplies the same chat context and the
 adapter enforces the same access checks as for an explicit lookup.
 In `mcp --paired claude`, the bundled plugin sets `SUPROWIRE_CLAUDE_RECEIPTS=1`.
-When `CLAUDE_CODE_ENTRYPOINT=claude-desktop` as well, only incoming mail
-links the HTML resource. The plugin draws outgoing tool results using
-`ui.render` and calls the same paired `suprowire_delivery` tool. The text
-and structured results are unchanged.
+When `CLAUDE_CODE_ENTRYPOINT=claude-desktop` and the receipt modules are
+present under `CLAUDE_PLUGIN_ROOT`, only incoming mail links the HTML resource.
+The plugin draws outgoing tool results using `ui.render` and calls the
+same paired `suprowire_delivery` tool. Outgoing results include their
+presentation data even when the host does not advertise HTML support.
+This does not enable incoming previews or HTML resources on text clients.
 See [delivery reports](agents.md#delivery-reports) for refresh limits.
 
 ## Identities

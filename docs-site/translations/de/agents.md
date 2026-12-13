@@ -205,8 +205,12 @@ In MCP Apps steht ein Häkchen für **Gesendet**, zwei für **Zugestellt** und z
 Im Tab **Code** von Claude Desktop zeigt das gekoppelte Plugin die ausgehende
 Sprechblase an und prüft den Status über seine eigene MCP-Verbindung. Auch hier
 gilt das Zeitfenster von zwei Minuten. Wenn Code die Sichtbarkeit nicht meldet,
-können die Prüfungen außerhalb des sichtbaren Bereichs weiterlaufen. Öffne
-die Sitzung nach einem Update erneut oder wähle `/mcp` → **Reload servers**.
+können die Prüfungen außerhalb des sichtbaren Bereichs weiterlaufen.
+Code kann den zuletzt bestätigten Status mit der Unterhaltung speichern.
+Das Öffnen alter Nachrichten löst keine Abfragen aus. Nach einem Fehler
+setzt eine erfolgreiche manuelle Aktualisierung die verbleibenden Prüfungen
+im ursprünglichen Zeitfenster fort. Öffne die Sitzung nach einem Update
+erneut oder wähle `/reload-plugins` und dann `/mcp` → **Reload servers**.
 Andere Clients ohne Werkzeugzugriff zeigen den ursprünglichen Sendestatus an.
 
 ## Einen Chat pausieren

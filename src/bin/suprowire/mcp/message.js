@@ -27,7 +27,14 @@
   }
 
   function context(ctx) {
-    if (ctx?.theme === 'light' || ctx?.theme === 'dark') document.documentElement.style.colorScheme = ctx.theme;
+    const style = document.documentElement.style;
+    if (ctx?.theme === 'light' || ctx?.theme === 'dark') {
+      style.colorScheme = ctx.theme;
+      style.backgroundColor = '';
+    }
+    // Apply just the host's canvas color, never arbitrary styles or URLs.
+    const canvas = ctx?.styles?.variables?.['--color-background-primary'];
+    if (typeof canvas === 'string') style.backgroundColor = canvas;
     if (!ctx?.locale && message) return;
     const lang = String(ctx?.locale || navigator.language).split('-')[0].toLowerCase();
     document.documentElement.lang = Object.hasOwn(words, lang) ? lang : 'en';

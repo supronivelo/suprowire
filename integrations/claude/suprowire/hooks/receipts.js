@@ -22,13 +22,33 @@ function cancelTimer(view) {
   view.timer = undefined
 }
 
-function advance(view, report) {
-  if (timestamp(report.read_at)) view.status = 'Read'
-  else if (timestamp(report.delivered_at) && view.status !== 'Read') view.status = 'Delivered'
+function advance(view, status) {
+  if (status === 'Read') view.status = 'Read'
+  else if (status === 'Delivered' && view.status === 'Sent') view.status = 'Delivered'
   if (view.status === 'Read') {
     cancelTimer(view)
     view.pending = undefined
   }
+}
+
+function statusOf(report) {
+  if (timestamp(report.read_at)) return 'Read'
+  if (timestamp(report.delivered_at)) return 'Delivered'
+  return 'Sent'
+}
+
+// Keep only the last confirmed state with the transcript. Loading history
+// must not generate a burst of delivery calls or restart the polling budget.
+async function restore($, views, view) {
+  const { value } = await $.state.get({ plugin: 'suprowire', key: 'receipt', id: view.key })
+  if (views.get(view.id) !== view) return
+  const before = view.status
+  advance(view, value)
+  if (before !== view.status) $.ui.invalidate('ui.render')
+}
+
+async function remember($, view) {
+  await $.state.set({ plugin: 'suprowire', key: 'receipt', id: view.key }, view.status, { lasts: 'transcript' })
 }
 
 export function clearReceipts(receiver) {
@@ -41,10 +61,14 @@ function schedule($, views, view) {
   const age = Date.now() - view.sent
   while (offsets[view.index] <= age) view.index++
   if (view.index < offsets.length) {
-    view.timer = $.clock.after(offsets[view.index] - age, () => {
-      view.index++
-      return refresh($, views, view)
-    })
+    try {
+      view.timer = $.clock.after(offsets[view.index] - age, () => {
+        view.index++
+        return refresh($, views, view)
+      })
+    } catch {
+      view.stopped = true
+    }
   }
 }
 
@@ -57,13 +81,17 @@ async function refresh($, views, view) {
     if (views.get(view.id) !== view || view.pending !== request) return
     cancelTimer(view)
     view.pending = undefined
-    if (report?.message_id === view.id && report.thread_id === view.thread) advance(view, report)
-    else view.stopped = true
+    view.stopped = report?.message_id !== view.id || report.thread_id !== view.thread
+    if (!view.stopped) {
+      const before = view.status
+      advance(view, statusOf(report))
+      if (before !== view.status) void remember($, view).catch(() => {})
+    }
     $.ui.invalidate('ui.render')
     schedule($, views, view)
   }
-  view.timer = $.clock.after(15000, () => finish(null))
   try {
+    view.timer = $.clock.after(15000, () => finish(null))
     if (await $.session.id() !== view.session || views.get(view.id) !== view || view.pending !== request) {
       return finish(null)
     }
@@ -76,8 +104,7 @@ async function refresh($, views, view) {
   }
 }
 
-export function renderReceipt($, e, receiver) {
-  const p = e.props
+export function renderReceipt($, e, receiver, p = e.props) {
   if (!receiver || e.surface !== 'desktop' || !tools.has(p.tool) || p.isRunning || p.isErrored ||
       p.isInterrupted || p.isExpanded || typeof p.output !== 'string') return
   let data
@@ -91,15 +118,16 @@ export function renderReceipt($, e, receiver) {
   const views = receiver.views
   let view = views.get(m.id)
   if (!view) {
-    view = { id: m.id, thread: m.thread_id, session: receiver.id, status: 'Sent', index: 0,
-      sent: Math.min(Date.now(), Date.parse(m.created_at)) }
+    view = { id: m.id, thread: m.thread_id, session: receiver.id, status: statusOf(m), index: 0,
+      key: m.thread_id + ':' + m.id, sent: Math.min(Date.now(), Date.parse(m.created_at)) }
     views.set(m.id, view)
+    if (view.status !== 'Read') void restore($, views, view).catch(() => {})
   }
   if (view.thread !== m.thread_id) return
-  advance(view, m)
+  advance(view, statusOf(m))
   // Older surfaces report no onScreen value. Do not start a new two-minute
   // window on redraw, on scroll or when an old transcript is opened.
-  const visible = p.onScreen !== null
+  const visible = e.props.onScreen !== null
   if (visible !== view.visible) {
     view.visible = visible
     if (!view.pending) {
@@ -125,7 +153,7 @@ function bubble($, e, m, views, view) {
     text(view.expanded || preview === body ? body : preview + '…', '#f2f7f6'),
   ]
   if (preview !== body) children.push(Button({
-    key: 'more', plain: true, label: view.expanded ? words.less : words.more,
+    key: 'more-' + view.id, plain: true, label: view.expanded ? words.less : words.more,
     onPress: () => {
       view.expanded = !view.expanded
       $.ui.invalidate('ui.render')
@@ -137,7 +165,7 @@ function bubble($, e, m, views, view) {
   children.push(Box({ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 1, children: [
     text((files ? '📎 ' + files + '   ' : '') + time, '#bee0d6'),
     read ? text(words.Read + ' ✓✓', '#59ccff') : Button({
-      key: 'receipt', plain: true, label: words[view.status] + (view.status === 'Sent' ? ' ✓' : ' ✓✓'),
+      key: 'receipt-' + view.id, plain: true, label: words[view.status] + (view.status === 'Sent' ? ' ✓' : ' ✓✓'),
       onPress: () => refresh($, views, view),
     }),
   ] }))

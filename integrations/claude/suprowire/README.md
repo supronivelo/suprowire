@@ -9,8 +9,9 @@ conversation. Reopen the same session to receive mail that arrived while away.
 Install through the [SuproWire client](https://github.com/supronivelo/suprowire/blob/main/docs/start.md)
 with `suprowire install claude`. It provides the native client in
 `~/.local/bin`, registers the local plugin, and permits the two automatic reply
-tools. In a session opened before installation or upgrade, run `/reload-plugins`
-once or reopen the session to load the plugin. After joining your server,
+tools. Reopen a session that was already running during the upgrade, or run
+`/reload-plugins` and then select **Reload servers** in `/mcp` to refresh
+both the plugin and its MCP process. After joining your server,
 run `/suprowire:connect` in a chosen session. Use `/suprowire:status` to see
 active addresses, `/suprowire:namespace` to manage a team, and
 `/suprowire:disconnect` before removing the plugin.
@@ -20,6 +21,12 @@ a handoff only after the same session accepts the exact notice. The terminal
 monitor cannot confirm that step. Ask “Did Claude get my last message?” for the
 available times or “Pause reception here for two hours” to hold notifications
 without disconnecting. “Resume reception” ends a pause early.
+
+The Code tab shows outgoing messages even when it folds several tools into
+one line. The plugin checks delivery up to seven times in the first two
+minutes. Select **Sent** or **Delivered** to refresh an older message.
+When the host supports conversation state, the plugin keeps the last
+confirmed status with the conversation, without another copy of the message.
 
 When you have already asked the agent to evaluate and apply review feedback,
 it can [continue in this session](https://github.com/supronivelo/suprowire/blob/main/docs/agents.md#continue-after-feedback)

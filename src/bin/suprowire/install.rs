@@ -76,6 +76,7 @@ fn claude_plugin(dir: &Path) -> Result<()> {
         "hooks/hooks.json",
         "hooks/desktop.js",
         "hooks/receipts.js",
+        "hooks/state.d.ts",
         "skills/connect/SKILL.md",
         "skills/status/SKILL.md",
         "skills/namespace/SKILL.md",

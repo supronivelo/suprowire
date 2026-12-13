@@ -314,7 +314,7 @@ impl Call {
         }
         if self.widget && result["message"].is_object() {
             match self.name.as_str() {
-                "suprowire_send" | "suprowire_reply" | "suprowire_respond" => {
+                name if widget::outgoing(name) => {
                     result["presentation"] = json!({"direction":"outgoing"});
                 }
                 "suprowire_incoming" => {
@@ -369,6 +369,7 @@ struct Session {
     download_root: Option<PathBuf>,
     initialized: bool,
     legacy_ui: widget::Support,
+    native_receipts: bool,
     unscoped_view: bool,
     channel: bool,
 }
@@ -426,6 +427,7 @@ impl Session {
             channel,
             initialized: false,
             legacy_ui: widget::Support::Text,
+            native_receipts: widget::native_receipts(paired),
             unscoped_view: false,
         }
     }
@@ -543,7 +545,7 @@ impl Session {
             "tools/list" => {
                 let mut tools = self.tools.clone();
                 if ui {
-                    widget::decorate(&mut tools, self.paired);
+                    widget::decorate(&mut tools, self.native_receipts);
                 }
                 json!({"tools":tools})
             }
@@ -570,7 +572,11 @@ impl Session {
                 }
                 announce(&mut self.readers);
                 return Action::Call(Call {
-                    widget: ui,
+                    // The native renderer consumes the outgoing result even
+                    // without an iframe. Never infer support for incoming UI.
+                    widget: ui
+                        || (self.native_receipts
+                            && params["name"].as_str().is_some_and(widget::outgoing)),
                     thread: thread.map(str::to_owned),
                     id: id.clone(),
                     name: tool["name"].as_str().unwrap().into(),

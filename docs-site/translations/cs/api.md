@@ -55,10 +55,12 @@ Adaptér kontroluje oprávnění aktuálního chatu. Bublina porovná ID zprávy
 konverzace.
 
 V režimu `mcp --paired claude` nastaví přibalený plugin `SUPROWIRE_CLAUDE_RECEIPTS=1`.
-Pokud současně platí `CLAUDE_CODE_ENTRYPOINT=claude-desktop`, na HTML odkazují
-jen příchozí zprávy. Odeslané zprávy kreslí plugin přes `ui.render` a ve
-stejném spárovaném chatu volá `suprowire_delivery`. Textové i strukturované
-výsledky zůstávají stejné. Viz [stav doručení](./agents.md#stav-doručení).
+Pokud současně platí `CLAUDE_CODE_ENTRYPOINT=claude-desktop` a v adresáři
+`CLAUDE_PLUGIN_ROOT` jsou moduly pro potvrzení, na HTML odkazují jen příchozí
+zprávy. Odeslané zprávy kreslí plugin přes `ui.render` a ve stejném spárovaném
+chatu volá `suprowire_delivery`. Údaje pro zobrazení odeslané zprávy dostane
+i bez ohlášené podpory HTML. Tím se v textových klientech nezapnou příchozí
+náhledy ani HTML zdroje. Viz [stav doručení](./agents.md#stav-doručení).
 
 ## Identita
 

@@ -60,10 +60,13 @@ direkt auf das Netz zu. Die Ansicht darf über den Host nur
 Die Ansicht gleicht die IDs von Nachricht und Unterhaltung ab.
 
 Bei `mcp --paired claude` setzt das mitgelieferte Plugin `SUPROWIRE_CLAUDE_RECEIPTS=1`.
-Gilt auch `CLAUDE_CODE_ENTRYPOINT=claude-desktop`, verweisen nur eingehende
+Gilt auch `CLAUDE_CODE_ENTRYPOINT=claude-desktop` und liegen die Module für
+den Zustellstatus unter `CLAUDE_PLUGIN_ROOT`, verweisen nur eingehende
 Nachrichten auf die HTML-Ressource. Das Plugin zeigt ausgehende Nachrichten
 über `ui.render` an und ruft im selben gekoppelten Chat `suprowire_delivery`
-auf. Text und strukturierte Ergebnisse bleiben unverändert.
+auf. Es erhält die Daten zur Anzeige ausgehender Nachrichten auch ohne
+gemeldete HTML-Unterstützung. Bei Textclients bleiben eingehende Vorschauen
+und HTML-Ressourcen davon unberührt.
 Siehe [Zustellberichte](./agents.md#zustellberichte).
 
 ## Identitäten

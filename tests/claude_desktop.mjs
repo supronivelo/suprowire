@@ -186,13 +186,14 @@ const output = m => JSON.stringify({
 
 async function desktop(t) {
   const hooks = new Map()
-  register((name, ...args) => hooks.set(name, args.at(-1)))
+  register((name, ...args) => hooks.set(args[0].component ?? name, args.at(-1)))
   const stream = new PassThrough({ objectMode: true })
   let now = Date.parse(at)
   t.mock.method(Date, 'now', () => now)
   t.mock.method(Intl.DateTimeFormat.prototype, 'resolvedOptions', () => ({ locale: 'en-GB' }))
   const timers = new Map()
   const answers = []
+  const saved = new Map()
   const calls = []
   const host = {
     env: { get: key => key === 'HOME' ? '/local' : 'claude-desktop' },
@@ -202,6 +203,13 @@ async function desktop(t) {
       timers.set(fn, ms)
       return { cancel: () => timers.delete(fn) }
     } },
+    state: {
+      get: ref => ({ value: saved.get(ref.id) }),
+      set(ref, value, options) {
+        assert.deepEqual(options, { lasts: 'transcript' })
+        saved.set(ref.id, value)
+      },
+    },
     ui: {
       resolve: () => ({ Box: p => p.children, Text: p => p.children, Button: p => p }),
       invalidate: t.mock.fn(),
@@ -212,9 +220,9 @@ async function desktop(t) {
   await fire('session.start')
   t.after(() => { fire('session.end'); stream.end() })
   return {
-    timers, calls, host, answers, fire,
+    timers, calls, host, answers, fire, saved,
     draw(props = {}, surface = 'desktop') {
-      const row = fire('ui.render', { surface, props: { tool: tool + 'respond', output: output(message), ...props } })
+      const row = fire('ToolUse', { surface, props: { tool: tool + 'respond', output: output(message), ...props } })
       return row === 'default' ? row : row.flat(Infinity)
     },
     elapse(ms) { now += ms },
@@ -257,7 +265,7 @@ test('Code draws just the paired outgoing tool rows and never trusts mail or the
   await app.tick(4000)
   assert.ok(app.draw().includes('Read ✓✓'))
   assert.equal(app.timers.size, 0)
-  assert.equal(app.host.ui.invalidate.mock.callCount(), 3)
+  assert.equal(app.host.ui.invalidate.mock.callCount(), 4)
   assert.deepEqual(app.calls, Array(3).fill([
     'plugin:suprowire:suprowire', 'suprowire_delivery', { message_id: message.id },
   ]))
@@ -274,12 +282,12 @@ test('Code skips expired and offscreen checks, supports manual refresh and stops
   await app.tick(15000)
   await app.tick(60000)
   const long = { output: output({ ...message, body: 'x'.repeat(500) }) }
-  app.draw(long).find(c => c.key === 'more').onPress()
+  app.draw(long).find(c => c.key === 'more-' + message.id).onPress()
   assert.ok(app.draw(long).includes('x'.repeat(500)))
   assert.equal(app.timers.size, 0)
   assert.equal(app.calls.length, 2)
   app.answers.push({ structuredContent: { ...report, read_at: at } })
-  await app.draw().find(c => c.key === 'receipt').onPress()
+  await app.draw().find(c => c.key === 'receipt-' + message.id).onPress()
   assert.ok(app.draw().includes('Read ✓✓'))
   const another = { ...message, id: message.thread_id }
   assert.ok(app.draw({ output: output(another) }).some(c => c.label === 'Sent ✓'))
@@ -295,13 +303,13 @@ test('Code stops on mismatched receipts, errors and timeouts and discards late a
     { content: [{ text: 'not JSON' }] },
   ]) {
     app.answers.push(answer)
-    await app.draw().find(c => c.key === 'receipt').onPress()
+    await app.draw().find(c => c.key === 'receipt-' + message.id).onPress()
     assert.equal(app.timers.size, 0)
     assert.ok(app.draw().some(c => c.label === 'Sent ✓'))
   }
   const late = Promise.withResolvers()
   app.answers.push(late.promise)
-  const pending = app.draw().find(c => c.key === 'receipt').onPress()
+  const pending = app.draw().find(c => c.key === 'receipt-' + message.id).onPress()
   await setImmediate()
   app.tick(15000)
   late.resolve({ structuredContent: { ...report, read_at: at } })
@@ -312,7 +320,7 @@ test('Code stops on mismatched receipts, errors and timeouts and discards late a
 
 test('Code leaves no pending checks or buttons across session changes', async t => {
   const app = await desktop(t)
-  const button = app.draw().find(c => c.key === 'receipt')
+  const button = app.draw().find(c => c.key === 'receipt-' + message.id)
   app.host.session.id = () => 'another'
   await app.tick(1000)
   assert.equal(app.calls.length, 0)
@@ -320,5 +328,69 @@ test('Code leaves no pending checks or buttons across session changes', async t 
   app.fire('session.end')
   await button.onPress()
   assert.equal(app.draw(), 'default')
+  assert.equal(app.calls.length, 0)
+})
+
+test('Code keeps the command summary and renders outgoing receipts below a folded group just once', async t => {
+  const app = await desktop(t)
+  const send = { tool: tool + 'reply', output: output(message) }
+  const other = { tool: 'Bash', output: output(message) }
+  const ack = { tool: tool + 'respond', output: '{"replied":false}' }
+  const group = props => app.fire('ToolGroup', { surface: 'desktop', props })
+  assert.equal(await group({ calls: [other, ack] }), 'default')
+  assert.equal(await group({ calls: [send], isExpanded: true }), 'default')
+  const calls = [other, send, ack]
+  const row = await group({ calls, onScreen: null })
+  assert.equal(row[0], 'default')
+  assert.equal(row.length, 2)
+  assert.equal(app.timers.size, 0)
+  await group({ calls })
+  assert.equal(app.timers.size, 1)
+  app.answers.push({ structuredContent: { ...report, read_at: at } })
+  await app.tick(1000)
+  assert.ok((await group({ calls })).flat(Infinity).includes('Read ✓✓'))
+  assert.ok(app.draw().includes('Read ✓✓'))
+  assert.equal(app.calls.length, 1)
+})
+
+test('Code redraws on startup and restores confirmed state without rechecking the transcript', async t => {
+  const app = await desktop(t)
+  app.draw()
+  app.answers.push({ structuredContent: { ...report, read_at: at } })
+  await app.tick(1000)
+  assert.deepEqual([...app.saved], [[message.thread_id + ':' + message.id, 'Read']])
+  app.fire('session.end')
+  app.elapse(300000)
+  assert.equal(app.draw(), 'default')
+  const redraws = app.host.ui.invalidate.mock.callCount()
+  await app.fire('session.start')
+  assert.equal(app.host.ui.invalidate.mock.callCount(), redraws + 1)
+  app.draw()
+  await setImmediate()
+  assert.ok(app.draw().includes('Read ✓✓'))
+  assert.equal(app.timers.size, 0)
+  assert.equal(app.calls.length, 1)
+})
+
+test('a successful manual refresh re-enables only unexpired checks after a failure', async t => {
+  const app = await desktop(t)
+  app.draw()
+  app.answers.push({ isError: true }, { structuredContent: { ...report, delivered_at: at } },
+    { structuredContent: { ...report, read_at: at } })
+  await app.tick(1000)
+  assert.equal(app.timers.size, 0)
+  await app.draw().find(c => c.key === 'receipt-' + message.id).onPress()
+  await app.tick(2000)
+  assert.ok(app.draw().includes('Read ✓✓'))
+})
+
+test('missing optional APIs still leave a readable Code bubble', async t => {
+  const app = await desktop(t)
+  delete app.host.state
+  delete app.host.clock
+  const row = app.draw()
+  assert.ok(row.includes('<b>literal</b>'))
+  assert.equal(app.timers.size, 0)
+  await row.find(c => c.key === 'receipt-' + message.id).onPress()
   assert.equal(app.calls.length, 0)
 })

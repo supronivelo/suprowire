@@ -50,24 +50,37 @@ pub(super) fn capabilities(enabled: bool) -> Value {
     }
 }
 
-pub(super) fn decorate(tools: &mut [Value], paired: Option<Host>) {
+pub(super) fn native_receipts(paired: Option<Host>) -> bool {
     // Code renders MCP Apps outside the plugin's ToolUse hook and cannot
-    // route their tools/call back to a plugin server. Let the updated
-    // desktop plugin draw outgoing receipts on its own tool rows instead.
-    let native_receipts = paired == Some(Host::Claude)
+    // route their tools/call back to a plugin server. A partial upgrade
+    // should keep the HTML fallback. Check once for this MCP connection.
+    paired == Some(Host::Claude)
         && std::env::var("CLAUDE_CODE_ENTRYPOINT").as_deref() == Ok("claude-desktop")
-        && std::env::var("SUPROWIRE_CLAUDE_RECEIPTS").as_deref() == Ok("1");
+        && std::env::var("SUPROWIRE_CLAUDE_RECEIPTS").as_deref() == Ok("1")
+        && std::env::var_os("CLAUDE_PLUGIN_ROOT").is_some_and(|root| {
+            let hooks = std::path::Path::new(&root).join("hooks");
+            hooks.is_absolute()
+                && ["desktop.js", "receipts.js", "state.d.ts"]
+                    .iter()
+                    .all(|file| hooks.join(file).is_file())
+        })
+}
+
+pub(super) fn outgoing(name: &str) -> bool {
+    matches!(
+        name,
+        "suprowire_send" | "suprowire_reply" | "suprowire_respond"
+    )
+}
+
+pub(super) fn decorate(tools: &mut [Value], native_receipts: bool) {
     let message =
         || json!({"visibility":["model"], "resourceUri":URI, "preferredModelDisplayMode":"inline"});
     for tool in tools {
         // Only the existing sender-authorized, read-only lookup is exposed to the view.
         let ui = match tool["name"].as_str() {
             Some("suprowire_incoming") => message(),
-            Some("suprowire_send" | "suprowire_reply" | "suprowire_respond")
-                if !native_receipts =>
-            {
-                message()
-            }
+            Some(name) if !native_receipts && outgoing(name) => message(),
             Some("suprowire_delivery") => json!({"visibility":["model","app"]}),
             _ => json!({"visibility":["model"]}),
         };

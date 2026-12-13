@@ -411,8 +411,11 @@ limitu kontroly v daném zobrazení skončí. Stav můžeš obnovit kliknutím n
 Na kartě **Code** v Claude Desktop vykreslí odeslanou bublinu spárovaný
 plugin a stav ověřuje přes vlastní spojení MCP. Platí stejný dvouminutový
 limit. Pokud Code nehlásí viditelnost zprávy, mohou kontroly pokračovat
-i mimo obrazovku. Po aktualizaci otevři relaci znovu nebo použij
-`/mcp` → **Reload servers**. Ostatní aplikace bez přístupu k nástrojům
+i mimo obrazovku. Code může u konverzace zachovat poslední potvrzený stav.
+Otevření starých zpráv nevyvolá další dotazy. Po chybě úspěšná ruční
+kontrola obnoví zbývající kontroly v původním intervalu. Po aktualizaci
+otevři relaci znovu nebo spusť `/reload-plugins` a poté `/mcp` →
+**Reload servers**. Ostatní aplikace bez přístupu k nástrojům
 zobrazují původní stav při odeslání.
 
 ## Pozastavení příjmu v jednom chatu

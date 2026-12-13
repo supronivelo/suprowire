@@ -105,11 +105,22 @@ async function startReceiver($) {
   }
   active = receiver
   void listen($, receiver).catch(() => {})
+  // Desktop can draw a resumed transcript before session.start finishes.
+  try { $.ui.invalidate('ui.render') } catch { /* Older hosts lack the render API. */ }
 }
 
 export function register(on) {
   on('ui.render', { component: 'ToolUse', surface: 'desktop' }, ($, e, next) => {
     return renderReceipt($, e, active) ?? next(e)
+  })
+  on('ui.render', { component: 'ToolGroup', surface: 'desktop' }, async ($, e, next) => {
+    // Code skips ToolUse for calls folded into a command summary. Keep its
+    // disclosure control and show only the outgoing messages below it.
+    if (!active || e.props.isExpanded) return next(e)
+    const cards = e.props.calls.map(call => renderReceipt($, e, active, call)).filter(Boolean)
+    if (!cards.length) return next(e)
+    const { Box } = $.ui.resolve(e)
+    return Box({ flexDirection: 'column', children: [await next(e), ...cards] })
   })
   on('session.start', async ($, e, next) => {
     const result = await next(e)

@@ -1410,6 +1410,7 @@ async fn only_the_paired_claude_desktop_plugin_draws_its_own_outgoing_receipts()
         .as_str()
         .unwrap();
     let claude = ["mcp", "--paired", "claude"];
+    let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("integrations/claude/suprowire");
     for (args, entry, flag, native) in [
         (claude, "claude-desktop", opt_in, true),
         (claude, "cli", opt_in, false),
@@ -1430,6 +1431,7 @@ async fn only_the_paired_claude_desktop_plugin_draws_its_own_outgoing_receipts()
         let mut mcp = Mcp::new(
             command(CLI, lab.root.path())
                 .args(args)
+                .env("CLAUDE_PLUGIN_ROOT", &plugin)
                 .env("CLAUDE_CODE_ENTRYPOINT", entry)
                 .env("SUPROWIRE_CLAUDE_RECEIPTS", flag),
         );
@@ -1458,6 +1460,46 @@ async fn only_the_paired_claude_desktop_plugin_draws_its_own_outgoing_receipts()
             ui("suprowire_delivery")["visibility"],
             json!(["model", "app"])
         );
+        mcp.close().await;
+    }
+    let partial = lab.root.path().join("partial");
+    fs::create_dir_all(partial.join("hooks")).unwrap();
+    fs::write(partial.join("hooks/desktop.js"), "").unwrap();
+    let session = Uuid::new_v4().to_string();
+    let chat = |args: &[&str]| session_cmd(lab.root.path(), "claude", &session, args);
+    let _monitor = chat(&["monitor", "--desktop"]).spawn().unwrap();
+    value(&mut chat(&["connect", "--profile", "code"])).await;
+    for (root, native) in [(&partial, false), (&plugin, true)] {
+        let mut mcp = Mcp::new(
+            chat(&claude)
+                .env("CLAUDE_PLUGIN_ROOT", root)
+                .env("CLAUDE_CODE_ENTRYPOINT", "claude-desktop")
+                .env("SUPROWIRE_CLAUDE_RECEIPTS", opt_in),
+        );
+        let hello = mcp.call("initialize", json!({})).await;
+        assert!(hello["result"]["capabilities"]["resources"].is_null());
+        let sent = mcp
+            .call(
+                "tools/call",
+                json!({
+                    "name":"suprowire_send","arguments":{"to":"review","body":"Native status"}
+                }),
+            )
+            .await;
+        let data = &sent["result"]["structuredContent"];
+        assert_eq!(data["message"]["body"], "Native status");
+        assert_eq!(data["presentation"]["direction"] == "outgoing", native);
+        let caps = json!({"extensions":{"io.modelcontextprotocol/ui":{}}});
+        let meta = json!({"io.modelcontextprotocol/protocolVersion":"2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities":caps});
+        let catalog = mcp.call("tools/list", json!({"_meta":meta})).await;
+        let send = catalog["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["name"] == "suprowire_send")
+            .unwrap();
+        assert_eq!(send["_meta"]["ui"]["resourceUri"].is_string(), !native);
         mcp.close().await;
     }
 }
@@ -3204,6 +3246,7 @@ async fn claude_install_merges_only_delivery_permissions_and_is_repeatable() {
     );
     assert!(plugin.join("hooks/desktop.js").is_file());
     assert!(plugin.join("hooks/receipts.js").is_file());
+    assert!(plugin.join("hooks/state.d.ts").is_file());
     assert_eq!(
         log.matches("claude plugin install suprowire@supro-nivelo")
             .count(),

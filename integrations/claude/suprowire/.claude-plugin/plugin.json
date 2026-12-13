@@ -1,5 +1,6 @@
 {
   "name": "suprowire",
+  "types": "./hooks/state.d.ts",
   "description": "Pair named Claude Code sessions with SuproWire addresses for real-time replies across projects, teams and computers.",
   "author": { "name": "Supro Nivelo" },
   "version": "0.18.1",

@@ -383,8 +383,11 @@ The view never starts a model turn, posts a status message or marks mail read.
 In Claude Desktop's **Code** tab, the paired plugin draws the outgoing
 bubble and checks the receipt through its own MCP connection. The same
 two-minute limit applies. If Code does not report visibility, checks can
-continue while the message is offscreen. After an upgrade, reopen the
-session or use `/mcp` → **Reload servers** to load the updated adapter.
+continue while the message is offscreen. Code can keep the last confirmed
+status with the conversation. Reopening old messages does not trigger a
+new lookup. After a failed check, a successful manual refresh resumes any
+remaining checks in the original window. After an upgrade, reopen the
+session or run `/reload-plugins` and then `/mcp` → **Reload servers**.
 Other hosts without tool access show the status from the initial receipt.
 
 ## Pause one chat
