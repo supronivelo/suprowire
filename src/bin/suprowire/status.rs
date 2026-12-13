@@ -15,6 +15,7 @@ fn present(mut row: Value) -> Value {
     let fields = row.as_object_mut().unwrap();
     fields.remove("agent_id");
     fields.remove("server");
+    fields.remove("same_project");
     if fields.get("namespace").and_then(Value::as_str) == Some(suprowire::DEFAULT_NAMESPACE) {
         fields.remove("namespace");
     }

@@ -803,11 +803,13 @@ pub fn status() -> Result<Value> {
     let mut stmt = conn.prepare(
         "SELECT project,host,session,visibility,namespace,agent,origin,state,agent_id,
         CASE WHEN paused_until>unixepoch() THEN strftime('%Y-%m-%dT%H:%M:%SZ',paused_until,'unixepoch') END,route,generation,generation IN work_senders,
-        NOT EXISTS(SELECT 1 FROM hidden_previews h WHERE h.host=bindings.host AND h.session=bindings.session)
+        NOT EXISTS(SELECT 1 FROM hidden_previews h WHERE h.host=bindings.host AND h.session=bindings.session),
+        generation IN (SELECT generation FROM sender_projects WHERE project=?1)
         FROM bindings LEFT JOIN chat_state USING(generation) ORDER BY namespace,project,host,agent",
     )?;
     let dir = receiver::state_dir(None)?;
-    let mut rows = stmt.query([])?;
+    let current_project = project().ok();
+    let mut rows = stmt.query([current_project.as_deref().and_then(Path::to_str)])?;
     let mut items = Vec::new();
     while let Some(row) = rows.next()? {
         let host: String = row.get(1)?;
@@ -849,6 +851,7 @@ pub fn status() -> Result<Value> {
         let server: String = row.get(6)?;
         let agent_id: Option<i64> = row.get(8)?;
         let mut item = json!({"project":short,"client":host,"session":session,
+           "same_project":row.get::<_,bool>(14)?,
            "visibility":row.get::<_,Option<String>>(3)?,"namespace":row.get::<_,String>(4)?,"agent":agent,
            "server":server,"state":state,"current":here,"agent_id":agent_id,"route":route.as_deref().unwrap_or("unverified")});
         if session.is_some() {

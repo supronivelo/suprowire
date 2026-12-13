@@ -87,7 +87,8 @@ pub(super) fn project_sender(
     match candidates.len() {
         0 => Err(Error::local(
             "no_project_sender",
-            "No matching receiving address in this project. Connect a main chat here first.",
+            "No matching sender in this checkout or directory. Check the main chat's working \
+             directory. Listing contacts does not create a sender.",
         )),
         1 => Ok(candidates.pop().unwrap()),
         _ => Err(Error::local(

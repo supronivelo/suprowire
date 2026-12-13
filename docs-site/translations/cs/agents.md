@@ -83,6 +83,12 @@ vlákna zůstává na tvém počítači.
   jen při odesílání na dostupnou adresu téhož vlastníka. Pro komunikaci
   s jiným vlastníkem už musí být obě adresy sdílené v daném prostoru.
   Odeslání nepřesouvá schránku ani nemění sdílení.
+- Při chybě `no_project_sender` spusť ve složce pracovního chatu příkaz
+  `suprowire status --diagnostic`. U hlavní adresy zkontroluj `same_project`.
+  Dvě složky se stejným názvem mohou být různé projekty. Pokud je
+  `same_project` i `has_owner_profile` u příslušného účtu `false`, otevři
+  chat ve stejné pracovní kopii jako hlavní chat. Samotné zobrazení
+  kontaktů odesílatele nevytvoří.
 - Propojené pracovní kopie (`git worktree`) stejného repozitáře mohou při
   prvním odeslání využít tutéž automaticky vytvořenou soukromou adresu,
   pokud se shoduje počítač, aplikace, účet i prostor. Ruční párování zůstává

@@ -4163,6 +4163,86 @@ async fn project_sender_stops_at_each_checkout_and_the_home_directory() {
 }
 
 #[cfg(unix)]
+#[tokio::test]
+async fn first_send_without_owner_distinguishes_same_named_checkouts() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let [main, work] = std::array::from_fn(|_| Uuid::new_v4().to_string());
+    let [project, copy] = ["one", "two"].map(|parent| {
+        let dir = root.join(parent).join("project");
+        fs::create_dir_all(dir.join(".git")).unwrap();
+        fs::write(dir.join(".git/HEAD"), "ref: refs/heads/main").unwrap();
+        fs::create_dir(dir.join("src")).unwrap();
+        dir
+    });
+    let _daemon = fake_codex(root);
+    let code = root.join("code");
+    value(
+        session_cmd(
+            root,
+            "codex",
+            &main,
+            &["connect", "--profile", code.to_str().unwrap()],
+        )
+        .current_dir(&project),
+    )
+    .await;
+    online(root, &main).await;
+    let call = json!({"_meta":{"threadId":work},"name":"suprowire_send",
+        "arguments":{"to":"alice/team/review","body":"Question"}});
+    for (dir, same) in [(&copy, false), (&project, true)] {
+        let chat = |args: &[&str]| {
+            let mut cmd = session_cmd(root, "codex", &work, args);
+            cmd.current_dir(dir.join("src"));
+            cmd
+        };
+        let status = value(&mut chat(&["status", "--diagnostic"])).await;
+        assert_eq!(status["bindings"][0]["same_project"], same);
+        let mut mcp = Mcp::new(&mut chat(&["mcp", "--paired", "codex"]));
+        mcp.call("initialize", json!({})).await;
+        if !same {
+            for (configure_agent, reason) in
+                [(false, "no account configured"), (true, "no owner profile")]
+            {
+                if configure_agent {
+                    value(&mut chat(&[
+                        "setup",
+                        "--codex-profile",
+                        code.to_str().unwrap(),
+                    ]))
+                    .await;
+                }
+                let result = mcp.call("tools/call", call.clone()).await;
+                assert_eq!(
+                    result["result"]["structuredContent"]["error"]["code"], "no_project_sender",
+                    "{result}"
+                );
+                assert!(
+                    result["result"]["content"][0]["text"]
+                        .as_str()
+                        .unwrap()
+                        .contains(reason),
+                    "{result}"
+                );
+            }
+        } else {
+            let sent = mcp.call("tools/call", call.clone()).await;
+            assert_eq!(
+                sent["result"]["structuredContent"]["message"]["sender"], "alice/team/code",
+                "{sent}"
+            );
+        }
+    }
+    assert_eq!(
+        lab.cli("review", &["inbox"], b"").await["messages"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[cfg(unix)]
 async fn wait_for_uncertain_work(root: &Path, main: &str, work: &str, mid: &str) {
     // During restart, the new daemon can hold the lock while status still
     // shows the previous daemon's "online". Wait for the handoff itself too.
@@ -4839,6 +4919,19 @@ async fn first_uploads(
     attachments
 }
 
+fn legacy_setup_columns(root: &Path) {
+    // Older clients kept the original profile columns when adding accounts.
+    rusqlite::Connection::open(root.join("state/bindings.db"))
+        .unwrap()
+        .execute_batch(
+            "ALTER TABLE setup ADD COLUMN owner TEXT;
+             ALTER TABLE setup ADD COLUMN codex TEXT;
+             ALTER TABLE setup ADD COLUMN claude TEXT;
+             UPDATE setup SET owner='old-owner',codex='old-codex',claude='old-claude';",
+        )
+        .unwrap();
+}
+
 #[cfg(unix)]
 async fn check_first_message(paired: bool, with_files: bool) {
     let lab = Lab::new().await;
@@ -4873,6 +4966,7 @@ async fn check_first_message(paired: bool, with_files: bool) {
     if paired {
         value(&mut chat(&session, &["connect", "alice/desk"])).await;
         online(root, &session).await;
+        legacy_setup_columns(root);
     }
 
     let outbound = root.canonicalize().unwrap().join("approved");
@@ -5167,6 +5261,7 @@ async fn first_send_uses_a_configured_claude_sender_and_routes_the_reply() {
     let session = Uuid::new_v4().to_string();
     let chat = |args: &[&str]| session_cmd(root, "claude", &session, args);
     value(&mut chat(&["setup", "--claude-profile", "code"])).await;
+    legacy_setup_columns(root);
     let _reader = claude_reader(root, &session).await;
     let mut monitor = chat(&["monitor"]).spawn().unwrap();
     let sent = value(&mut chat(&["send", "alice:review", "--body", "Question"])).await;

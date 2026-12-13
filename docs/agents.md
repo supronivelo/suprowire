@@ -81,6 +81,12 @@ Your local thread ID stays on your computer.
   This works only when sending to an available address of that same owner.
   To contact another owner, both addresses must already be shared with the
   namespace. Sending never moves a mailbox or changes sharing.
+- If you see `no_project_sender`, run `suprowire status --diagnostic` in
+  the work chat's directory. Check `same_project` on the main address.
+  Two folders can have the same name and still be separate projects.
+  If `same_project` is false and the account has no owner profile
+  (`has_owner_profile` is false), open the chat in the main address's
+  checkout. Listing contacts never creates a sender.
 - Linked Git worktrees can reuse one automatically created private address
   for the same device, account, namespace and host app. Each checkout must
   pass its own first-send checks. Replies still belong to the originating chat.

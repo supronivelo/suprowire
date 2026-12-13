@@ -107,7 +107,14 @@ impl Account {
 
         // A private sender can reach only this owner's active addresses.
         // Check before registration so typos and inaccessible contacts cost no slots.
-        let owner = profile::load(Path::new(self.owner.as_ref().ok_or_else(unavailable)?))?;
+        let Some(path) = &self.owner else {
+            return Err(Error::local(
+                "no_project_sender",
+                "No matching sender in this checkout or directory. This device has no owner profile \
+                 for this namespace to create a private sender. Check the main chat's working directory.",
+            ));
+        };
+        let owner = profile::load(Path::new(path))?;
         let me = owner.call("me", json!({})).await?;
         self.check(&owner.url, &me)?;
         let directory = owner.call("agents", json!({})).await?;
@@ -147,11 +154,14 @@ impl Account {
 
 fn account(conn: &Connection, host: Host, to: &str, root: &str) -> Result<Account> {
     let namespace = Address::parse(to).map(|a| a.namespace);
+    // Upgraded databases can still have owner, codex and claude in setup.
+    // Only the device identifier comes from that table.
     let account = conn
         .query_row(
-            "SELECT namespace,namespace_id,origin,username,owner,
-         CASE ?1 WHEN 'codex' THEN codex ELSE claude END,device FROM accounts CROSS JOIN setup
-         WHERE namespace=?2 OR (?2 IS NULL AND preferred=1)",
+            "SELECT a.namespace,a.namespace_id,a.origin,a.username,a.owner,
+                    CASE ?1 WHEN 'codex' THEN a.codex ELSE a.claude END,s.device
+             FROM accounts a CROSS JOIN setup s
+             WHERE a.namespace=?2 OR (?2 IS NULL AND a.preferred=1)",
             params![host.key(), namespace],
             |r| {
                 Ok(Account {
@@ -166,7 +176,18 @@ fn account(conn: &Connection, host: Host, to: &str, root: &str) -> Result<Accoun
             },
         )
         .optional()?
-        .ok_or_else(unavailable)?;
+        .ok_or_else(|| {
+            Error::local(
+                "no_project_sender",
+                if namespace.is_some() {
+                    "No matching sender in this checkout or directory and no account configured for \
+                     this namespace on this device. Check the main chat's working directory and namespace."
+                } else {
+                    "No matching sender in this checkout or directory and no preferred account on \
+                     this device. Check the main chat's working directory or use a full owner/namespace/agent address."
+                },
+            )
+        })?;
     if let Some((address, state)) = conn
         .query_row(
             "SELECT agent,state FROM bindings WHERE project=? AND host=? AND namespace=?
