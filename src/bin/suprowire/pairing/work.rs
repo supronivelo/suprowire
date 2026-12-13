@@ -54,7 +54,7 @@ pub(super) fn project_sender(
     let mut candidates = conn
         .prepare(&format!(
             "{SELECT_ALL}
-        WHERE project=?1 AND generation IN active_receivers
+        WHERE generation IN (SELECT generation FROM sender_projects WHERE project=?1) AND generation IN active_receivers
         AND (?2 IS NULL OR agent=?2) AND (?3 IS NULL OR namespace=?3)
         AND (?4 IS NULL OR agent<>?4)
         AND (?5 IS NULL OR agent GLOB ?5||'/*' OR visibility IS NOT 'private') ORDER BY agent"
@@ -110,7 +110,7 @@ fn sent_to(conn: &Connection, host: Host, session: &str, to: &str) -> Result<Str
     }
     let mut stmt = conn.prepare(
         "SELECT s.mid,s.recipient,s.generation FROM work_sent s
-        JOIN work_routes w USING(generation,tid) JOIN bindings b USING(generation)
+        JOIN work_routes w USING(generation,tid) JOIN sender_projects b USING(generation)
         WHERE w.host=? AND w.session=? AND b.project=? ORDER BY s.seq DESC",
     )?;
     let mut rows = stmt.query(params![host.key(), session, path_str(&project()?)?])?;
@@ -163,7 +163,7 @@ fn retry_sender(
     if from.is_some_and(|s| s != binding.agent)
         || (!direct
             && !conn
-                .prepare("SELECT 1 FROM bindings WHERE generation=? AND project=?")?
+                .prepare("SELECT 1 FROM sender_projects WHERE generation=? AND project=?")?
                 .exists(params![generation, path_str(&project()?)?])?)
     {
         return Err(denied());
@@ -241,7 +241,7 @@ pub async fn resolve(
         };
         let generation = conn
             .query_row(
-                "SELECT w.generation FROM work_routes w JOIN bindings b USING(generation)
+                "SELECT w.generation FROM work_routes w JOIN sender_projects b USING(generation)
              WHERE w.host=? AND w.session=? AND b.project=? AND (w.tid=? OR EXISTS
                 (SELECT 1 FROM work_sent s
                  WHERE s.generation=w.generation AND s.tid=w.tid AND s.mid=?)
@@ -262,16 +262,17 @@ pub async fn resolve(
         }
     }
     let sending = tool == "suprowire_send";
+    let targeted_upload = matches!(tool, "suprowire_upload_image" | "suprowire_upload_file")
+        && args.get("to").is_some();
     let to = args["to"].as_str();
-    if sending {
-        if !to.is_some_and(suprowire::recipient) {
-            return Err(Error::invalid("recipient"));
-        }
-        if let Some(key) = args.get("idempotency_key")
-            && let Some(sender) = retry_sender(&conn, host, &session, from, key)?
-        {
-            return Ok(sender);
-        }
+    if (sending || targeted_upload) && !to.is_some_and(suprowire::recipient) {
+        return Err(Error::invalid("recipient"));
+    }
+    if sending
+        && let Some(key) = args.get("idempotency_key")
+        && let Some(sender) = retry_sender(&conn, host, &session, from, key)?
+    {
+        return Ok(sender);
     }
     let project_tool = matches!(
         tool,
@@ -298,7 +299,9 @@ pub async fn resolve(
         return Err(not_paired());
     }
     let binding = match project_sender(&conn, host, from, to) {
-        Err(e) if e.code == "no_project_sender" && sending && from.is_none() => {
+        Err(e)
+            if e.code == "no_project_sender" && (sending || targeted_upload) && from.is_none() =>
+        {
             if args
                 .get("attachment_ids")
                 .is_some_and(|ids| ids.as_array().is_none_or(|a| !a.is_empty()))

@@ -117,6 +117,14 @@ omitted. It returns the generated key in the receipt or in an uncertain error.
 Repeat an uncertain operation only with its original key and identical arguments.
 Clients that need to retry after losing the entire tool result can supply
 their own key before sending. The HTTP and WebSocket APIs require the key.
+The paired client retains a local hash of each send key and its sender
+assignment. Deleting a record could allow a retry from a different sender
+after a mailbox move. There is no automatic expiration of these records.
+
+For a new message with attachments the paired MCP adapter accepts the same
+`to` and optional `from` on `suprowire_upload_file`, `suprowire_upload_image`
+and `suprowire_send`. The client uses these fields locally to select the
+uploading account. The upload API does not receive either routing field.
 
 `suprowire_identity` returns the namespace, `namespace_id`, `agent_id`, your address, visibility and a `contacts` array
 of objects with an `agent` address. For `to` supply an exact slash address,

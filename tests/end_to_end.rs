@@ -4546,6 +4546,103 @@ async fn work_chat_prefers_its_host_and_can_return_to_a_different_client() {
 
 #[cfg(unix)]
 async fn check_first_send(paired: bool) {
+    check_first_message(paired, false).await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn first_send_with_attachments_from_new_thread() {
+    check_first_message(false, true).await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn first_send_with_attachments_from_another_namespace() {
+    check_first_message(true, true).await;
+}
+
+#[cfg(unix)]
+async fn first_uploads(
+    lab: &Lab,
+    mcp: &mut Mcp,
+    root: &Path,
+    session: &str,
+    image_first: bool,
+) -> Vec<Value> {
+    fs::write(root.join("patch.diff"), "patch").unwrap();
+    image::DynamicImage::new_rgb8(5, 2)
+        .save(root.join("image.png"))
+        .unwrap();
+    fs::write(root.join("invalid.png"), "invalid").unwrap();
+    let upload = |name: &str, path: &str, key: &str| {
+        json!({"_meta":{"threadId":session},"name":name,
+        "arguments":{"to":"alice/team/review","path":path,"idempotency_key":key}})
+    };
+    let file = upload("suprowire_upload_file", "patch.diff", "work-file");
+    let image = upload("suprowire_upload_image", "image.png", "work-image");
+    let mut fixed = Mcp::new(lab.cmd("code", &["mcp"]).env("SUPROWIRE_UPLOAD_ROOT", root));
+    fixed.call("initialize", json!({})).await;
+    for request in [&file, &image] {
+        assert_eq!(
+            fixed.call("tools/call", request.clone()).await["error"]["code"],
+            -32602
+        );
+        for (field, invalid) in [
+            ("idempotency_key", json!("x")),
+            ("path", json!("../image.png")),
+            ("to", Value::Null),
+            ("to", json!("alice/default/review")),
+            ("to", json!("alice/team/missing")),
+            ("from", json!("alice/desk")),
+        ] {
+            let mut denied = request.clone();
+            denied["arguments"][field] = invalid;
+            let result = mcp.call("tools/call", denied.clone()).await;
+            assert_eq!(result["result"]["isError"], true, "{denied}: {result}");
+        }
+    }
+    let invalid = upload("suprowire_upload_image", "invalid.png", "bad-image");
+    assert_eq!(
+        mcp.call("tools/call", invalid).await["result"]["isError"],
+        true
+    );
+    // Neither failed validation nor an unavailable contact may allocate an address.
+    assert_eq!(
+        lab.cli("owner", &["namespace", "agents"], b"").await["agents"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    let mut attachments = Vec::new();
+    for request in if image_first {
+        [image, file]
+    } else {
+        [file, image]
+    } {
+        let result = mcp.call("tools/call", request.clone()).await;
+        let info = &result["result"]["structuredContent"]["attachment"];
+        assert_eq!(info["filename"], request["arguments"]["path"], "{result}");
+        let retry = mcp.call("tools/call", request).await;
+        assert_eq!(retry["result"]["structuredContent"]["attachment"], *info);
+        attachments.push(info.clone());
+    }
+    assert_eq!(
+        lab.cli("owner", &["namespace", "agents"], b"").await["agents"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
+    assert_eq!(
+        lab.cli("review", &["inbox"], b"").await["messages"],
+        json!([])
+    );
+    attachments
+}
+
+#[cfg(unix)]
+async fn check_first_message(paired: bool, with_files: bool) {
     let lab = Lab::new().await;
     let root = lab.root.path();
     let [session, other] = std::array::from_fn(|_| Uuid::new_v4().to_string());
@@ -4580,13 +4677,34 @@ async fn check_first_send(paired: bool) {
         online(root, &session).await;
     }
 
-    let mut mcp = Mcp::new(&mut chat(&other, &["mcp", "--paired", "codex"]));
+    let outbound = root.canonicalize().unwrap().join("approved");
+    let mut command = chat(&other, &["mcp", "--paired", "codex"]);
+    if with_files {
+        fs::create_dir(&outbound).unwrap();
+        command.env("SUPROWIRE_UPLOAD_ROOT", &outbound);
+    }
+    let mut mcp = Mcp::new(&mut command);
     mcp.call("initialize", json!({})).await;
-    let send = json!({"_meta":{"threadId":session},"name":"suprowire_send",
+    let mut send = json!({"_meta":{"threadId":session},"name":"suprowire_send",
         "arguments":{"to":"alice/team/review","body":"Review this","idempotency_key":"first-auto-send"}});
+    let mut attachments = Vec::new();
+    if with_files {
+        attachments = first_uploads(&lab, &mut mcp, &outbound, &session, paired).await;
+        send["arguments"]["attachment_ids"] = attachments.iter().map(|a| a["id"].clone()).collect();
+        let mut stolen = send.clone();
+        stolen["_meta"]["threadId"] = json!(other);
+        let denied = mcp.call("tools/call", stolen).await;
+        assert_eq!(
+            denied["result"]["structuredContent"]["error"]["code"], "wrong_chat",
+            "{denied}"
+        );
+    }
     let sent = mcp.call("tools/call", send.clone()).await;
     let msg = &sent["result"]["structuredContent"]["message"];
     assert_eq!(msg["recipient"], "alice/team/review", "{sent}");
+    if with_files {
+        assert_eq!(msg["attachments"], json!(attachments));
+    }
     let retry = mcp.call("tools/call", send).await;
     assert_eq!(
         retry["result"]["structuredContent"]["replayed"], true,
@@ -4695,24 +4813,86 @@ async fn first_send_is_atomic_and_survives_connecting_a_main_chat() {
     let repeated = value(&mut chat(&session, &send)).await;
     assert_eq!(repeated["message"]["id"], a["message"]["id"]);
     let tid = a["message"]["thread_id"].as_str().unwrap();
-    lab.cli("review", &["send", sender, "--body", "Unrelated"], b"")
+    let unrelated = lab
+        .cli("review", &["send", sender, "--body", "Unrelated"], b"")
         .await;
+    let held = unrelated["message"]["id"].as_str().unwrap();
+    let another = lab
+        .cli("review", &["send", sender, "--body", "Also unrelated"], b"")
+        .await;
+    let second = another["message"]["id"].as_str().unwrap();
     let reply = lab
         .cli("review", &["reply", tid, "--body", "Late answer"], b"")
         .await;
     let mid = reply["message"]["id"].as_str().unwrap();
+    let original_log = delivered(root, &session, mid).await;
     assert_eq!(
-        delivered(root, &session, mid).await,
+        original_log,
         format!(
             "review · SuproWire\n„Late answer“  {}\n",
             notice_code(root, mid)
         )
     );
     assert!(!root.join(format!("{main}.log")).exists());
+    let report = lab.cli("review", &["delivery", held], b"").await;
+    assert!(report["delivered_at"].is_null() && report["read_at"].is_null());
+    for args in [&["status"][..], &["status", "--diagnostic"]] {
+        let status = value(&mut chat(&session, args)).await;
+        let rows = status["bindings"].as_array().unwrap();
+        let row = rows.iter().find(|r| r["agent"] == sender).unwrap();
+        assert_eq!(row["state"], "replies_only");
+        assert_eq!(row["route"], "replies_only");
+        assert_eq!(row["held_messages"], 2);
+        assert!(
+            row["next_step"]
+                .as_str()
+                .unwrap()
+                .contains(&format!("suprowire connect {sender}"))
+        );
+        assert!(!status.to_string().contains("Unrelated"));
+        assert!(!status.to_string().contains(held));
+        let connected = rows
+            .iter()
+            .find(|r| r["agent"] == pairing["agent"])
+            .unwrap();
+        assert_eq!(connected["state"], "online");
+        assert!(connected.get("held_messages").is_none());
+    }
     // Explicitly taking over this address retires the route. An uncertain
     // retry must fail closed instead of creating a second message.
     let moved = Uuid::new_v4().to_string();
-    value(&mut chat(&moved, &["connect", sender])).await;
+    let claimed = value(&mut chat(&moved, &["connect", sender])).await;
+    assert_eq!(claimed["agent"], sender);
+    assert!(claimed.get("replies_only").is_none() && claimed.get("held_messages").is_none());
+    // A later new message makes sure the scan has passed the old work reply.
+    let fresh = lab
+        .cli("review", &["send", sender, "--body", "Fresh"], b"")
+        .await;
+    let fresh_id = fresh["message"]["id"].as_str().unwrap();
+    assert_eq!(
+        delivered(root, &moved, fresh_id).await,
+        format!(
+            "review · SuproWire\n„Unrelated“  {}\nreview · SuproWire\n„Also unrelated“  {}\nreview · SuproWire\n„Fresh“  {}\n",
+            notice_code(root, held),
+            notice_code(root, second),
+            notice_code(root, fresh_id)
+        )
+    );
+    assert_eq!(
+        value(&mut chat(&moved, &["incoming", held])).await["message"]["body"],
+        "Unrelated"
+    );
+    assert!(
+        !execute(&mut chat(&moved, &["incoming", mid]), b"")
+            .await
+            .status
+            .success()
+    );
+    assert_eq!(
+        fs::read_to_string(root.join(format!("{session}.log"))).unwrap(),
+        original_log
+    );
+    assert!(!root.join(format!("{main}.log")).exists());
     assert!(
         !execute(&mut chat(&session, &send), b"")
             .await
@@ -4788,13 +4968,26 @@ async fn first_send_uses_a_configured_claude_sender_and_routes_the_reply() {
     let chat = |args: &[&str]| session_cmd(root, "claude", &session, args);
     value(&mut chat(&["setup", "--claude-profile", "code"])).await;
     let mut monitor = chat(&["monitor"]).spawn().unwrap();
-    let mut lines = BufReader::new(monitor.stdout.take().unwrap()).lines();
     let sent = value(&mut chat(&["send", "alice:review", "--body", "Question"])).await;
     assert_eq!(sent["message"]["sender"], "alice/team/code");
     let tid = sent["message"]["thread_id"].as_str().unwrap();
+    timeout(WAIT, async {
+        loop {
+            let state = value(&mut chat(&["status", "--diagnostic"])).await;
+            if state["bindings"][0]["state"] == "replies_only" {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(40)).await;
+        }
+    })
+    .await
+    .unwrap();
+    monitor.kill().await.unwrap();
     let reply = lab
         .cli("review", &["reply", tid, "--body", "Answer"], b"")
         .await;
+    let mut reopened = chat(&["monitor"]).spawn().unwrap();
+    let mut lines = BufReader::new(reopened.stdout.take().unwrap()).lines();
     let mid = reply["message"]["id"].as_str().unwrap();
     assert_eq!(
         timeout(WAIT, lines.next_line())
@@ -4854,4 +5047,198 @@ async fn first_send_selects_a_shared_sender_for_a_teammate() {
     ))
     .await;
     assert_eq!(personal["message"]["sender"], "alice/team/code");
+}
+
+#[tokio::test]
+async fn linked_worktrees_share_only_the_automatic_private_sender() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    lab.cli("owner", &["setup"], b"").await;
+    let checkout = root.join("repo");
+    let git = checkout.join(".git");
+    fs::create_dir_all(&git).unwrap();
+    fs::write(git.join("HEAD"), "ref: refs/heads/main\n").unwrap();
+    let linked = |name: &str| {
+        let path = root.join(name);
+        let entry = git.join("worktrees").join(name);
+        fs::create_dir_all(&path).unwrap();
+        fs::create_dir_all(&entry).unwrap();
+        fs::write(path.join(".git"), format!("gitdir: {}\n", entry.display())).unwrap();
+        fs::write(entry.join("gitdir"), format!("{}/.git\n", path.display())).unwrap();
+        fs::write(entry.join("commondir"), "../..\n").unwrap();
+        path
+    };
+    let left = linked("left");
+    let right = linked("right");
+    let [a, b, c, main] = std::array::from_fn(|_| Uuid::new_v4().to_string());
+    let chat = |session: &str, path: &Path, args: &[&str]| {
+        let mut cmd = session_cmd(root, "codex", session, args);
+        cmd.current_dir(path);
+        cmd
+    };
+    let send = ["send", "alice/team/review", "--body", "Question"];
+    let one = value(&mut chat(&a, &left, &send)).await;
+    let sender = one["message"]["sender"].as_str().unwrap();
+    let first = one["message"]["thread_id"].as_str().unwrap();
+    // A worktree has no access to the first sender through the gitfile.
+    assert!(
+        !execute(&mut chat(&b, &right, &["contacts"]), b"")
+            .await
+            .status
+            .success()
+    );
+    let send_again = [
+        "send",
+        "review",
+        "--body",
+        "New question",
+        "--idempotency-key",
+        "right-question",
+    ];
+    let two = value(&mut chat(&b, &right, &send_again)).await;
+    assert_eq!(two["message"]["sender"], sender);
+    assert_eq!(
+        value(&mut chat(&c, &checkout, &send)).await["message"]["sender"],
+        sender
+    );
+    assert_eq!(
+        lab.cli("owner", &["namespace", "agents"], b"").await["agents"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
+    assert_eq!(
+        value(&mut chat(&b, &right, &send_again)).await["message"]["id"],
+        two["message"]["id"]
+    );
+    let second = two["message"]["thread_id"].as_str().unwrap();
+    assert_eq!(
+        value(&mut chat(&b, &right, &["thread", second])).await["messages"][0]["id"],
+        two["message"]["id"]
+    );
+    assert_eq!(
+        value(&mut chat(&b, &right, &["delivery", "--to", "review"])).await["message_id"],
+        two["message"]["id"]
+    );
+    assert!(
+        !execute(&mut chat(&b, &right, &["thread", first]), b"")
+            .await
+            .status
+            .success()
+    );
+    assert!(
+        !execute(&mut chat(&a, &left, &["thread", second]), b"")
+            .await
+            .status
+            .success()
+    );
+    // Copying a gitfile does not authenticate a sibling or grant its sender.
+    let fake = root.join("unrelated");
+    fs::create_dir_all(&fake).unwrap();
+    fs::copy(right.join(".git"), fake.join(".git")).unwrap();
+    assert_ne!(
+        value(&mut chat(&c, &fake, &send)).await["message"]["sender"],
+        sender
+    );
+    value(&mut chat(&main, &left, &["connect", sender])).await;
+    assert!(
+        !execute(&mut chat(&b, &right, &["contacts"]), b"")
+            .await
+            .status
+            .success()
+    );
+    assert!(
+        !execute(&mut chat(&b, &right, &send_again), b"")
+            .await
+            .status
+            .success()
+    );
+}
+
+#[tokio::test]
+async fn first_send_does_not_lock_pairing_or_reactivate_a_disconnected_address() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    lab.cli("owner", &["setup"], b"").await;
+    let [a, b] = std::array::from_fn(|_| Uuid::new_v4().to_string());
+    let chat = |id: &str, args: &[&str]| session_cmd(root, "codex", id, args);
+    // Keep an owner lookup in flight while an unrelated explicit pairing finishes.
+    let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let saved = fs::read(root.join("owner")).unwrap();
+    let mut profile: Value = serde_json::from_slice(&saved).unwrap();
+    profile["url"] = json!(format!("http://{}", socket.local_addr().unwrap()));
+    fs::write(root.join("owner"), profile.to_string()).unwrap();
+    let request = ["send", "review", "--body", "Test"];
+    let mut pending = chat(&a, &request).spawn().unwrap();
+    let (_stream, _) = timeout(WAIT, socket.accept()).await.unwrap().unwrap();
+    fs::write(root.join("owner"), saved).unwrap();
+    value(&mut chat(&b, &["connect", "--profile", "code"])).await;
+    value(&mut chat(&b, &["disconnect"])).await;
+    pending.kill().await.unwrap();
+    let stopped = execute(&mut chat(&a, &request), b"").await;
+    assert!(!stopped.status.success());
+    let error = String::from_utf8_lossy(&stopped.stderr);
+    assert!(
+        error.contains("alice/team/code") && error.contains("disconnected"),
+        "{error}"
+    );
+    assert_eq!(
+        lab.cli("review", &["inbox"], b"").await["messages"],
+        json!([])
+    );
+}
+
+#[tokio::test]
+async fn ambiguous_pre_upgrade_retry_cannot_select_another_sender() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let [main, work] = std::array::from_fn(|_| Uuid::new_v4().to_string());
+    let chat = |session: &str, args: &[&str]| session_cmd(root, "codex", session, args);
+    value(&mut chat(&main, &["connect", "--profile", "code"])).await;
+    let key = "old-uncertain-send";
+    let db = rusqlite::Connection::open(root.join("state/bindings.db")).unwrap();
+    db.execute_batch("DROP TABLE send_sources;").unwrap();
+    for generation in ["old-1", "old-2"] {
+        db.execute(
+            "INSERT INTO work_routes(generation,host,session,request_key,return_id)
+        VALUES(?,'codex',?,?,?)",
+            rusqlite::params![
+                generation,
+                work,
+                suprowire::sha256(key),
+                Uuid::new_v4().to_string()
+            ],
+        )
+        .unwrap();
+    }
+    let retry = execute(
+        &mut chat(
+            &work,
+            &[
+                "send",
+                "review",
+                "--body",
+                "Question",
+                "--idempotency-key",
+                key,
+            ],
+        ),
+        b"",
+    )
+    .await;
+    assert!(!retry.status.success());
+    assert_eq!(
+        db.query_row(
+            "SELECT generation FROM send_sources WHERE host='codex' AND session=?",
+            [&work],
+            |r| r.get::<_, String>(0)
+        )
+        .unwrap(),
+        ""
+    );
+    assert_eq!(
+        lab.cli("review", &["inbox"], b"").await["messages"],
+        json!([])
+    );
 }

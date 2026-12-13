@@ -132,6 +132,25 @@ struct Ledger {
     agent: String,
 }
 
+/// Optional local diagnostic. Never create a ledger or block other addresses'
+/// status if this receiver has not started yet or uses an older database.
+pub fn held_messages(dir: &Path, url: &str, id: i64, generation: &str) -> Option<i64> {
+    let path = dir
+        .join(fingerprint(&json!([url, id])))
+        .with_extension("db");
+    let db = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+    )
+    .ok()?;
+    db.query_row(
+        "SELECT messages FROM held WHERE generation=?",
+        [generation],
+        |r| r.get(0),
+    )
+    .ok()
+}
+
 impl Ledger {
     fn open(url: &str, identity: &Value, dir: Option<&Path>) -> Result<Self> {
         let ws = identity["namespace"]
@@ -216,8 +235,20 @@ impl Ledger {
         } = target
         {
             match work::destination(binding, item, tid)? {
-                // A moved address cannot claim the previous machine's work.
-                Destination::Retired => return Ok(false),
+                Destination::Retired => {
+                    // A reply-only receiver has no main chat. Count new mail
+                    // without handing it off, reading it or claiming retired
+                    // work replies. A crash before cursor advance can replay seq.
+                    if binding.session.is_empty() && item.get("return_id").is_none() {
+                        self.db.execute(
+                            "INSERT INTO held(generation,seq,messages) VALUES(?,?,1)
+                             ON CONFLICT(generation) DO UPDATE SET seq=excluded.seq,messages=messages+1
+                             WHERE held.seq<excluded.seq",
+                            params![binding.generation, seq],
+                        )?;
+                    }
+                    return Ok(false);
+                }
                 Destination::Work => {
                     // Work replies have their own durable queue. Never put a
                     // work thread's uncertainty in the main receiver cursor.
@@ -603,11 +634,15 @@ pub async fn watch(client: Client, target: Target, dir: Option<PathBuf>) -> Resu
     let mut ledger = Ledger::open(&client.url, &identity, dir.as_deref())?;
     if let Target::Paired { binding, .. } = &target {
         // A user who moved the mailbox to a new chat must still see unhandled mail.
-        ledger.db.execute_batch("CREATE TABLE IF NOT EXISTS destination(id INTEGER PRIMARY KEY,generation TEXT NOT NULL)")?;
+        ledger.db.execute_batch(
+            "CREATE TABLE IF NOT EXISTS destination(id INTEGER PRIMARY KEY,generation TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS held(generation TEXT PRIMARY KEY,seq INTEGER NOT NULL,messages INTEGER NOT NULL);",
+        )?;
         let tx = ledger.db.transaction()?;
         if tx.execute("INSERT INTO destination VALUES(1,?) ON CONFLICT(id) DO UPDATE SET generation=excluded.generation
             WHERE generation<>excluded.generation",[&binding.generation])?>0 {
             tx.execute("UPDATE progress SET cursor=0 WHERE pending_id IS NULL",[])?;
+            tx.execute("DELETE FROM held", [])?;
         }
         let pending: (Option<String>, Option<i64>) = tx.query_row(
             "SELECT pending_id,pending_seq FROM progress WHERE id=1",

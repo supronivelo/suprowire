@@ -4,7 +4,7 @@ use crate::{
     client::{Client, bad_response},
     install, onboarding,
     pairing::{self, Destination, Host, Source},
-    profile, receiver,
+    profile,
 };
 use clap::Args;
 use serde_json::{Value, json};
@@ -187,7 +187,7 @@ pub async fn restore(opts: Restore, profile: Option<&Path>) -> Result<Value> {
     }
     let host = Host::detect(opts.client)?;
     let session = host.session(None)?;
-    let _guard = receiver::lock(&receiver::state_dir(None)?.join("pairing.lock"))?;
+    let _guard = pairing::pairing_lock().await?;
     let path = link.destination(host, &session)?;
     pairing::check_recovery(&link.client.url, &link.namespace, &link.owner, &path)?;
     let mut info = link.save(&path, host, opts.installed).await?;

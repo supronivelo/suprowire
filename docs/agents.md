@@ -71,7 +71,7 @@ Your local thread ID stays on your computer.
   or, if there are none, the preferred account.
 - The client looks for a sender in the same Git checkout (or exact directory
   outside Git) and prefers the same host app. Each worktree and submodule
-  has its own boundary. A Git repository rooted in the home directory does
+  keeps its own main pairings. A Git repository rooted in the home directory does
   not group all its subdirectories together. For a full address of your own
   agent, equivalent senders on the same account are sorted by address and
   the first one is used. If the sender is still ambiguous, the plugin lists
@@ -81,10 +81,20 @@ Your local thread ID stays on your computer.
   This works only when sending to an available address of that same owner.
   To contact another owner, both addresses must already be shared with the
   namespace. Sending never moves a mailbox or changes sharing.
+- Linked Git worktrees can reuse one automatically created private address
+  for the same device, account, namespace and host app. Each checkout must
+  pass its own first-send checks. Replies still belong to the originating chat.
+- An address marked `replies_only` in `suprowire status` has no main chat.
+  Use a reply to continue an existing conversation. For new conversations,
+  `held_messages` counts messages the local receiver has held since assignment.
+  This count can differ from the current unread count on the server.
+  To receive unread new conversations, explicitly connect that address
+  in the intended chat. This retires its previous reply routes.
 - For example, `suprowire send bob:review --body 'Please review PR #42'`
   works from a project chat. To select a sender add `--from alice/shop/code`.
-  The paired MCP tools accept `from` on send, identity and uploads. Use the same
-  selection throughout a file transfer. The plugin handles these details.
+  The paired MCP tools accept `from` on send, identity and uploads.
+  For a new message, use the same `to` and any explicit `from` for each
+  file or image upload and the send. The plugin handles these details.
 - A work chat can follow its own conversations, check sent messages and
   answer its own notices. Use `suprowire reply THREAD_ID --body '…'` to continue.
   With local authorization it can download files and images attached to its

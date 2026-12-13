@@ -100,7 +100,18 @@ pub async fn upload_file(
     path: PathBuf,
     key: String,
 ) -> Result<Value> {
-    let (meta, data, hash) = tokio::task::spawn_blocking(move || {
+    send_file(client, prepare_file(root, path, key).await?).await
+}
+
+// Keep the checked bytes across sender selection. Never reopen the path.
+pub struct PreparedFile(attachment::Upload, Vec<u8>, String);
+
+pub async fn prepare_file(
+    root: Option<PathBuf>,
+    path: PathBuf,
+    key: String,
+) -> Result<PreparedFile> {
+    tokio::task::spawn_blocking(move || {
         let filename = path
             .file_name()
             .and_then(|s| s.to_str())
@@ -117,9 +128,13 @@ pub async fn upload_file(
         };
         let bytes = read(file, attachment::MAX_BYTES)?;
         let hash = sha256(&bytes);
-        Ok::<_, Error>((meta, bytes, hash))
+        Ok(PreparedFile(meta, bytes, hash))
     })
-    .await??;
+    .await?
+}
+
+pub async fn send_file(client: &Client, file: PreparedFile) -> Result<Value> {
+    let PreparedFile(meta, data, hash) = file;
     let len = data.len();
     let result = client.upload_file(&meta, data).await?;
     let info = &result["attachment"];

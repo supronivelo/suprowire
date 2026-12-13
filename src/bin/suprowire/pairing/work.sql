@@ -37,10 +37,12 @@ END;
 CREATE INDEX IF NOT EXISTS uncertain_work_notices ON notices(generation,seq) WHERE desktop_pending=2;
 -- Keep the original sender for retries. Changing or retiring a pairing must
 -- not turn a lost receipt into a second send from a different agent.
+-- There is no expiry on retry keys. Store the composite key once instead
+-- of duplicating it in a second SQLite primary-key index.
 CREATE TABLE IF NOT EXISTS send_sources (
     host TEXT NOT NULL, session TEXT NOT NULL, request_key TEXT NOT NULL,
     generation TEXT NOT NULL, PRIMARY KEY(host,session,request_key)
-);
+) WITHOUT ROWID;
 INSERT OR IGNORE INTO send_sources
     SELECT host,session,request_key,CASE WHEN count(*)=1 THEN min(generation) ELSE '' END
     FROM work_routes GROUP BY host,session,request_key;

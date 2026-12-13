@@ -7,6 +7,10 @@ use std::time::Duration;
 use suprowire::{Address, Error, Result, canonical_id};
 use tokio::time::{Instant, sleep, timeout};
 
+fn connected(state: &Value) -> bool {
+    matches!(state.as_str(), Some("online" | "replies_only"))
+}
+
 fn present(mut row: Value) -> Value {
     let fields = row.as_object_mut().unwrap();
     fields.remove("agent_id");
@@ -20,7 +24,7 @@ fn present(mut row: Value) -> Value {
     {
         fields.insert("thread".into(), json!(format!("codex://threads/{id}")));
     }
-    if fields["state"] != "online" || !fields.contains_key("route") {
+    if !connected(&fields["state"]) || !fields.contains_key("route") {
         fields.insert("route".into(), json!("unverified"));
     }
     if fields.get("current").and_then(Value::as_bool) == Some(true)
@@ -129,7 +133,7 @@ pub async fn overview() -> Result<Value> {
             for row in &mut rows {
                 if row["server"] == account["server"]
                     && row["namespace"] == account["namespace"]
-                    && row["state"] == "online"
+                    && connected(&row["state"])
                 {
                     row["state"] = json!("unknown");
                 }
@@ -170,7 +174,7 @@ pub async fn overview() -> Result<Value> {
                     }
                     continue;
                 }
-                if state == "online" && row["state"] != "online" {
+                if state == "online" && !connected(&row["state"]) && row["replies_only"] != true {
                     // A stored local assignment does not identify a live socket elsewhere.
                     row["state"] = json!(state);
                     row["client"] = json!(client);
@@ -178,7 +182,7 @@ pub async fn overview() -> Result<Value> {
                     for key in ["session", "project", "current"] {
                         fields.remove(key);
                     }
-                } else if row["state"] == "online" && state != "online" {
+                } else if connected(&row["state"]) && state != "online" {
                     row["state"] = json!("unknown");
                 }
             } else {
