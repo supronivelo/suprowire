@@ -8,7 +8,7 @@ pub(super) const PREVIOUS_URI: &str = "ui://suprowire/message-v1.html";
 const MIME: &str = "text/html;profile=mcp-app";
 const UI: &str = "io.modelcontextprotocol/ui";
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) enum Support {
     Text,
     Inferred,

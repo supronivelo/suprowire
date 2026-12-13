@@ -45,7 +45,8 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 
 [target.'cfg(unix)'.dependencies]
 ring = "0.17"
-rustix = { version = "1", features = ["fs", "process"] }
+rustix = { version = "1", features = ["event", "fs", "process"] }
+tokio = { version = "1", features = ["fs"] }
 
 [profile.release]
 opt-level = "s"

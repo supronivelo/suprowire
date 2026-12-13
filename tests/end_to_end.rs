@@ -430,6 +430,190 @@ impl Mcp {
     }
 }
 
+#[cfg(target_os = "linux")]
+mod live_mcp {
+    use super::*;
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+    // Install a new inode on the same filesystem, exactly as the updater does.
+    // Both copies of the CLI stay under our temporary home.
+    fn replace(root: &Path) -> std::path::PathBuf {
+        let bin = root.join(".local/bin/suprowire");
+        fs::create_dir_all(bin.parent().unwrap()).unwrap();
+        let next = bin.with_extension("new");
+        fs::copy(CLI, &next).unwrap();
+        fs::set_permissions(&next, fs::Permissions::from_mode(0o700)).unwrap();
+        fs::rename(next, &bin).unwrap();
+        bin
+    }
+
+    fn image(mcp: &Mcp) -> u64 {
+        let pid = mcp.child.id().unwrap();
+        fs::metadata(format!("/proc/{pid}/exe")).unwrap().ino()
+    }
+
+    #[tokio::test]
+    async fn idle_server_only_follows_private_regular_files() {
+        let home = tempdir().unwrap();
+        let root = home.path();
+        let bin = replace(root);
+        let mut mcp =
+            Mcp::new(command(bin.to_str().unwrap(), root).args(["mcp", "--paired", "codex"]));
+        mcp.call("initialize", json!({})).await;
+        let old = image(&mcp);
+        let next = bin.with_extension("next");
+        fs::copy(CLI, &next).unwrap();
+        fs::set_permissions(&next, fs::Permissions::from_mode(0o700)).unwrap();
+        let link = bin.with_extension("link");
+        std::os::unix::fs::symlink(&next, &link).unwrap();
+        fs::rename(link, &bin).unwrap();
+        mcp.call("ping", json!({})).await;
+        assert_eq!(image(&mcp), old);
+        fs::set_permissions(&next, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::rename(next, &bin).unwrap();
+        mcp.call("ping", json!({})).await;
+        assert_eq!(image(&mcp), old);
+        fs::set_permissions(&bin, fs::Permissions::from_mode(0o700)).unwrap();
+        // No incoming request to wake up the server.
+        timeout(Duration::from_secs(25), async {
+            while image(&mcp) == old {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(image(&mcp), bin.metadata().unwrap().ino());
+        assert!(mcp.call("tools/list", json!({})).await["result"]["tools"].is_array());
+        mcp.close().await;
+    }
+
+    #[tokio::test]
+    async fn paired_hosts_reload_before_the_next_request_and_keep_their_readers() {
+        let lab = Lab::new().await;
+        let root = lab.root.path();
+        for (host, profile) in [("codex", "code"), ("claude", "review")] {
+            let id = Uuid::new_v4().to_string();
+            let chat = |args: &[&str]| session_cmd(root, host, &id, args);
+            value(&mut chat(&["connect", "--profile", profile])).await;
+            let bin = replace(root);
+            let mut cmd = command(bin.to_str().unwrap(), root);
+            if host == "claude" {
+                cmd.env("CLAUDE_CODE_SESSION_ID", &id);
+            }
+            let mut mcp = Mcp::new(cmd.args(["mcp", "--paired", host]));
+            let caps = json!({"extensions":{"io.modelcontextprotocol/ui":{}}});
+            mcp.call("initialize", json!({"capabilities":caps})).await;
+            let meta = json!({"threadId": id});
+            let list = mcp.call("resources/list", json!({})).await;
+            let uri = &list["result"]["resources"][0]["uri"];
+            let view = mcp
+                .call("resources/read", json!({"uri":uri,"_meta":meta}))
+                .await;
+            assert!(view["result"]["contents"].is_array());
+            let old = image(&mcp);
+            let guard = suprowire::files::receiver_file(&root.join("state/update.lock")).unwrap();
+            guard.lock().unwrap();
+            replace(root);
+            assert_eq!(mcp.call("ping", json!({})).await["result"], json!({}));
+            assert_eq!(image(&mcp), old);
+            drop(guard);
+            // Both frames can arrive in one read. No second initialize or
+            // duplicate response may appear on the existing connection.
+            mcp.child
+                .stdin
+                .as_mut()
+                .unwrap()
+                .write_all(
+                    concat!(
+                        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"resources/list\"}\n",
+                        "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}\n"
+                    )
+                    .as_bytes(),
+                )
+                .await
+                .unwrap();
+            let first = mcp.next().await;
+            assert_eq!(first["id"], 1);
+            assert_eq!(first["result"]["resources"][0]["uri"], *uri);
+            assert_eq!(mcp.next().await["id"], 2);
+            assert_ne!(image(&mcp), old);
+            assert_eq!(image(&mcp), bin.metadata().unwrap().ino());
+            assert_eq!(
+                value(&mut chat(&["previews"])).await["compact_notices"],
+                true
+            );
+            let identity = mcp
+                .call(
+                    "tools/call",
+                    json!({"name":"suprowire_identity","_meta":meta}),
+                )
+                .await;
+            assert_eq!(
+                identity["result"]["structuredContent"]["agent"],
+                format!("alice/team/{profile}")
+            );
+            mcp.close().await;
+            assert_eq!(
+                value(&mut chat(&["previews"])).await["compact_notices"],
+                false
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn pending_tool_finishes_once_before_replacing_the_process() {
+        use tokio::{io::AsyncReadExt, net::TcpListener};
+        let mut lab = Lab::new().await;
+        let root = lab.root.path();
+        let id = Uuid::new_v4().to_string();
+        value(&mut session_cmd(
+            root,
+            "codex",
+            &id,
+            &["connect", "--profile", "code"],
+        ))
+        .await;
+        lab._server.kill().await.unwrap();
+        let server = TcpListener::bind(lab.url.strip_prefix("http://").unwrap())
+            .await
+            .unwrap();
+        let bin = replace(root);
+        let mut mcp = Mcp::new(
+            command(bin.to_str().unwrap(), root)
+                .env("CODEX_THREAD_ID", &id)
+                .args(["mcp", "--paired", "codex"]),
+        );
+        mcp.call("initialize", json!({})).await;
+        let old = image(&mcp);
+        mcp.write(json!({"jsonrpc":"2.0","id":"busy","method":"tools/call",
+            "params":{"name":"suprowire_identity"}}))
+            .await;
+        let (mut socket, _) = timeout(WAIT, server.accept()).await.unwrap().unwrap();
+        let mut buf = [0; 4096];
+        assert!(timeout(WAIT, socket.read(&mut buf)).await.unwrap().unwrap() > 0);
+        replace(root);
+        assert_eq!(mcp.call("ping", json!({})).await["result"], json!({}));
+        assert_eq!(image(&mcp), old);
+        socket
+            .write_all(
+                b"HTTP/1.1 403 Forbidden\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}",
+            )
+            .await
+            .unwrap();
+        let response = mcp.next().await;
+        assert_eq!(response["id"], "busy");
+        assert_eq!(response["result"]["isError"], true);
+        assert!(mcp.call("tools/list", json!({})).await["result"]["tools"].is_array());
+        assert_eq!(image(&mcp), bin.metadata().unwrap().ino());
+        assert!(
+            timeout(Duration::from_millis(100), server.accept())
+                .await
+                .is_err()
+        );
+        mcp.close().await;
+    }
+}
+
 #[tokio::test]
 async fn stdio_negotiates_versions_and_exposes_only_agent_tools() {
     let lab = Lab::new().await;

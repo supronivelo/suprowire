@@ -26,13 +26,22 @@ pub fn show_preview(host: Host, thread: Option<&str>) -> Result<bool> {
         .exists(params![host.key(), session])?)
 }
 
-// Updates restart receivers but not open MCP servers. Advertise the paired
-// tools only while a compatible server is alive for this exact chat. One
-// Codex process can serve multiple threads. Bound its open descriptors.
+// One Codex process can serve multiple threads. Bound its open descriptors.
+pub const MAX_READERS: usize = 128;
+
+// Advertise paired tools only while a compatible server is alive for this chat.
 #[derive(Default)]
 pub struct Readers(VecDeque<(String, File, Option<File>)>);
 
 impl Readers {
+    #[cfg(unix)]
+    pub fn snapshot(&self) -> Vec<(String, bool)> {
+        self.0
+            .iter()
+            .map(|(id, _, view)| (id.clone(), view.is_some()))
+            .collect()
+    }
+
     pub fn announce(&mut self, host: Host, thread: Option<&str>, loaded_view: bool) {
         let Ok(session) = host.session(if host == Host::Codex { thread } else { None }) else {
             return;
@@ -58,7 +67,7 @@ impl Readers {
         if let Ok(file) = files::receiver_file(&reader_path(&dir, host, &session))
             && file.try_lock_shared().is_ok()
         {
-            if self.0.len() >= 128 {
+            if self.0.len() >= MAX_READERS {
                 self.0.pop_back();
             }
             let view = loaded_view.then(view).flatten();

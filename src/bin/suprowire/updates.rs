@@ -148,20 +148,55 @@ fn target(reports: Vec<Result<String>>) -> std::result::Result<String, &'static 
 }
 
 fn installed() -> Result<PathBuf> {
-    let path = env::home_dir()
-        .ok_or_else(|| Error::invalid("home directory"))?
-        .join(".local/bin/suprowire");
-    let info = path.symlink_metadata()?;
-    if !info.is_file()
-        || !files::private(&info)
-        || !same_file(&info, &env::current_exe()?.metadata()?)
-    {
-        return Err(Error::local(
-            "unmanaged",
-            "Run the installed SuproWire client to update it.",
-        ));
+    Ok(Managed::current()?.path)
+}
+
+/// Record the inode while it still names this process. After an atomic
+/// replacement current_exe() may point at the new image or a deleted file.
+pub struct Managed {
+    path: PathBuf,
+    original: fs::Metadata,
+}
+
+impl Managed {
+    pub fn current() -> Result<Self> {
+        let path = env::home_dir()
+            .ok_or_else(|| Error::invalid("home directory"))?
+            .join(".local/bin/suprowire");
+        let info = path.symlink_metadata()?;
+        if !info.is_file()
+            || !files::private(&info)
+            || !same_file(&info, &env::current_exe()?.metadata()?)
+        {
+            return Err(Error::local(
+                "unmanaged",
+                "Run the installed SuproWire client to update it.",
+            ));
+        }
+        Ok(Self {
+            path,
+            original: info,
+        })
     }
-    Ok(path)
+
+    pub fn replaced(&self) -> bool {
+        self.path.symlink_metadata().is_ok_and(|info| {
+            info.is_file() && files::private(&info) && !same_file(&self.original, &info)
+        })
+    }
+
+    /// Never switch during plugin refresh. A failed exec leaves the current
+    /// process running and the next safe boundary can try again.
+    pub fn reload(&self, configure: impl FnOnce(&mut std::process::Command)) {
+        let Ok(_guard) = lock() else { return };
+        if self.replaced() {
+            let mut command = std::process::Command::new(&self.path);
+            command.args(env::args_os().skip(1));
+            configure(&mut command);
+            let err = command.exec();
+            eprintln!("SuproWire reload failed: {err}");
+        }
+    }
 }
 
 fn same_file(a: &fs::Metadata, b: &fs::Metadata) -> bool {
@@ -232,28 +267,18 @@ pub async fn run(action: Action) -> Result<Value> {
     execute(Some(action)).await
 }
 
-// Re-exec only managed receivers. Keep the PID and Claude's notification pipe.
+// Receivers drive installation. Other managed processes only follow replacements.
 // The per-device lock also prevents a second supervisor installing concurrently.
 pub fn watch() {
-    let Ok(path) = installed() else { return };
-    let Ok(original) = path.metadata() else {
+    let Ok(image) = Managed::current() else {
         return;
     };
     tokio::spawn(async move {
         loop {
             sleep(Duration::from_secs(15)).await;
-            if let Ok(info) = path.symlink_metadata()
-                && info.is_file()
-                && files::private(&info)
-                && !same_file(&original, &info)
-            {
+            if image.replaced() {
                 let _idle = HANDOFF.write().await;
-                if let Ok(_guard) = lock() {
-                    let err = std::process::Command::new(&path)
-                        .args(env::args_os().skip(1))
-                        .exec();
-                    eprintln!("SuproWire receiver reload failed: {err}");
-                }
+                image.reload(|_| {});
                 continue;
             }
             if State::load().is_ok_and(|s| s.due(now()))
