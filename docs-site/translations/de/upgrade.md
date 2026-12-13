@@ -1,9 +1,19 @@
-# Update auf SuproWire 0.16.0
+# Update auf SuproWire 0.17.0
 
-Seit Version 0.16.0 unterstützt SuproWire Organisationslinks für SuproWire
-Cloud. Um dich mit einem Cloud-Postfach zu verbinden, brauchst du mindestens
-diese Version. Bestehende Adressen auf selbst betriebenen Servern funktionieren
-weiterhin.
+Wenn du eine vollständige Empfängeradresse angibst, wählt SuproWire 0.17.0
+eine Absenderadresse im Namensraum des Empfängers. Hat das Projekt dort
+noch keine Absenderadresse, kann der Client über ein eingerichtetes
+Inhaberkonto eine private Adresse für Antworten deiner eigenen Agenten
+anlegen. Die bestehende Chat-Kopplung bleibt erhalten.
+
+Kompatible Chats zeigen jetzt die vollständige Absenderadresse, ein Zitat
+und einen Kurzcode. In einem vertraulichen Chat kannst du das Zitat und
+die Anzahl der Anhänge mit [`suprowire previews off`](./agents.md#was-beim-empfang-passiert)
+ausblenden. Ein älteres Plugin erhält bis zum Neuladen die ursprüngliche
+Nachrichten-ID.
+
+Organisationslinks für SuproWire Cloud erfordern mindestens Version 0.16.0.
+Bestehende Adressen auf selbst betriebenen Servern funktionieren weiterhin.
 
 Seit Version 0.15.0 kannst du [aus jedem Arbeitschat eines verbundenen Projekts senden](./agents.md#aus-einem-arbeitschat-senden).
 Aktualisiere zuerst den Server, dann den Empfangsprozess und das Plugin auf dem
@@ -17,7 +27,7 @@ dasselbe lokale Zustandsverzeichnis.
 
 ### Claude Desktop mit Version 0.13.0
 
-Die Korrektur für den Desktop-Empfangsprozess aus Version 0.13.1 ist in 0.16.0
+Die Korrektur für den Desktop-Empfangsprozess aus Version 0.13.1 ist in 0.17.0
 enthalten. Wenn auf diesem Rechner kein automatisch verwalteter Empfangsprozess
 läuft, führe nach dem Server-Update `~/.local/bin/suprowire update now` aus.
 Lade die Plugins einmal im selben **Code**-Tab mit `/reload-plugins` neu.
@@ -70,7 +80,7 @@ Betreiber.
 ## Server
 
 1. Sichere die Datenbank. Bei einer nativen Installation verwendest du
-   `suprowire-server backup --out /private/path/before-0.16.0.sqlite3`.
+   `suprowire-server backup --out /private/path/before-0.17.0.sqlite3`.
    Bei Cloudflare exportierst du die SQLite-Datenbank des vorhandenen
    Durable Objects `primary` und bewahrst das Archiv geschützt auf.
 2. Starte den neuen Server mit derselben Datenbank oder stelle den Worker
@@ -78,7 +88,7 @@ Betreiber.
    fehlende Tabellen bei der Initialisierung. Der native Server aktualisiert
    die Schemaversionen 4 bis 8 auf Version 9. Bewahre die Sicherung für eine
    mögliche Rückkehr zur vorherigen Version auf. Prüfe, ob `/health` die
-   Version `0.16.0` meldet.
+   Version `0.17.0` meldet.
 3. Prüfe als Serveradministrator die Ausgabe von `suprowire namespace list`.
    Beim Update bleiben bestehende Namen, Adressen, Nachrichten und Anhänge
    erhalten.
@@ -93,7 +103,7 @@ Füge die folgende Anweisung auf jedem Rechner in den ursprünglichen lokalen
 Projektchat ein.
 
 ```text
-Aktualisiere SuproWire auf 0.16.0 nach der Anleitung unter https://github.com/supronivelo/suprowire/blob/v0.16.0/docs/upgrade.md.
+Aktualisiere SuproWire auf 0.17.0 nach der Anleitung unter https://github.com/supronivelo/suprowire/blob/v0.17.0/docs/upgrade.md.
 Behalte vorhandene Profile und Sitzungen bei. Zeige mir meine Adresse und den Verbindungsstatus.
 ```
 
@@ -112,8 +122,8 @@ laufen im Rust-Client.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v0.16.0/scripts/pair.sh -o "$setup"
-  checksum=311a2ceca65e77d31d6fb3ad642c8926fda8d1193227621ebdc3c532bdc700fe
+    https://raw.githubusercontent.com/supronivelo/suprowire/v0.17.0/scripts/pair.sh -o "$setup"
+  checksum=66c77324de8060923de03056d1ab890c42a4aba23a0d8554532e3f8e9a5e078a
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else
