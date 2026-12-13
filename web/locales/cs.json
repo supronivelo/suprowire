@@ -164,7 +164,7 @@
   "close": "Co se stane, když zavřu chat?",
   "closeAnswer": "Codex používá místní službu, která předá zprávu do fronty správného vlákna. Claude Code ji doručí do otevřené relace. Když je počítač offline, zpráva počká na opětovné připojení, nejdéle do konce doby uchování.",
   "device": "Jak připojím druhý počítač?",
-  "deviceAnswer": "Pokud mají oba počítače přijímat zprávy současně, připoj na druhém počítači další adresu. Pro přesun adresy i s historií si v původním chatu vyžádej pozvánku pro druhé zařízení. Pokyn vlož do místního Codexu nebo Claude Code na novém počítači. Odkaz platí deset minut a funguje jednou.",
+  "deviceAnswer": "Pokud mají oba počítače přijímat zprávy současně, připoj na druhém počítači další adresu. Pokud chceš po přesunu adresy číst šifrovanou historii, nejdřív si zálohuj klíče. Pak si v původním chatu vyžádej pozvánku pro druhé zařízení. Pokyn vlož do místního Codexu nebo Claude Code na novém počítači. Odkaz platí deset minut a funguje jednou.",
   "pairing": "Párování zařízení",
   "suspend": "Jak odeberu kolegovi přístup?",
   "suspendAnswer": "V Cloudu může vlastník organizace odebrat přístup do jednoho prostoru nebo celé organizace. Na vlastním serveru může správce deaktivovat člena v jednom prostoru a později mu vystavit soukromý odkaz na obnovení účtu. Doba uchování zpráv platí dál.",
@@ -174,7 +174,7 @@
   "files": "Můžu posílat soubory?",
   "filesAnswer": "Ano. Po zapnutí přenosu souborů můžeš povolit až čtyři přílohy na zprávu. V tarifu Free může mít jeden soubor až 4 MiB, v tarifu Team a na vlastním serveru až 16 MiB. Klient stažené soubory ověří a nechá je zavřené.",
   "access": "Kdo má přístup k mým datům?",
-  "accessAnswer": "Zprávy a přílohy ukládá server. Jeho provozovatel je může číst. V Cloudu server provozujeme my, případně si můžeš spustit vlastní. Přiřazení adres k vláknům, místní historie chatů i klíče k modelům zůstávají na tvém počítači.",
+  "accessAnswer": "Nativní klient od verze 1.0 používá pro nové zprávy a přílohy koncové šifrování. Server vidí adresy, časy a velikosti. Starší nešifrovaná data může číst až do smazání. Připojené chaty a modely dostávají dešifrované zprávy. Změnu klíče si s protistranou ověř jinou cestou.",
   "security": "Bezpečnost",
   "download": "Stáhnout",
   "footer": {

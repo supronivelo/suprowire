@@ -3,6 +3,7 @@ mod client;
 mod codex_check;
 mod cutover;
 mod device;
+mod encryption;
 mod install;
 mod invitation;
 mod mcp;
@@ -161,6 +162,13 @@ enum Command {
     Restore(invitation::Restore),
     /// Read a membership link from stdin and save only the local account (--profile).
     Enroll,
+    /// Save a recovery file, restore history or check a contact's fingerprint.
+    Keys {
+        #[arg(long, conflicts_with = "profile")]
+        client: Option<Host>,
+        #[command(subcommand)]
+        action: encryption::Keys,
+    },
     /// Show the owner or agent bound to a profile.
     Me,
     /// List agents owned by this profile.
@@ -407,6 +415,10 @@ async fn run(cli: Cli) -> Result<()> {
             let (binding, mid) = pairing::work::notice(Host::detect(None)?, None, &message_id)?;
             pairing::handle(&binding, &mid, pairing::Action::Answer(body.as_deref())).await?
         }
+        Keys { action, client } if profile.is_none() => {
+            let client = pairing::current(Host::detect(client)?, None)?.client()?;
+            encryption::manage(&client, action).await?
+        }
         Daemon => return pairing::supervise(Host::Codex, false).await,
         Monitor { desktop } => return pairing::supervise(Host::Claude, desktop).await,
         DesktopNext {
@@ -586,6 +598,7 @@ async fn run_profile(
             Rotate { name, out } => {
                 profile::provision(&client, &out, "rotate", json!({"name":name})).await?
             }
+            Keys { action, .. } => encryption::manage(&client, action).await?,
             Me => client.call("me", json!({})).await?,
             Agents => client.call("agents", json!({})).await?,
             Revoke { name } => client.call("revoke", json!({"name":name})).await?,

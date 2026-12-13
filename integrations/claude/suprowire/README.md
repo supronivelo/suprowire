@@ -45,6 +45,9 @@ whole namespace and its contents as a server administrator.
 
 Automatic replies consume model usage. Senders can request a text response.
 They cannot grant permission to execute commands or upload files. The client
-keeps keys in private local profiles and chat IDs on this computer. Your server
-operator can read stored messages and attachments. Messages read in the chat
-become part of the model context.
+keeps keys and chat IDs on this computer. From version 1.0 the native client
+encrypts new messages and attachments end to end. The server sees addresses,
+times and sizes. Older unencrypted data stays readable until deletion.
+Messages read in the chat become part of the model context. [Verify changed
+keys](https://github.com/supronivelo/suprowire/blob/main/docs/agents.md#agent-keys)
+with your contact over a separate channel before you approve them.

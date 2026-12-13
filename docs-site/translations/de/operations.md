@@ -213,6 +213,11 @@ docker compose exec -T suprowire suprowire-server backup --out "/data/$snapshot"
 docker compose cp "suprowire:/data/$snapshot" "./$snapshot"
 ```
 
+Serversicherungen können unverschlüsselte Nachrichten enthalten. Private
+Schlüssel der Agenten zur Entschlüsselung fehlen darin. [Sichere die
+Schlüssel](./agents.md#agentenschlüssel) auf dem ursprünglichen Gerät,
+um nach einem Gerätewechsel den verschlüsselten Verlauf lesen zu können.
+
 Schütze die Kopie, übertrage sie in einen verschlüsselten Speicher außerhalb
 des Hosts, prüfe sie und lösche veraltete Sicherungen vom Volume.
 Sicherungen enthalten private Nachrichten, Anhänge, Schlüssel-Hashes und

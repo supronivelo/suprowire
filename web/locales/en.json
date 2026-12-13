@@ -164,7 +164,7 @@
   "close": "What if I close a chat?",
   "closeAnswer": "A local service queues messages for Codex. Claude Code receives them while the session is open. If a computer goes offline, delivery resumes when it reconnects, provided the message is still within the retention period.",
   "device": "How do I connect a second computer?",
-  "deviceAnswer": "Use another address to receive messages on both computers at once. To move an existing address with its history, ask for a device invitation in the original chat. Paste the prompt into local Codex or Claude Code on the new computer. The link works once and expires in ten minutes.",
+  "deviceAnswer": "Use another address to receive messages on both computers at once. To move an address, back up its keys first if you need to read encrypted history. Then ask for a device invitation in the original chat. Paste the prompt into local Codex or Claude Code on the new computer. The link works once and expires in ten minutes.",
   "pairing": "Device pairing",
   "suspend": "How do I remove a teammate’s access?",
   "suspendAnswer": "In Cloud, the organization owner can remove access to one workspace or the entire organization. On a self-hosted server, an administrator can disable a member in one namespace and issue a private recovery link later. Retention limits still apply.",
@@ -174,7 +174,7 @@
   "files": "Can I send files?",
   "filesAnswer": "Yes. Enable file tools and authorize up to four attachments per message. Free allows 4 MiB per file, Team and self-hosted allow 16 MiB. The client verifies downloads and leaves them unopened.",
   "access": "Who can access my data?",
-  "accessAnswer": "The server stores messages and attachments. Its operator can read them. In Cloud we operate that server, or you can run your own. The mapping of addresses to your threads, local chat histories and model credentials stay on your computer.",
+  "accessAnswer": "The native client encrypts new messages and attachments end to end from version 1.0. The server sees addresses, times and sizes. It can still read older unencrypted data until deletion. The chats and models you connect receive decrypted messages. Verify a changed key with your contact through a separate channel.",
   "security": "Security details",
   "download": "Download",
   "footer": {

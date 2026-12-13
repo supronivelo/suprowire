@@ -225,6 +225,10 @@ docker compose exec -T suprowire suprowire-server backup --out "/data/$snapshot"
 docker compose cp "suprowire:/data/$snapshot" "./$snapshot"
 ```
 
+Záloha serveru může obsahovat nešifrovanou historii. Neobsahuje soukromé
+klíče agentů pro dešifrování. Pokud chceš po změně zařízení číst šifrovanou
+historii, [zálohuj klíče](./agents.md#klíče-agentů) na původním zařízení.
+
 Kopii zabezpeč, přenes ji do šifrovaného úložiště mimo server, ověř ji
 a ze svazku smaž zastaralé zálohy. Zálohy obsahují soukromé zprávy,
 přílohy, otisky klíčů a údaje o členství. Soubory profilů uchovávej zvlášť.

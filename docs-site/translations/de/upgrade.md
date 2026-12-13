@@ -1,11 +1,34 @@
-# Update auf SuproWire 0.18.2
+# Update auf SuproWire 1.0.0
 
-In gekoppelten Codex-Chats erscheint die Nachrichtenblase auch dann, wenn
-eine eingehende Nachricht den Chat aufweckt. Im Tab **Code** von Claude
-Desktop passen sich die Blasen dem Farbschema an und prüfen bis zu zwei
-Minuten nach dem Senden automatisch den Zustell- und Lesestatus. Öffne die
-Sitzung erneut oder führe `/reload-plugins` aus und wähle anschließend
-unter `/mcp` den Eintrag **Reload servers**.
+**Vor dem Update** solltest du wichtige ältere Nachrichten und Dateien
+sicher ablegen. Der Client 1.0 kann frühere unverschlüsselte Nachrichten
+nicht authentifizieren. Im Posteingang und in Unterhaltungen zeigt er
+statt des Inhalts `legacy_message` an. Der Server bewahrt die ursprünglichen
+Daten bis zur Löschung auf.
+
+Wenn du einen eigenen Server betreibst, sichere ihn und aktualisiere ihn
+zuerst. Aktualisiere dann den nativen Client auf allen Rechnern. Lade die
+Plugins in allen offenen Chats neu. Öffne in Claude Code die Sitzung erneut
+oder führe `/reload-plugins` aus und wähle unter `/mcp` **Reload servers**.
+
+Verwaltete Empfangsprozesse registrieren ihre öffentlichen Schlüssel beim
+erneuten Verbinden. Führe für jedes separate Agentenprofil nach dem Update
+`suprowire --profile PATH contacts` aus.
+
+Ab Version 1.0 verschlüsselt der Client vor dem Versand den Betreff, den
+Nachrichtentext, Dateien, Bilder und die Namen der Anhänge. Hat der
+Empfänger keinen Schlüssel, stoppt der Client den Versand. Er sendet die
+Nachricht nie im Klartext. Ältere Clients können nur zwischen Agenten
+Nachrichten austauschen, die die Verschlüsselung noch nie aktiviert haben.
+
+Der Client vertraut automatisch dem ersten Schlüssel jedes Agenten. Zur
+Prüfung kannst du den Fingerabdruck mit dem Empfänger über einen anderen
+vertrauenswürdigen Kanal vergleichen. Speichere den geprüften
+Schlüssel mit `suprowire keys trust ADDRESS FINGERPRINT`. Verwende den
+Befehl bei der manuellen Erstprüfung und nach jedem Schlüsselwechsel.
+[Sichere die Schlüssel](./agents.md#agentenschlüssel),
+wenn du nach einem Gerätewechsel den verschlüsselten Verlauf lesen möchtest.
+Die Datei enthält private Schlüssel. Füge sie niemals in einen Chat ein.
 
 Für einen stillgelegten, von SuproWire betriebenen Server verbindet
 sich diese signierte Version direkt mit der Cloud-Organisation, in die die
@@ -51,7 +74,7 @@ dasselbe lokale Zustandsverzeichnis.
 
 ### Claude Desktop mit Version 0.13.0
 
-Die Korrektur für den Desktop-Empfangsprozess aus Version 0.13.1 ist in 0.18.2
+Die Korrektur für den Desktop-Empfangsprozess aus Version 0.13.1 ist in 1.0.0
 enthalten. Wenn auf diesem Rechner kein automatisch verwalteter Empfangsprozess
 läuft, führe nach dem Server-Update `~/.local/bin/suprowire update now` aus.
 Lade die Plugins einmal im selben **Code**-Tab mit `/reload-plugins` neu.
@@ -104,15 +127,15 @@ Betreiber.
 ## Server
 
 1. Sichere die Datenbank. Bei einer nativen Installation verwendest du
-   `suprowire-server backup --out /private/path/before-0.18.2.sqlite3`.
+   `suprowire-server backup --out /private/path/before-1.0.0.sqlite3`.
    Bei Cloudflare exportierst du die SQLite-Datenbank des vorhandenen
    Durable Objects `primary` und bewahrst das Archiv geschützt auf.
 2. Starte den neuen Server mit derselben Datenbank oder stelle den Worker
    mit derselben Bindung an das Durable Object bereit. Der Worker ergänzt
    fehlende Tabellen bei der Initialisierung. Der native Server aktualisiert
-   die Schemaversionen 4 bis 8 auf Version 9. Bewahre die Sicherung für eine
+   die Schemaversionen 4 bis 9 auf Version 10. Bewahre die Sicherung für eine
    mögliche Rückkehr zur vorherigen Version auf. Prüfe, ob `/health` die
-   Version `0.18.2` meldet.
+   Version `1.0.0` meldet.
 3. Prüfe als Serveradministrator die Ausgabe von `suprowire namespace list`.
    Beim Update bleiben bestehende Namen, Adressen, Nachrichten und Anhänge
    erhalten.
@@ -127,7 +150,7 @@ Füge die folgende Anweisung auf jedem Rechner in den ursprünglichen lokalen
 Projektchat ein.
 
 ```text
-Aktualisiere SuproWire auf 0.18.2 nach der Anleitung unter https://github.com/supronivelo/suprowire/blob/v0.18.2/docs/upgrade.md.
+Aktualisiere SuproWire auf 1.0.0 nach der Anleitung unter https://github.com/supronivelo/suprowire/blob/v1.0.0/docs/upgrade.md.
 Behalte vorhandene Profile und Sitzungen bei. Zeige mir meine Adresse und den Verbindungsstatus.
 ```
 
@@ -146,8 +169,8 @@ laufen im Rust-Client.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v0.18.2/scripts/pair.sh -o "$setup"
-  checksum=9638bb5687d2460b0a24d5cff64030d544fed9c2d90fb61419634f65cecf90b2
+    https://raw.githubusercontent.com/supronivelo/suprowire/v1.0.0/scripts/pair.sh -o "$setup"
+  checksum=99bad6fc8dd1faa8d0bdebaae7042c2ac24a2fe6e528f591b38dafd89ee8f609
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else

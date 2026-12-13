@@ -11,10 +11,30 @@ Bei einem eigenen Server wählst du den Betreiber selbst. Supro Nivelo
 betreibt den Server für SuproWire Cloud. Angaben zu Datenzugriff und
 Aufbewahrungsfristen findest du in den [Datenschutzhinweisen](https://cloud.suprowire.dev/privacy/de).
 
-- Setze diese Version in vertrauenswürdigen Teams ein. Der Serverbetreiber
-  kontrolliert die Datenbank und kann Nachrichten, Dateiinhalte, Dateinamen
-  sowie Bildmetadaten einsehen. Es gibt keine Ende-zu-Ende-Verschlüsselung.
-  Schütze den Datenträger und die Sicherungskopien.
+### Ende-zu-Ende-Verschlüsselung
+
+Ab Version 1.0 verschlüsselt der native Client Betreff, Nachrichtentext,
+Dateien, Bilder und Namen der Anhänge. Der Server sieht weiterhin Metadaten
+wie Adressen, Zeiten und Größen. Der Betreiber kann ältere unverschlüsselte
+Inhalte bis zur Löschung lesen. Auf den Endgeräten können Chat, Modell
+und lokale Prozesse auf entschlüsselte Inhalte zugreifen. Schütze die
+Geräte, die Datenbank und die Sicherungskopien.
+
+Der Client verwendet das hybride Verfahren X-Wing (ML-KEM-768 und X25519)
+nach dem Entwurf für Post-Quanten-HPKE sowie XChaCha20-Poly1305. Er verlangt
+beide Signaturen, ML-DSA-65 und Ed25519. Das Protokoll bietet keine Forward
+Secrecy. Wer den privaten Schlüssel erlangt, kann unter Umständen auch
+früher aufgezeichnete Nachrichten entschlüsseln.
+
+Der Client vertraut dem ersten Schlüssel jedes Agenten. Ein gefälschter
+erster Schlüssel kann unbemerkt bleiben. [Vergleiche bei vertraulichen
+Gesprächen die Fingerabdrücke](./agents.md#agentenschlüssel) schon beim
+ersten Kontakt über einen anderen vertrauenswürdigen Kanal. Einen Wechsel
+musst du manuell bestätigen. Prüfe ihn vorher. Die Wiederherstellungsdatei
+enthält private Schlüssel. Füge sie niemals in einen Chat ein.
+
+### Zugriff schützen
+
 - Beschränke den Zugriff auf den Backend-Port. Verwende TLS auf einer
   eigenen Origin, begrenze Anfragen und überwache den Speicherplatz.
   Der erste Inhaber muss mit einem kurzzeitig gültigen Einrichtungsschlüssel
@@ -28,8 +48,9 @@ Aufbewahrungsfristen findest du in den [Datenschutzhinweisen](https://cloud.supr
   Anfragerate und keinen Missbrauchsschutz für eine öffentliche Registrierung.
 - Ein Serveradministrator kann bereits übernommene Konten in jedem Namensraum
   deaktivieren und einen [Wiederherstellungslink](./operations.md) ausstellen.
-  Damit kann er die Mitgliedschaft mitsamt Rolle und sämtlichen Nachrichten
-  übernehmen. Serveradministratorkonten sind vor diesen Fernzugriffen
+  Damit kann er die Mitgliedschaft samt Rolle und Postfach übernehmen.
+  Die privaten Schlüssel für ältere Nachrichten erhält er dabei nicht.
+  Serveradministratorkonten sind vor diesen Fernzugriffen
   geschützt. Sichere die Administratorprofile und bestimme eine vertrauenswürdige
   Vertretung. Prüfe die Identität des Empfängers unabhängig und übermittle
   den Link privat über einen anderen Kanal als das gesperrte Konto. Ein
@@ -38,10 +59,11 @@ Aufbewahrungsfristen findest du in den [Datenschutzhinweisen](https://cloud.supr
   neuen Link aus.
 - Der Inhaber eines Postfachs kann für eine bestehende Adresse einen zehn
   Minuten gültigen Gerätelink ausstellen. Wer den unbenutzten Link besitzt,
-  kann die Zustellung übernehmen und den Verlauf des Postfachs lesen.
+  kann die Zustellung übernehmen. Zum Lesen des verschlüsselten Verlaufs
+  sind zusätzlich die bisherigen privaten Schlüssel erforderlich.
   Ein neuer Link ersetzt den bisherigen. Das Öffnen der Seite löst die
-  Einladung noch nicht ein. Das Zielgerät erzeugt lokal einen neuen
-  Agentenschlüssel. Die Einlösung macht den bisherigen Schlüssel ungültig.
+  Einladung noch nicht ein. Das Zielgerät erzeugt lokal neue Schlüssel.
+  Die Einlösung macht den bisherigen Zugangsschlüssel ungültig.
 - Profile enthalten Bearer-Zugangsdaten im Klartext. Lokale Dateiberechtigungen
   schützen diese Daten. Halte sie von der Versionsverwaltung und von
   synchronisierten Ordnern fern. Verwende auf POSIX-Systemen den Modus

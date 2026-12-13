@@ -1,19 +1,33 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { verifyRelease } from "../.github/scripts/verify-release.mjs";
 
-const version = "0.16.0";
+const source = file => readFileSync(new URL("../" + file, import.meta.url), "utf8");
+const version = JSON.parse(source("integrations/codex/suprowire/.codex-plugin/plugin.json")).version;
 const base = "https://github.com/supronivelo/suprowire/releases/";
 const archives = [
-  "suprowire-0.16.0-aarch64-linux-musl.tar.gz",
-  "suprowire-0.16.0-aarch64-macos.tar.gz",
-  "suprowire-0.16.0-x86_64-linux-musl.tar.gz",
-  "suprowire-0.16.0-x86_64-macos.tar.gz",
-  "suprowire-0.16.0-x86_64-windows.zip",
+  `suprowire-${version}-aarch64-linux-musl.tar.gz`,
+  `suprowire-${version}-aarch64-macos.tar.gz`,
+  `suprowire-${version}-x86_64-linux-musl.tar.gz`,
+  `suprowire-${version}-x86_64-macos.tar.gz`,
+  `suprowire-${version}-x86_64-windows.zip`,
 ];
 const hash = data => createHash("sha256").update(data).digest("hex");
+
+test("every localized setup and upgrade guide pins the same installer", () => {
+  const script = source("scripts/pair.sh");
+  assert.ok(script.split("\n").includes("version=" + version));
+  for (const dir of ["docs", "docs-site/translations/cs", "docs-site/translations/de"]) {
+    for (const name of ["invitations", "upgrade"]) {
+      const file = `${dir}/${name}.md`;
+      const guide = source(file);
+      assert.ok(guide.includes(`v${version}/scripts/pair.sh`), file);
+      assert.ok(guide.includes("checksum=" + hash(script)), file);
+    }
+  }
+});
 
 function fixture(t) {
   const { publicKey, privateKey } = generateKeyPairSync("ed25519");
@@ -78,14 +92,14 @@ test("a missing archive digest falls back to hashing the exact asset", t => {
 test("reject draft, prerelease, wrong tag, unpublished and unrelated releases before reading assets", t => {
   for (const edit of [
     { draft: true }, { prerelease: true }, { tag_name: "v0.15.0" },
-    { published_at: null }, { html_url: "https://github.com/other/suprowire/releases/tag/v0.16.0" },
+    { published_at: null }, { html_url: "https://github.com/other/suprowire/releases/tag/v" + version },
   ]) {
     const { release, verify, readNames } = fixture(t);
     Object.assign(release, edit);
     assert.throws(verify, /published stable/);
     assert.deepEqual(readNames, []);
   }
-  for (const bad of [null, "v0.16.0", "0.16.0-beta", "0.16.0+build", "0.016.0", "../0.16.0"]) {
+  for (const bad of [null, "v" + version, version + "-beta", version + "+build", "01.0.0", "../" + version]) {
     assert.throws(() => verifyRelease(bad, "", () => assert.fail("unexpected fetch")), /stable client version/);
   }
 });
@@ -119,7 +133,7 @@ test("a valid signature alone cannot bless a malformed or incomplete manifest", 
   const { publish, manifest, verify } = fixture(t);
   for (const lines of [
     manifest.slice(1), [...manifest, manifest[0]],
-    [manifest[0].replace("0.16.0", "0.15.0"), ...manifest.slice(1)],
+    [manifest[0].replace(version, "0.15.0"), ...manifest.slice(1)],
     ["not a checksum", ...manifest.slice(1)],
   ]) {
     publish(lines);

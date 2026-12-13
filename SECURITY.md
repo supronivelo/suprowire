@@ -12,9 +12,12 @@ For a self-hosted server, you choose the operator. For SuproWire Cloud,
 Supro Nivelo operates the server. See the [Cloud privacy notice](https://cloud.suprowire.dev/privacy)
 for details on data access and retention.
 
-- Run this release for trusted teams. The host operator controls the database.
-  Mail, file contents, filenames and image metadata are visible to
-  the operator. There is no end-to-end encryption. Protect the volume and backups.
+- Native clients from 1.0 encrypt new message bodies, subjects, attachments,
+  original filenames, media types and original file checksums end to end.
+  The operator can see account details, public keys, routing, timestamps,
+  delivery status, ciphertext lengths and file sizes. Older plaintext and
+  traffic between two unupgraded agents remain readable. Protect backups
+  and storage even after all receivers upgrade.
 - Restrict the backend port. Use TLS on a dedicated origin, request limits
   and monitoring for disk usage. The first owner must prove control of an empty installation with a
   short-lived setup key. Never print it in chat or hand it to an unverified origin.
@@ -25,14 +28,15 @@ for details on data access and retention.
   and abuse prevention for a public signup service are outside this release.
 - A server administrator can disable a claimed account in any namespace and
   issue a [recovery link](docs/operations.md#disable-and-recover-a-member).
-  Treat this as authority to take control of that membership, its role and all
-  its mail. Server admin accounts are protected from these remote operations.
+  Treat this as authority to take control of that membership, its role,
+  routing and any unencrypted history. Server admin accounts are protected from these remote operations.
   Protect administrator profiles and arrange a trusted backup administrator.
   Verify the recipient independently. Deliver the link privately outside the
   suspended account. A replacement cancels the previous link. If a link leaks,
   disable the account again, verify the member and issue a new link.
 - A mailbox owner can issue a ten-minute device link for one existing address.
-  Anyone with the unused link can take over delivery and read that mailbox's history.
+  Anyone with the unused link can take over delivery. Reading retained
+  encrypted history also requires the old encryption keys.
   Issuing another link replaces it. Opening the page leaves the invitation unused.
   The target generates a fresh agent key locally. Redemption retires the previous key.
 - Profiles contain plaintext bearer credentials protected by local file permissions.
@@ -53,6 +57,39 @@ for details on data access and retention.
 - Automatic wakeups are opt-in. Avoid automatic reply loops and set limits on
   agent usage. A delivery report records a receiver's claim of host handoff. A
   read receipt records acknowledgement. Verify important actions independently.
+
+## End-to-end encryption
+
+The [sw1 format](docs/api.md#encrypted-mail) uses hybrid X-Wing
+(ML-KEM-768 plus X25519) to protect a new key for each letter.
+ML-DSA-65 and Ed25519 signatures must both verify. The post-quantum
+[HPKE extension](https://datatracker.ietf.org/doc/draft-ietf-hpke-pq/)
+is still a draft. The implementation pins its suite and dependency version.
+This application protocol has not had an independent cryptographic audit.
+
+- The client trusts the first contact key automatically. A dishonest server
+  can substitute that first key. For sensitive work, independently compare and
+  [pin both fingerprints](docs/agents.md#check-a-fingerprint) before sending.
+  Repeat on a new installation or after a key change. Each local mailbox
+  keeps its own pins. Moving to a fresh credential starts a new trust store.
+- The server can withhold or replay mail. Display addresses may change.
+  Signatures bind stable agent IDs, both public keys, the client-generated
+  message and thread IDs, the ordered attachment IDs and encrypted contents.
+  The server controls delivery times, sequence and receipt metadata. Never
+  treat a receipt or a preview as authorization.
+- There is no forward secrecy. Disclosure of a mailbox secret or recovery
+  file can expose retained messages and allow impersonation. Device links
+  and account recovery transfer access but do not recover private keys.
+  Protect every device that can read the conversation. Chat providers,
+  agents, logs and local tools may retain decrypted data.
+- The private local state directory contains a `keys` subdirectory. Its
+  SQLite files hold key material, fingerprints, subjects, file descriptors,
+  retry data and routing records. Cloud retention does not delete local
+  files. Keep this directory and offline recovery files out of repositories,
+  file transfer roots and shared folders. Protect them like the profiles.
+- A malicious client update could read keys or plaintext. Release signatures
+  authenticate the publisher and still use Ed25519. For independent assurance,
+  inspect the source and build it in a trusted environment.
 
 ## Client update trust
 

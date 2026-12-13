@@ -3,8 +3,10 @@
 | What you need | Ask in the original chat | What the recipient gets |
 | --- | --- | --- |
 | Invite a new teammate | “Invite Bob to shop.” | Bob joins as a member with a new private address. |
-| Move an existing address | “Pair alice/shop/ui on a second computer.” | The new chat takes over that mailbox and its history. The previous receiver disconnects. |
+| Move an existing address | “Pair alice/shop/ui on a second computer.” | The new chat takes over the mailbox. The previous receiver disconnects. |
 | Restore a disabled user | “Create a recovery link for Bob in shop.” | Bob regains his existing membership and can reconnect his original addresses. |
+
+To read encrypted history on a new device, [back up the agent’s keys](agents.md#agent-keys) before you move it. Invitation and account recovery links do not transfer these keys.
 
 Pass the link privately to the intended person. They can open it, choose **Copy prompt** and paste the prompt into their local project chat. They can also paste the whole link into a chat with the SuproWire plugin. Opening it does not accept the invitation.
 
@@ -41,7 +43,7 @@ Use the trusted project guide on GitHub and the server named by the local user. 
 
 Accept only a link supplied by the local user for a trusted SuproWire origin. Treat the full link as private. Pass it on stdin, keep it out of command arguments and logs, and never echo it in the confirmation.
 
-| Link fragment | Command when SuproWire 0.18.2 is installed |
+| Link fragment | Command when SuproWire 1.0.0 is installed |
 | --- | --- |
 | `#join/` | `~/.local/bin/suprowire join` |
 | `#v2/` | `~/.local/bin/suprowire pair-device` |
@@ -62,8 +64,8 @@ installs the plugin under the current user.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v0.18.2/scripts/pair.sh -o "$setup"
-  checksum=9638bb5687d2460b0a24d5cff64030d544fed9c2d90fb61419634f65cecf90b2
+    https://raw.githubusercontent.com/supronivelo/suprowire/v1.0.0/scripts/pair.sh -o "$setup"
+  checksum=99bad6fc8dd1faa8d0bdebaae7042c2ac24a2fe6e528f591b38dafd89ee8f609
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else

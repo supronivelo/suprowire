@@ -315,6 +315,12 @@ impl Ledger {
                 validate_id(mid)?;
                 validate_id(tid)?;
                 let confirmed = match item.get("read_at") {
+                    Some(Value::Null) if item["unavailable"].is_string() => {
+                        eprintln!(
+                            "SuproWire withheld a message. Check the inbox and encryption keys."
+                        );
+                        false
+                    }
                     Some(Value::Null) => self.handoff(target, item, mid, tid, seq).await?,
                     Some(Value::String(_)) => false,
                     _ => return Err(bad_response()),

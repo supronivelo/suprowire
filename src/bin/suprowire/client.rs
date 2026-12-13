@@ -1,5 +1,5 @@
 //! One local identity and one pinned endpoint. Neither transport follows redirects.
-use crate::cutover;
+use crate::{cutover, encryption};
 use futures_util::{SinkExt, StreamExt};
 use http_body_util::{BodyExt, Full};
 use hyper::{
@@ -133,6 +133,17 @@ impl Client {
     }
 
     pub async fn call(&self, action: &str, args: Value) -> Result<Value> {
+        match action {
+            "suprowire_send" | "suprowire_reply" => encryption::send(self, action, args).await,
+            "suprowire_inbox" | "suprowire_thread" => encryption::page(self, action, args).await,
+            "suprowire_identity" => encryption::identity(self, args).await,
+            "suprowire_upload_image" => encryption::upload_image(self, args).await,
+            "suprowire_get_image" => encryption::image(self, args).await,
+            _ => self.raw_call(action, args).await,
+        }
+    }
+
+    pub async fn raw_call(&self, action: &str, args: Value) -> Result<Value> {
         if suprowire::realtime(action)
             && let Some(data) = timeout(Duration::from_secs(45), self.exchange(action, &args))
                 .await
@@ -151,6 +162,9 @@ impl Client {
     }
 
     pub async fn upload_file(&self, meta: &attachment::Upload, bytes: Vec<u8>) -> Result<Value> {
+        encryption::upload(self, meta, attachment::BINARY, bytes).await
+    }
+    pub async fn raw_upload(&self, meta: &attachment::Upload, bytes: Vec<u8>) -> Result<Value> {
         let header = attachment::encode(meta)?;
         timeout(TRANSFER_TIMEOUT, async {
             let res = self
@@ -163,6 +177,9 @@ impl Client {
     }
 
     pub async fn get_file(&self, id: &str) -> Result<(Value, Vec<u8>)> {
+        encryption::download(self, id).await
+    }
+    pub async fn raw_download(&self, id: &str) -> Result<(Value, Vec<u8>)> {
         if !canonical_id(id) {
             return Err(Error::invalid("attachment_id"));
         }
@@ -192,7 +209,7 @@ impl Client {
                 .filter(|n| *n <= attachment::MAX_BYTES as u64)
                 .ok_or_else(bad_response)? as usize;
             let bytes = read_bounded(res, size).await?;
-            if bytes.len() != size {
+            if bytes.len() != size || info["sha256"] != suprowire::sha256(&bytes) {
                 return Err(bad_response());
             }
             Ok((info, bytes))
@@ -371,6 +388,8 @@ fn rejection(status: u16, error: &Value) -> Error {
         })
         .unwrap_or("request_failed");
     let detail = match code {
+        "key_changed" => "Mailbox encryption keys changed. Restore the recovery file or verify the new mailbox before sending.".to_owned(),
+        "encryption_required" => "Upgrade both SuproWire clients to send encrypted mail.".to_owned(),
         "ambiguous_recipient" => {
             "Several contacts match. Check contacts and ask which address to use.".to_owned()
         }

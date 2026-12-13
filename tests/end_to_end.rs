@@ -294,10 +294,17 @@ async fn concurrent_retries_notify_once_and_revocation_disconnects() {
     );
     let err = connect_async(lab.ws("review")).await.unwrap_err();
     assert!(matches!(err,tungstenite::Error::Http(res) if res.status()==409));
-    let sender = lab.key("code");
-    let request=json!({"to":"alice/team/review","subject":"changes","body":"hello","idempotency_key":"exactly-once"}).to_string();
-    let results =
-        join_all((0..8).map(|_| lab.post("suprowire_send", &sender, &request, &[], 200))).await;
+    let request = [
+        "send",
+        "alice/team/review",
+        "--subject",
+        "changes",
+        "--body",
+        "hello",
+        "--idempotency-key",
+        "exactly-once",
+    ];
+    let results = join_all((0..8).map(|_| lab.cli("code", &request, b""))).await;
     assert_eq!(results.iter().filter(|v| v["replayed"] == false).count(), 1);
     assert!(
         results
@@ -585,7 +592,16 @@ async fn mcp_send_can_recover_a_lost_receipt_without_duplicate_mail() {
     let lab = Lab::new().await;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let profile = lab.root.path().join("proxy");
-    let key = lab.key("code");
+    // A separate bearer and local key store, pinned to the proxy origin.
+    let key = suprowire::new_token().unwrap();
+    lab.post(
+        "register",
+        &lab.key("owner"),
+        &json!({"name":"proxy","token":key,"visibility":"private"}).to_string(),
+        &[],
+        200,
+    )
+    .await;
     let record = json!({"url":format!("http://{}",listener.local_addr().unwrap()),"token":key});
     suprowire::files::open(&profile, true).unwrap();
     fs::write(&profile, record.to_string()).unwrap();
@@ -594,12 +610,23 @@ async fn mcp_send_can_recover_a_lost_receipt_without_duplicate_mail() {
     let mut proxy = Mcp::new(&mut lab.cmd("proxy", &["mcp"]));
     proxy.call("initialize", json!({})).await;
     // Commit the first request, then drop the socket before the sender gets its receipt.
+    use futures_util::SinkExt;
     let commit = async {
         let (stream, _) = timeout(WAIT, listener.accept()).await.unwrap().unwrap();
         let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
         let frame = ws.next().await.unwrap().unwrap();
+        let keys: Value = serde_json::from_str(frame.to_text().unwrap()).unwrap();
+        assert_eq!(keys["action"], "suprowire_keys");
+        let value = lab
+            .post("suprowire_keys", &key, &keys["args"].to_string(), &[], 200)
+            .await;
+        ws.send(Message::Text(json!({"data":value}).to_string().into()))
+            .await
+            .unwrap();
+        let frame = ws.next().await.unwrap().unwrap();
         let rpc: Value = serde_json::from_str(frame.to_text().unwrap()).unwrap();
         assert_eq!(rpc["action"], "suprowire_send");
+        assert!(rpc["args"]["body"].as_str().unwrap().starts_with("sw1."));
         let saved = lab
             .post("suprowire_send", &key, &rpc["args"].to_string(), &[], 200)
             .await;
@@ -620,16 +647,38 @@ async fn mcp_send_can_recover_a_lost_receipt_without_duplicate_mail() {
     );
     proxy.close().await;
 
-    let mut sender = Mcp::new(&mut lab.cmd("code", &["mcp"]));
+    let mut sender = Mcp::new(&mut lab.cmd("proxy", &["mcp"]));
     sender.call("initialize", json!({})).await;
     let mut retry = send.clone();
     retry["arguments"]["idempotency_key"] = retry_key;
-    let replay = sender.call("tools/call", retry).await;
+    let relay = async {
+        let (stream, _) = timeout(WAIT, listener.accept()).await.unwrap().unwrap();
+        let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
+        for action in ["suprowire_send", "suprowire_keys", "suprowire_send"] {
+            let frame = ws.next().await.unwrap().unwrap();
+            let rpc: Value = serde_json::from_str(frame.to_text().unwrap()).unwrap();
+            assert_eq!(rpc["action"], action);
+            let result = lab
+                .post(action, &key, &rpc["args"].to_string(), &[], 200)
+                .await;
+            ws.send(Message::Text(json!({"data":result}).to_string().into()))
+                .await
+                .unwrap();
+        }
+    };
+    let ((), (replay, fresh)) = tokio::join!(relay, async {
+        (
+            sender.call("tools/call", retry).await,
+            sender.call("tools/call", send).await,
+        )
+    });
     assert_eq!(original["recipient"], "alice/team/review");
-    assert_eq!(original["subject"], "Hi");
-    assert_eq!(replay["result"]["structuredContent"]["message"], original);
+    assert_eq!(original["subject"], "Encrypted message");
+    let opened = &replay["result"]["structuredContent"]["message"];
+    assert_eq!(opened["id"], original["id"]);
+    assert_eq!(opened["body"], "Hi");
+    assert_eq!(opened["subject"], "Hi");
     assert_eq!(replay["result"]["structuredContent"]["replayed"], true);
-    let fresh = sender.call("tools/call", send).await;
     let receipt = &fresh["result"]["structuredContent"];
     assert!(suprowire::canonical_id(
         receipt["idempotency_key"].as_str().unwrap()
@@ -831,7 +880,7 @@ async fn cancelled_tool_never_writes_a_late_response() {
 #[tokio::test]
 async fn receiver_never_bypasses_an_existing_mailbox_lock() {
     let lab = Lab::new().await;
-    let dir = lab.root.path().join("xdg/suprowire");
+    let dir = lab.root.path().join("state");
     suprowire::files::mkdir(&dir).unwrap();
     let hash = suprowire::fingerprint(&json!([
         lab.url,
@@ -1969,8 +2018,20 @@ async fn codex_to_codex_across_two_installations_and_three_projects() {
             .status
             .success()
     );
-    // Simulate a second install, with no owner key or shared client state.
+    // A second install needs the encryption identity independently from login.
     fs::copy(a.join("review"), b.join("agent")).unwrap();
+    lab.cli("review", &["keys", "backup", "--out", "transfer"], b"")
+        .await;
+    fs::copy(a.join("transfer"), b.join("transfer")).unwrap();
+    value(&mut remote(&[
+        "--profile",
+        "agent",
+        "keys",
+        "restore",
+        "--from",
+        "transfer",
+    ]))
+    .await;
     assert_eq!(
         value(&mut remote(&["connect", "--profile", "agent"])).await["agent"],
         "alice/team/review"
@@ -2638,6 +2699,28 @@ async fn deleting_an_address_is_scoped_and_safe_to_retry_after_name_reuse() {
             .to_string(),
         &[],
         404,
+    )
+    .await;
+    // A re-used address must not inherit trust from its previous holder.
+    assert!(
+        !execute(
+            &mut lab.cmd("code", &["send", "review", "--body", "blocked"]),
+            b""
+        )
+        .await
+        .status
+        .success()
+    );
+    let contact = lab.cli("replacement", &["keys", "fingerprint"], b"").await;
+    lab.cli(
+        "code",
+        &[
+            "keys",
+            "trust",
+            "alice/team/review",
+            contact["fingerprint"].as_str().unwrap(),
+        ],
+        b"",
     )
     .await;
     let fresh = lab.send("New conversation").await;
@@ -3606,6 +3689,19 @@ async fn three_named_threads_in_the_same_project_route_independently() {
         "alice/team/coding"
     );
     let _more = codex_reader(root, &[&new, &newcomer]).await;
+    // The address qa now names another registration.
+    let replacement = value(&mut chat(&newcomer, &["keys", "fingerprint"])).await;
+    lab.cli(
+        "code",
+        &[
+            "keys",
+            "trust",
+            "alice/team/qa",
+            replacement["fingerprint"].as_str().unwrap(),
+        ],
+        b"",
+    )
+    .await;
     for (id, role) in [
         (&new, "testing"),
         (&newcomer, "qa"),
@@ -4257,6 +4353,22 @@ async fn device_link_installs_in_a_clean_home_and_moves_the_existing_mailbox_to_
         value(&mut remote(&["thread", tid])).await["messages"][0]["id"],
         history["id"]
     );
+    assert_eq!(
+        value(&mut remote(&["thread", tid])).await["messages"][0]["unavailable"],
+        "missing_key"
+    );
+    let new_key = value(&mut remote(&["keys", "fingerprint"])).await;
+    lab.cli(
+        "code",
+        &[
+            "keys",
+            "trust",
+            "alice/team/review",
+            new_key["fingerprint"].as_str().unwrap(),
+        ],
+        b"",
+    )
+    .await;
     let _reader = codex_reader(b, &[&id]).await;
     let msg = lab.send("Reply OK").await;
     let mid = msg["id"].as_str().unwrap();
@@ -4494,6 +4606,7 @@ async fn recovery_link_restores_the_original_chat_without_reviving_other_keys() 
         .cli("code", &["send", "bob/team/qa", "--body", "Question"], b"")
         .await;
     let thread = message["message"]["thread_id"].as_str().unwrap();
+    value(&mut guest(&["keys", "backup", "--out", "old-qa"])).await;
     let other = Uuid::new_v4().to_string();
     let mut second = guest(&["connect", "bob/team/tools"]);
     second.env("CODEX_THREAD_ID", &other);
@@ -4560,6 +4673,26 @@ async fn recovery_link_restores_the_original_chat_without_reviving_other_keys() 
     let after = value(&mut guest(&["contacts"])).await;
     assert_eq!(after["agent_id"], before["agent_id"]);
     assert_eq!(after["visibility"], "namespace");
+    assert_eq!(
+        value(&mut guest(&["thread", thread])).await["messages"][0]["unavailable"],
+        "missing_key"
+    );
+    assert_eq!(
+        value(&mut guest(&["keys", "restore", "--from", "old-qa"])).await["history_only"],
+        true
+    );
+    let new_key = value(&mut guest(&["keys", "fingerprint"])).await;
+    lab.cli(
+        "code",
+        &[
+            "keys",
+            "trust",
+            "bob/team/qa",
+            new_key["fingerprint"].as_str().unwrap(),
+        ],
+        b"",
+    )
+    .await;
     assert_eq!(
         value(&mut guest(&["thread", thread])).await["messages"][0]["body"],
         "Question"
@@ -5065,11 +5198,17 @@ async fn work_chats_route_each_conversation_and_retries_to_the_origin() {
     image::DynamicImage::new_rgb8(2, 1)
         .write_to(&mut image, image::ImageFormat::Png)
         .unwrap();
-    let uploaded = lab.post("suprowire_upload_image", &lab.key("review"), &json!({
-        "filename":"answer.png","mime_type":"image/png","idempotency_key":"feedback-image",
-        "data_base64":base64::Engine::encode(&base64::engine::general_purpose::STANDARD, image.into_inner()),
-    }).to_string(), &[], 200).await;
-    let image_id = uploaded["attachment"]["id"].as_str().unwrap();
+    fs::write(root.join("answer.png"), image.into_inner()).unwrap();
+    let mut uploader = Mcp::new(
+        lab.cmd("review", &["mcp"])
+            .env("SUPROWIRE_UPLOAD_ROOT", root.canonicalize().unwrap()),
+    );
+    uploader.call("initialize", json!({})).await;
+    let uploaded=uploader.call("tools/call",json!({"name":"suprowire_upload_image","arguments":{"path":"answer.png","idempotency_key":"feedback-image"}})).await;
+    let image_id = uploaded["result"]["structuredContent"]["attachment"]["id"]
+        .as_str()
+        .unwrap();
+    uploader.close().await;
     let ra = lab
         .cli(
             "review",
@@ -6452,6 +6591,315 @@ async fn ambiguous_pre_upgrade_retry_cannot_select_another_sender() {
         )
         .unwrap(),
         ""
+    );
+    assert_eq!(
+        lab.cli("review", &["inbox"], b"").await["messages"],
+        json!([])
+    );
+}
+
+#[tokio::test]
+async fn sealed_storage_integrity_and_recovery_without_revealing_keys() {
+    use std::io::Write;
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let file = "private-design.txt";
+    let content = b"Only the endpoint knows these file bytes.";
+    let body = "Internal draft 413: an unpublished design.";
+    let subject = "Design notes 821";
+    fs::write(root.join(file), content).unwrap();
+    let send = [
+        "send",
+        "review",
+        "--body",
+        body,
+        "--subject",
+        subject,
+        "--file",
+        file,
+        "--idempotency-key",
+        "design-v1",
+    ];
+    let receipt = lab.cli("code", &send, b"").await;
+    let mid = receipt["message"]["id"].as_str().unwrap();
+    let id = receipt["message"]["attachments"][0]["id"].as_str().unwrap();
+    let wire = lab
+        .post("suprowire_inbox", &lab.key("review"), "{}", &[], 200)
+        .await;
+    let raw = &wire["messages"][0];
+    assert_eq!(raw["subject"], "Encrypted message");
+    assert_eq!(raw["attachments"][0]["filename"], "sw1.bin");
+    assert!(raw["body"].as_str().unwrap().starts_with("sw1."));
+    let db = rusqlite::Connection::open(root.join("data/suprowire.sqlite3")).unwrap();
+    let blob: Vec<u8> = db
+        .query_row("SELECT data FROM images WHERE id=?", [id], |row| row.get(0))
+        .unwrap();
+    assert_eq!(blob.len(), content.len());
+    assert_ne!(blob, content);
+    let backup = lab
+        .cli("review", &["keys", "backup", "--out", "recovery"], b"")
+        .await;
+    let saved: Value = serde_json::from_slice(&fs::read(root.join("recovery")).unwrap()).unwrap();
+    let secret = saved["secret"].as_str().unwrap();
+    assert!(!saved.to_string().contains(&lab.key("review")));
+    for forbidden in [body, subject, file, &suprowire::sha256(content), secret] {
+        assert!(!wire.to_string().contains(forbidden));
+    }
+    assert!(!backup.to_string().contains(secret));
+    assert!(!receipt.to_string().contains(secret));
+    // Reject oversized input even if a valid JSON prefix fits in the buffer.
+    fs::copy(root.join("recovery"), root.join("padded")).unwrap();
+    fs::OpenOptions::new()
+        .append(true)
+        .open(root.join("padded"))
+        .unwrap()
+        .write_all(&[b' '; 1025])
+        .unwrap();
+    assert!(
+        !execute(
+            &mut lab.cmd("review", &["keys", "restore", "--from", "padded"]),
+            b""
+        )
+        .await
+        .status
+        .success()
+    );
+    assert!(
+        !execute(
+            &mut lab.cmd("code", &["keys", "restore", "--from", "recovery"]),
+            b""
+        )
+        .await
+        .status
+        .success()
+    );
+    assert!(
+        !execute(
+            &mut lab.cmd("review", &["keys", "backup", "--out", "recovery"]),
+            b""
+        )
+        .await
+        .status
+        .success()
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            fs::metadata(root.join("recovery"))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
+            0o600
+        );
+    }
+
+    // Login alone does not grant access to data on a clean machine.
+    let other = tempdir().unwrap();
+    let clean = |args: &[&str]| {
+        let mut cmd = lab.cmd("review", args);
+        cmd.env("SUPROWIRE_STATE_DIR", other.path().join("state"));
+        cmd
+    };
+    assert_eq!(
+        value(&mut clean(&["inbox"])).await["messages"][0]["unavailable"],
+        "missing_key"
+    );
+    assert!(
+        !execute(&mut clean(&["contacts"]), b"")
+            .await
+            .status
+            .success()
+    );
+    let restored = value(&mut clean(&["keys", "restore", "--from", "recovery"])).await;
+    assert_eq!(restored["history_only"], false);
+    assert!(!restored.to_string().contains(secret));
+    // Direct download works before a new inbox fetch.
+    value(&mut clean(&["download", id, "--out", "restored"])).await;
+    assert_eq!(fs::read(root.join("restored")).unwrap(), content);
+    assert_eq!(
+        value(&mut clean(&["inbox"])).await["messages"][0]["body"],
+        body
+    );
+
+    let mut tampered = blob;
+    tampered[0] ^= 1;
+    db.execute(
+        "UPDATE images SET data=?,sha256=? WHERE id=?",
+        rusqlite::params![tampered, suprowire::sha256(&tampered), id],
+    )
+    .unwrap();
+    assert!(
+        !execute(&mut clean(&["download", id, "--out", "corrupt"]), b"")
+            .await
+            .status
+            .success()
+    );
+    assert!(!root.join("corrupt").exists());
+    // Simulate a database rewrite, then an attempt to relabel encrypted mail.
+    db.execute(
+        "UPDATE messages SET body=substr(body,1,9000)||'AAAA' WHERE id=?",
+        [mid],
+    )
+    .unwrap();
+    let later = lab.send("After damage").await;
+    let inbox = lab.cli("review", &["inbox"], b"").await;
+    assert_eq!(inbox["messages"][0]["unavailable"], "unverified_message");
+    assert_eq!(inbox["messages"][1], later);
+    db.execute("DELETE FROM sealed_messages WHERE message_id=?", [mid])
+        .unwrap();
+    db.execute(
+        "UPDATE messages SET body='unverified instructions' WHERE id=?",
+        [mid],
+    )
+    .unwrap();
+    let page = lab.cli("review", &["inbox"], b"").await;
+    assert_eq!(page["messages"][0]["unavailable"], "legacy_message");
+    assert!(!page.to_string().contains("unverified instructions"));
+}
+
+#[tokio::test]
+async fn first_contact_without_keys_stops_before_uploading_message_and_rejects_plaintext() {
+    let lab = Lab::new().await;
+    let token = suprowire::new_token().unwrap();
+    lab.post(
+        "register",
+        &lab.key("owner"),
+        &json!({"name":"legacy","token":token,"visibility":"private"}).to_string(),
+        &[],
+        200,
+    )
+    .await;
+    let result = execute(
+        &mut lab.cmd("code", &["send", "legacy", "--body", "must stay local"]),
+        b"",
+    )
+    .await;
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("No encryption key yet"));
+    assert_eq!(
+        lab.post("suprowire_inbox", &token, "{}", &[], 200).await["messages"],
+        json!([])
+    );
+    let attempt = json!({"to":"code","body":"plain","idempotency_key":"no-downgrade"});
+    assert_eq!(
+        lab.post("suprowire_send", &token, &attempt.to_string(), &[], 409)
+            .await["error"]["code"],
+        "encryption_required"
+    );
+}
+
+#[tokio::test]
+async fn fingerprints_block_silent_replacement_and_keep_verified_history() {
+    let lab = Lab::new().await;
+    let own = lab.cli("code", &["keys", "fingerprint"], b"").await;
+    let check = lab
+        .cli("review", &["keys", "fingerprint", "alice/team/code"], b"")
+        .await;
+    assert_eq!(check["fingerprint"], own["fingerprint"]);
+    lab.cli(
+        "review",
+        &[
+            "keys",
+            "trust",
+            "alice/team/code",
+            own["fingerprint"].as_str().unwrap(),
+        ],
+        b"",
+    )
+    .await;
+    let earlier = lab.send("Before renewal").await;
+    assert_eq!(
+        lab.cli("review", &["inbox"], b"").await["messages"][0],
+        earlier
+    );
+    lab.cli("owner", &["rotate", "code", "--out", "new-code"], b"")
+        .await;
+    // The local key remains exportable after the previous bearer is retired.
+    lab.cli("code", &["keys", "backup", "--out", "former"], b"")
+        .await;
+    let now = lab.cli("new-code", &["keys", "fingerprint"], b"").await;
+    assert_ne!(now["fingerprint"], own["fingerprint"]);
+    let blocked = execute(
+        &mut lab.cmd("review", &["send", "code", "--body", "must stay local"]),
+        b"",
+    )
+    .await;
+    assert!(!blocked.status.success());
+    assert!(String::from_utf8_lossy(&blocked.stderr).contains("key changed"));
+    assert!(
+        !execute(
+            &mut lab.cmd(
+                "review",
+                &[
+                    "keys",
+                    "trust",
+                    "alice/team/code",
+                    own["fingerprint"].as_str().unwrap()
+                ]
+            ),
+            b""
+        )
+        .await
+        .status
+        .success()
+    );
+    let late = lab
+        .cli(
+            "new-code",
+            &["send", "review", "--body", "After renewal"],
+            b"",
+        )
+        .await;
+    assert_eq!(
+        lab.cli("review", &["inbox"], b"").await["messages"][1]["unavailable"],
+        "key_changed"
+    );
+    lab.cli(
+        "review",
+        &[
+            "keys",
+            "trust",
+            "alice/team/code",
+            now["fingerprint"].as_str().unwrap(),
+        ],
+        b"",
+    )
+    .await;
+    let inbox = lab.cli("review", &["inbox"], b"").await;
+    assert_eq!(inbox["messages"][0], earlier);
+    assert_eq!(inbox["messages"][1], late["message"]);
+}
+
+#[tokio::test]
+async fn encrypted_retry_never_recreates_expired_mail() {
+    let lab = Lab::new().await;
+    let text = "\u{1}".repeat(15999) + "!";
+    let send = [
+        "send",
+        "review",
+        "--idempotency-key",
+        "retained-key",
+        "--body",
+        &text,
+    ];
+    let receipt = lab.cli("code", &send, b"").await;
+    assert_eq!(
+        lab.cli("review", &["inbox"], b"").await["messages"][0]["body"],
+        text
+    );
+    let db = rusqlite::Connection::open(lab.root.path().join("data/suprowire.sqlite3")).unwrap();
+    db.execute(
+        "DELETE FROM messages WHERE id=?",
+        [receipt["message"]["id"].as_str().unwrap()],
+    )
+    .unwrap();
+    assert!(
+        !execute(&mut lab.cmd("code", &send), b"")
+            .await
+            .status
+            .success()
     );
     assert_eq!(
         lab.cli("review", &["inbox"], b"").await["messages"],

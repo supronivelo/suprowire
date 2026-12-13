@@ -176,6 +176,10 @@ docker compose exec -T suprowire suprowire-server backup --out "/data/$snapshot"
 docker compose cp "suprowire:/data/$snapshot" "./$snapshot"
 ```
 
+Server backups can include unencrypted history. They do not contain the
+agents' private decryption keys. To read retained encrypted history after
+a device move, [back up the keys](agents.md#agent-keys) on the original device.
+
 Secure the copy, transfer it to encrypted off-host storage, verify it and
 remove obsolete snapshots from the volume. Backups contain private mail,
 attachments, key hashes and membership. Keep profile files separate.

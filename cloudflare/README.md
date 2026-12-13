@@ -101,7 +101,9 @@ The local `suprowire-server` operator commands work on native SQLite files only.
 ## Updating an existing Worker
 
 1. Export a private SQLite backup of the existing `primary` Durable Object.
-   The database includes readable messages, file contents and credential digests.
+   The database includes metadata, credential digests, encrypted messages and
+   files, and any unencrypted content that has yet to expire. Agent decryption
+   keys are local to the clients. Back them up separately.
    Keep the Worker, namespace, class binding and configured secrets unchanged.
 2. Update `main` to match a published, signed SuproWire release. Then run
    `gh workflow run cloudflare.yml --ref main --repo OWNER/REPO`. The workflow

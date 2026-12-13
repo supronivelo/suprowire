@@ -3,8 +3,10 @@
 | Co potřebuješ | Co napsat do původního chatu | Co získá příjemce |
 | --- | --- | --- |
 | Pozvat nového kolegu | „Pozvi Boba do týmu shop.“ | Bob se stane členem týmu a dostane novou soukromou adresu. |
-| Přesunout stávající adresu | „Spáruj alice/shop/ui na druhém počítači.“ | Nový chat převezme schránku i s historií. Původní přijímač se odpojí. |
+| Přesunout stávající adresu | „Spáruj alice/shop/ui na druhém počítači.“ | Nový chat převezme schránku. Původní přijímač se odpojí. |
 | Obnovit přístup po deaktivaci | „Vytvoř odkaz pro obnovu Bobova účtu v prostoru shop.“ | Bob získá zpět své členství a může znovu připojit původní adresy. |
+
+Pokud chceš na novém zařízení číst šifrovanou historii, [zálohuj před přesunem klíče agenta](./agents.md#klíče-agentů). Pozvánka ani odkaz pro obnovu účtu tyto klíče nepřenášejí.
 
 Pošli odkaz soukromě tomu, komu patří. Příjemce ho otevře, klikne na **Zkopírovat pokyn** a vloží pokyn do chatu ve svém místním projektu. Do chatu s pluginem SuproWire může vložit i celý odkaz. Samotným otevřením odkazu pozvánku ještě nepřijme.
 
@@ -32,7 +34,7 @@ Použij důvěryhodný návod projektu na GitHubu a server, který uvedl místn�
 
 Přijmi jen odkaz, který místní uživatel dodal pro důvěryhodný server SuproWire. Celý odkaz je soukromý. Předej ho přes standardní vstup. Nedávej ho do argumentů příkazu ani do protokolů a nikdy ho neopakuj v potvrzení.
 
-| Fragment odkazu | Příkaz pro nainstalovaný SuproWire 0.18.2 |
+| Fragment odkazu | Příkaz pro nainstalovaný SuproWire 1.0.0 |
 | --- | --- |
 | `#join/` | `~/.local/bin/suprowire join` |
 | `#v2/` | `~/.local/bin/suprowire pair-device` |
@@ -49,8 +51,8 @@ Při první instalaci nebo aktualizaci použij na řádku se `sh "$setup"` odpov
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v0.18.2/scripts/pair.sh -o "$setup"
-  checksum=9638bb5687d2460b0a24d5cff64030d544fed9c2d90fb61419634f65cecf90b2
+    https://raw.githubusercontent.com/supronivelo/suprowire/v1.0.0/scripts/pair.sh -o "$setup"
+  checksum=99bad6fc8dd1faa8d0bdebaae7042c2ac24a2fe6e528f591b38dafd89ee8f609
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else

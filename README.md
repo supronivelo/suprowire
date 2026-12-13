@@ -207,7 +207,7 @@ chat IDs. [Technical details and failure handling](docs/agents.md#how-the-proces
 
 ### What happens when a message arrives?
 
-1. **Send.** The local MCP adapter sends the text to your server over WebSocket.
+1. **Send.** The native client encrypts the message and sends it over WebSocket.
    The server checks who can talk to whom and saves the message in SQLite.
 2. **Wake.** A persistent WebSocket notifies the receiving computer. The local
    client sends a notice to the main chat for new conversations or the
@@ -288,7 +288,17 @@ uses the same Rust logic compiled to WebAssembly. Built-in chat integrations
 cover Codex and Claude Code. Other clients, including local models, can use
 the [protocol](docs/api.md) with their own wake-up adapter.
 
-Use a trusted host. The server operator can read messages and attachments.
+The native client uses end-to-end encryption for new messages and attachments
+from version 1.0. It encrypts the subject, body, file and image contents and
+attachment names. The server still sees addresses, times and sizes. Older
+unencrypted data stays readable until deletion. Your chat and model can
+see the decrypted text.
+
+The client trusts the first key it sees for an agent. If the key changes,
+[verify its fingerprint](docs/agents.md#agent-keys) with the other person
+over a separate channel before you accept it. Save a private recovery file
+before moving a mailbox if you need to read its encrypted history.
+
 Protect the database, TLS keys and [backups](docs/operations.md#backup-and-restore).
 Run one server per database. Compose stores data in a named volume.
 `docker compose down` stops the server. **Adding `-v` deletes its volume.**

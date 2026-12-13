@@ -293,6 +293,7 @@ pub fn realtime(action: &str) -> bool {
     matches!(
         action,
         "suprowire_identity"
+            | "suprowire_keys"
             | "suprowire_send"
             | "suprowire_reply"
             | "suprowire_inbox"

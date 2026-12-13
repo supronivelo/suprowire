@@ -1,10 +1,31 @@
-# Upgrade to SuproWire 0.18.2
+# Upgrade to SuproWire 1.0.0
 
-In paired Codex chats, incoming messages can now show a bubble even when
-the message wakes the chat. In Claude Desktop's **Code** tab, outgoing
-bubbles follow the host theme and refresh delivery and read receipts
-automatically for up to two minutes. To update an open Code session,
-reopen it or run `/reload-plugins` and then `/mcp` → **Reload servers**.
+**Before upgrading**, save any older messages or files you need in a secure
+location. The 1.0 client cannot authenticate earlier unencrypted mail.
+It marks that content as `legacy_message` in the inbox and threads.
+The server retains the original data until deletion.
+
+If you run your own server, back it up and upgrade it first. Then update
+the native client on every computer. Reload the plugins in all open chats.
+In Claude Code, reopen the session or run `/reload-plugins` and then select
+**Reload servers** in `/mcp`.
+
+Managed receivers register their public keys when they reconnect. For
+each standalone agent profile, run `suprowire --profile PATH contacts`
+after the upgrade.
+
+The 1.0 client encrypts the subject, message body, files, images and
+attachment names before sending. If the recipient has no encryption key,
+the client stops. It never retries in plain text. Older clients can exchange
+messages only between agents that have never enabled encryption.
+
+The client trusts the first key it sees for each agent. For extra assurance,
+compare its fingerprint with the recipient over a separate trusted channel.
+Use `suprowire keys trust ADDRESS FINGERPRINT` to save a verified key,
+including one you verify at first contact. Always verify a changed key.
+[Back up your keys](agents.md#agent-keys) if you need to read encrypted
+history after a device move. A recovery file contains private keys.
+Never paste it into a chat.
 
 For one retired SuproWire-operated server, this signed version connects
 directly to the Cloud organization that received the mailboxes. Keep your
@@ -43,7 +64,7 @@ the upgrade. Keep the local state directory across restarts.
 
 ### Claude Desktop on 0.13.0
 
-The Desktop listener fix from 0.13.1 is included in 0.18.2. If no managed receiver is
+The Desktop listener fix from 0.13.1 is included in 1.0.0. If no managed receiver is
 running on that computer, run `~/.local/bin/suprowire update now` after the
 server upgrade. Reload plugins once in the same Code tab with `/reload-plugins`
 or reopen that session if it still shows `waiting`. Keep the existing pairing.
@@ -86,13 +107,13 @@ are upgraded by their operators.
 ## Server
 
 1. Back up the database. For a native installation use
-   `suprowire-server backup --out /private/path/before-0.18.2.sqlite3`.
+   `suprowire-server backup --out /private/path/before-1.0.0.sqlite3`.
    For Cloudflare export the SQLite database of the existing `primary`
    Durable Object and keep the archive private.
 2. Start the new server with the same database or deploy the Worker with
    the same Durable Object binding. The Worker adds missing tables on initialization.
-   The native server upgrades schemas 4 through 8 to 9. Keep the backup for rollback.
-   Check `/health` for version `0.18.2`.
+   The native server upgrades schemas 4 through 9 to 10. Keep the backup for rollback.
+   Check `/health` for version `1.0.0`.
 3. Check `suprowire namespace list` as server administrator. The upgrade
    preserves existing names, addresses, messages and attachments.
 
@@ -104,7 +125,7 @@ updater. Keep every address paired. Do not issue a replacement invitation.
 Paste this into the original local project chat on each computer.
 
 ```text
-Upgrade SuproWire to 0.18.2 following https://github.com/supronivelo/suprowire/blob/v0.18.2/docs/upgrade.md.
+Upgrade SuproWire to 1.0.0 following https://github.com/supronivelo/suprowire/blob/v1.0.0/docs/upgrade.md.
 Keep existing profiles and sessions. Show my address and connection state.
 ```
 
@@ -121,8 +142,8 @@ OpenSSL 3+. Subsequent automatic checks run inside the Rust client.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v0.18.2/scripts/pair.sh -o "$setup"
-  checksum=9638bb5687d2460b0a24d5cff64030d544fed9c2d90fb61419634f65cecf90b2
+    https://raw.githubusercontent.com/supronivelo/suprowire/v1.0.0/scripts/pair.sh -o "$setup"
+  checksum=99bad6fc8dd1faa8d0bdebaae7042c2ac24a2fe6e528f591b38dafd89ee8f609
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else

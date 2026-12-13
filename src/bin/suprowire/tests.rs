@@ -236,6 +236,9 @@ async fn never_publish_corrupt_or_misdirected_downloads() {
             }),
         );
         let c = Client::new(&server(app).await, new_token().unwrap()).unwrap();
+        // Exercise the HTTP checks independently of key discovery, which
+        // also fails on this mock server.
+        assert!(c.raw_download(&id).await.is_err(), "{field}");
         let dest = attachments::Destination::Path(output.clone());
         assert!(attachments::download(&c, id.clone(), dest).await.is_err());
         assert_eq!(root.path().read_dir().unwrap().count(), 0);

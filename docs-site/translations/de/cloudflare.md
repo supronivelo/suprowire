@@ -126,8 +126,11 @@ SQLite-Dateien des nativen Servers.
 ## Einen bestehenden Worker aktualisieren
 
 1. Exportiere eine private SQLite-Sicherung des vorhandenen Durable Objects
-   `primary`. Die Datenbank enthält lesbare Nachrichten, Dateiinhalte und
-   Hashes von Zugangsdaten. Behalte den Worker, den Namespace, die
+   `primary`. Die Datenbank enthält Metadaten, Hashes von Zugangsdaten,
+   verschlüsselte Nachrichten und Dateien sowie noch vorhandene
+   unverschlüsselte Inhalte. Sichere die Schlüssel zur Entschlüsselung
+   separat auf den Clientrechnern.
+   Behalte den Worker, den Namespace, die
    Klassenbindung und die konfigurierten Geheimnisse unverändert bei.
 2. Aktualisiere `main` auf eine veröffentlichte, signierte SuproWire-Version.
    Führe `gh workflow run cloudflare.yml --ref main --repo OWNER/REPO` aus. Der Workflow

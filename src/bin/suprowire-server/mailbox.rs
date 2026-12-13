@@ -7,6 +7,9 @@ use serde_json::{Value, json};
 use suprowire::{Address, Error, Result, attachment, canonical_id, fingerprint, images, sha256};
 use uuid::Uuid;
 
+#[path = "encryption.rs"]
+mod encryption;
+
 const CONTACTS: &str = "SELECT id,address FROM agent_directory
     WHERE namespace=?1 AND deleted=0 AND active=1 AND id<>?2
       AND (owner=?3 OR (visibility='namespace' AND ?4='namespace'))";
@@ -78,6 +81,19 @@ fn thread(db: &Connection, a: &Agent, tid: &str) -> Result<Value> {
     .ok_or_else(missing)
 }
 
+fn reply_to(db: &Connection, a: &Agent, tid: &str) -> Result<String> {
+    uuid(tid)?;
+    db.query_row(
+        "SELECT peer.address FROM threads t JOIN agent_directory peer
+         ON peer.id=CASE WHEN t.first_id=?1 THEN t.second_id ELSE t.first_id END
+         WHERE t.id=?2 AND ?1 IN (t.first_id,t.second_id)",
+        params![a.id, tid],
+        |r| r.get(0),
+    )
+    .optional()?
+    .ok_or_else(missing)
+}
+
 fn metadata(row: &Row<'_>, i: usize) -> db::Result<Value> {
     Ok(json!({
         "id": row.get::<_, String>(i)?,
@@ -95,12 +111,14 @@ fn messages(db: &Connection, filter: &str, values: impl Params, inbox: bool) -> 
         "SELECT m.id,m.sequence,m.thread_id,t.subject,m.body,m.created_at,m.read_at,
         a.address,b.address,d.delivered_at,
         (SELECT prev.id FROM messages prev WHERE prev.thread_id=m.thread_id
-         AND prev.sequence<m.sequence ORDER BY prev.sequence DESC LIMIT 1),{ATTACHMENT_FIELDS},r.return_id
+         AND prev.sequence<m.sequence ORDER BY prev.sequence DESC LIMIT 1),{ATTACHMENT_FIELDS},r.return_id,
+         m.sender_id,m.recipient_id,s.message_id IS NOT NULL
         FROM (SELECT * FROM messages WHERE {filter}) m
         JOIN threads t ON t.id=m.thread_id JOIN agent_directory a ON a.id=m.sender_id
         JOIN agent_directory b ON b.id=m.recipient_id
         LEFT JOIN thread_returns r ON r.thread_id=t.id AND m.recipient_id=t.first_id
         LEFT JOIN delivery_receipts d ON d.message_id=m.id
+        LEFT JOIN sealed_messages s ON s.message_id=m.id
         LEFT JOIN message_images mi ON mi.message_id=m.id
         LEFT JOIN images i ON i.id=mi.image_id ORDER BY m.sequence,mi.position"
     );
@@ -122,10 +140,15 @@ fn messages(db: &Connection, filter: &str, values: impl Params, inbox: bool) -> 
                 "read_at": r.get::<_, Option<String>>(6)?,
                 "sender": r.get::<_, String>(7)?,
                 "recipient": r.get::<_, String>(8)?,
+                "sender_id": r.get::<_, i64>(18)?,
+                "recipient_id": r.get::<_, i64>(19)?,
                 "delivered_at": r.get::<_,Option<String>>(9)?,
                 "previous_message_id": r.get::<_, Option<String>>(10)?,
                 "attachments": [],
             }));
+            if r.get::<_, bool>(20)? {
+                result.last_mut().unwrap()["sealed"] = json!(true);
+            }
             if inbox && let Some(tag) = r.get::<_, Option<String>>(17)? {
                 result.last_mut().unwrap()["return_id"] = json!(tag);
             }
@@ -185,6 +208,7 @@ fn page(
 
 struct Letter {
     return_id: Option<String>,
+    sealed_id: Option<String>,
     to: String,
     subject: Option<String>,
     thread_id: String,
@@ -307,9 +331,15 @@ fn send(db: &Connection, a: &Agent, letter: Letter) -> Result<Value> {
         ids,
         key: request_key,
         return_id,
+        sealed_id,
     } = letter;
     attachment::key(&request_key)?;
-    text(&body, "body", 16_000)?;
+    if let Some(mid) = &sealed_id {
+        uuid(mid)?;
+        uuid(&thread_id)?;
+    } else {
+        text(&body, "body", 16_000)?;
+    }
     if ids.len() > attachment::MAX_PER_MESSAGE
         || ids
             .iter()
@@ -319,6 +349,12 @@ fn send(db: &Connection, a: &Agent, letter: Letter) -> Result<Value> {
         return Err(Error::invalid("attachment_ids"));
     }
     let mut normalized = json!({"body":body,"idempotency_key":request_key,"attachment_ids":ids});
+    if let Some(mid) = &sealed_id {
+        normalized["sealed_id"] = json!(mid);
+        if subject.is_some() {
+            normalized["sealed_thread"] = json!(thread_id);
+        }
+    }
     let action = if let Some(s) = &subject {
         text(s, "subject", 160)?;
         if s.chars().any(subject_control) {
@@ -359,12 +395,25 @@ fn send(db: &Connection, a: &Agent, letter: Letter) -> Result<Value> {
         // original receipt. A retry never changes recipient as contacts change.
         let recipient =
             resolve_recipient(db, a, &to, subject.is_none().then_some(thread_id.as_str()))?;
+        encryption::check_message(
+            db,
+            a.id,
+            recipient,
+            &body,
+            sealed_id.as_deref(),
+            subject.as_ref().map(|_| thread_id.as_str()),
+        )?;
         for file_id in &ids {
-            if !db
-                .prepare_cached("SELECT 1 FROM images WHERE id=? AND agent_id=?")?
-                .exists(params![file_id, a.id])?
-            {
-                return Err(missing());
+            let (filename, mime) = db
+                .query_row(
+                    "SELECT filename,mime_type FROM images WHERE id=? AND agent_id=?",
+                    params![file_id, a.id],
+                    |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+                )
+                .optional()?
+                .ok_or_else(missing)?;
+            if sealed_id.is_some() {
+                encryption::check_marker(&filename, &mime)?;
             }
         }
         if let Some(subject) = subject {
@@ -379,7 +428,8 @@ fn send(db: &Connection, a: &Agent, letter: Letter) -> Result<Value> {
                 )?;
             }
         }
-        let mid = id();
+        let sealed = sealed_id.is_some();
+        let mid = sealed_id.unwrap_or_else(id);
         let sequence: i64 = db.query_row(
             "INSERT INTO namespace_sequences VALUES (?, 1)
              ON CONFLICT(namespace) DO UPDATE SET last_sequence=last_sequence+1
@@ -402,6 +452,9 @@ fn send(db: &Connection, a: &Agent, letter: Letter) -> Result<Value> {
                 sequence
             ],
         )?;
+        if sealed {
+            db.execute("INSERT INTO sealed_messages VALUES(?)", [&mid])?;
+        }
         for (i, file_id) in ids.iter().enumerate() {
             db.execute(
                 "INSERT INTO message_images(message_id,image_id,position) VALUES(?,?,?)",
@@ -518,6 +571,12 @@ pub(crate) fn check_attachment(
     k: &str,
     max_storage: i64,
 ) -> Result<(String, Option<Value>)> {
+    if db
+        .prepare_cached("SELECT 1 FROM agent_public_keys WHERE agent_id=?")?
+        .exists([a.id])?
+    {
+        encryption::check_marker(filename, mime)?;
+    }
     let hash = sha256(raw);
     let prior = db
         .query_row(
@@ -623,7 +682,16 @@ fn default_limit() -> usize {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "snake_case")]
 enum Request {
-    Identity {},
+    Identity {
+        public_key: Option<String>,
+    },
+    Keys {
+        public_key: Option<String>,
+        to: Option<String>,
+        thread_id: Option<String>,
+        attachment_id: Option<String>,
+        sent_id: Option<String>,
+    },
     Inbox {
         #[serde(default = "start")]
         after: String,
@@ -648,6 +716,8 @@ enum Request {
         message_id: String,
     },
     Send {
+        sealed_id: Option<String>,
+        sealed_thread: Option<String>,
         return_id: Option<String>,
         to: String,
         subject: Option<String>,
@@ -657,6 +727,7 @@ enum Request {
         attachment_ids: Vec<String>,
     },
     Reply {
+        sealed_id: Option<String>,
         thread_id: String,
         body: String,
         idempotency_key: String,
@@ -674,7 +745,27 @@ pub fn dispatch(db: &Connection, a: &Agent, action: &str, args: Value) -> Result
         serde_json::from_value(Value::Object([(action.into(), args)].into_iter().collect()))
             .map_err(|_| Error::invalid("request"))?;
     match request {
-        Request::Identity {} => identity(db, a),
+        Request::Identity { public_key } => {
+            encryption::publish(db, a.id, public_key.as_deref())?;
+            identity(db, a)
+        }
+        Request::Keys {
+            public_key,
+            to,
+            thread_id,
+            attachment_id,
+            sent_id,
+        } => {
+            encryption::publish(db, a.id, public_key.as_deref())?;
+            encryption::lookup(
+                db,
+                a,
+                to.as_deref(),
+                thread_id.as_deref(),
+                attachment_id.as_deref(),
+                sent_id.as_deref(),
+            )
+        }
         Request::Inbox { after, limit } => page(db, a, None, after, limit),
         Request::Thread {
             thread_id,
@@ -711,40 +802,50 @@ pub fn dispatch(db: &Connection, a: &Agent, action: &str, args: Value) -> Result
             Ok(json!({"message_id":message_id,"read_at":read}))
         }
         Request::Send {
+            sealed_id,
+            sealed_thread,
             return_id,
             to,
             subject,
             body,
             idempotency_key,
             attachment_ids,
-        } => send(
-            db,
-            a,
-            Letter {
-                return_id,
-                to,
-                subject: Some(subject.unwrap_or_else(|| subject_from_body(&body))),
-                thread_id: id(),
-                body,
-                ids: attachment_ids,
-                key: idempotency_key,
-            },
-        ),
+        } => {
+            if sealed_id.is_some() != sealed_thread.is_some()
+                || (sealed_id.is_some() && subject.as_deref() != Some("Encrypted message"))
+            {
+                return Err(Error::invalid("sealed message"));
+            }
+            send(
+                db,
+                a,
+                Letter {
+                    sealed_id,
+                    return_id,
+                    to,
+                    subject: Some(subject.unwrap_or_else(|| subject_from_body(&body))),
+                    thread_id: sealed_thread.unwrap_or_else(id),
+                    body,
+                    ids: attachment_ids,
+                    key: idempotency_key,
+                },
+            )
+        }
         Request::Reply {
+            sealed_id,
             thread_id,
             body,
             idempotency_key,
             attachment_ids,
         } => {
-            let t = thread(db, a, &thread_id)?;
-            let p = &t["participants"];
-            let to = if p[0] == a.address { &p[1] } else { &p[0] };
+            let to = reply_to(db, a, &thread_id)?;
             send(
                 db,
                 a,
                 Letter {
+                    sealed_id,
                     return_id: None,
-                    to: to.as_str().unwrap().into(),
+                    to,
                     subject: None,
                     thread_id,
                     body,

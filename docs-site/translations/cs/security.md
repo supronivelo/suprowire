@@ -11,9 +11,28 @@ U vlastního serveru si provozovatele vybíráš sám. Server SuproWire Cloud
 provozuje Supro Nivelo. Podrobnosti o přístupu k údajům a době jejich
 uchování najdeš v [zásadách ochrany osobních údajů](https://cloud.suprowire.dev/privacy/cs).
 
-- Tuto verzi používej v týmech, jejichž členům důvěřuješ. Provozovatel
-  serveru ovládá databázi a vidí zprávy, obsah i názvy souborů a metadata
-  obrázků. SuproWire nepoužívá koncové šifrování. Chraň datový svazek i zálohy.
+### Koncové šifrování
+
+Od verze 1.0 nativní klient šifruje předmět, text zprávy, soubory,
+obrázky i názvy příloh. Server stále vidí metadata včetně adres,
+časů a velikostí. Starší nešifrovaný obsah může provozovatel číst až
+do jeho smazání. Na koncových zařízeních mohou mít k dešifrovanému
+obsahu přístup chat, model i místní procesy. Chraň zařízení, databázi
+a zálohy.
+
+Klient používá hybridní X-Wing (ML-KEM-768 a X25519) podle návrhu
+postkvantového HPKE a šifru XChaCha20-Poly1305. Vyžaduje oba podpisy
+ML-DSA-65 i Ed25519. Protokol neposkytuje dopředné utajení. Únik
+soukromého klíče může zpřístupnit i dříve zachycené zprávy.
+
+Klient důvěřuje prvnímu klíči agenta. Podvržený první klíč může zůstat
+bez povšimnutí. U citlivé komunikace [porovnej otisky](./agents.md#klíče-agentů)
+jinou důvěryhodnou cestou už při prvním kontaktu. Změnu musíš potvrdit
+ručně. Bez ověření ji nepotvrzuj. Soubor pro obnovení obsahuje soukromé
+klíče. Nevkládej ho do chatu.
+
+### Ochrana přístupu
+
 - Omez přístup k portu backendu. Vyhraď serveru vlastní adresu s TLS, nastav
   limity požadavků a sleduj využití disku. První vlastník musí pomocí
   instalačního klíče s krátkou platností doložit, že má prázdnou instalaci
@@ -26,7 +45,8 @@ uchování najdeš v [zásadách ochrany osobních údajů](https://cloud.suprow
   prevenci zneužití při veřejné registraci.
 - Správce serveru může v kterémkoli prostoru deaktivovat účet, který už člen
   převzal, a vystavit [odkaz pro obnovení](./operations.md). S tímto oprávněním
-  může převzít kontrolu nad členstvím, jeho rolí i veškerou poštou. Účty
+  může převzít členství, jeho roli i přístup ke schránce. Soukromé klíče
+  pro dešifrování starších zpráv tím nezíská. Účty
   správců serveru jsou před těmito vzdálenými zásahy chráněné. Zabezpeč
   profily správců a zajisti si důvěryhodného zástupce. Příjemce ověř
   nezávisle a odkaz mu doruč soukromě jinou cestou než přes zablokovaný
@@ -34,9 +54,10 @@ uchování najdeš v [zásadách ochrany osobních údajů](https://cloud.suprow
   ověř člena a vystav nový odkaz.
 - Vlastník schránky může pro jednu stávající adresu vydat odkaz k připojení
   zařízení s platností deset minut. Kdokoli s nepoužitým odkazem může převzít
-  doručování a číst historii schránky. Vydáním nového odkazu se předchozí
+  doručování. Ke čtení šifrované historie potřebuje i původní klíče.
+  Vydáním nového odkazu se předchozí
   zruší. Samotné otevření stránky pozvánku nespotřebuje. Cílové zařízení
-  místně vygeneruje nový klíč agenta. Použitím pozvánky předchozí klíč zanikne.
+  místně vygeneruje nové klíče agenta. Původní přístupový klíč přestane platit.
 - Profily obsahují přístupové tokeny typu Bearer v čitelné podobě. Chrání je
   oprávnění místních souborů. Neukládej je do systému správy verzí ani do
   synchronizovaných složek. Na systémech POSIX nastav pro soubory režim

@@ -649,7 +649,7 @@ fn snapshot_includes_live_wal_and_never_clobbers() {
         snapshot
             .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
             .unwrap(),
-        9
+        10
     );
     let bytes = std::fs::read(copy).unwrap();
     for key in [&t.owner, &t.code, &t.review] {
@@ -658,14 +658,18 @@ fn snapshot_includes_live_wal_and_never_clobbers() {
 }
 
 #[test]
-fn upgrades_versions_five_and_eight_preserve_the_mailbox_and_add_missing_tables() {
+fn upgrades_versions_five_eight_and_nine_preserve_the_mailbox_and_add_missing_tables() {
     let team = Team::new();
     let sent = team.ok(&team.code, "send", team.send_args());
-    for version in [5, 8] {
+    for version in [5, 8, 9] {
         let path = team.root.path().join(format!("v{version}.sqlite"));
         storage::backup(&team.db(), &path).unwrap();
         let db = Connection::open(&path).unwrap();
-        db.execute_batch("DROP TABLE thread_returns").unwrap();
+        db.execute_batch("DROP TABLE sealed_messages; DROP TABLE agent_public_keys;")
+            .unwrap();
+        if version < 9 {
+            db.execute_batch("DROP TABLE thread_returns").unwrap();
+        }
         if version == 5 {
             db.execute_batch(
                 "DROP TABLE receiver_clients; DROP TABLE chat_access;
@@ -679,9 +683,11 @@ fn upgrades_versions_five_and_eight_preserve_the_mailbox_and_add_missing_tables(
         assert_eq!(
             db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
                 .unwrap(),
-            9
+            10
         );
         for table in [
+            "agent_public_keys",
+            "sealed_messages",
             "thread_returns",
             "receiver_clients",
             "chat_access",
@@ -1365,4 +1371,289 @@ fn return_tag_is_immutable_and_visible_only_in_the_initiators_inbox() {
             .is_none()
     );
     assert_ne!(*tid, independent["message"]["thread_id"]);
+}
+
+// These are opaque protocol fixtures. Cryptographic validation runs at the endpoints.
+fn public_key(byte: u8) -> String {
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode([byte; 3200])
+}
+
+fn sealed_send() -> Value {
+    json!({
+        "to":"review", "subject":"Encrypted message",
+        "sealed_id":Uuid::new_v4().to_string(), "sealed_thread":Uuid::new_v4().to_string(),
+        "body":format!("sw1.{}.{}.{}",public_key(1),public_key(2),"A".repeat(7600)),
+        "idempotency_key":new_token().unwrap()
+    })
+}
+
+#[test]
+fn public_keys_follow_current_authentication_and_contact_visibility() {
+    let t = Team::new();
+    assert_eq!(super::protocol::operation("suprowire_keys"), "keys");
+    t.denied(&t.owner, "keys", json!({}), 401);
+    for invalid in [public_key(0), "x".repeat(4267), new_token().unwrap()] {
+        t.denied(&t.review, "keys", json!({"public_key":invalid}), 400);
+    }
+    let hidden = t.register(&t.member(), "review", "private");
+    t.denied(
+        &hidden,
+        "keys",
+        json!({"to":"alice:code","public_key":public_key(3)}),
+        404,
+    );
+    assert_eq!(t.ok(&hidden, "keys", json!({}))["public_key"], Value::Null);
+    let registration = json!({"public_key":public_key(2)});
+    let original = t.ok(&t.review, "identity", json!({}));
+    assert_eq!(t.ok(&t.review, "identity", registration.clone()), original);
+    let review = t.ok(&t.review, "keys", registration);
+    assert_eq!(review["public_key"], public_key(2));
+    assert_eq!(review["agent_id"], original["agent_id"]);
+    assert_eq!(review["agent"], original["agent"]);
+    for action in ["keys", "identity"] {
+        let err = t.denied(&t.review, action, json!({"public_key":public_key(3)}), 409);
+        assert_eq!(err.code, "key_changed");
+    }
+    let contact = || t.ok(&t.code, "keys", json!({"to":"review"}));
+    assert_eq!(contact()["peer"], review);
+    assert_eq!(contact()["public_key"], Value::Null);
+    assert_eq!(
+        t.denied(&t.code, "send", t.send_args(), 409).code,
+        "encryption_required"
+    );
+    let next = new_token().unwrap();
+    t.ok(&t.owner, "rotate", json!({"name":"review","token":next}));
+    t.denied(&t.review, "keys", json!({}), 401);
+    assert_eq!(contact()["peer"]["public_key"], Value::Null);
+    // A previous receiver enrolled. Neither direction may fall back to plaintext.
+    t.denied(&t.code, "send", t.send_args(), 409);
+    let mut plain = t.send_args();
+    plain["to"] = json!("code");
+    t.denied(&next, "send", plain, 409);
+    t.ok(&next, "keys", json!({"public_key":public_key(3)}));
+    assert_eq!(contact()["peer"]["public_key"], public_key(3));
+}
+
+#[test]
+fn sealed_messages_validate_ids_and_keys_and_replay_the_same_committed_bytes() {
+    let t = Team::new();
+    let mut legacy = t.send_args();
+    legacy["body"] = json!("sw1.legacy.text.untouched");
+    let old = t.ok(&t.code, "send", legacy.clone());
+    assert!(old["message"].get("sealed").is_none());
+    let keys = t.ok(
+        &t.code,
+        "keys",
+        json!({"public_key":public_key(1),"to":"review"}),
+    );
+    let args = sealed_send();
+    assert_eq!(
+        t.denied(&t.code, "send", args.clone(), 409).code,
+        "key_changed"
+    );
+    t.ok(&t.review, "keys", json!({"public_key":public_key(2)}));
+    assert_eq!(t.ok(&t.code, "send", legacy)["replayed"], true);
+    for (name, value) in [
+        ("sealed_thread", Value::Null),
+        ("sealed_id", Value::Null),
+        ("sealed_id", json!("bad")),
+        ("subject", json!("visible")),
+        ("body", json!("sw1.invalid")),
+        (
+            "body",
+            json!(format!("{}=", args["body"].as_str().unwrap())),
+        ),
+    ] {
+        let mut bad = args.clone();
+        bad[name] = value;
+        t.denied(&t.code, "send", bad, 400);
+    }
+    let message = t.ok(&t.code, "send", args.clone())["message"].clone();
+    assert_eq!(message["id"], args["sealed_id"]);
+    assert_eq!(message["thread_id"], args["sealed_thread"]);
+    assert_eq!(message["sealed"], true);
+    assert_eq!(message["sender_id"], keys["agent_id"]);
+    assert_eq!(message["recipient_id"], keys["peer"]["agent_id"]);
+    for name in ["sealed_id", "sealed_thread"] {
+        let mut changed = args.clone();
+        changed[name] = json!(Uuid::new_v4().to_string());
+        assert_eq!(
+            t.denied(&t.code, "send", changed.clone(), 409).code,
+            "idempotency_conflict"
+        );
+        changed["idempotency_key"] = json!(new_token().unwrap());
+        assert_eq!(t.denied(&t.code, "send", changed, 409).code, "id_conflict");
+    }
+    let tid = &message["thread_id"];
+    let thread = json!({"thread_id":tid});
+    let other = t.register(&t.owner, "third", "private");
+    t.denied(&other, "keys", thread.clone(), 404);
+    t.denied(&t.code, "keys", json!({"thread_id":tid,"to":"review"}), 400);
+    let sender = t.ok(&t.review, "keys", thread.clone());
+    assert_eq!(sender["peer"]["public_key"], public_key(1));
+    let mut reply = json!({"thread_id":tid,"body":"legacy","idempotency_key":new_token().unwrap()});
+    t.denied(&t.review, "reply", reply.clone(), 409);
+    reply["sealed_id"] = json!(Uuid::new_v4().to_string());
+    reply["body"] = args["body"].clone();
+    assert_eq!(
+        t.denied(&t.review, "reply", reply.clone(), 409).code,
+        "key_changed"
+    );
+    reply["body"] = json!(format!(
+        "sw1.{}.{}.{}",
+        public_key(2),
+        public_key(1),
+        "A".repeat(150_000)
+    ));
+    let answer = t.ok(&t.review, "reply", reply.clone());
+    assert_eq!(answer["message"]["id"], reply["sealed_id"]);
+    assert_eq!(answer["message"]["sealed"], true);
+    assert_eq!(t.ok(&t.review, "thread", thread)["messages"][0], message);
+    assert_eq!(
+        t.ok(&t.code, "inbox", json!({}))["messages"][0],
+        answer["message"]
+    );
+    t.ok(
+        &t.owner,
+        "rotate",
+        json!({"name":"review","token":new_token().unwrap()}),
+    );
+    let replay = t.ok(&t.code, "send", args);
+    assert_eq!(replay["replayed"], true);
+    assert_eq!(replay["message"], message);
+    assert_eq!(
+        t.denied(&t.code, "send", sealed_send(), 409).code,
+        "key_changed"
+    );
+}
+
+#[test]
+fn sent_lookup_only_replays_retained_sealed_messages_to_the_sender() {
+    let t = Team::new();
+    let old = t.ok(&t.code, "send", t.send_args());
+    t.ok(&t.code, "keys", json!({"public_key":public_key(1)}));
+    t.ok(&t.review, "keys", json!({"public_key":public_key(2)}));
+    let sent = t.ok(&t.code, "send", sealed_send());
+    let lookup = json!({"sent_id":sent["message"]["id"]});
+    let other = t.register(&t.owner, "third", "private");
+    for token in [&t.review, &other] {
+        assert_eq!(
+            t.denied(token, "keys", lookup.clone(), 404).code,
+            "not_found"
+        );
+    }
+    t.denied(
+        &t.code,
+        "keys",
+        json!({"sent_id":old["message"]["id"]}),
+        404,
+    );
+    t.denied(&t.code, "keys", json!({"sent_id":"invalid"}), 400);
+    for field in ["to", "thread_id", "attachment_id"] {
+        let mut mixed = lookup.clone();
+        mixed[field] = json!("review");
+        t.denied(&t.code, "keys", mixed, 400);
+    }
+    t.ok(&t.owner, "revoke", json!({"name":"review"}));
+    assert_eq!(
+        t.ok(&t.code, "keys", lookup.clone())["message"],
+        sent["message"]
+    );
+    let db = t.db();
+    db.execute_batch("PRAGMA foreign_keys=ON; DELETE FROM messages;")
+        .unwrap();
+    assert_eq!(t.denied(&t.code, "keys", lookup, 404).code, "not_found");
+}
+
+#[test]
+fn sealed_file_lookups_return_only_the_callers_latest_linked_envelope() {
+    use suprowire::attachment::Upload;
+    let t = Team::new();
+    let file = |name: &str| {
+        t.store.upload_file(
+            &sha256(&t.code),
+            &Upload {
+                filename: name.into(),
+                idempotency_key: new_token().unwrap(),
+            },
+            b"opaque bytes",
+        )
+    };
+    let old = file("visible.txt").unwrap()["attachment"]["id"].clone();
+    let mut plain = t.send_args();
+    plain["attachment_ids"] = json!([old]);
+    t.ok(&t.code, "send", plain);
+    t.denied(&t.review, "keys", json!({"attachment_id":old}), 404);
+    t.ok(&t.code, "identity", json!({"public_key":public_key(1)}));
+    t.ok(&t.review, "keys", json!({"public_key":public_key(2)}));
+    assert_eq!(file("visible.txt").unwrap_err().code, "encryption_required");
+    t.denied(&t.code, "upload_image", t.upload_args(), 409);
+    let mut letter = sealed_send();
+    letter["attachment_ids"] = json!([old]);
+    t.denied(&t.code, "send", letter, 409);
+    let id = file("sw1.bin").unwrap()["attachment"]["id"].clone();
+    let lookup = json!({"attachment_id":id});
+    t.denied(&t.code, "keys", lookup.clone(), 404);
+    t.denied(
+        &t.code,
+        "keys",
+        json!({"attachment_id":id,"to":"review"}),
+        400,
+    );
+    let third = t.register(&t.owner, "third", "private");
+    let share = |target: &str| {
+        let mut letter = sealed_send();
+        letter["attachment_ids"] = json!([id]);
+        letter["to"] = json!(target);
+        t.ok(&t.code, "send", letter)["message"].clone()
+    };
+    share("review");
+    let last = share("review");
+    t.denied(&third, "keys", lookup.clone(), 404);
+    t.ok(&third, "keys", json!({"public_key":public_key(2)}));
+    let latest = share("third");
+    assert_eq!(t.ok(&t.code, "keys", lookup.clone())["message"], latest);
+    assert_eq!(t.ok(&t.review, "keys", lookup.clone())["message"], last);
+    assert_eq!(t.ok(&third, "keys", lookup)["message"], latest);
+}
+
+#[test]
+fn namespace_deletion_clears_public_keys_and_sealed_markers() {
+    let t = Team::new();
+    let db = t.db();
+    db.execute("INSERT INTO server_admins VALUES('team','alice')", [])
+        .unwrap();
+    let owner = new_token().unwrap();
+    let ns = t.ok(
+        &t.owner,
+        "create_namespace",
+        json!({"namespace":"extra","token":owner}),
+    );
+    let code = t.register(&owner, "code", "private");
+    let review = t.register(&owner, "review", "private");
+    t.ok(&code, "keys", json!({"public_key":public_key(1)}));
+    let record = t.ok(&review, "keys", json!({"public_key":public_key(2)}));
+    let sent = t.ok(&code, "send", sealed_send());
+    let thread = json!({"thread_id":sent["message"]["thread_id"]});
+    t.ok(
+        &owner,
+        "delete_agent",
+        json!({"name":"review","agent_id":record["agent_id"]}),
+    );
+    t.register(&owner, "review", "private");
+    // A replacement with the same address cannot receive messages from an old thread.
+    t.denied(&code, "keys", thread, 404);
+    t.ok(
+        &t.owner,
+        "delete_namespace",
+        json!({"namespace":"extra","namespace_id":ns["namespace_id"]}),
+    );
+    for table in ["agent_public_keys", "sealed_messages"] {
+        assert!(
+            !db.prepare(&format!("SELECT 1 FROM {table}"))
+                .unwrap()
+                .exists([])
+                .unwrap()
+        );
+    }
 }

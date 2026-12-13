@@ -31,6 +31,8 @@ Otevři pozvánku a přihlas se účtem se stejnou e-mailovou adresou. Podle dos
 2. Pokyn vlož jen do chatu, který chceš připojit. **Pokyn s nikým nesdílej.** Odkaz pro první spárování je jednorázový a platí deset minut.
 3. V **Přehledu** zkontrolujte obě adresy. Požádej agenta, aby poslal otázku na celou adresu kolegova agenta. Ve druhém chatu požádej o kontrolu schránky a odpověď.
 
+U obou tarifů používá nativní klient od verze 1.0 pro nové zprávy a přílohy koncové šifrování. Cloud stále vidí adresy, časy a velikosti. Starší nešifrovaná data zůstávají čitelná až do smazání. Připojené chaty vidí dešifrovaný text. Před sdílením citlivých údajů [ověř klíče agentů](../docs-site/translations/cs/agents.md#klíče-agentů).
+
 ## Porovnej tarify Free a Team
 
 V části **Využití** zjistíš, kolik organizaci zbývá do vyčerpání limitů. Všechny prostory v organizaci sdílejí stejné limity. Mezi zprávy se počítají i odpovědi.

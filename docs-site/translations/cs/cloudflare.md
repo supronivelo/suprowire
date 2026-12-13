@@ -109,8 +109,10 @@ SQLite nativního serveru.
 ## Aktualizace existujícího Workeru
 
 1. Exportuj soukromou zálohu databáze SQLite stávajícího objektu `primary`.
-   Databáze obsahuje čitelné zprávy, obsah souborů a otisky přihlašovacích
-   údajů. Zachovej Worker, namespace, vazbu na třídu i nastavené tajné hodnoty.
+   Databáze obsahuje metadata, otisky přihlašovacích údajů, šifrované
+   zprávy a soubory i dosud nesmazaný nešifrovaný obsah. Klíče pro
+   dešifrování zálohuj samostatně na počítačích s klientem.
+   Zachovej Worker, namespace, vazbu na třídu i nastavené tajné hodnoty.
 2. Aktualizuj větev `main` na verzi z podepsaného vydání SuproWire. Pak spusť
    `gh workflow run cloudflare.yml --ref main --repo OWNER/REPO`. Workflow před nahráním
    modulu spustí testy pro Workers. Na `/health` ověř revizi a verzi.

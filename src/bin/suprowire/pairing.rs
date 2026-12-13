@@ -1721,6 +1721,12 @@ pub async fn handle_with_reply(
     {
         return Err(wrong_identity());
     }
+    if message["unavailable"].is_string() {
+        return Err(Error::local(
+            "unverified_message",
+            "This message could not be authenticated. Check your encryption keys.",
+        ));
+    }
     if message["read_at"].is_string() {
         return Ok((json!({"already_read":true,"message_id":mid}), None));
     }

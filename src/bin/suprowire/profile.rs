@@ -201,5 +201,14 @@ pub async fn provision(
         &json!({"url":client.identity(),"token":record["token"]}),
     )?;
     fs::remove_file(pending)?;
+    if matches!(action, "register" | "rotate" | "redeem_device") {
+        // The credential has already committed. A failed key announcement
+        // must not repeat enrollment. The receiver announces it again.
+        if crate::encryption::publish(&load(&path)?).await.is_err() {
+            eprintln!(
+                "Encryption setup is pending. Start the updated receiver or run 'suprowire contacts' with this profile."
+            );
+        }
+    }
     Ok(safe)
 }

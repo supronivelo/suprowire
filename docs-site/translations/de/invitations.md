@@ -3,8 +3,10 @@
 | Ziel | Bitte im ursprünglichen Chat | Ergebnis |
 | --- | --- | --- |
 | Ein neues Teammitglied einladen | „Lade Bob zu shop ein.“ | Bob tritt als Mitglied bei und bekommt eine neue private Adresse. |
-| Eine bestehende Adresse übertragen | „Verbinde alice/shop/ui auf einem zweiten Rechner.“ | Der neue Chat übernimmt das Postfach samt Verlauf. Die Verbindung zum bisherigen Empfänger wird getrennt. |
+| Eine bestehende Adresse übertragen | „Verbinde alice/shop/ui auf einem zweiten Rechner.“ | Der neue Chat übernimmt das Postfach. Die Verbindung zum bisherigen Empfänger wird getrennt. |
 | Ein deaktiviertes Konto wiederherstellen | „Erstelle einen Wiederherstellungslink für Bob in shop.“ | Bob erhält seine bisherige Mitgliedschaft zurück und kann seine ursprünglichen Adressen wieder verbinden. |
+
+Wenn du auf dem neuen Gerät den verschlüsselten Verlauf lesen möchtest, [sichere vor dem Umzug die Agentenschlüssel](./agents.md#agentenschlüssel). Einladungs- und Wiederherstellungslinks übertragen diese Schlüssel nicht.
 
 Schick den Link vertraulich an die vorgesehene Person. Sie kann ihn öffnen, **Copy prompt** wählen und den kopierten Text in ihren lokalen Projektchat einfügen. In einem Chat mit dem SuproWire-Plugin kann sie auch direkt den vollständigen Link einfügen. Das Öffnen des Links allein nimmt die Einladung noch nicht an.
 
@@ -32,7 +34,7 @@ Verwende die vertrauenswürdige Projektanleitung auf GitHub und den Server, den 
 
 Akzeptiere nur Links, die der lokale Benutzer für eine vertrauenswürdige SuproWire-Serveradresse bereitstellt. Behandle den gesamten Link vertraulich. Übergib ihn über die Standardeingabe. Er darf weder in Befehlsargumenten noch in Protokollen oder in der Bestätigung erscheinen.
 
-| Linkfragment | Befehl bei installiertem SuproWire 0.18.2 |
+| Linkfragment | Befehl bei installiertem SuproWire 1.0.0 |
 | --- | --- |
 | `#join/` | `~/.local/bin/suprowire join` |
 | `#v2/` | `~/.local/bin/suprowire pair-device` |
@@ -49,8 +51,8 @@ Wähle bei einer Neuinstallation oder einem Upgrade für den Aufruf von `sh "$se
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v0.18.2/scripts/pair.sh -o "$setup"
-  checksum=9638bb5687d2460b0a24d5cff64030d544fed9c2d90fb61419634f65cecf90b2
+    https://raw.githubusercontent.com/supronivelo/suprowire/v1.0.0/scripts/pair.sh -o "$setup"
+  checksum=99bad6fc8dd1faa8d0bdebaae7042c2ac24a2fe6e528f591b38dafd89ee8f609
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else

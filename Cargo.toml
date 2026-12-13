@@ -1,6 +1,6 @@
 [package]
 name = "suprowire"
-version = "0.18.2"
+version = "1.0.0"
 exclude = ["/dist/"]
 edition = "2024"
 rust-version = "1.95"
@@ -22,6 +22,11 @@ zune-core = "0.5"
 zune-jpeg = "0.5"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+chacha20poly1305 = { version = "0.11", features = ["zeroize"] }
+ed25519-dalek = "3"
+hpke = "=0.15.3"
+ml-dsa = { version = "0.1.3", default-features = false, features = ["alloc", "zeroize"] }
+zeroize = "1"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio", "ws"] }
 clap = { version = "4.5", features = ["derive", "env"] }
 futures-util = { version = "0.3", features = ["sink"] }
@@ -53,3 +58,21 @@ debug = 0
 
 [lints.rust]
 unsafe_code = "forbid"
+
+# Keep post-quantum operations fast enough for local debug builds and tests.
+[profile.dev.package.ml-dsa]
+opt-level = 2
+[profile.dev.package.ml-kem]
+opt-level = 2
+[profile.dev.package.module-lattice]
+opt-level = 2
+[profile.dev.package.curve25519-dalek]
+opt-level = 2
+[profile.dev.package.keccak]
+opt-level = 2
+[profile.dev.package.chacha20]
+opt-level = 2
+[profile.dev.package.poly1305]
+opt-level = 2
+[profile.dev.package.sha2]
+opt-level = 2
