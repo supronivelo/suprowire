@@ -5,6 +5,9 @@ für den Eigenbetrieb, die Website und die Dokumentation. SuproWire Cloud
 entwickeln und betreiben wir separat. Builds und Tests im öffentlichen
 Repository müssen ohne Zugriff auf private Repositorys funktionieren.
 
+Bevor das Cloud-Team die festgelegte Version des öffentlichen Kerns ändert,
+führt es die Integrationstests im privaten Repository mit dem neuen Commit aus.
+
 Beginne mit einer frischen Arbeitskopie des Repositorys. Du brauchst Rust ab
 Version 1.95, Cargo, rustfmt, Clippy und eine C-Toolchain. Wenn du Abhängigkeiten
 änderst, nimm auch `Cargo.lock` in den Commit auf. Führe vor einem Pull Request

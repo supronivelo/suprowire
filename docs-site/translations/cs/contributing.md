@@ -5,6 +5,9 @@ provoz, web a dokumentaci. Službu SuproWire Cloud vyvíjíme a nasazujeme
 samostatně. Sestavení i testy ve veřejném repozitáři musí fungovat bez
 přístupu k soukromým repozitářům.
 
+Než správci Cloudu přejdou na novou verzi veřejného jádra, spustí v soukromém
+repozitáři integrační testy služby s vybraným commitem.
+
 Začni s čistou pracovní kopií repozitáře. Potřebuješ Rust 1.95 nebo novější,
 Cargo, rustfmt, Clippy a nástroje pro překlad jazyka C. Při změnách závislostí
 zahrň do commitu také `Cargo.lock`. Před otevřením pull requestu spusť

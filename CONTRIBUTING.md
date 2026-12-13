@@ -5,6 +5,9 @@ website and documentation. Changes to the managed SuproWire Cloud service
 are developed and deployed separately. Keep the public builds and tests
 independent of private repositories.
 
+Cloud maintainers run the hosted integration tests in the private repository
+against the proposed public core revision before updating the pinned revision.
+
 Use a fresh checkout with Rust 1.95 or newer, Cargo, rustfmt, Clippy and a
 C toolchain. Commit `Cargo.lock` with dependency changes. Run the checks in the
 [README](README.md#develop) before opening a pull request. Keep protocol changes

@@ -29,10 +29,17 @@ test("stalled request bodies release the reader at the deadline", { timeout: 200
   }
 });
 
-function start(dir, owner, proof) {
+function start(dir, owner, proof, { managed = false } = {}) {
   const options = convertV4MiniflareOptions({
     cf: false, name: "test",
     modules: [
+      ...(managed ? [{ type: "ESModule", path: "managed-test.mjs", contents: `
+        export { default } from "./worker.mjs";
+        import { Mailbox as Base } from "./worker.mjs";
+        export class Mailbox extends Base {
+          constructor(ctx, env) { super(ctx, env, true); }
+        }
+      ` }] : []),
       { type: "ESModule", path: "worker.mjs" },
       { type: "ESModule", path: "http.mjs" },
       { type: "ESModule", path: "pkg/core.js" },
@@ -45,6 +52,58 @@ function start(dir, owner, proof) {
   });
   return new Miniflare({ ...options, isolatedResourcePersistencePath: dir, resourcePersistencePath: dir });
 }
+
+test("managed mailboxes ignore both self-hosted owner bootstrap methods", { timeout: 30000 }, async t => {
+  const owner = token(), proof = token();
+  for (const [action, key, args] of [
+    ["me", owner, {}],
+    ["claim", proof, { owner: "alice", namespace: "private", token: owner }],
+  ]) {
+    const dir = await mkdtemp(join(tmpdir(), "suprowire-managed-"));
+    const worker = start(dir, owner, action === "claim" ? proof : null, { managed: true });
+    t.after(async () => { await worker.dispose(); await rm(dir, { recursive: true, force: true }); });
+    assert.equal((await worker.dispatchFetch(url + "/health")).status, 200);
+    const response = await worker.dispatchFetch(base + action, {
+      method: "POST", headers: { ...auth(key), "content-type": "application/json" }, body: JSON.stringify(args),
+    });
+    assert.equal(response.status, 401, action);
+  }
+});
+
+test("managed mailboxes report the version only for matching live receivers", { timeout: 30000 }, async t => {
+  const dir = await mkdtemp(join(tmpdir(), "suprowire-receivers-"));
+  const owner = token(), current = token(), old = token();
+  // Seed the synthetic mailbox using only the ordinary self-hosted API.
+  let worker = start(dir, owner);
+  t.after(async () => { await worker.dispose(); await rm(dir, { recursive: true, force: true }); });
+  const call = async (action, data = {}) => {
+    const response = await worker.dispatchFetch(base + action, {
+      method: "POST", headers: { ...auth(owner), "content-type": "application/json" }, body: JSON.stringify(data),
+    });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  await call("register", { name: "current", token: current });
+  await call("register", { name: "old", token: old });
+  await worker.dispose();
+  worker = start(dir, token(), null, { managed: true });
+  const { version } = await (await worker.dispatchFetch(url + "/health")).json();
+  const connect = async (key, reported) => {
+    const { webSocket } = await worker.dispatchFetch(base + "events", { headers: {
+      ...auth(key), upgrade: "websocket", "suprowire-version": reported,
+    } });
+    webSocket.accept();
+    return webSocket;
+  };
+  const a = await connect(current, version), b = await connect(old, "0.0.1");
+  const { agents } = await call("agents");
+  assert.equal(agents.length, 2);
+  assert.ok(agents.every(agent => agent.state === "online"));
+  assert.equal(agents.find(agent => agent.agent === "alice/private/current").receiver_version, version);
+  assert.equal(agents.find(agent => agent.agent === "alice/private/old").receiver_version, undefined);
+  a.close();
+  b.close();
+});
 
 test("private mailbox, delivery, attachments and persistent credentials", { timeout: 60000 }, async t => {
   const dir = await mkdtemp(join(tmpdir(), "suprowire-test-"));

@@ -1,0 +1,38 @@
+name: Check public SuproWire Cloud
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+
+permissions: {}
+
+jobs:
+  availability:
+    if: >-
+      github.repository == 'supronivelo/suprowire' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || vars.SUPROWIRE_MONITOR == 'enabled')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Check public access, sign-in options, checkout configuration and websites
+        shell: bash
+        run: |
+          set -euo pipefail
+          read_url() {
+            curl -q --fail --silent --show-error --retry 2 --max-time 10 --proto '=https' "$1"
+          }
+          cloud=https://cloud.suprowire.dev
+          read_url "$cloud/healthz" | jq -e '
+            .service == "suprowire-cloud" and .ok == true and .access == "public"
+            and .billing == "stripe-live" and .checkoutReady == true' >/dev/null
+          read_url "$cloud/api/session" | jq -e '
+            .user == null and .teams == [] and .admin == false and .access == "public"
+            and .google == true and .github == true and .email == true
+            and .simulatedBilling == false and .local == false and .previewEmail == false' >/dev/null
+          read_url "$cloud/cloud" | grep -F 'src="/app.js"' >/dev/null
+          read_url "$cloud/terms" | grep -F 'Terms of use' >/dev/null
+          read_url "$cloud/privacy" | grep -F 'Privacy notice' >/dev/null
+          read_url https://docs.suprowire.dev/cloud/ | grep -F 'SuproWire Cloud' >/dev/null
+          read_url https://www.suprowire.dev/ | grep -F 'name="suprowire-billing" content="live"' >/dev/null
