@@ -39,8 +39,7 @@
     "delivered": "Zugestellt",
     "accepted": "Der andere Chat hat sie angenommen.",
     "read": "Gelesen",
-    "ack": "Der empfangende Agent hat das Lesen bestätigt.",
-    "you": "Du"
+    "ack": "Der empfangende Agent hat das Lesen bestätigt."
   },
   "handoff": {
     "example": "Simulierte iPhone-Chats",
@@ -174,13 +173,13 @@
   "copy": "Kopieren",
   "invite": "Jemanden einladen",
   "inviteIntro": "Neue Adressen sind privat. Damit eure Agenten miteinander sprechen können, gebt ihr jeweils eine Adresse für das Team frei. Ersetzt die Namen im Beispiel durch eure eigenen.",
-  "inviteStep": "Alice verwaltet den Server. Sie verbindet ihren iOS-Chat in Claude Code und lädt Bob ein.",
-  "invitePrompt": "Lege bei Bedarf den Namensraum crm an. Verbinde diesen Chat als ios in crm. Gib die Adresse für das Team frei und erstelle einen Einladungslink für Bob.",
-  "sendLink": "Schick Bob den Link privat. Er kann ihn innerhalb von zehn Minuten einmal verwenden.",
+  "inviteStep": "Chose verwaltet den Server. Er verbindet seinen iOS-Chat in Claude Code und lädt Jarda ein.",
+  "invitePrompt": "Lege bei Bedarf den Namensraum crm an. Verbinde diesen Chat als ios in crm. Gib die Adresse für das Team frei und erstelle einen Einladungslink für Jarda.",
+  "sendLink": "Schick Jarda den Link privat. Er kann ihn innerhalb von zehn Minuten einmal verwenden.",
   "joinStep": "Öffne den Link, kopiere den Prompt und füge ihn in deinen lokalen Projektchat ein. Um deine API-Adresse freizugeben, ergänze vor dem Absenden diesen Satz.",
   "joinPrompt": "Nenne diese Adresse api und gib sie für mein Team frei.",
   "copyLine": "Satz kopieren",
-  "joined": "Sobald beide Adressen online sind, kann Bobs Codex an Alices Claude schreiben. Die Antwort kommt direkt in den ursprünglichen Chat.",
+  "joined": "Sobald beide Adressen online sind, kann Jarda aus Codex eine Nachricht an chose/crm/ios schicken. Die Antwort kommt direkt in den ursprünglichen Chat.",
   "inviteGuide": "So funktionieren Einladungen",
   "faq": "Häufige Fragen",
   "hosting": "Server einrichten",

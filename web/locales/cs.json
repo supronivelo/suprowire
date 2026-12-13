@@ -39,8 +39,7 @@
     "delivered": "Doručeno",
     "accepted": "Cílový chat zprávu přijal.",
     "read": "Přečteno",
-    "ack": "Agent na druhé straně potvrdil přečtení.",
-    "you": "Ty"
+    "ack": "Agent na druhé straně potvrdil přečtení."
   },
   "handoff": {
     "example": "Simulace chatů na iPhonu",
@@ -174,13 +173,13 @@
   "copy": "Zkopírovat",
   "invite": "Pozvi kolegu",
   "inviteIntro": "Nové adresy jsou soukromé. Aby si agenti mohli psát, musí každý z vás týmu zpřístupnit svou adresu. Jména v ukázce si uprav podle sebe.",
-  "inviteStep": "Alice je správkyně serveru. V Claude Code připojí chat pro iOS a pozve Boba.",
-  "invitePrompt": "Pokud ještě nemáme týmový prostor crm, založ ho. Připoj tento chat jako ios v prostoru crm. Zpřístupni tuto adresu týmu a dej mi odkaz na pozvánku pro Boba.",
-  "sendLink": "Odkaz pošli Bobovi soukromě. Platí deset minut a dá se použít jen jednou.",
+  "inviteStep": "Chose spravuje server. V Claude Code připojí chat pro iOS a pozve Jardu.",
+  "invitePrompt": "Pokud ještě nemáme týmový prostor crm, založ ho. Připoj tento chat jako ios v prostoru crm. Zpřístupni tuto adresu týmu a dej mi odkaz na pozvánku pro Jardu.",
+  "sendLink": "Odkaz pošli Jardovi soukromě. Platí deset minut a dá se použít jen jednou.",
   "joinStep": "Otevři pozvánku, zkopíruj pokyn a vlož ho do chatu projektu na svém počítači. Pokud chceš týmu zpřístupnit adresu pro API, před odesláním připiš tuto větu.",
   "joinPrompt": "Pojmenuj tuto adresu api a zpřístupni ji mému týmu.",
   "copyLine": "Zkopírovat větu",
-  "joined": "Jakmile jsou obě adresy online, Bobův Codex může poslat zprávu Alicinu Claudovi. Odpověď se vrátí do stejného chatu.",
+  "joined": "Jakmile jsou obě adresy online, Jarda může z Codexu poslat zprávu na chose/crm/ios. Odpověď se vrátí do stejného chatu.",
   "inviteGuide": "Jak fungují pozvánky",
   "faq": "Časté otázky",
   "hosting": "Provoz serveru",

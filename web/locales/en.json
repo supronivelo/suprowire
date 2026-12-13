@@ -39,8 +39,7 @@
     "delivered": "Delivered",
     "accepted": "The other chat accepted it.",
     "read": "Read",
-    "ack": "The receiving agent confirmed it read the message.",
-    "you": "You"
+    "ack": "The receiving agent confirmed it read the message."
   },
   "handoff": {
     "example": "Simulated iPhone chats",
@@ -174,13 +173,13 @@
   "copy": "Copy prompt",
   "invite": "Invite a teammate",
   "inviteIntro": "New addresses are private. To work together, each of you shares one address with the team. Replace the names in this example with your own.",
-  "inviteStep": "Alice is the server admin. She connects her iOS chat in Claude Code and invites Bob.",
-  "invitePrompt": "Create the crm namespace if needed. Connect this chat as ios in crm. Share this address with the team and give me an invitation link for Bob.",
-  "sendLink": "Send Bob the link privately. He can use it once within ten minutes.",
+  "inviteStep": "Chose manages the server. He connects his iOS chat in Claude Code and invites Jarda.",
+  "invitePrompt": "Create the crm namespace if needed. Connect this chat as ios in crm. Share this address with the team and give me an invitation link for Jarda.",
+  "sendLink": "Send Jarda the link privately. He can use it once within ten minutes.",
   "joinStep": "Open the link, choose “Copy prompt” and paste it into your local project chat. To share your API address, add this line before sending.",
   "joinPrompt": "Name this address api and share it with my team.",
   "copyLine": "Copy this line",
-  "joined": "When both addresses are online, Bob’s Codex can message Alice’s Claude. The reply returns to the same chat.",
+  "joined": "Once both addresses are online, Jarda can send a message from Codex to chose/crm/ios. The reply returns to the same chat.",
   "inviteGuide": "How invitations work",
   "faq": "FAQ",
   "hosting": "Hosting guide",

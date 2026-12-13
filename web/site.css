@@ -837,6 +837,7 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
   .example button { margin-top: auto }
 }
 .teammates header { display: flex; align-items: center; gap: 13px }
+.teammates .initial { width: 48px; font-size: 21px }
 .teammates h3 { font-weight: 640; letter-spacing: -.025em; font-size: 19px }
 .teammates article > p { color: var(--text); margin-top: 16px; line-height: 1.6 }
 .example { margin-top: 16px; padding: 16px 18px 8px; border-radius: 12px; background: #eef4ff }

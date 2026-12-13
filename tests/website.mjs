@@ -276,6 +276,7 @@ for (const [lang, path] of Object.entries(routes)) {
     assert.ok(html.includes(readFileSync('src/bin/suprowire/mcp/bubble.css', 'utf8')));
     assert.match(html, /id="receipts"/);
     assert.ok(html.includes(`<summary>${receipts.title}</summary>`));
+    for (const label of Object.values(receipts)) assert.ok(html.includes(`>${label}<`), label);
   });
 
   test(path + ' formats each incoming preview with the receiver’s own sequence of short codes', () => {
@@ -342,6 +343,9 @@ for (const [lang, path] of Object.entries(routes)) {
     assert.match(html, /id="faq"[\s\S]+<details>\s+<summary>[^<]+<\/summary>\s+<p>[^<]+<\/p>\s+<section id="replies"/);
     assert.ok(html.includes(`<summary>${replies.faq}</summary>`));
     for (const address of ['alice/shop/ui', 'bob/shop/api']) {
+      const asset = 'assets/' + address.split('/')[0] + '.svg';
+      assert.ok(readFileSync(join(out, asset), 'utf8').startsWith('<svg'));
+      assert.ok(map.includes(`src="/${asset}"`));
       assert.equal(map.split(address).length, 2);
     }
     const paths = [...map.matchAll(/<label class="reply-option (\w+)">([\s\S]*?)<\/label>/g)];
@@ -376,16 +380,13 @@ for (const [lang, path] of Object.entries(routes)) {
     }
     assert.ok(setup.includes('id="start"'));
     assert.ok(setup.includes('id="join"'));
-    for (const [name, address] of [['alice', 'ios'], ['bob', 'api']]) {
-      const asset = 'assets/' + name + '.svg';
-      assert.ok(readFileSync(join(out, asset), 'utf8').startsWith('<svg'));
-      assert.ok(html.includes(`src="/${asset}"`));
-      assert.ok(setup.includes(`<code>${name}/crm/${address}</code>`));
-    }
+    assert.match(setup, /<h3>Chose · Claude Code<\/h3><code>chose\/crm\/ios<\/code>/);
+    assert.match(setup, /<h3>Jarda · Codex<\/h3><code>jarda\/crm\/api<\/code>/);
+    assert.doesNotMatch(setup, /\b(?:Alice|Bob)|@chose\/crm\/ios/i);
     assert.match(setup, /name="mode" value="remote" checked/);
     assert.match(setup, /name="mode" value="docker"/);
     assert.match(setup, /href="#join"/);
-    assert.match(setup, /id="invite-prompt">[^<]*crm[^<]*ios[^<]*Bob/);
+    assert.match(setup, /id="invite-prompt">[^<]*crm[^<]*ios[^<]*Jard[au]\b/);
     assert.match(setup, /id="join-prompt">[^<]*\bapi\b/);
   });
 }
