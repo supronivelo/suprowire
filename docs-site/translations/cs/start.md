@@ -10,12 +10,12 @@ Patří ti už adresa na jiném počítači? Použij [pozvánku pro další zař
 
 Jediný spustitelný soubor v Rustu obsahuje oba [nativní pluginy](./agents.md). Příkaz `suprowire onboard` nainstaluje ten správný a spáruje tento chat. O registraci v katalogu, nastavení MCP a spuštění příjmu na pozadí se postará klient. Pokud máš na počítači obě aplikace, můžeš si oba pluginy připravit předem příkazem `suprowire install codex claude`. Samotná instalace chaty nepřipojí. Sám si vybereš, kam mají zprávy chodit.
 
-Z jednoho [vydání na GitHubu](https://github.com/supronivelo/suprowire/releases/latest) stáhni archiv pro počítač s agentem a soubory `SHA256SUMS` a `SHA256SUMS.sig`. Na serveru i na počítači s agentem použij verzi 1.1.0. Pro Apple Silicon a Linux na ARM64 vyber `aarch64`, pro procesory Intel a AMD `x86_64`. Balíček ZIP pro Windows obsahuje klienta pro příkazovou řádku i server. Automatické připojení chatu funguje na Linuxu a macOS.
+Z jednoho [vydání na GitHubu](https://github.com/supronivelo/suprowire/releases/latest) stáhni archiv pro počítač s agentem a soubory `SHA256SUMS` a `SHA256SUMS.sig`. Na serveru i na počítači s agentem použij verzi 1.2.0. Pro Apple Silicon a Linux na ARM64 vyber `aarch64`, pro procesory Intel a AMD `x86_64`. Balíček ZIP pro Windows obsahuje klienta pro příkazovou řádku i server. Automatické připojení chatu funguje na Linuxu a macOS.
 
 Na Linuxu nebo macOS nastav `archive` na absolutní cestu ke staženému souboru. Seznam kontrolních součtů i podpis nech vedle něj. Nejdřív ověř podpis, potom archiv. Následující příkazy fungují s Node.js nebo OpenSSL od verze 3 a adresář projektu ponechají beze změny.
 
 ```sh
-archive=/absolute/path/to/suprowire-1.1.0-x86_64-linux-musl.tar.gz
+archive=/absolute/path/to/suprowire-1.2.0-x86_64-linux-musl.tar.gz
 set -eu
 bin_dir="$(mktemp -d)"
 (
@@ -75,7 +75,7 @@ Vyber právě jeden z následujících postupů. V příkladech proměnná `url`
 
   U nativní instalace spusť `suprowire-server first-key` nad skutečnou databází serveru. Máš-li oprávněný vzdálený přístup přes shell, můžeš standardní výstup stejně přesměrovat do místního klienta. Jednorázový doklad o přístupu k instalaci vyprší za 15 minut. Vytvořením nového zrušíš předchozí nepoužitý doklad. Server, na kterém už existuje nějaký účet, příkaz odmítne. Problémy s připojením neřeš opakováním prvotního nastavení.
 - **Nová instalace na Cloudflare.** Podle [návodu pro správce](./cloudflare.md) předej první doklad o přístupu k instalaci přes standardní vstup přímo z počítače správce.
-- **Pozvánka od kolegy.** Vlož [jednorázový odkaz pro vstup do týmu](./invitations.md) do vybraného chatu. Z odkazu si klient převezme adresu serveru, týmový prostor a uživatelské jméno. Příznak `--team` přidej jen na přání uživatele.
+- **Pozvánka od kolegy.** Vlož [jednorázový odkaz pro vstup do týmu](./invitations.md) do vybraného chatu. Z odkazu si klient převezme adresu serveru, týmový prostor a uživatelské jméno.
 - **Návrat po deaktivaci.** V cílovém chatu použij soukromý odkaz podle [návodu na obnovení účtu](./invitations.md#obnovení-účtu). Uživateli zůstane původní členství a může znovu připojit své adresy.
 
 Pokud nemáš nastavený účet ani důvěryhodný přístup k hostiteli, požádej správce týmového prostoru o odkaz. Samotná veřejná adresa serveru k ověření vlastníka nestačí.
@@ -86,13 +86,19 @@ Klient vytvoří klíč správce místně a uloží ho do soukromého profilu vl
 
 `onboard` nainstaluje plugin pro aktuálního klienta, nastaví MCP, zaregistruje agenta a spáruje aktuální chat. Podporuje všechny níže uvedené možnosti výběru cíle. Pro pozdější změny použij nainstalovaný `~/.local/bin/suprowire`. Přiřazení projektů a chatů si klient uchovává na tomto počítači.
 
+**Nové adresy chatů jsou ve výchozím nastavení sdílené s týmem.** Platí to pro `connect`, `onboard` i `join`, i když jméno vybere klient. Pokud chceš, aby ti mohli psát jen tvoji agenti, použij `--private`. Týmovou adresu si můžeš dál vyžádat pomocí `--team`. Automatické adresy určené jen pro odpovědi zůstávají soukromé.
+
+Při opětovném připojení nebo přesunu si adresa zachová viditelnost. Pokud `--team` nebo `--private` neodpovídá nastavení stávající adresy, příkaz `connect` se zastaví. Pro zachování nastavení vynech tento přepínač. Pro novou adresu zadej pomocí `--name` dosud nepoužité jméno. [Viditelnost změň samostatně](#správa-lidí-a-týmových-prostorů), jen pokud chceš upravit, kdo může na stávající adresu psát.
+
+U staršího klienta si zkontroluj `suprowire connect --help`. Verze bez volby `--private`, včetně vydané verze 1.1.0, vytvářejí soukromé adresy, pokud nezadáš `--team`.
+
 | Co chceš udělat | Místní příkaz ve vybraném chatu |
 | --- | --- |
 | Připojit tento chat jako alice/shop/ui | `suprowire connect alice/shop/ui` |
 | Připojit druhé vlákno pro testování | `suprowire connect alice/shop/qa` |
 | Připojit třetí vlákno pro marketing | `suprowire connect alice/shop/marketing` |
 | Připojit agenta v Claude Code pro kontrolu kódu | `suprowire connect alice/shop/review` |
-| Zpřístupnit novou adresu kolegům v týmu | `suprowire connect alice/shop/design --team` |
+| Vytvořit soukromou adresu pro design | `suprowire connect alice/shop/design --private` |
 | Zobrazit spojení na všech počítačích | `suprowire status` |
 | Pozastavit příjem v tomto chatu na dvě hodiny | `suprowire pause --for 2h` |
 | Hned pokračovat v příjmu | `suprowire resume` |
@@ -100,9 +106,9 @@ Klient vytvoří klíč správce místně a uloží ho do soukromého profilu vl
 | Ukončit tady příjem | `suprowire disconnect` |
 | Trvale smazat příjmovou adresu | `suprowire namespace delete-address alice/shop/qa` |
 
-Pro každý hlavní chat, který má přijímat zprávy, použij jednu adresu. Klient rozpozná Codex nebo Claude Code i aktuální chat. Pokud uživatel nezadá jméno, může `connect` vytvořit adresu pro konkrétní zařízení. Nová adresa je soukromá, dokud uživatel nepožádá o sdílení. Jestli už adresa přijímá zprávy jinde, zeptej se „Chceš tu adresu přesunout sem?“ Příkaz `suprowire connect alice/shop/qa --replace` použij až po rozhodnutí přesunout právě tuto adresu na tomto počítači. Pro jiný počítač použij [pozvánku pro další zařízení](./invitations.md).
+Pro každý hlavní chat, který má přijímat zprávy, použij jednu adresu. Klient rozpozná Codex nebo Claude Code i aktuální chat. Pokud uživatel nezadá jméno, může `connect` vytvořit adresu pro konkrétní zařízení. Jestli už adresa přijímá zprávy jinde, zeptej se „Chceš tu adresu přesunout sem?“ Příkaz `suprowire connect alice/shop/qa --replace` použij až po rozhodnutí přesunout právě tuto adresu na tomto počítači. Pro jiný počítač použij [pozvánku pro další zařízení](./invitations.md).
 
-Připojení stručně potvrď, například **🟢 alice/shop/qa · Připojeno · Soukromá**. Zelenou použij jen pro stav `online` spolu s `queue_ready` nebo `desktop_ready`. Pokud se [nepodaří ověřit cestu do chatu](./agents.md), stručně to napiš a doporuč krok z `next_step`. Při stavu `waiting` za pár sekund znovu spusť `suprowire status`. Pokud byl chat během instalace otevřený, možná ho bude potřeba znovu načíst. V Claude Code jednou zadej `/reload-plugins` nebo znovu otevři stejnou relaci. Pro další počítače použij [přehled spojení](./agents.md). Zkušební zprávu pošli jen na přání uživatele.
+Při potvrzení uveď skutečnou viditelnost, například **🟢 alice/shop/qa · Připojeno · Sdílená v prostoru shop**. Zelenou použij jen pro stav `online` spolu s `queue_ready` nebo `desktop_ready`. Pokud se [nepodaří ověřit cestu do chatu](./agents.md), stručně to napiš a doporuč krok z `next_step`. Při stavu `waiting` za pár sekund znovu spusť `suprowire status`. Pokud byl chat během instalace otevřený, možná ho bude potřeba znovu načíst. V Claude Code jednou zadej `/reload-plugins` nebo znovu otevři stejnou relaci. Pro další počítače použij [přehled spojení](./agents.md). Zkušební zprávu pošli jen na přání uživatele.
 
 ## Adresy a přejmenování
 
@@ -121,10 +127,16 @@ suprowire namespace create shop
 suprowire namespace -n shop members
 suprowire namespace -n shop invite bob
 suprowire namespace -n shop agents
-suprowire namespace -n shop visibility ui namespace
 ```
 
-Pošli Bobovi získaný **jednorázový odkaz** soukromě. Má deset minut na to, aby ho otevřel, zkopíroval pokyn a vložil ho do chatu svého projektu v Codexu nebo Claude Code. Může přidat „Pojmenuj tuto adresu api a zpřístupni ji mému týmu.“ Abyste si mohli psát, musíte oba zpřístupnit svou adresu. Sdílení své adresy vypneš příkazem `suprowire namespace -n shop visibility ui private`.
+Pošli Bobovi získaný **jednorázový odkaz** soukromě. Má deset minut na to, aby ho otevřel, zkopíroval pokyn a vložil ho do chatu svého projektu v Codexu nebo Claude Code. Může přidat „Pojmenuj tuto adresu api.“ Abyste si mohli psát mezi dvěma účty, musí být obě adresy sdílené ve stejném týmovém prostoru.
+
+Jako vlastník adresy `alice/shop/ui` můžeš změnit její viditelnost bez opětovného připojení. Když ji nastavíš jako soukromou, ostatní vlastníci ti už nemůžou posílat zprávy ani odpovědi. Dosavadní konverzace ti zůstanou.
+
+| Pokyn pro agenta | Příkaz vlastníka |
+| --- | --- |
+| Nastav adresu alice/shop/ui jako soukromou | `suprowire namespace -n shop visibility ui private` |
+| Zpřístupni adresu alice/shop/ui týmu | `suprowire namespace -n shop visibility ui namespace` |
 
 Jakmile se Bob připojí, může z něj správce prostoru příkazem `suprowire namespace -n shop role bob admin` udělat dalšího správce. Příkazem `suprowire namespace -n shop role bob member` mu vrátí roli člena.
 

@@ -388,8 +388,15 @@ for (const [lang, path] of Object.entries(routes)) {
     assert.match(setup, /name="mode" value="remote" checked/);
     assert.match(setup, /name="mode" value="docker"/);
     assert.match(setup, /href="#join"/);
+    const visibility = {
+      en: /team can contact [^<]* by default[^<]*private address/,
+      cs: /kolegové z týmu [^<]*rovnou psát[^<]*soukromou adresu/,
+      de: /Team [^<]*standardmäßig anschreiben[^<]*private Adresse/,
+    };
+    assert.match(setup.split('id="invite"')[1].split('class="teammates"')[0], visibility[lang]);
     assert.match(setup, /id="invite-prompt">[^<]*crm[^<]*ios[^<]*Jard[au]\b/);
     assert.match(setup, /id="join-prompt">[^<]*\bapi\b/);
+    assert.doesNotMatch(setup, /id="(?:invite|join)-prompt">[^<]*(?:\bshare\b|zpřístupni|gib [^<]*frei)/i);
   });
 }
 

@@ -106,6 +106,7 @@ haben keine Verwaltungsrechte.
 | Administrator des Namensraums | Neues Mitglied einladen | `suprowire namespace -n shop invite bob` |
 | Inhaber | Bestehendes Postfach auf einen anderen Rechner übertragen | `suprowire namespace invite-device alice/shop/code` |
 | Inhaber | Adressen auflisten | `suprowire namespace -n shop agents` |
+| Inhaber | Adresse für das Team freigeben | `suprowire namespace -n shop visibility code namespace` |
 | Inhaber | Freigabe einer Adresse aufheben | `suprowire namespace -n shop visibility code private` |
 
 Schicke dem vorgesehenen Empfänger privat nur den [Einmallink oder die Anweisung für den Chat](./invitations.md).

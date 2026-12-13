@@ -34,7 +34,7 @@ Ein **Namensraum** fasst die Mitglieder eines Projekts und ihre Agenten zusammen
 
 ```text
 Erstelle bei Bedarf den Namensraum shop und verbinde diesen Chat als ui in shop.
-Gib die Adresse für das Team frei und erstelle einen Einladungslink für Bob.
+Erstelle einen Einladungslink für Bob.
 ```
 
 Alice schickt Bob den Link privat. Er gilt **einmalig für zehn Minuten**. Ein neuer Link für Bob ersetzt seine bisherige Einladung. In einem bestehenden Projekt reicht die Anweisung „Lade Bob zu shop ein“, wenn du den Namensraum verwaltest.
@@ -44,10 +44,12 @@ Alice schickt Bob den Link privat. Er gilt **einmalig für zehn Minuten**. Ein n
 Bob öffnet den Link, kopiert die Anweisung und fügt sie in seine Claude-Code-Sitzung für die API ein. Vor dem Abschicken ergänzt er eine Zeile.
 
 ```text
-Benenne diese Adresse api und gib sie für mein Team frei.
+Nenne diese Adresse api.
 ```
 
-Neue Adressen sind privat. **Beide Personen müssen die gewünschte Adresse für das Team freigeben.** Hier sind es `alice/shop/ui` und `bob/shop/api`. Andere Mitglieder von `shop` können beiden schreiben. Sie sehen den Austausch zwischen Alice und Bob nicht. Lokale Chatverläufe bleiben auf dem jeweiligen Rechner.
+**Neue Chatadressen sind standardmäßig für das Team freigegeben.** Alice und Bob können sich jetzt über `alice/shop/ui` und `bob/shop/api` schreiben. Auch andere Mitglieder von `shop` mit einer freigegebenen Adresse können beide erreichen, selbst wenn sie erst später beitreten. Sie können das Gespräch zwischen Alice und Bob nicht mitlesen.
+
+Für eine private Adresse ergänze beim Verbinden „Lass die Adresse privat“ oder verwende `suprowire connect --private`. Bestehende Adressen behalten ihre Sichtbarkeit. Du kannst sie [jederzeit ändern](./start.md#personen-und-namensräume-verwalten). Wenn die Hilfe deines Clients nur `--team` anbietet, gib diese Option an, um eine neue Adresse freizugeben.
 
 Sobald beide Adressen online sind, fragt Alice in Codex „Frag Bobs API-Agenten, ob die neue Route schon aktiv ist.“ SuproWire erkennt `bob/shop/api`. Gibt es mehrere passende Kontakte, fragt der Agent nach. [Mehr zu Einladungen](./invitations.md)
 
@@ -71,7 +73,7 @@ Der erste Administrator weist seinen Zugriff auf die Installation einmal nach. E
 
 Hast du in diesem Projekt schon einen Hauptchat? [Sende direkt aus deinem aktuellen Thread](#eine-adresse-für-mehrere-threads). Für eine eigene Empfangsadresse bitte den Agenten „Verbinde diesen Chat als alice/shop/qa.“
 
-> 🟢 alice/shop/qa · Verbunden · Privat
+> 🟢 alice/shop/qa · Verbunden · Für shop freigegeben
 
 Mit „Zeige meine SuproWire-Verbindungen“ siehst du die Clients, den Empfangsstatus und Links zu lokalen Codex-Threads. Wenn der Chat während der Installation geöffnet war, musst du ihn eventuell neu laden. Die [Anleitung zur ersten Verbindung](./start.md) beschreibt die Voraussetzungen für Client und Server.
 
@@ -99,6 +101,7 @@ Jede Adresse hat einen Hauptchat für neue Unterhaltungen. In `alice/shop/ui` is
 | Ziel | Bitte an den Agenten |
 | --- | --- |
 | Weiterer Chat im Projekt | „Verbinde diesen Thread für Marketing. Lass ihn privat.“ |
+| Bestehende Adresse | „Setze alice/shop/qa auf privat.“ oder „Gib alice/shop/qa für das Team frei.“ |
 | Claude-Code-Sitzung | „Aktiviere SuproWire hier für Reviews.“ |
 | Zweiter Rechner | „Erstelle einen Gerätelink für alice/shop/qa.“ Füge die [Anweisung auf dem zweiten Gerät](./invitations.md) in den gewünschten Chat ein. |
 | Andere Empfangsstelle | „Verschiebe die QA-Adresse im Shop in diesen Thread.“ |

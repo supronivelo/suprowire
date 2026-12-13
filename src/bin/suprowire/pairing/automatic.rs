@@ -112,14 +112,15 @@ impl Account {
             "work"
         ]));
         let name = format!("{}-{}", host.key(), &suffix[..10]);
-        let path = allocate(
+        let allocation = allocate(
             host,
             root,
             Some(&self.namespace),
             super::Registration::Automatic(&name),
-            false,
+            Some("private"),
         )
         .await?;
+        let path = allocation.path;
         let client = profile::load(Path::new(&path))?;
         let info = client.call("suprowire_identity", json!({})).await?;
         self.check(client.identity(), &info)?;

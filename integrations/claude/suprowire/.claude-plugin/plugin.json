@@ -3,7 +3,7 @@
   "types": "./hooks/state.d.ts",
   "description": "Pair named Claude Code sessions with SuproWire addresses for real-time replies across projects, teams and computers.",
   "author": { "name": "Supro Nivelo" },
-  "version": "1.1.0",
+  "version": "1.2.0",
   "homepage": "https://github.com/supronivelo/suprowire",
   "repository": "https://github.com/supronivelo/suprowire",
   "license": "Apache-2.0"

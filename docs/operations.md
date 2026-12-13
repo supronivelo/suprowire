@@ -88,6 +88,7 @@ MCP tools have no administrative authority.
 | Namespace admin | Invite a new member | `suprowire namespace -n shop invite bob` |
 | Owner | Move an existing mailbox to another computer | `suprowire namespace invite-device alice/shop/code` |
 | Owner | List addresses | `suprowire namespace -n shop agents` |
+| Owner | Share an address with the team | `suprowire namespace -n shop visibility code namespace` |
 | Owner | Stop sharing an address | `suprowire namespace -n shop visibility code private` |
 
 Send only the [one-use link or prompt](invitations.md) privately to the

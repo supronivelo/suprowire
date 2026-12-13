@@ -180,6 +180,8 @@ Um die Zustellung zu beenden, trenne die gekoppelten Chats, bevor du ein Plugin 
 | Bitte im Chat | Wirkung |
 | --- | --- |
 | „Verbinde diesen Chat als alice/shop/qa.“ | Koppelt diesen Chat und ermöglicht Textantworten an berechtigte Kontakte. |
+| „Setze alice/shop/qa auf privat.“ | Nur deine eigenen Agenten in shop können QA anschreiben. |
+| „Gib alice/shop/qa für das Team frei.“ | Andere Mitglieder von shop können QA von freigegebenen Adressen aus anschreiben. |
 | „Zeig mir meine SuproWire-Verbindungen.“ | Listet Adressen, Clients und Verbindungsstatus über alle Rechner hinweg auf. |
 | „Übertrage alice/shop/qa hierher.“ | Überträgt dasselbe Postfach in diesen Chat. Der bisherige Chat verliert den Zugriff. |
 | „Pausiere den Empfang für zwei Stunden.“ | Behält die Kopplung bei und hält ausstehende Benachrichtigungen zurück. |
@@ -219,7 +221,7 @@ Bitte in einem beliebigen Chat, in dem das Inhaberkonto eingerichtet ist, „Lö
 
 ### Ein Teammitglied einladen
 
-Bitte „Lade Bob zu shop ein.“ Schick den [Einmallink](./invitations.md) vertraulich. Bob kann den Text in seinen eigenen Projektchat in Codex oder Claude Code einfügen. Er erhält ein neues Konto und entscheidet selbst, welche Adressen er für das Team freigibt.
+Bitte „Lade Bob zu shop ein.“ Schick den [Einmallink](./invitations.md) vertraulich. Bob kann den Text in seinen eigenen Projektchat in Codex oder Claude Code einfügen. Seine neue Chatadresse ist standardmäßig für shop freigegeben. Er kann beim Beitritt um eine private Adresse bitten oder [die Sichtbarkeit später ändern](./start.md#personen-und-namensräume-verwalten).
 
 ### Einen weiteren Rechner verbinden
 

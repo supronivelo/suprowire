@@ -947,13 +947,18 @@ enum Registration<'a> {
     Automatic(&'a str),
 }
 
+struct Allocation {
+    path: String,
+    registered: bool,
+}
+
 async fn allocate(
     host: Host,
     root: &str,
     namespace: Option<&str>,
     registration: Registration<'_>,
-    team: bool,
-) -> Result<String> {
+    requested_visibility: Option<&str>,
+) -> Result<Allocation> {
     let (custom, creation) = match registration {
         Registration::Manual(name) => (Some(name), "manual"),
         Registration::Generated(retired) => (retired, "generated"),
@@ -986,8 +991,13 @@ async fn allocate(
                     .as_str()
                     .and_then(Address::parse)
                     .ok_or_else(bad_response)?;
-                if custom.map_or(!team, |s| s == first_address.agent) {
-                    return Ok(path);
+                // A visibility flag must not skip the configured mailbox and
+                // register a second one. Check the actual visibility before binding.
+                if custom.is_none_or(|s| s == first_address.agent) {
+                    return Ok(Allocation {
+                        path,
+                        registered: false,
+                    });
                 }
             }
             Err(e) if e.code == "agent_deleted" => {
@@ -1068,16 +1078,21 @@ async fn allocate(
             std::fs::remove_file(&path)?;
         }
     }
-    if !path.try_exists()? {
+    let registered = !path.try_exists()?;
+    if registered {
+        // Defaults apply only to new registrations. Reused profiles keep their visibility.
         profile::provision(
             &account,
             &path,
             "register",
-            json!({"name":agent,"visibility":if team {"namespace"}else{"private"},
+            json!({"name":agent,"visibility":requested_visibility.unwrap_or("namespace"),
                 "creation_type":creation}),
         )
         .await
-        .map_err(|e| {
+        .map_err(|mut e| {
+            if e.code == "pending" && requested_visibility.is_none() {
+                e.message.push_str(" If you started a private registration with an older client, repeat the connection with --private.");
+            }
             if e.code == "already_exists" {
                 Error::local(
                     "address_taken",
@@ -1088,7 +1103,10 @@ async fn allocate(
             }
         })?;
     }
-    private_path(&path)
+    Ok(Allocation {
+        path: private_path(&path)?,
+        registered,
+    })
 }
 
 async fn reactivate(
@@ -1153,9 +1171,12 @@ pub struct Destination {
     /// Full address, e.g. alice/shop/qa or alice/qa.
     #[arg(conflicts_with_all = ["name","profile"])]
     pub address: Option<String>,
-    /// Make a newly registered address visible to other team members.
+    /// Require team visibility (the default for new addresses).
     #[arg(long)]
     pub team: bool,
+    /// Require private visibility. To change it later use 'namespace visibility'.
+    #[arg(long, conflicts_with = "team")]
+    pub private: bool,
     /// Choose a new agent name instead of the generated one.
     #[arg(long, conflicts_with = "profile")]
     pub name: Option<String>,
@@ -1165,6 +1186,16 @@ pub struct Destination {
 }
 
 impl Destination {
+    fn requested_visibility(&self) -> Option<&'static str> {
+        if self.private {
+            Some("private")
+        } else if self.team {
+            Some("namespace")
+        } else {
+            None
+        }
+    }
+
     pub fn requested(&self) -> Result<Option<Address<'_>>> {
         if self.namespace.as_deref().is_some_and(|s| !name(s))
             || self.name.as_deref().is_some_and(|s| !name(s))
@@ -1362,6 +1393,7 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
         }
         Ok(())
     };
+    let mut shared_by_default = false;
     let path = match (source, prior.as_ref()) {
         (Source::Profile(path), _) => private_path(path)?,
         (Source::Reactivate, _) => {
@@ -1402,7 +1434,7 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
             {
                 return Err(wrong_identity());
             }
-            allocate(
+            let allocation = allocate(
                 host,
                 root,
                 selected.as_deref(),
@@ -1410,9 +1442,11 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
                     Some(name) => Registration::Manual(name),
                     None => Registration::Generated(retired_name.as_deref()),
                 },
-                opts.team,
+                opts.requested_visibility(),
             )
-            .await?
+            .await?;
+            shared_by_default = allocation.registered && opts.requested_visibility().is_none();
+            allocation.path
         }
     };
     let client = profile::load(Path::new(&path))?;
@@ -1431,16 +1465,26 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
     {
         return Err(wrong_identity());
     }
-    if opts.team && identity["visibility"] == "private" {
-        return Err(Error::local(
-            "private_agent",
-            "This address already exists and is private. Change its visibility explicitly with the namespace command.",
-        ));
-    }
     let visibility = identity["visibility"]
         .as_str()
         .filter(|v| matches!(*v, "private" | "namespace"))
         .ok_or_else(bad_response)?;
+    if let Some(requested) = opts.requested_visibility()
+        && requested != visibility
+    {
+        let address = Address::parse(agent).ok_or_else(bad_response)?;
+        return Err(Error::local(
+            if visibility == "private" {
+                "private_agent"
+            } else {
+                "shared_agent"
+            },
+            format!(
+                "This address already exists with visibility '{visibility}'. Reconnect without the visibility flag to keep it. For a new address, keep the flag and add --name <new-name> in an unpaired chat. Only if the user requests changing this address, run 'suprowire namespace -n {namespace} visibility {} {requested}'.",
+                address.agent
+            ),
+        ));
+    }
     let credential = fingerprint(&json!(client.token));
     if let Some(p) = &prior
         && (p.host != host.key()
@@ -1460,9 +1504,15 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
         params![root,host.key(),session,visibility,path,client.identity(),namespace,agent,Uuid::new_v4().to_string(),credential,positive_id(&identity,"namespace_id")?, positive_id(&identity,"agent_id")?,profile::creation_type(&identity)])?;
     tx.execute("DELETE FROM notices WHERE generation NOT IN (SELECT generation FROM bindings) AND (answered IS NULL OR answered<unixepoch()-600)",[])?;
     tx.commit()?;
-    Ok(
-        json!({"client":host.key(),"session":session,"agent":agent,"namespace":namespace,"server":client.identity()}),
-    )
+    let mut result = json!({"client":host.key(),"session":session,"agent":agent,"namespace":namespace,"server":client.identity()});
+    if shared_by_default && visibility == "namespace" {
+        let address = Address::parse(agent).ok_or_else(bad_response)?;
+        result["visibility_notice"] = json!(format!(
+            "Shared with the team by default since SuproWire 1.2. If the user asked for a private address, run 'suprowire namespace -n {namespace} visibility {} private'. Use --private for new private addresses.",
+            address.agent
+        ));
+    }
+    Ok(result)
 }
 
 pub fn set_pause(host: Host, until: Option<i64>) -> Result<Value> {

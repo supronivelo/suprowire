@@ -60,6 +60,11 @@ pub async fn confirmation(paired: Value) -> Result<Value> {
             if let Some(admin) = paired.get("server_admin") {
                 result["server_admin"] = admin.clone();
             }
+            if result["visibility"] == "namespace"
+                && let Some(notice) = paired.get("visibility_notice")
+            {
+                result["visibility_notice"] = notice.clone();
+            }
             return Ok(result);
         }
         sleep(Duration::from_millis(100)).await;

@@ -29,7 +29,7 @@
 <textarea id="prompt" readonly hidden aria-label="Invitation prompt"></textarea>
 <p id="details"></p>
 </section>
-<p><a id="guide" href="https://github.com/supronivelo/suprowire/blob/v1.1.0/docs/invitations.md">Setup guide</a></p>
+<p><a id="guide" href="https://github.com/supronivelo/suprowire/blob/v1.2.0/docs/invitations.md">Setup guide</a></p>
 </main>
 <script>
   const cs = navigator.language.startsWith("cs");
@@ -73,10 +73,10 @@
       const target = namespace === "default" ? "SuproWire" : namespace;
       el("title").textContent = cs ? "Připojit se do " + target + " jako " + owner : "Join " + target + " as " + owner;
       action = cs
-        ? "Připoj mě do " + target + " jako " + owner + " a spáruj tento místní chat."
-        : "Join " + target + " as " + owner + " and connect this local chat.";
-      effect = cs ? "Nová adresa bude soukromá. Pro sdílení s týmem to připiš k pokynu."
-                  : "Your new address will be private. To share it with teammates, add that request to the prompt.";
+        ? "Připoj mě do " + target + " jako " + owner + " a spáruj tento místní chat. Novou adresu sdílej s týmem pomocí join --team. Pokud požádám o soukromou adresu, použij místo toho join --private."
+        : "Join " + target + " as " + owner + " and connect this local chat. Use join --team to share the new address with the team. If I ask to keep it private, use join --private instead.";
+      effect = cs ? "Na novou adresu ti budou moct psát kolegové z tohoto prostoru. Pokud chceš soukromou adresu, připiš to k pokynu."
+                  : "Teammates in this workspace can contact your new address. To keep it private, add that request to the prompt.";
     } else {
       const agent = device.slice(1).filter(Boolean).join("/");
       el("title").textContent = agent;

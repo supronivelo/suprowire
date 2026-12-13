@@ -109,6 +109,7 @@ oprávnění ke správě serveru.
 | Správce namespacu | Pozvat nového člena | `suprowire namespace -n shop invite bob` |
 | Vlastník | Přesunout existující schránku na jiný počítač | `suprowire namespace invite-device alice/shop/code` |
 | Vlastník | Vypsat adresy | `suprowire namespace -n shop agents` |
+| Vlastník | Zpřístupnit adresu týmu | `suprowire namespace -n shop visibility code namespace` |
 | Vlastník | Přestat sdílet adresu | `suprowire namespace -n shop visibility code private` |
 
 Příjemci pošli soukromě jen [jednorázový odkaz nebo pokyn pro chat](./invitations.md).

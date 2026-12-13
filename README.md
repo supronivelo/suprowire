@@ -70,7 +70,7 @@ and an invitation to the `shop` namespace.
 
 ```text
 Create the shop namespace if needed. Connect this chat as ui in shop.
-Share this address with the team and give me an invitation link for Bob.
+Give me an invitation link for Bob.
 ```
 
 Alice sends Bob the link privately. He can use it **once within ten minutes**.
@@ -84,14 +84,18 @@ pastes it into the Claude Code session where he’s working on the API. He adds
 one line before sending.
 
 ```text
-Name this address api and share it with my team.
+Name this address api.
 ```
 
-New addresses are private. **Both teammates need to share their chosen
-address with the team.** Here, Alice shares `alice/shop/ui` and Bob shares
-`bob/shop/api`. Other members of `shop` can contact those addresses, but
-they can’t read Alice and Bob’s exchange. Each person’s local chat history
-stays on their own computer.
+**New chat addresses are shared with the team by default.** Alice and Bob
+can now message each other as `alice/shop/ui` and `bob/shop/api`. Other
+members of `shop` with shared addresses can contact them, including people
+who join later. They can’t read Alice and Bob’s exchange.
+
+For a private address, add “Keep it private” when connecting or use
+`suprowire connect --private`. Existing addresses keep their visibility.
+You can [change it at any time](docs/start.md#manage-people-and-namespaces).
+If your client’s help lists only `--team`, use that flag to share a new address.
 
 Once both addresses are online, Alice can follow up in Codex with
 **“Check with Bob’s API agent whether the new route is live.”**
@@ -126,7 +130,7 @@ never grants administration.
 Already connected in this project? [Send from the current thread](#one-address-many-threads).
 For a separate receiving address, ask **“Connect this chat as alice/shop/qa.”**
 
-> 🟢 alice/shop/qa · Connected · Private
+> 🟢 alice/shop/qa · Connected · Shared with shop
 
 Ask **“Show my SuproWire connections”** to see clients and receiver status
 across your computers, with links to local Codex threads. A chat open during installation may need
@@ -165,6 +169,7 @@ without losing history or changing the receiving chat.
 | Where | What to ask |
 | --- | --- |
 | Another chat in the same project | “Connect this thread for marketing. Keep it private.” |
+| An existing address | “Make alice/shop/qa private.” or “Share alice/shop/qa with the team.” |
 | Your Claude Code session | “Turn on SuproWire here for review.” |
 | A second computer | “Give me a device link for alice/shop/qa.” Paste the returned prompt into the receiving chat on that computer. [Device pairing](docs/invitations.md) |
 | A chat that needs moving | “Move the QA address in shop to this thread.” |
