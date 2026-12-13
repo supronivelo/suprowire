@@ -37,6 +37,16 @@ pub fn notice(host: Host, meta: Option<&str>, id: &str) -> Result<(Binding, Stri
     Ok((by_generation(&conn, &generation)?, mid))
 }
 
+pub(super) fn missing_sender(reason: &str) -> Error {
+    Error::local(
+        "no_project_sender",
+        format!(
+            "{reason} Run 'suprowire status --diagnostic' here to check same_project \
+                 and has_owner_profile."
+        ),
+    )
+}
+
 pub(super) fn project_sender(
     conn: &Connection,
     host: Host,
@@ -85,10 +95,8 @@ pub(super) fn project_sender(
         candidates.truncate(1);
     }
     match candidates.len() {
-        0 => Err(Error::local(
-            "no_project_sender",
-            "No matching sender in this checkout or directory. Check the main chat's working \
-             directory. Listing contacts does not create a sender.",
+        0 => Err(missing_sender(
+            "No matching sender in this checkout or directory. Listing contacts does not create a sender.",
         )),
         1 => Ok(candidates.pop().unwrap()),
         _ => Err(Error::local(

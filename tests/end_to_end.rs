@@ -5262,7 +5262,25 @@ async fn first_send_uses_a_configured_claude_sender_and_routes_the_reply() {
     let chat = |args: &[&str]| session_cmd(root, "claude", &session, args);
     value(&mut chat(&["setup", "--claude-profile", "code"])).await;
     legacy_setup_columns(root);
-    let _reader = claude_reader(root, &session).await;
+    let mut reader = claude_reader(root, &session).await;
+    let missing = reader
+        .call(
+            "tools/call",
+            json!({
+                "name":"suprowire_send","arguments":{"to":"alice:typo","body":"Question"}
+            }),
+        )
+        .await;
+    assert_eq!(
+        missing["result"]["structuredContent"]["error"]["code"],
+        "no_project_sender"
+    );
+    let hint = missing["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(hint.contains("sender's contacts") && hint.contains("suprowire status --diagnostic"));
+    assert_eq!(
+        value(&mut chat(&["status", "--diagnostic"])).await["bindings"],
+        json!([])
+    );
     let mut monitor = chat(&["monitor"]).spawn().unwrap();
     let sent = value(&mut chat(&["send", "alice:review", "--body", "Question"])).await;
     assert_eq!(sent["message"]["sender"], "alice/team/code");
@@ -5381,6 +5399,11 @@ async fn linked_worktrees_share_only_the_automatic_private_sender() {
     let sender = one["message"]["sender"].as_str().unwrap();
     let first = one["message"]["thread_id"].as_str().unwrap();
     // A worktree has no access to the first sender through the gitfile.
+    let diagnostic = || chat(&b, &right, &["status", "--diagnostic"]);
+    assert_eq!(
+        value(&mut diagnostic()).await["bindings"][0]["same_project"],
+        false
+    );
     assert!(
         !execute(&mut chat(&b, &right, &["contacts"]), b"")
             .await
@@ -5397,6 +5420,10 @@ async fn linked_worktrees_share_only_the_automatic_private_sender() {
     ];
     let two = value(&mut chat(&b, &right, &send_again)).await;
     assert_eq!(two["message"]["sender"], sender);
+    assert_eq!(
+        value(&mut diagnostic()).await["bindings"][0]["same_project"],
+        true
+    );
     assert_eq!(
         value(&mut chat(&c, &checkout, &send)).await["message"]["sender"],
         sender

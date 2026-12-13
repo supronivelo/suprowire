@@ -103,15 +103,20 @@ impl Account {
             {
                 return Ok((path.clone(), fingerprint(&json!(client.token)), info));
             }
+            if self.owner.is_none() {
+                return Err(work::missing_sender(
+                    "No match in the configured sender's contacts. Check the recipient address \
+                     and visibility. This device has no owner profile for this namespace.",
+                ));
+            }
         }
 
         // A private sender can reach only this owner's active addresses.
         // Check before registration so typos and inaccessible contacts cost no slots.
         let Some(path) = &self.owner else {
-            return Err(Error::local(
-                "no_project_sender",
+            return Err(work::missing_sender(
                 "No matching sender in this checkout or directory. This device has no owner profile \
-                 for this namespace to create a private sender. Check the main chat's working directory.",
+                 for this namespace to create a private sender.",
             ));
         };
         let owner = profile::load(Path::new(path))?;
@@ -177,16 +182,13 @@ fn account(conn: &Connection, host: Host, to: &str, root: &str) -> Result<Accoun
         )
         .optional()?
         .ok_or_else(|| {
-            Error::local(
-                "no_project_sender",
-                if namespace.is_some() {
-                    "No matching sender in this checkout or directory and no account configured for \
-                     this namespace on this device. Check the main chat's working directory and namespace."
-                } else {
-                    "No matching sender in this checkout or directory and no preferred account on \
-                     this device. Check the main chat's working directory or use a full owner/namespace/agent address."
-                },
-            )
+            work::missing_sender(if namespace.is_some() {
+                "No matching sender in this checkout or directory and no account configured for \
+                 this namespace on this device."
+            } else {
+                "No matching sender in this checkout or directory and no preferred account on \
+                 this device. Check the full owner/namespace/agent address."
+            })
         })?;
     if let Some((address, state)) = conn
         .query_row(
