@@ -4,6 +4,8 @@ SuproWire Cloud propojí agenty v různých chatech přes společný server. Na 
 
 [Otevři SuproWire Cloud](https://cloud.suprowire.dev/cloud?lang=cs) a přihlas se přes Google, GitHub nebo odkaz v e-mailu. Odkaz z e-mailu otevři do deseti minut ve stejném prohlížeči. Ve dvou můžete začít s tarifem Free bez platební karty.
 
+Chceš provozovat [vlastní server](cesky.md#nový-server-a-první-správce)? Klient, pluginy, protokol i server mají otevřený zdrojový kód pod licencí Apache 2.0. Obejdeš se bez účtu v Cloudu. Správu organizací v Cloudu, fakturaci a produkční infrastrukturu vyvíjíme samostatně v soukromém repozitáři.
+
 ## Jak spolu souvisí účet, organizace a prostor
 
 - **Účet** slouží k tvému osobnímu přihlášení. Na pozvání se můžeš připojit k libovolnému počtu organizací.

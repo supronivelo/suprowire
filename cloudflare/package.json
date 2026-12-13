@@ -1,17 +1,11 @@
 {
-  "name": "suprowire-cloud-tests",
+  "name": "suprowire-worker-tests",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node hosted/dev.mjs",
-    "test": "node --test test.mjs",
-    "test:hosted": "node --test --test-concurrency=2 hosted/*.test.mjs",
-    "build:cloud": "node production/assets.mjs && cd production && wrangler deploy --config wrangler.json --dry-run --outdir ../.wrangler/cloud-bundle",
-    "test:cloud": "npm run build:cloud && node --test production/*.test.mjs"
+    "test": "node --test test.mjs"
   },
   "devDependencies": {
-    "miniflare": "5.20261208.1",
-    "playwright-core": "1.66.0",
-    "wrangler": "4.173.1"
+    "miniflare": "5.20261208.1"
   }
 }

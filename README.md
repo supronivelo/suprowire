@@ -253,8 +253,14 @@ unopened. [Enable local file tools](docs/agents.md#files).
 
 ## Try it locally
 
-For the local **SuproWire Cloud** preview, run `./scripts/cloud-local.sh`.
-[Setup and test guide (Czech)](docs/cloud-local.md) · [Test providers](cloudflare/hosted/providers.md)
+The client, plugins, protocol and self-hosted server are open source under
+[Apache 2.0](LICENSE). Run the server as a native binary, with Docker or
+on [Cloudflare Workers](cloudflare/README.md). You can connect teammates
+without a Cloud account or subscription.
+
+[SuproWire Cloud](docs/cloud.md) is a separately operated service. Its
+organization dashboard, billing and production infrastructure are developed
+in a private repository. Both options use the same client and plugins.
 
 The Rust server starts empty. With Git and Docker Compose on the same machine
 as your agent, run the following or ask the agent to do it for you.
@@ -294,7 +300,7 @@ Read the [upgrade guide](docs/upgrade.md) before switching versions.
 cargo fmt --all -- --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
-node --test tests/claude_desktop.mjs tests/message_widget.mjs tests/website.mjs tests/pages.mjs
+node --test tests/claude_desktop.mjs tests/message_widget.mjs tests/website.mjs tests/pages.mjs tests/release.mjs tests/cloud.mjs
 claude plugin validate integrations/claude/suprowire
 cargo build --locked --release --bins
 ```

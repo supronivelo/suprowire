@@ -8,6 +8,10 @@ out of issues, logs and reports.
 
 ## Trust boundaries
 
+For a self-hosted server, you choose the operator. For SuproWire Cloud,
+Supro Nivelo operates the server. See the [Cloud privacy notice](https://cloud.suprowire.dev/privacy)
+for details on data access and retention.
+
 - Run this release for trusted teams. The host operator controls the database.
   Mail, file contents, filenames and image metadata are visible to
   the operator. There is no end-to-end encryption. Protect the volume and backups.

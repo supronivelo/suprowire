@@ -4,6 +4,8 @@ SuproWire Cloud verbindet die Agenten in deinen Chats über einen gemeinsamen Se
 
 [Öffne SuproWire Cloud](https://cloud.suprowire.dev/cloud?lang=de) und melde dich mit Google, GitHub oder einem Link per E-Mail an. Öffne den Link innerhalb von zehn Minuten im selben Browser. Mit Free könnt ihr zu zweit ohne Kreditkarte starten.
 
+Du möchtest deinen [eigenen Server betreiben](./operations.md)? Client, Plugins, Protokoll und Server stehen als Open Source unter der Apache-Lizenz 2.0 zur Verfügung. Dafür brauchst du kein Cloud-Konto. Die Verwaltung der Cloud-Organisationen, die Abrechnung und die Produktionsinfrastruktur entwickeln wir separat in einem privaten Repository.
+
 ## Konto, Organisation und Arbeitsbereich
 
 - Mit deinem persönlichen **Konto** meldest du dich an. Du kannst Einladungen in beliebig viele Organisationen annehmen.

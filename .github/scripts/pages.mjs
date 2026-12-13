@@ -1,10 +1,9 @@
 // The trusted workflow runs on main. Only a signed release reachable from
 // that checkout may supply source files for an automatic Pages deployment.
 import { execFileSync } from "node:child_process";
-import { appendFileSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { verifyRelease } from "../../cloudflare/production/release.mjs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { verifyRelease } from "./verify-release.mjs";
+import { checkCloud } from "./cloud.mjs";
 
 const repo = "supronivelo/suprowire";
 const stable = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
@@ -46,7 +45,7 @@ function prepare() {
     return;
   }
   const version = info.tag.slice(1);
-  const required = JSON.parse(git("show", source + ":cloudflare/production/wrangler.json")).vars.CLOUD_CLIENT_VERSION;
+  const required = git("show", source + ":Cargo.toml").match(/^version = "([^"]+)"$/m)?.[1];
   if (required !== version) throw new Error("The site source and latest published client must have the same version");
   verifyRelease(version, read("src/bin/suprowire/release.pub").trim());
   appendFileSync(process.env.GITHUB_OUTPUT, `source=${source}\nversion=${version}\nrelease=${info.release}\n`);
@@ -65,36 +64,16 @@ export function stagePage(html, version) {
   return html.replace(badges[0][0], () => badge);
 }
 
-async function checkCloud() {
-  const response = await fetch("https://cloud.suprowire.dev/healthz", {
-    redirect: "error", cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(10000),
-  });
-  if (response.status !== 200) throw new Error("Cannot identify the deployed Cloud revision");
-  const revision = onMain((await response.json()).revision);
-  // A new release precedes the separate Cloud rollout. Use today's verifier
-  // with the exact config, notices and UI of the deployed main revision.
-  const dir = mkdtempSync(join(tmpdir(), "pages-smoke-"));
-  try {
-    for (const file of ["production/wrangler.json", "hosted/privacy.mjs", "hosted/terms.mjs", "hosted/policy-page.mjs",
-      "hosted/public/app.js", "hosted/public/view.js", "hosted/public/style.css"]) {
-      const path = join(dir, file);
-      mkdirSync(dirname(path), { recursive: true });
-      writeFileSync(path, execFileSync("git", ["show", revision + ":cloudflare/" + file]));
-    }
-    const script = join(dir, "production/smoke.mjs");
-    copyFileSync("cloudflare/production/smoke.mjs", script);
-    execFileSync(process.execPath, [script], { stdio: "inherit", timeout: 220000,
-      env: { GITHUB_SHA: revision, CLOUD_ACCESS: "public", CLOUD_BILLING: "stripe-live" } });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+function publicCore(sha, version) {
+  if (onMain(sha) !== git("rev-parse", "--verify", "refs/tags/v" + version + "^{commit}"))
+    throw new Error("Cloud does not use a tagged public client");
 }
 
 if (import.meta.main) {
   const [action, version, expected] = process.argv.slice(2);
   if (action === "prepare") prepare();
   else if (action === "check") {
-    await checkCloud();
+    await checkCloud(publicCore);
     const { tag, release } = latest();
     if (tag !== "v" + version || release !== expected) throw new Error("A newer release superseded this build");
     if (process.env.GITHUB_EVENT_NAME === "workflow_dispatch" &&

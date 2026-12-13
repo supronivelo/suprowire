@@ -1,5 +1,10 @@
 # Zu SuproWire beitragen
 
+Dieses Repository enthält den Client, die Plugins, das Protokoll, die Server
+für den Eigenbetrieb, die Website und die Dokumentation. SuproWire Cloud
+entwickeln und betreiben wir separat. Builds und Tests im öffentlichen
+Repository müssen ohne Zugriff auf private Repositorys funktionieren.
+
 Beginne mit einer frischen Arbeitskopie des Repositorys. Du brauchst Rust ab
 Version 1.95, Cargo, rustfmt, Clippy und eine C-Toolchain. Wenn du Abhängigkeiten
 änderst, nimm auch `Cargo.lock` in den Commit auf. Führe vor einem Pull Request
@@ -53,4 +58,4 @@ Nach dem erfolgreichen Abschluss von **Release** veröffentlicht der
 die Dokumentation und die Website aus dem Commit der signierten Version.
 Prüfe beide Ergebnisse. Bei Bedarf kannst du den Workflow auf `main`
 [manuell starten](https://github.com/supronivelo/suprowire/blob/main/web/README.md#publish-the-website).
-Stelle den Cloud Worker separat bereit.
+Die Veröffentlichung einer Version stellt keinen Server bereit.

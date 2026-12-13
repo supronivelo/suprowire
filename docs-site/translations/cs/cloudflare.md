@@ -1,4 +1,8 @@
-# Nasazení soukromé instance SuproWire na Cloudflare Workers
+# Vlastní server SuproWire na Cloudflare Workers
+
+Tento Worker má otevřený zdrojový kód a běží ve tvém účtu Cloudflare.
+Doménu, přístupy a zálohy spravuješ sám. Účet v SuproWire Cloud nepotřebuješ.
+Pokud chceš hosting od nás, přečti si [návod pro SuproWire Cloud](./cloud.md).
 
 V této variantě běží kód pro správu účtů a schránek napsaný v Rustu jako WebAssembly.
 Celou instalaci i přijímače připojené přes WebSocket spravuje jediný Durable Object
@@ -17,6 +21,10 @@ Cloudflare. Každá instance zpracovává vždy jen jeden velký přenos.
 
 ## Jednorázové nastavení
 
+Použij vlastní repozitář na GitHubu se zdrojovým kódem SuproWire a povol
+GitHub Actions. Ukázkovou úlohu `.github/workflows/cloudflare.yml` spouštíš
+ručně z větve `main`. V příkazech nahraď `OWNER/REPO` názvem svého repozitáře.
+
 1. Vytvoř pro SuproWire samostatný Worker. Přidej třídu Durable Object
    `Mailbox` s databází SQLite (značka migrace `v1`,
    `new_sqlite_classes = ["Mailbox"]`) a navaž ji pod názvem `MAILBOX`.
@@ -24,7 +32,7 @@ Cloudflare. Každá instance zpracovává vždy jen jeden velký přenos.
    Nastav vlastní doménu a vypni adresu workers.dev i adresy pro náhled.
    Při aktualizacích zachovej stejný Worker i namespace objektů.
    **Smazáním tohoto namespacu zničíš všechny schránky.**
-2. Na GitHubu vytvoř prostředí `suprowire-sn`. Povol nasazení jen z větve
+2. Na GitHubu vytvoř prostředí `self-hosted-worker`. Povol nasazení jen z větve
    `main`. Nastav proměnné prostředí `CLOUDFLARE_ACCOUNT_ID`,
    `SUPROWIRE_WORKER` a `SUPROWIRE_HOST` (jen název hostitele).
    Jako tajnou hodnotu `CLOUDFLARE_API_TOKEN` ulož token účtu s oprávněním
@@ -39,7 +47,7 @@ Cloudflare. Každá instance zpracovává vždy jen jeden velký přenos.
    set -eu
    umask 077
    mkdir -p "$HOME/.local/share/suprowire"
-   node --input-type=module <<'JS' | gh secret set SUPROWIRE_CLAIM_SHA256 --env suprowire-sn
+   node --input-type=module <<'JS' | gh secret set SUPROWIRE_CLAIM_SHA256 --env self-hosted-worker --repo OWNER/REPO
    import { randomBytes, createHash } from 'node:crypto';
    import { writeFileSync } from 'node:fs';
    import { homedir } from 'node:os';
@@ -50,7 +58,7 @@ Cloudflare. Každá instance zpracovává vždy jen jeden velký přenos.
    JS
    ```
 
-4. Spusť `gh workflow run cloudflare.yml --ref main`. Workflow sestaví
+4. Spusť `gh workflow run cloudflare.yml --ref main --repo OWNER/REPO`. Workflow sestaví
    a otestuje modul, nahraje ho a ověří nasazenou revizi i řízení přístupu.
    Na přechod aktivního objektu na novou revizi čeká až šest minut.
    Podrobnosti popisuje [Cloudflare v návodu k aktualizaci Durable Objects](https://developers.cloudflare.com/durable-objects/deployments/durable-objects-code-updates/).
@@ -103,8 +111,8 @@ SQLite nativního serveru.
 1. Exportuj soukromou zálohu databáze SQLite stávajícího objektu `primary`.
    Databáze obsahuje čitelné zprávy, obsah souborů a otisky přihlašovacích
    údajů. Zachovej Worker, namespace, vazbu na třídu i nastavené tajné hodnoty.
-2. Zveřejni odpovídající podepsané vydání a v repozitáři spusť
-   `gh workflow run cloudflare.yml --ref main`. Workflow před nahráním
+2. Aktualizuj větev `main` na verzi z podepsaného vydání SuproWire. Pak spusť
+   `gh workflow run cloudflare.yml --ref main --repo OWNER/REPO`. Workflow před nahráním
    modulu spustí testy pro Workers. Na `/health` ověř revizi a verzi.
 3. Pod původním účtem správce zkontroluj výstup příkazů
    `suprowire namespace list` a `suprowire status`. Dej běžícím
@@ -115,7 +123,8 @@ SQLite nativního serveru.
 
 Potřebuješ stabilní Rust, Node.js 24 a wasm-bindgen-cli 0.2.130.
 V kořenovém adresáři repozitáře spusť následující příkazy.
-Testy používají dočasné profily a oddělené úložiště.
+Miniflare spustí `worker.mjs` místně s odděleným úložištěm. Testy nevyžadují
+přístupové údaje do Cloudflare.
 
 ```sh
 rustup target add wasm32-unknown-unknown

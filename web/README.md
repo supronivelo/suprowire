@@ -1,7 +1,7 @@
 # SuproWire website
 
 This directory contains the static site for www.suprowire.dev. It runs independently
-of the Rust server, its device pairing page and the private mailbox Worker.
+of the Rust server, its device pairing page and the self-hosted mailbox Worker.
 From the repository root, build with Node.js and serve the output with
 Wrangler to get the same extensionless paths as on Cloudflare Pages.
 
@@ -13,14 +13,15 @@ wrangler pages dev dist --port 4317
 
 Run `node web/build.mjs` again after editing the source. The build uses
 only Node.js built-ins. The static preview includes pricing and the Cloud
-overview. Sign-in and signup use `/cloud?lang=…`, which requires the
-[hosted app](../cloudflare/hosted/). For a local preview of both the
-website and the app, use `npm --prefix cloudflare run dev` after installing
-the Cloudflare dependencies.
+overview. Sign-in, billing and account management run on the separate
+[SuproWire Cloud service](../docs/cloud.md). A static server alone cannot
+serve the relative `/cloud`, `/terms` and `/privacy` links.
 
 To include the [documentation site](../docs-site/README.md) in this preview,
 run `npm --prefix docs-site ci --ignore-scripts` and
-`npm --prefix docs-site run build:preview` before starting the emulator.
+`npm --prefix docs-site run build:preview`. Build the website with
+`SUPROWIRE_DOCS_BASE=/docs node web/build.mjs`, then serve the contents
+of `docs-site/preview/` under `/docs/` on the same origin as the website.
 English pages link to `/docs/`, Czech pages to `/docs/cs/` and German pages to `/docs/de/`.
 The standalone build retains GitHub links unless `SUPROWIRE_DOCS_BASE` is set.
 
@@ -39,7 +40,7 @@ tax. The Free plan and self-hosted option remain available.
 
 Only the exact Cloud origin above and public documentation origin are
 accepted in production. Leave `SUPROWIRE_CLOUD_ORIGIN` unset for relative
-dashboard links and simulated subscriptions in the emulator.
+dashboard links in a local preview.
 
 ## Languages
 
@@ -75,10 +76,13 @@ and search index, then publishes the website. Every language links to the
 signed release. [verify.sh](verify.sh) compares each deployed page with the
 staged files and checks public redirects.
 
-The Pages workflow does not deploy Cloud. It runs the [Cloud checks](../cloudflare/production/smoke.mjs)
-against the live revision on main, which can still be the preceding release.
-It checks sign-in, guest access, legal notices, app files and live checkout
-readiness without starting a payment. A failed gate stops publication.
+The [Pages checks](../.github/scripts/pages.mjs) run from this repository.
+SuproWire Cloud has a separate deployment process. Its [signed manifest](https://cloud.suprowire.dev/.well-known/suprowire-cloud.json)
+identifies the public core tag and the deployed service revision. The
+[Cloud checks](../.github/scripts/cloud.mjs) use a dedicated pinned public
+key to verify the login page, styles, scripts and localized legal notices.
+They also verify guest access, login methods and live checkout readiness.
+No Pages step requires access to the private service repository.
 
 For a retry or a site-only update, start a new Pages workflow on `main`
 and select `approve_publication`. Re-running an automatic Pages job skips
@@ -105,7 +109,7 @@ Cloudflare manages HTTPS and the following settings independently of the workflo
   `(http.host eq "suprowire.dev") or (http.host eq "www.suprowire.dev" and not ssl)`.
   It sends a 301 to `concat("https://www.suprowire.dev", http.request.uri.path)`
   with **Preserve query string** enabled. This keeps links such as `/cs?ref=github`
-  working and leaves `sn.suprowire.dev` untouched.
+  working. Other subdomains keep their own routing.
 
 ## Web Analytics
 

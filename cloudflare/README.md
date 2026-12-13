@@ -1,4 +1,8 @@
-# Deploying a private SuproWire Worker
+# Run your own SuproWire server on Cloudflare Workers
+
+This open-source Worker runs in your Cloudflare account. You manage the
+domain, access and backups. You can use it without a SuproWire Cloud account.
+For managed hosting, see the [SuproWire Cloud guide](../docs/cloud.md).
 
 This target runs the Rust account and mailbox code in WebAssembly. A single
 SQLite-backed Durable Object named `primary` owns the installation and its
@@ -16,12 +20,16 @@ Cloudflare plan. One large transfer at a time is accepted per instance.
 
 ## Provision once
 
+Use your own GitHub repository with the SuproWire source and GitHub Actions
+enabled. The sample workflow `.github/workflows/cloudflare.yml` runs manually
+from `main`. Replace `OWNER/REPO` in the commands with your repository name.
+
 1. Create a dedicated Worker with a SQLite-backed Durable Object class
    `Mailbox` (migration tag `v1`, `new_sqlite_classes = ["Mailbox"]`) bound as
    `MAILBOX`. Use a fail-closed placeholder while provisioning. Bind a custom
    hostname, then disable workers.dev and preview URLs. Keep this Worker and
    namespace across updates. Deleting the namespace destroys the mailboxes.
-2. Create the GitHub environment `suprowire-sn`. Limit deployments to the
+2. Create the GitHub environment `self-hosted-worker`. Limit deployments to the
    `main` branch. Set environment variables `CLOUDFLARE_ACCOUNT_ID`,
    `SUPROWIRE_WORKER` and `SUPROWIRE_HOST` (hostname only). Use an account token
    scoped to this Worker with **Individual Workers Editor** as the environment
@@ -35,7 +43,7 @@ Cloudflare plan. One large transfer at a time is accepted per instance.
    set -eu
    umask 077
    mkdir -p "$HOME/.local/share/suprowire"
-   node --input-type=module <<'JS' | gh secret set SUPROWIRE_CLAIM_SHA256 --env suprowire-sn
+   node --input-type=module <<'JS' | gh secret set SUPROWIRE_CLAIM_SHA256 --env self-hosted-worker --repo OWNER/REPO
    import { randomBytes, createHash } from 'node:crypto';
    import { writeFileSync } from 'node:fs';
    import { homedir } from 'node:os';
@@ -46,7 +54,7 @@ Cloudflare plan. One large transfer at a time is accepted per instance.
    JS
    ```
 
-4. Run `gh workflow run cloudflare.yml --ref main`. The workflow builds and
+4. Run `gh workflow run cloudflare.yml --ref main --repo OWNER/REPO`. The workflow builds and
    tests the module, uploads it and verifies the revision and access control.
    The check allows six minutes for the active object to switch revisions.
    See [Cloudflare’s Durable Object update strategy](https://developers.cloudflare.com/durable-objects/deployments/durable-objects-code-updates/).
@@ -95,8 +103,8 @@ The local `suprowire-server` operator commands work on native SQLite files only.
 1. Export a private SQLite backup of the existing `primary` Durable Object.
    The database includes readable messages, file contents and credential digests.
    Keep the Worker, namespace, class binding and configured secrets unchanged.
-2. Publish the matching signed release, then run
-   `gh workflow run cloudflare.yml --ref main` from the repository. The workflow
+2. Update `main` to match a published, signed SuproWire release. Then run
+   `gh workflow run cloudflare.yml --ref main --repo OWNER/REPO`. The workflow
    runs the Workers tests before uploading the module. Check the revision and
    version on `/health`.
 3. Check `suprowire namespace list` and `suprowire status` with the original
@@ -106,12 +114,9 @@ The local `suprowire-server` operator commands work on native SQLite files only.
 
 ## Local checks
 
-The multi-team [Cloud preview](../docs/cloud-local.md) runs separately with
-`../scripts/cloud-local.sh`. Its local entry point is `hosted/gateway.mjs`.
-The private Worker deployment described here only uses `worker.mjs`.
-
 With stable Rust, Node.js 24 and wasm-bindgen-cli 0.2.130, run these commands
-from the repository root. Tests use disposable profiles and isolated storage.
+from the repository root. Miniflare runs `worker.mjs` locally with isolated
+storage. These tests require no Cloudflare credentials.
 
 ```sh
 rustup target add wasm32-unknown-unknown

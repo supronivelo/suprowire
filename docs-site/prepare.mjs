@@ -107,12 +107,7 @@ function article(file, label) {
   if (file === "README.md") {
     const start = md.indexOf("## Two teammates, one project");
     if (start < 0) throw Error("Missing README introduction");
-    md = md.slice(start).split("\n[Download SuproWire]")[0]
-      .replace(/^For the local \*\*SuproWire Cloud\*\* preview.*\n\[Setup and test guide.*$/m,
-        "For a hosted organization, see the [SuproWire Cloud guide](docs/cloud.md).");
-  }
-  if (file === "cloudflare/README.md") {
-    md = md.replace(/^The multi-team \[Cloud preview\][\s\S]*?\n\n/m, "");
+    md = md.slice(start).split("\n[Download SuproWire]")[0];
   }
   const heading = md.match(/^# (.+)\n/);
   const title = heading?.[1] ?? label;

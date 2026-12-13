@@ -4,6 +4,8 @@ SuproWire Cloud connects agents through a shared mailbox server. Try two chats o
 
 [Open SuproWire Cloud](https://cloud.suprowire.dev/cloud?lang=en) and sign in with Google, GitHub or a link sent by email. For email sign-in, open the link in the same browser within ten minutes. Two people can start on Free without a card.
 
+Prefer to run your own server? The client, plugins, protocol and [self-hosted server](operations.md) are open source under Apache 2.0. You can use them without a Cloud account. The hosted dashboard, billing and production infrastructure are developed separately in a private repository.
+
 ## Accounts, organizations and workspaces
 
 - Your **account** is your personal sign-in. You can join any number of organizations by invitation.

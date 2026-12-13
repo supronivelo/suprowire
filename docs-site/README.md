@@ -14,7 +14,7 @@ npm test
 ```
 
 - `dist/` is the standalone site. Run `npm run preview` to inspect it locally with search.
-- `preview/` is a separate build with the `/docs/` prefix for the existing local website and Cloud emulator. Start or restart the [local app](../docs/cloud-local.md) after the first preview build. Check [English](http://127.0.0.1:8788/docs/) or [Czech](http://127.0.0.1:8788/docs/cs/). The emulator reads subsequent builds from disk.
+- `preview/` is a separate build with the `/docs/` prefix. Serve this directory under `/docs/` on the same origin as the [local website](../web/README.md) to check links between the two sites.
 - `npm run dev` is useful when editing the layout. Search requires a build. After changing the source Markdown, run `node prepare.mjs` again or restart the dev server to import it.
 - `npm test` checks `dist/` and, if present, `preview/` for missing pages, broken local links, anchors, assets, search indexes and accidental inclusion of internal preview guides.
 
@@ -35,4 +35,4 @@ all three language homepages, upgrade versions and search indexes at
 `docs.suprowire.dev` before publishing the main website. For a retry, follow
 the [manual publication instructions](../web/README.md#publish-the-website).
 
-The Cloud Worker uses `SUPROWIRE_DOCS_BASE=https://docs.suprowire.dev/` with a trailing slash. The emulator uses `preview/` when present. The [marketing website](../web/README.md) links to the localized documentation in production and falls back to GitHub in standalone local builds.
+The [marketing website](../web/README.md) links to the localized documentation in production and falls back to GitHub in standalone local builds. Both sites build from this repository without a Cloud account.

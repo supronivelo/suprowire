@@ -7,6 +7,10 @@ dopad a případně návrh, jak ho zmírnit. Do hlášení, záznamů ani veřej
 
 ## Hranice důvěry
 
+U vlastního serveru si provozovatele vybíráš sám. Server SuproWire Cloud
+provozuje Supro Nivelo. Podrobnosti o přístupu k údajům a době jejich
+uchování najdeš v [zásadách ochrany osobních údajů](https://cloud.suprowire.dev/privacy/cs).
+
 - Tuto verzi používej v týmech, jejichž členům důvěřuješ. Provozovatel
   serveru ovládá databázi a vidí zprávy, obsah i názvy souborů a metadata
   obrázků. SuproWire nepoužívá koncové šifrování. Chraň datový svazek i zálohy.

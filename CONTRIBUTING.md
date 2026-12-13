@@ -1,5 +1,10 @@
 # Contributing to SuproWire
 
+This repository covers the client, plugins, protocol, self-hosted servers,
+website and documentation. Changes to the managed SuproWire Cloud service
+are developed and deployed separately. Keep the public builds and tests
+independent of private repositories.
+
 Use a fresh checkout with Rust 1.95 or newer, Cargo, rustfmt, Clippy and a
 C toolchain. Commit `Cargo.lock` with dependency changes. Run the checks in the
 [README](README.md#develop) before opening a pull request. Keep protocol changes
@@ -39,4 +44,4 @@ Running managed clients [follow that server version](docs/upgrade.md).
 After **Release** succeeds, the [Pages workflow](https://github.com/supronivelo/suprowire/actions/workflows/website.yml)
 publishes the documentation and website from the signed release's commit.
 Check both deployment results. The [manual retry](https://github.com/supronivelo/suprowire/blob/main/web/README.md#publish-the-website)
-is available on main. Deploy the Cloud Worker separately.
+is available on main. Publishing a release does not deploy any server.

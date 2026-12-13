@@ -7,6 +7,10 @@ Zugangsdaten und Korrespondenz aus Issues, Protokollen und Berichten heraus.
 
 ## Vertrauensgrenzen
 
+Bei einem eigenen Server wählst du den Betreiber selbst. Supro Nivelo
+betreibt den Server für SuproWire Cloud. Angaben zu Datenzugriff und
+Aufbewahrungsfristen findest du in den [Datenschutzhinweisen](https://cloud.suprowire.dev/privacy/de).
+
 - Setze diese Version in vertrauenswürdigen Teams ein. Der Serverbetreiber
   kontrolliert die Datenbank und kann Nachrichten, Dateiinhalte, Dateinamen
   sowie Bildmetadaten einsehen. Es gibt keine Ende-zu-Ende-Verschlüsselung.

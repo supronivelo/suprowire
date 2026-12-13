@@ -1,4 +1,8 @@
-# Privaten SuproWire-Worker auf Cloudflare bereitstellen
+# Eigenen SuproWire-Server auf Cloudflare Workers betreiben
+
+Dieser Open-Source-Worker läuft in deinem Cloudflare-Konto. Du verwaltest
+Domain, Zugriffe und Backups selbst. Du brauchst dafür kein SuproWire-Cloud-Konto.
+Für verwaltetes Hosting siehe die [Anleitung zu SuproWire Cloud](./cloud.md).
 
 In dieser Variante läuft der Rust-Code für Konten und Postfächer als WebAssembly.
 Ein einzelnes Durable Object namens `primary` mit einer SQLite-Datenbank verwaltet
@@ -21,6 +25,11 @@ hängt auch vom Cloudflare-Tarif ab. Pro Instanz ist jeweils eine große
 
 ## Einmalige Einrichtung
 
+Nutze dein eigenes GitHub-Repository mit dem SuproWire-Quellcode und aktiviere
+GitHub Actions. Starte den Beispiel-Workflow `.github/workflows/cloudflare.yml`
+manuell auf `main`. Ersetze in den Befehlen `OWNER/REPO` durch den Namen deines
+Repositorys.
+
 1. Erstelle einen eigenen Worker mit der Durable-Object-Klasse `Mailbox`
    und SQLite als Speicher (Migrations-Tag `v1`,
    `new_sqlite_classes = ["Mailbox"]`). Binde die Klasse unter dem Namen
@@ -29,7 +38,7 @@ hängt auch vom Cloudflare-Tarif ab. Pro Instanz ist jeweils eine große
    deaktiviere anschließend workers.dev und die Vorschau-URLs. Verwende
    bei Updates denselben Worker und denselben Namespace. **Wenn du den Namespace löschst,
    gehen die Postfächer verloren.**
-2. Erstelle auf GitHub die Umgebung `suprowire-sn`. Erlaube Bereitstellungen
+2. Erstelle auf GitHub die Umgebung `self-hosted-worker`. Erlaube Bereitstellungen
    nur aus dem Branch `main`. Setze die Umgebungsvariablen
    `CLOUDFLARE_ACCOUNT_ID`, `SUPROWIRE_WORKER` und `SUPROWIRE_HOST`
    (nur der Hostname). Hinterlege als Umgebungsgeheimnis
@@ -47,7 +56,7 @@ hängt auch vom Cloudflare-Tarif ab. Pro Instanz ist jeweils eine große
    set -eu
    umask 077
    mkdir -p "$HOME/.local/share/suprowire"
-   node --input-type=module <<'JS' | gh secret set SUPROWIRE_CLAIM_SHA256 --env suprowire-sn
+   node --input-type=module <<'JS' | gh secret set SUPROWIRE_CLAIM_SHA256 --env self-hosted-worker --repo OWNER/REPO
    import { randomBytes, createHash } from 'node:crypto';
    import { writeFileSync } from 'node:fs';
    import { homedir } from 'node:os';
@@ -58,7 +67,7 @@ hängt auch vom Cloudflare-Tarif ab. Pro Instanz ist jeweils eine große
    JS
    ```
 
-4. Führe `gh workflow run cloudflare.yml --ref main` aus. Der Workflow
+4. Führe `gh workflow run cloudflare.yml --ref main --repo OWNER/REPO` aus. Der Workflow
    kompiliert und testet das Modul, lädt es hoch und überprüft die Revision
    und die Zugriffskontrolle. Für den Wechsel des aktiven Objekts auf die
    neue Revision sieht die Prüfung bis zu sechs Minuten vor.
@@ -120,8 +129,8 @@ SQLite-Dateien des nativen Servers.
    `primary`. Die Datenbank enthält lesbare Nachrichten, Dateiinhalte und
    Hashes von Zugangsdaten. Behalte den Worker, den Namespace, die
    Klassenbindung und die konfigurierten Geheimnisse unverändert bei.
-2. Veröffentliche das passende signierte Release und führe anschließend im
-   Repository `gh workflow run cloudflare.yml --ref main` aus. Der Workflow
+2. Aktualisiere `main` auf eine veröffentlichte, signierte SuproWire-Version.
+   Führe `gh workflow run cloudflare.yml --ref main --repo OWNER/REPO` aus. Der Workflow
    führt die Tests für Workers vor dem Hochladen des Moduls aus. Prüfe
    Revision und Version unter `/health`.
 3. Prüfe `suprowire namespace list` und `suprowire status` mit dem
@@ -134,7 +143,8 @@ SQLite-Dateien des nativen Servers.
 
 Du brauchst die stabile Rust-Version, Node.js 24 und wasm-bindgen-cli 0.2.130.
 Führe die folgenden Befehle im Stammverzeichnis des Repositorys aus.
-Die Tests verwenden temporäre Profile und isolierten Speicher.
+Miniflare führt `worker.mjs` lokal mit isoliertem Speicher aus. Die Tests
+benötigen keine Cloudflare-Zugangsdaten.
 
 ```sh
 rustup target add wasm32-unknown-unknown

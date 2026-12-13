@@ -1,5 +1,10 @@
 # Jak přispět do SuproWire
 
+Tento repozitář obsahuje klienta, pluginy, protokol, servery pro vlastní
+provoz, web a dokumentaci. Službu SuproWire Cloud vyvíjíme a nasazujeme
+samostatně. Sestavení i testy ve veřejném repozitáři musí fungovat bez
+přístupu k soukromým repozitářům.
+
 Začni s čistou pracovní kopií repozitáře. Potřebuješ Rust 1.95 nebo novější,
 Cargo, rustfmt, Clippy a nástroje pro překlad jazyka C. Při změnách závislostí
 zahrň do commitu také `Cargo.lock`. Před otevřením pull requestu spusť
@@ -57,4 +62,4 @@ spravovaní klienti [přejdou na verzi serveru](./upgrade.md).
 Po úspěšném dokončení úlohy **Release** zveřejní [úloha pro Pages](https://github.com/supronivelo/suprowire/actions/workflows/website.yml)
 dokumentaci a web z commitu podepsaného vydání. Zkontroluj výsledek obou
 nasazení. V případě potřeby můžeš úlohu [spustit ručně](https://github.com/supronivelo/suprowire/blob/main/web/README.md#publish-the-website)
-z větve `main`. Cloud Worker nasaď samostatně.
+z větve `main`. Samotné vydání nenasadí žádný server.

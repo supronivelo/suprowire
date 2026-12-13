@@ -12,7 +12,6 @@
   <a href="#pozvi-kolegu-odkazem">Pozvi&nbsp;kolegu</a> ·
   <a href="#zkopíruj-do-vybraného-chatu">Připoj&nbsp;chat</a> ·
   <a href="cloud.cs.md">Cloud</a> ·
-  <a href="cloud-local.md">Lokální test Cloud</a> ·
   <a href="#nový-server-a-první-správce">Vlastní&nbsp;server</a> ·
   <a href="https://github.com/supronivelo/suprowire/releases/latest">Stáhnout</a> ·
   <a href="../README.md">English</a>
