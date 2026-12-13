@@ -1448,6 +1448,13 @@ async fn missing_ui_extension_is_only_inferred_for_paired_codex() {
 }
 
 #[cfg(unix)]
+fn codex_queue_meta() -> Value {
+    json!({"io.modelcontextprotocol/protocolVersion":"2026-07-28",
+        "io.modelcontextprotocol/clientInfo":{"name":"codex-mcp-client"},
+        "io.modelcontextprotocol/clientCapabilities":{"extensions":{"codex/connection-lease":{}}}})
+}
+
+#[cfg(unix)]
 #[tokio::test]
 async fn codex_queue_wake_preserves_incoming_and_reply_views_for_desktop() {
     let lab = Lab::new().await;
@@ -1469,9 +1476,7 @@ async fn codex_queue_wake_preserves_incoming_and_reply_views_for_desktop() {
     // queue --resume starts the shared MCP client without the UI extension.
     // Only tool calls carry the Codex thread ID, even after Desktop attaches.
     let mut mcp = Mcp::new(chat(&["mcp", "--paired", "codex"]).env_remove("CODEX_THREAD_ID"));
-    let meta = json!({"io.modelcontextprotocol/protocolVersion":"2026-07-28",
-        "io.modelcontextprotocol/clientInfo":{"name":"codex-mcp-client"},
-        "io.modelcontextprotocol/clientCapabilities":{"extensions":{"codex/connection-lease":{}}}});
+    let meta = codex_queue_meta();
     let hello = mcp.call("server/discover", json!({"_meta":meta})).await;
     assert!(hello["result"]["capabilities"]["resources"].is_object());
     let list = mcp.call("resources/list", json!({"_meta":meta})).await;
@@ -1523,6 +1528,18 @@ async fn codex_queue_wake_preserves_incoming_and_reply_views_for_desktop() {
         .call("resources/read", json!({"_meta":meta,"uri":uri}))
         .await;
     assert_eq!(resource["result"]["contents"][0]["uri"], *uri);
+    // A client can fetch HTML as text even with a thread ID.
+    let scoped_read = mcp
+        .call("resources/read", json!({"_meta":scoped,"uri":uri}))
+        .await;
+    assert_eq!(scoped_read["result"]["contents"][0]["uri"], *uri);
+    value(&mut chat(&["previews", "on"])).await;
+    let next = lab.send("After resource read").await;
+    assert!(
+        delivered(root, &id, next["id"].as_str().unwrap())
+            .await
+            .contains("„After resource read“")
+    );
     mcp.close().await;
 }
 
@@ -1652,6 +1669,29 @@ async fn work_chat_widget_tracks_the_sent_answer_separately_from_the_incoming_ac
     .await;
     let list = mcp.call("resources/list", json!({})).await;
     let uri = &list["result"]["resources"][0]["uri"];
+    // An unscoped read by the queue client cannot establish that Desktop
+    // loaded the view, even for a subsequent UI-capable status lookup.
+    let mut queue = codex_queue_meta();
+    let resource = mcp
+        .call("resources/read", json!({"uri":uri,"_meta":queue}))
+        .await;
+    assert_eq!(resource["result"]["contents"][0]["uri"], *uri);
+    let initial = lab.send("Check delivery").await;
+    let mut lookup = json!({"_meta":{"threadId":main},"name":"suprowire_delivery",
+        "arguments":{"message_id":initial["id"]}});
+    let report = mcp.call("tools/call", lookup.clone()).await;
+    assert_eq!(
+        report["result"]["structuredContent"]["message_id"],
+        initial["id"]
+    );
+    let first = lab
+        .cli("review", &["send", "alice/team/code"], b"Before Desktop")
+        .await;
+    assert!(
+        delivered(root, &main, first["message"]["id"].as_str().unwrap())
+            .await
+            .contains("„Before Desktop“")
+    );
     assert_eq!(
         mcp.call("resources/read", json!({"uri":uri})).await["result"]["contents"][0]["uri"],
         *uri
@@ -1664,8 +1704,15 @@ async fn work_chat_widget_tracks_the_sent_answer_separately_from_the_incoming_ac
         mcp.call("tools/call", status).await["result"]["structuredContent"]["message_id"]
             .is_string()
     );
-    mcp.call("tools/list", json!({"_meta":{"threadId":main}}))
-        .await;
+    // The work chat uses Desktop. A manual lookup in the main chat on
+    // the same connection must still leave its text preview intact.
+    queue["threadId"] = json!(main);
+    lookup["_meta"] = queue;
+    let report = mcp.call("tools/call", lookup).await;
+    assert_eq!(
+        report["result"]["structuredContent"]["message_id"],
+        initial["id"]
+    );
     let direct = lab
         .cli("review", &["send", "alice/team/code"], b"Keep preview")
         .await;

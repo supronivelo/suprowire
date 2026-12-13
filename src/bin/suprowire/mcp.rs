@@ -368,7 +368,7 @@ struct Session {
     root: Option<PathBuf>,
     download_root: Option<PathBuf>,
     initialized: bool,
-    legacy_ui: bool,
+    legacy_ui: widget::Support,
     unscoped_view: bool,
     channel: bool,
 }
@@ -425,7 +425,7 @@ impl Session {
             download_root,
             channel,
             initialized: false,
-            legacy_ui: false,
+            legacy_ui: widget::Support::Text,
             unscoped_view: false,
         }
     }
@@ -476,25 +476,26 @@ impl Session {
         }
         if method == "initialize" && !modern {
             self.legacy_ui =
-                widget::offer(self.paired, &params["clientInfo"], &params["capabilities"]);
+                widget::negotiate(self.paired, &params["clientInfo"], &params["capabilities"]);
         }
         // Modern clients negotiate independently on every request.
-        let ui = if modern {
-            widget::offer(self.paired, &meta[CLIENT_INFO_KEY], &meta[CAPABILITIES_KEY])
+        let support = if modern {
+            widget::negotiate(self.paired, &meta[CLIENT_INFO_KEY], &meta[CAPABILITIES_KEY])
         } else {
             self.legacy_ui
         };
+        let ui = support != widget::Support::Text;
+        let declared = support == widget::Support::Declared;
         let thread = meta.get("threadId").map(|v| v.as_str().unwrap_or_default());
         // Codex can fetch HTML once without a thread ID. In that case keep
         // each thread's preview until it also uses the view's status tool.
-        let view_lookup = self.unscoped_view
-            && ui
-            && method == "tools/call"
-            && params["name"] == "suprowire_delivery";
+        let view_lookup =
+            self.unscoped_view && method == "tools/call" && params["name"] == "suprowire_delivery";
         let announce = |readers: &mut pairing::notice::Readers| {
             if let Some(host) = self.paired {
-                // A capability alone does not mean this chat loads the view.
-                readers.announce(host, thread, method == "resources/read" || view_lookup);
+                // Text clients can also read the HTML or request a status.
+                let loaded_view = declared && (method == "resources/read" || view_lookup);
+                readers.announce(host, thread, loaded_view);
             }
         };
         let result = match method {
@@ -529,7 +530,8 @@ impl Session {
                 if params["uri"] != widget::URI {
                     return Response(error(id, -32002, "Resource not found"));
                 }
-                if self.paired == Some(Host::Codex)
+                if declared
+                    && self.paired == Some(Host::Codex)
                     && thread.is_none()
                     && Host::Codex.session(None).is_err()
                 {

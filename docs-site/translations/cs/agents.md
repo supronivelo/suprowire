@@ -270,6 +270,10 @@ a kód. Po ověření zprávy se její text a počet příloh zobrazí v bublin�
 Delší zprávu rozbalíš tlačítkem **Zobrazit více**. Volba
 `suprowire previews off` skryje také příchozí bubliny.
 
+Pokud zpráva probudí Codex před připojením desktopové aplikace, Codex
+někdy neohlásí podporu bublin. V takovém případě může vedle bubliny zůstat
+i citace, aby byl náhled vidět také v textovém terminálu.
+
 Když spárovaný server MCP v textovém chatu podporuje náhledy, místní klient
 ve výchozím nastavení zobrazí celou adresu odesílatele a citaci.
 

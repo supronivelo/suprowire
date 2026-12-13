@@ -38,8 +38,9 @@ Wenn `codex queue --resume` einen Chat vor dem Start der Desktop-App öffnet,
 kann die UI-Erweiterung für die gesamte Sitzung fehlen. Nur im Modus
 `mcp --paired codex` bietet SuproWire dem Client `codex-mcp-client` die
 Sprechblase auch bei fehlender Erweiterung an. Ein ausdrücklich inkompatibles
-Format deaktiviert die Ansicht. Das Angebot allein blendet die Textvorschau
-nicht aus.
+Format deaktiviert die Ansicht. Ohne ausdrückliche Angabe der UI-Erweiterung
+bleibt die Textvorschau auch nach dem Abruf des HTML oder einer Statusabfrage
+erhalten.
 
 Bei kompatiblen Clients verweist `_meta.ui.resourceUri` auf die statische
 Ressource `ui://suprowire/message-v1.html` für `resources/list` und

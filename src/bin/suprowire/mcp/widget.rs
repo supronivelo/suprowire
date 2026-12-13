@@ -6,17 +6,32 @@ pub(super) const URI: &str = "ui://suprowire/message-v1.html";
 const MIME: &str = "text/html;profile=mcp-app";
 const UI: &str = "io.modelcontextprotocol/ui";
 
-pub(super) fn offer(paired: Option<Host>, client: &Value, capabilities: &Value) -> bool {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Support {
+    Text,
+    Inferred,
+    Declared,
+}
+
+pub(super) fn negotiate(paired: Option<Host>, client: &Value, capabilities: &Value) -> Support {
     let extensions = capabilities.get("extensions");
-    let Some(ui) = extensions.and_then(|ext| ext.get(UI)) else {
+    match extensions.and_then(|ext| ext.get(UI)) {
+        Some(ui) if supports_html(ui) => Support::Declared,
         // `codex queue --resume` can start the thread before Desktop attaches.
         // Its MCP client keeps the original capabilities. Offer the static view
         // alongside text, without treating this as evidence the view was read.
-        return paired == Some(Host::Codex)
+        None if paired == Some(Host::Codex)
             && client["name"] == "codex-mcp-client"
             && capabilities.is_object()
-            && extensions.is_none_or(Value::is_object);
-    };
+            && extensions.is_none_or(Value::is_object) =>
+        {
+            Support::Inferred
+        }
+        _ => Support::Text,
+    }
+}
+
+fn supports_html(ui: &Value) -> bool {
     ui.is_object()
         && ui.get("mimeTypes").is_none_or(|types| {
             types

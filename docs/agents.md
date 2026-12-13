@@ -251,6 +251,10 @@ sender and routing code. The bubble shows plain text and the number of
 attachments. Expand long messages with **Show more**. Turning previews off
 also hides incoming bubbles.
 
+When a message wakes Codex before Desktop connects, Codex may omit the UI
+extension. In this case a quoted preview can appear alongside the bubble
+so the message stays visible in a text terminal.
+
 In text clients with paired previews, the local client shows the sender's
 full address and a quote by default.
 

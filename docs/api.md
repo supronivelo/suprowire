@@ -34,7 +34,8 @@ When `codex queue --resume` wakes a thread before Desktop connects, the MCP
 client can omit the UI extension for the lifetime of the thread. In
 `mcp --paired codex` mode only, SuproWire also offers the view to
 `codex-mcp-client` when the extension is absent. An explicit incompatible
-format still disables the view. Offering it alone leaves text previews intact.
+format still disables the view. Without an explicit UI extension, neither
+reading the HTML nor checking delivery suppresses quoted previews.
 
 For compatible clients, `resources/list` and `resources/read` expose a static
 `ui://suprowire/message-v1.html` resource. The tool catalog links it through

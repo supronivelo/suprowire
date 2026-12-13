@@ -35,7 +35,8 @@ Když `codex queue --resume` probudí vlákno před připojením desktopové apl
 může rozšíření pro zobrazení chybět až do konce relace. Pouze v režimu
 `mcp --paired codex` nabízí SuproWire klientovi `codex-mcp-client` bublinu
 i při chybějícím rozšíření. Výslovně nekompatibilní formát bublinu vypne.
-Samotná nabídka bubliny neskryje textový náhled.
+Pokud klient podporu rozšíření neohlásí, textový náhled zůstane i po
+načtení HTML nebo kontrole doručení.
 
 V kompatibilním chatu odkazuje `_meta.ui.resourceUri` na statický zdroj
 `ui://suprowire/message-v1.html` dostupný přes `resources/list` a `resources/read`.
