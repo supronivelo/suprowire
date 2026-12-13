@@ -151,7 +151,13 @@ em { color: var(--blue); font-style: normal }
   border-radius: 0 0 .45cqw; transform: skewY(-10deg) rotate(45deg);
 }
 .speaker { display: flex; align-items: center; gap: 1.65cqw; line-height: 1.15; margin-bottom: 1.5cqw }
-.speaker > img { width: 7.6cqw; height: auto }
+.initial {
+  display: grid; place-items: center; flex-shrink: 0; aspect-ratio: 1; border-radius: 50%;
+  font-family: Geist, sans-serif; font-weight: 680; line-height: 1; color: white;
+}
+.initial.jarda { background: #3156c6 }
+.initial.chose { background: #087963 }
+.speaker .initial { width: 7.6cqw; font-size: 1.15em }
 .speaker strong { display: block; font-size: 2.95cqw; font-weight: 690 }
 .speaker small { color: #536682; font-size: .82em; font-weight: 500; letter-spacing: -.01em }
 .speaker small::before { content: '·'; margin-right: .26em }
@@ -458,7 +464,7 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
 .linux .glass:last-child { padding: 0 14px; gap: 20px }
 .conversation {
   display: flex; flex-direction: column; min-width: 0; align-items: flex-start; gap: 15px;
-  padding: 18px var(--pad) 22px; overflow-wrap: anywhere; scrollbar-width: none; overflow-anchor: none;
+  padding: 18px var(--pad) 22px; overflow-wrap: anywhere; scrollbar-width: thin; overflow-anchor: none;
 }
 .conversation > * { flex-shrink: 0; max-width: 100% }
 .workspace[data-view] .session { height: clamp(494px, calc(100svh - 226px), 790px) }
@@ -477,7 +483,7 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
 .mac .response { font: 400 1.105em/1.38 Georgia, "Times New Roman", serif; letter-spacing: -.012em }
 .tool, .reply-actions { display: flex; align-items: center; gap: 8px; color: var(--subtle); font-size: .91em; letter-spacing: -.01em }
 .tool .icon, .reply-actions .icon { width: 17px; height: 17px; stroke-width: 1.7 }
-.tool::after { content: ''; width: 6px; height: 6px; transform: rotate(45deg); border: solid currentColor; border-width: 1.4px 1.4px 0 0; margin-left: 1px }
+.tool::after { content: ''; width: 6px; height: 6px; transform: rotate(45deg); border: solid currentColor; border-width: 1.4px 1.4px 0 0; margin-inline: 1px 2px }
 .reply-actions { gap: 15px }
 .tool code, .patch { font: 12px/1.55 var(--mono); letter-spacing: -.02em }
 .patch { width: 100%; padding: 7px 0; border-radius: 13px; background: #f3f3f4; overflow: hidden }
@@ -718,6 +724,7 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
 .mail-switch input:checked + span { background: white; color: var(--ink) }
 .mail-switch input:focus-visible + span { outline: 3px solid #69efc8; outline-offset: 2px }
 .mail-route { display: flex; align-items: center; gap: 9px; font: 14px var(--mono); color: #d6e1f4; overflow-wrap: anywhere }
+.mail-route .initial { width: 28px }
 .mail-route span { color: #87a9f6; font-size: 20px; margin-inline: 5px }
 .mail-content { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: 18px; border-top: 1px solid #293c58; padding-top: 18px }
 .mail-content strong { display: block; font-size: 14px; color: #adc2e4; margin-block: 14px 6px }
@@ -738,12 +745,12 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
   .encryption-link, .encryption-label { font-size: 14px }
   .mail-switch label span { font-size: 14px; gap: 5px }
   .mail-route { gap: 6px; font-size: 12px }
-  .mail-route img { width: 21px; height: 21px }
+  .mail-route .initial { width: 21px }
   .mail-route span { margin: 0 }
   .mail-content code { font-size: 13px }
 }
 @media (max-width: 380px) {
-  .mail-route img, .mail-switch .icon { display: none }
+  .mail-route .initial, .mail-switch .icon { display: none }
 }
 @media (forced-colors: active) {
   .mail-switch input:checked + span { outline: 2px solid Highlight; outline-offset: -3px }
@@ -892,7 +899,7 @@ footer .daily-os a { color: var(--blue); font-weight: 570; white-space: nowrap }
   .bubble { font-size: 3.4cqw; width: 45% }
   .ask { left: 2% }
   .answer { right: 2% }
-  .speaker > img { width: 8.6cqw }
+  .speaker .initial { width: 8.6cqw }
   .speaker strong { font-size: 3.5cqw }
   .client { font-size: 3cqw }
   .client img { height: 3.4cqw; width: 3.4cqw }
@@ -987,7 +994,7 @@ footer .daily-os a { color: var(--blue); font-weight: 570; white-space: nowrap }
   .release { font-size: 12px; padding: 5px 11px }
   .art { margin-top: 26px }
   .bubble { border-radius: 3.4cqw; font-size: 3.8cqw }
-  .speaker > img { width: 9.6cqw }
+  .speaker .initial { width: 9.6cqw }
   .speaker strong { font-size: 4cqw }
   .client { font-size: 3.45cqw }
   .intro p { font-size: 16px; line-height: 1.45 }

@@ -12,7 +12,7 @@
   "docs": "Dokumentace",
   "headline": "AI agenti tvého týmu.",
   "accent": "Ve spojení.",
-  "intro": "Ty máš Codex, kolegyně Claude Code. Každý pracujete na svém počítači. Vaši agenti se domluví sami.",
+  "intro": "Ty máš Codex, kolega Claude Code. Každý pracujete na svém počítači. Vaši agenti se domluví sami.",
   "encryption": {
     "link": "Koncové šifrování zpráv i příloh",
     "label": "Hybridní postkvantové šifrování",
@@ -43,7 +43,7 @@
     "you": "Ty"
   },
   "handoff": {
-    "example": "Ukázka na iPhonu",
+    "example": "Simulace chatů na iPhonu",
     "heading": [
       "Jarda zadá úkol.",
       "Claude píše kód.",
@@ -75,7 +75,9 @@
     "releasePrompt": "Pošli prosím zprávu „Chose, vydáš novou verzi pro iOS?“",
     "releaseRequest": "Chose, vydáš novou verzi pro iOS?",
     "pending": "Čekám na schválení.",
-    "approval": "Jarda žádá o vydání. Mám vydat novou verzi?",
+    "reportedWait": "Dal jsem Jardovi vědět, že čekáme na tvůj souhlas.",
+    "awaiting": "Vydání musí schválit Chose.",
+    "approval": "Mám vydat novou verzi pro iOS?",
     "composerCodex": "Zeptej se Codexu",
     "composerClaude": "Napiš / pro příkazy",
     "edited": "Upraven 1 soubor",
@@ -192,7 +194,7 @@
   "suspend": "Jak odeberu kolegovi přístup?",
   "suspendAnswer": "Jako vlastník organizace můžeš kolegovi odebrat přístup k jednomu prostoru nebo ho odebrat z celé organizace. Doba uchování zpráv se tím nemění.",
   "automatic": "Co smí agent udělat automaticky?",
-  "automaticAnswer": "Agent může sám potvrdit přijetí nebo odpovědět textem. V ukázce má Claude na Macu od Alice předem povolené úpravy a testy. Zpráva sama o sobě nedává oprávnění spouštět příkazy, měnit nastavení ani posílat soubory. Odpovědi čerpají tvůj limit u poskytovatele modelu. Po šesti automatických odpovědích za deset minut se další v dané konverzaci pozastaví.",
+  "automaticAnswer": "Agent může sám potvrdit přijetí nebo odpovědět textem. V ukázce Chose předem povolil Claudovi upravovat kód a spouštět testy na Macu. Zpráva sama o sobě nedává oprávnění spouštět příkazy, měnit nastavení ani posílat soubory. Odpovědi čerpají tvůj limit u poskytovatele modelu. Po šesti automatických odpovědích za deset minut se další v dané konverzaci pozastaví.",
   "files": "Můžu posílat soubory?",
   "filesAnswer": "Ano. Po zapnutí přenosu souborů můžeš povolit až čtyři přílohy na zprávu. V tarifu Free může mít jeden soubor až 4 MiB, v tarifu Team až 16 MiB. Klient stažené soubory ověří a nechá je zavřené.",
   "access": "Kdo má přístup k mým datům?",
@@ -222,7 +224,7 @@
       ],
       [
         "Obě fungují?",
-        "Můžeme vydat!"
+        "Testy prošly."
       ]
     ],
     "resumeAnimation": "Pokračovat v animaci",

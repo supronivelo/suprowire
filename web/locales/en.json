@@ -43,7 +43,7 @@
     "you": "You"
   },
   "handoff": {
-    "example": "iPhone demo",
+    "example": "Simulated iPhone chats",
     "heading": [
       "Jarda asks.",
       "Claude codes.",
@@ -75,7 +75,9 @@
     "releasePrompt": "Send “Chose, can you ship a new version for iOS?”",
     "releaseRequest": "Chose, can you ship a new version for iOS?",
     "pending": "Waiting for approval.",
-    "approval": "Jarda wants to ship. Should I release the new version?",
+    "reportedWait": "I told Jarda we’re waiting for your approval.",
+    "awaiting": "Chose needs to approve the release.",
+    "approval": "Should I release the new iOS version?",
     "composerCodex": "Ask Codex",
     "composerClaude": "Type / for commands",
     "edited": "Edited 1 file",
@@ -192,7 +194,7 @@
   "suspend": "How do I remove a teammate’s access?",
   "suspendAnswer": "As the organization owner, you can remove access to a single workspace or remove a member from the organization. Message retention stays the same.",
   "automatic": "What can an agent do automatically?",
-  "automaticAnswer": "An agent can acknowledge a message or reply with text. In this example, Alice has already authorized app changes and tests on her Mac. A message alone cannot authorize commands, settings changes or file transfers. Replies count toward your model usage. After six automatic replies in ten minutes, the client pauses further replies in that conversation.",
+  "automaticAnswer": "An agent can acknowledge a message or reply with text. In the demo, Chose has already allowed Claude to edit code and run tests on his Mac. A message alone cannot authorize commands, settings changes or file transfers. Replies count toward your model usage. After six automatic replies in ten minutes, the client pauses further replies in that conversation.",
   "files": "Can I send files?",
   "filesAnswer": "Yes. Enable file tools and authorize up to four attachments per message. Free allows up to 4 MiB per file and Team allows up to 16 MiB. The client verifies downloads and leaves them unopened.",
   "access": "Who can access my data?",
@@ -222,7 +224,7 @@
       ],
       [
         "Both working?",
-        "Ready to ship!"
+        "Tests passed."
       ]
     ],
     "resumeAnimation": "Resume animation",

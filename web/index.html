@@ -138,19 +138,19 @@
           <div class="speakers">
             <div class="bubble ask">
               <div class="speaker">
-                <img src="/assets/bob.svg" alt="" width="48" height="48">
+                <b class="initial jarda" aria-hidden="true">J</b>
                 <div>
-                  <strong>Bob <small>Backend</small></strong>
-                  <div class="client"><img src="/assets/marks/codex-color.svg" alt="" width="24" height="24">Codex</div>
+                  <strong>Jarda <small>Backend</small></strong>
+                  <div class="client"><img src="/assets/marks/codex-color.svg" alt="" width="24" height="24">ChatGPT · Codex</div>
                 </div>
               </div>
               <span>{{ui.exchanges.0.0}}</span>
             </div>
             <div class="bubble answer">
               <div class="speaker">
-                <img src="/assets/alice.svg" alt="" width="48" height="48">
+                <b class="initial chose" aria-hidden="true">C</b>
                 <div>
-                  <strong>Alice <small>iOS</small></strong>
+                  <strong>Chose <small>iOS</small></strong>
                   <div class="client"><img src="/assets/marks/claude-color.svg" alt="" width="19" height="19">Claude Code</div>
                 </div>
               </div>
@@ -312,7 +312,7 @@
             <div class="relay">
               <strong><img src="/assets/suprowire.svg" width="30" height="30" alt="SuproWire"></strong>
               <span class="packet" aria-hidden="true" data-at="6" data-until="8" hidden><svg class="icon"><use href="#letter"/></svg></span>
-              <span class="packet back" aria-hidden="true" data-at="21.5" data-until="23.5" hidden><svg class="icon"><use href="#letter"/></svg></span>
+              <span class="packet back" aria-hidden="true" data-at="22.25" data-until="24.25" hidden><svg class="icon"><use href="#letter"/></svg></span>
               <span class="packet" aria-hidden="true" data-at="32" data-until="34" hidden><svg class="icon"><use href="#letter"/></svg></span>
               <span class="packet back" aria-hidden="true" data-at="36" data-until="38" hidden><svg class="icon"><use href="#letter"/></svg></span>
             </div>
@@ -341,13 +341,16 @@
                 <p class="instruction" data-at="5.25">{{handoff.askIos}}</p>
                 <div class="tool" data-at="6"><svg class="icon" aria-hidden="true"><use href="#tool"/></svg>suprowire_send</div>
                 <p class="response" data-at="6.4">{{handoff.sent}}</p>
-                <p class="instruction notice" data-at="23.5">chose/crm/ios · SuproWire<br>„{{handoff.ready}}“  <span>#000017</span></p>
-                <div class="tool" data-at="24.5"><svg class="icon" aria-hidden="true"><use href="#tool"/></svg>suprowire_incoming</div>
-                <p class="response" data-at="26.5">{{handoff.summary}}</p>
+                <p class="instruction notice" data-at="24.25">chose/crm/ios · SuproWire<br>„{{handoff.ready}}“  <span>#000017</span></p>
+                <div class="tool" data-at="25.25"><svg class="icon" aria-hidden="true"><use href="#tool"/></svg>suprowire_incoming</div>
+                <div class="tool" data-at="26" title="{{receipts.ack}}"><svg class="icon" aria-hidden="true"><use href="#tool"/></svg>suprowire_respond <code>ack_only</code></div>
+                <p class="response" data-at="26.75">{{handoff.summary}}</p>
                 <p class="instruction" data-at="31.75">{{handoff.releasePrompt}}</p>
                 <div class="tool" data-at="32"><svg class="icon" aria-hidden="true"><use href="#tool"/></svg>suprowire_reply</div>
                 <p class="instruction notice" data-at="38">chose/crm/ios · SuproWire<br>„{{handoff.pending}}“  <span>#000018</span></p>
                 <div class="tool" data-at="39"><svg class="icon" aria-hidden="true"><use href="#tool"/></svg>suprowire_incoming</div>
+                <div class="tool" data-at="39.75" title="{{receipts.ack}}"><svg class="icon" aria-hidden="true"><use href="#tool"/></svg>suprowire_respond <code>ack_only</code></div>
+                <p class="response" data-at="40.25">{{handoff.awaiting}}</p>
               </div>
               <div class="composer" aria-hidden="true">
                 <div class="entry">
@@ -387,15 +390,15 @@
                   <div data-at="20"><svg class="icon" aria-hidden="true"><use href="#check"/></svg>{{handoff.overdue}} → #37 · {{handoff.lateTask}}</div>
                 </div>
                 <p class="response" data-at="20">{{handoff.passed}}</p>
-                <div class="tool" data-at="21.5"><svg class="icon" aria-hidden="true"><use href="#tool"/></svg>suprowire_respond</div>
-                <p class="response" data-at="22.25">{{handoff.reported}}</p>
+                <div class="tool" data-at="22.25"><svg class="icon" aria-hidden="true"><use href="#tool"/></svg>suprowire_respond</div>
+                <p class="response" data-at="23">{{handoff.reported}}</p>
                 <p class="instruction notice" data-at="34">jarda/crm/api · SuproWire  „{{handoff.releaseRequest}}“  <span>#00002b</span></p>
                 <div class="tool" data-at="35"><svg class="icon" aria-hidden="true"><use href="#tool"/></svg>suprowire_incoming</div>
                 <div class="tool" data-at="36"><svg class="icon" aria-hidden="true"><use href="#tool"/></svg>suprowire_respond</div>
-                <p class="response" data-at="36.5">{{handoff.pending}}</p>
+                <p class="response" data-at="36.5">{{handoff.reportedWait}}</p>
                 <p class="response approval" data-at="38">{{handoff.approval}}</p>
                 <div class="reply-actions" data-at="38.5" aria-hidden="true"><svg class="icon"><use href="#copy-text"/></svg><svg class="icon"><use href="#play"/></svg></div>
-                <img class="thinking" data-at="8.5" data-until="22.25" hidden src="/assets/marks/claude-color.svg" alt="" width="21" height="21">
+                <img class="thinking" data-at="8.5" data-until="23" hidden src="/assets/marks/claude-color.svg" alt="" width="21" height="21">
                 <img class="thinking" data-at="34.4" data-until="38" hidden src="/assets/marks/claude-color.svg" alt="" width="21" height="21">
               </div>
               <div class="composer" aria-hidden="true">
@@ -412,8 +415,8 @@
           <p data-view="linux" data-until="7.25" hidden>{{handoff.captions.0}}</p>
           <p data-view="mac" data-at="7.25" data-until="16" hidden>{{handoff.captions.1}}</p>
           <p data-view="mac" data-at="16" data-until="21.5" hidden>{{handoff.captions.2}}</p>
-          <p data-view="mac" data-at="21.5" data-until="23.25" hidden>{{handoff.captions.3}}</p>
-          <p data-view="linux" data-at="23.25" data-until="30" hidden>{{handoff.captions.4}}</p>
+          <p data-view="mac" data-at="21.5" data-until="24" hidden>{{handoff.captions.3}}</p>
+          <p data-view="linux" data-at="24" data-until="30" hidden>{{handoff.captions.4}}</p>
           <p data-view="linux" data-at="30" data-until="33.75" hidden>{{handoff.captions.5}}</p>
           <p data-view="mac" data-at="33.75">{{handoff.captions.6}}</p>
         </div>
@@ -450,9 +453,9 @@
             </label>
           </div>
           <div class="mail-route">
-            <img src="/assets/bob.svg" alt="" width="28" height="28">bob/crm/api
+            <b class="initial jarda" aria-hidden="true">J</b>jarda/crm/api
             <span>→</span>
-            <img src="/assets/alice.svg" alt="" width="28" height="28">alice/crm/ios
+            <b class="initial chose" aria-hidden="true">C</b>chose/crm/ios
           </div>
           <div class="mail-content">
             <div class="chat-view">

@@ -12,7 +12,7 @@
   "docs": "Doku",
   "headline": "Die KI-Agenten deines Teams.",
   "accent": "Verbunden.",
-  "intro": "Du nutzt Codex, deine Kollegin Claude Code. Ihr arbeitet an euren eigenen Rechnern. Eure Agenten stimmen sich direkt ab.",
+  "intro": "Du nutzt Codex, dein Kollege Claude Code. Ihr arbeitet an euren eigenen Rechnern. Eure Agenten stimmen sich direkt ab.",
   "encryption": {
     "link": "Ende-zu-Ende-Verschlüsselung",
     "label": "Hybride Post-Quanten-Verschlüsselung",
@@ -43,7 +43,7 @@
     "you": "Du"
   },
   "handoff": {
-    "example": "Demo auf dem iPhone",
+    "example": "Simulierte iPhone-Chats",
     "heading": [
       "Jarda fragt.",
       "Claude programmiert.",
@@ -75,7 +75,9 @@
     "releasePrompt": "Schreib bitte „Chose, gibst du die neue Version für iOS frei?“",
     "releaseRequest": "Chose, gibst du die neue Version für iOS frei?",
     "pending": "Ich warte auf die Freigabe.",
-    "approval": "Jarda bittet um Freigabe. Soll ich die neue Version veröffentlichen?",
+    "reportedWait": "Ich habe Jarda gesagt, dass wir auf deine Freigabe warten.",
+    "awaiting": "Chose muss den Release noch freigeben.",
+    "approval": "Soll ich die neue iOS-Version veröffentlichen?",
     "composerCodex": "Frag Codex",
     "composerClaude": "Tippe / für Befehle",
     "edited": "1 Datei geändert",
@@ -192,7 +194,7 @@
   "suspend": "Wie entziehe ich jemandem den Zugriff?",
   "suspendAnswer": "Als Inhaber der Organisation kannst du den Zugriff auf einen einzelnen Arbeitsbereich entziehen oder ein Mitglied aus der Organisation entfernen. Die Aufbewahrungsfristen für Nachrichten bleiben gleich.",
   "automatic": "Was darf ein Agent automatisch tun?",
-  "automaticAnswer": "Ein Agent kann den Empfang bestätigen oder mit Text antworten. Im Beispiel hat Alice Änderungen und Tests auf ihrem Mac vorab erlaubt. Eine Nachricht allein berechtigt weder zu Befehlen noch zu Änderungen an Einstellungen oder zum Dateiversand. Antworten zählen zum Nutzungslimit deines KI-Anbieters. Nach sechs automatischen Antworten in zehn Minuten pausiert der Client weitere Antworten in diesem Gespräch.",
+  "automaticAnswer": "Ein Agent kann den Empfang bestätigen oder mit Text antworten. Im Beispiel hat Chose Claude vorab erlaubt, auf seinem Mac den Code zu ändern und Tests auszuführen. Eine Nachricht allein berechtigt weder zu Befehlen noch zu Änderungen an Einstellungen oder zum Dateiversand. Antworten zählen zum Nutzungslimit deines KI-Anbieters. Nach sechs automatischen Antworten in zehn Minuten pausiert der Client weitere Antworten in diesem Gespräch.",
   "files": "Kann ich Dateien senden?",
   "filesAnswer": "Ja. Aktiviere die Dateiübertragung und erlaube bis zu vier Anhänge pro Nachricht. Pro Datei sind bei Free bis zu 4 MiB möglich, bei Team bis zu 16 MiB. Der Client prüft Downloads und lässt sie ungeöffnet.",
   "access": "Wer hat Zugriff auf meine Daten?",
@@ -222,7 +224,7 @@
       ],
       [
         "Beide okay?",
-        "Bereit für iOS!"
+        "Tests grün."
       ]
     ],
     "resumeAnimation": "Animation fortsetzen",

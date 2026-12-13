@@ -155,7 +155,10 @@ tool displays and delivery times can vary.
   allow edits, tests and replies. The incoming message grants no permissions.
 - Follow all four deliveries between `jarda/crm/api` and `chose/crm/ios`.
   Each notice should precede its `suprowire_incoming` call. Check the quotes,
-  spacing and short codes at phone widths.
+  spacing and short codes at phone widths. Codex acknowledges both replies
+  with `suprowire_respond` and `ack_only`. Neither acknowledgment sends
+  another message. On the final screen, Jarda sees that Chose still needs
+  to approve the release.
 - Follow the edits to `taskEvents.ts` in Codex and `NotificationRouter.swift`
   in Claude Code. Select **Tests** to see the assigned alert open task #42
   and the overdue alert open #37. Claude replies after both tests pass.
@@ -166,7 +169,9 @@ tool displays and delivery times can vary.
 - Scroll back in Chose’s chat during playback to review earlier changes.
   A new message, a pause and resume, or a browser resize should leave
   the reader in place. Scrolling to the bottom, selecting a chapter or
-  replaying the demo should resume following new messages.
+  replaying the demo should resume following new messages. Selecting a
+  chapter shows its existing messages immediately. Only new arrivals
+  animate when playback resumes.
 - Scroll until only the controls are visible. One click on **Play** should
   bring the chats into view and start playback. Pause, resume, replay and
   select all five steps. With reduced motion **Step by step** opens the

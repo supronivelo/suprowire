@@ -123,7 +123,7 @@ function followConversation(chat) {
       for (const row of chat.children) {
         if (!row.hidden) row.animate(
           [{ translate: '0 ' + offset + 'px' }, { translate: '0 0' }],
-          { duration: 320, easing: 'cubic-bezier(.2,.8,.25,1)' }
+          { id: 'chat-slide', duration: 320, easing: 'cubic-bezier(.2,.8,.25,1)' }
         );
       }
     }
@@ -131,6 +131,15 @@ function followConversation(chat) {
   // A wrapping draft shrinks the conversation between playback cues.
   new ResizeObserver(() => update()).observe(chat);
   return update;
+}
+
+// Show a chapter's history immediately. Finishing the entry animations keeps
+// them from replaying on resume and leaves the packet and thinking cues alone.
+function finishChatEntries(workspace) {
+  for (const animation of workspace.getAnimations({ subtree: true })) {
+    if (animation.id === 'chat-slide' || animation.animationName === 'receive' ||
+        animation.animationName === 'reveal-line') animation.finish();
+  }
 }
 
 // Both phones, code edits, tests and incoming notices share one timeline.
@@ -194,6 +203,7 @@ function animateHandoff() {
         announcement.textContent = caption.textContent;
       }
     }
+    if (reset && time > 0) finishChatEntries(workspace);
     for (const update of conversations) update(reset, !reset && !reduced.matches);
   }
 

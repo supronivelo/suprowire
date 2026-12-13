@@ -235,6 +235,11 @@ for (const [lang, path] of Object.entries(routes)) {
 
   test(path + ' shows Jarda’s Codex and Chose’s Claude Code sessions on iPhone', () => {
     const { html, handoff, receipts, ui, section, header, linux, mac } = handoffDemo(lang);
+    const speakers = html.split('class="speakers"')[1].split('class="computers"')[0];
+    assert.match(speakers, /Jarda <small>Backend[\s\S]*ChatGPT · Codex[\s\S]*Chose <small>iOS[\s\S]*Claude Code/);
+    assert.match(html, /class="mail-route">[\s\S]*jarda\/crm\/api[\s\S]*chose\/crm\/ios/);
+    const { automaticAnswer } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
+    assert.ok(automaticAnswer.includes('Chose') && html.includes(automaticAnswer));
     assert.match(html, /href="#handoff" id="watch"/);
     assert.match(header, /Jarda <span>Backend[\s\S]*ChatGPT · Codex[\s\S]*Chose <span>iOS[\s\S]*Claude Code/);
     assert.ok(html.includes(`<a href="https://omarchy.org/">Omarchy Linux</a> ${handoff.favorite}`));
@@ -242,7 +247,7 @@ for (const [lang, path] of Object.entries(routes)) {
     for (const line of ui.exchanges[0]) assert.ok(html.includes(`<span>${line}</span>`));
     assert.doesNotMatch(html.split('id="faq"')[0], /\/orders|class="scenarios"|class="team-example"/);
     for (const label of ['play', 'resume', 'pause', 'replay', 'watchSteps']) assert.ok(ui[label]);
-    assert.match(handoff.example, /iPhon[eu]/);
+    assert.match(handoff.example, /Simul.*iPhon[eu]/);
     assert.ok(header.includes(handoff.example));
     const [request, work, decision] = handoff.heading;
     assert.ok(header.includes(`<span>${request}</span> <em>${work}</em> <span>${decision}</span>`));
@@ -303,10 +308,10 @@ for (const [lang, path] of Object.entries(routes)) {
     assert.match(section, /class="chapters" role="group" aria-labelledby="workflow-title"/);
     assert.doesNotMatch(section, /class="simulator"|class="narration" aria-live/);
     assert.match(section, /class="announcement" aria-live="polite" aria-atomic="true"><\/span>/);
-    for (const key of ['prompt', 'edited', 'prepared', 'askIos', 'sent', 'summary', 'releasePrompt']) {
+    for (const key of ['prompt', 'edited', 'prepared', 'askIos', 'sent', 'summary', 'releasePrompt', 'awaiting']) {
       assert.ok(linux.includes(handoff[key]), key);
     }
-    for (const key of ['rules', 'understood', 'parse', 'running', 'passed', 'reported', 'pending', 'approval']) {
+    for (const key of ['rules', 'understood', 'parse', 'running', 'passed', 'reported', 'reportedWait', 'approval']) {
       assert.ok(mac.includes(handoff[key]), key);
     }
     assert.match(linux, /taskEvents\.ts[\s\S]*task\.assigned[\s\S]*task\.overdue/);
@@ -324,6 +329,7 @@ for (const [lang, path] of Object.entries(routes)) {
     assert.equal(timings.at(-1)[3], undefined);
     for (const [i, [, , start, stop, caption]] of timings.entries()) {
       if (i) assert.equal(start, timings[i - 1][3]);
+      assert.ok(Number(stop ?? end) - Number(start ?? 0) >= 2.5, caption);
       assert.ok(caption.length <= 16 * (Number(stop ?? end) - Number(start ?? 0)), caption);
     }
   });
@@ -424,12 +430,13 @@ test('Jarda sends the release request only after the results and Chose retains t
   const codex = transcript(linux);
   const claude = transcript(mac);
   assert.deepEqual(codex.calls.map(row => row.text), [
-    'suprowire_send', 'suprowire_incoming', 'suprowire_reply', 'suprowire_incoming'
+    'suprowire_send', 'suprowire_incoming', 'suprowire_respond ack_only',
+    'suprowire_reply', 'suprowire_incoming', 'suprowire_respond ack_only'
   ]);
   assert.deepEqual(claude.calls.map(row => row.text), [
     'suprowire_incoming', 'suprowire_respond', 'suprowire_incoming', 'suprowire_respond'
   ]);
-  const [send, resultsRead, ask, pendingRead] = codex.calls.map(row => row.at);
+  const [send, resultsRead, resultsAck, ask, pendingRead, pendingAck] = codex.calls.map(row => row.at);
   const [requestRead, respond, releaseRead, wait] = claude.calls.map(row => row.at);
   const [result, pending] = codex.notices.map(row => row.at);
   const [request, decision] = claude.notices.map(row => row.at);
@@ -484,12 +491,15 @@ test('Jarda sends the release request only after the results and Chose retains t
   assert.ok(run < first && first < second && second <= claude.time(handoff.passed));
   assert.ok(claude.time(handoff.passed) <= tests && tests < respond);
   assert.ok(respond <= claude.time(handoff.reported) && claude.time(handoff.reported) <= result);
-  assert.ok(resultsRead < codex.time(handoff.summary) && codex.time(handoff.summary) <= reply);
+  assert.ok(resultsRead < resultsAck && resultsAck < codex.time(handoff.summary));
+  assert.ok(codex.time(handoff.summary) <= reply);
   assert.ok(reply < Number(drafts[1][1]) && codex.time(handoff.releasePrompt) < ask);
-  assert.ok(releaseRead < wait && wait <= claude.time(handoff.pending));
-  assert.ok(claude.time(handoff.pending) <= pending);
+  assert.ok(releaseRead < wait && wait <= claude.time(handoff.reportedWait));
+  assert.ok(claude.time(handoff.reportedWait) <= pending);
+  assert.ok(pendingRead < pendingAck && pendingAck < codex.time(handoff.awaiting));
+  assert.ok(codex.time(handoff.awaiting) <= release);
   const approval = claude.time(handoff.approval);
-  assert.ok(pending <= approval && approval <= release && pendingRead <= release);
+  assert.ok(pending <= approval && approval <= release);
   assert.equal(active(approval), 'mac');
 });
 
@@ -610,4 +620,21 @@ test('manual choices persist and switching to English works even without storage
   assert.equal(navigate('/', ['en'], 'de')[0], '/de');
   const [url] = navigate('/cs', ['cs'], false, 'en');
   assert.equal(navigate(url, ['cs'], false)[0], '/');
+});
+
+test('chapter jumps finish chat entries and scrolling without disturbing live cues', () => {
+  const script = readFileSync('web/site.js', 'utf8');
+  const helper = script.match(/function finishChatEntries\([\s\S]*?\n}/)[0];
+  const finishEntries = runInNewContext('(' + helper + ')');
+  const finished = [];
+  finishEntries({
+    getAnimations({ subtree }) {
+      assert.equal(subtree, true);
+      return [
+        { animationName: 'receive' }, { animationName: 'reveal-line' },
+        { animationName: 'pulse' }, { animationName: 'handoff' }, { id: 'chat-slide' },
+      ].map(animation => ({ ...animation, finish() { finished.push(this.animationName ?? this.id); } }));
+    },
+  });
+  assert.deepEqual(finished, ['receive', 'reveal-line', 'chat-slide']);
 });
