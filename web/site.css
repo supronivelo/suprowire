@@ -443,7 +443,7 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
 }
 .linux { color-scheme: dark; background: #1b1c20; color: #fafbff }
 .linux h3 { border-color: #ffffff19 }
-.mac { position: relative }
+.linux h3 span { display: none }
 .mac h3 span { background: #eeeae2; border-radius: 7px; padding: 4px 10px; font: 530 13px Geist, sans-serif }
 .mac h3 { justify-content: center; font: 600 21px Georgia, serif }
 .session h3 small {
@@ -451,10 +451,28 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
   font: 12px var(--mono); color: #675f52;
 }
 .linux h3 small { color: #bebfcc }
-.empty-chat { position: absolute; inset: 52px 0 0; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px; color: #625e55; font: 21px Georgia, serif }
+.empty-chat { display: grid; justify-items: center; gap: 12px; color: #625e55; font: 21px Georgia, serif; margin-block: 48px }
 .mac h3 i { position: absolute; left: 18px; width: 11px; height: 11px; border-radius: 50%; background: #ff605c; box-shadow: 17px 0 #ffbd44, 34px 0 #00ca4e }
-.conversation { padding: 18px var(--pad) 22px; display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; font-size: 14px }
+.session { display: flex; flex-direction: column }
+.conversation {
+  display: grid; align-content: start; grid-template-columns: minmax(0,1fr); gap: 14px;
+  padding: 18px var(--pad); font-size: 14px; scrollbar-width: thin;
+}
+.workspace[data-view] .conversation { height: clamp(310px, 49svh, 476px); overflow-y: auto }
+.conversation:focus-visible { outline-offset: -3px }
+.standing { background: #f0eee7; padding: 12px 15px; color: #464137; border-radius: 12px }
+.standing strong { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 630; margin-bottom: 4px }
+.approval { display: flex; align-items: flex-start; gap: 10px; font: 17px/1.35 Georgia, serif }
 .instruction { justify-self: end; padding: 11px 15px; background: #33343a; border-radius: 18px; max-width: 91%; text-wrap: pretty }
+.composer {
+  margin: auto var(--pad) 16px; padding: 9px 10px 9px 14px; font-size: 14px; display: flex;
+  align-items: center; gap: 12px; border-radius: 18px; color: #716b63;
+  border: 1px solid #dfddd6; background: #fff; box-shadow: 0 2px 6px #3727090a;
+}
+.linux .composer { color: #bebfcc; background: #2a2b30; border-color: #3b3d43 }
+.composer .icon { width: 20px; height: 20px }
+.composer .icon:last-child { margin-left: auto; width: 28px; height: 28px; padding: 4px; background: #be5836; color: white; border-radius: 9px }
+.linux .composer .icon:last-child { color: #1b1c20; background: white; border-radius: 50% }
 
 /* Work appears as small file edits and test results inside each conversation. */
 .activity, .test-run { display: grid }
@@ -489,13 +507,9 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
 .conversation .sw-address { font-size: 11.5px }
 .conversation .sw-author { row-gap: 2px }
 .conversation .sw-words { font-size: 15px; line-height: 1.4 }
-/* Reserve each translation's space, including the longer of each pair of status lines. */
-#handoff .conversation [hidden]:not(.sw-receipt) { visibility: hidden; display: block }
-#handoff .conversation .test-run[hidden] { display: grid }
-#handoff .conversation :is(.agent-work p, .test-run div)[hidden] { display: flex }
 .narration { font-size: 16px; color: var(--text); margin: 22px auto 0; min-height: 3em }
 .announcement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
-.workspace[data-view] .conversation :is(.sw-bubble, .edit, .success, .test-run div):not([hidden]) { animation: reveal-line .3s ease-out }
+.workspace[data-view] .conversation :is(.instruction, .sw-bubble, .edit, .success, .test-run div, .approval):not([hidden]) { animation: reveal-line .3s ease-out }
 .workspace[data-view] .edit code:not([hidden]) { animation: write-code .85s steps(26) }
 @keyframes reveal-line {
   from { opacity: 0; transform: translateY(6px) }
@@ -513,12 +527,24 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
   .desktops { grid-template-columns: minmax(0, 1fr) }
   .workspace[data-view] .session { grid-area: 1 / 1; visibility: hidden }
   .workspace[data-view="linux"] .linux, .workspace[data-view="mac"] .mac { visibility: visible }
+  .workspace[data-view="linux"] .person:first-child img, .workspace[data-view="mac"] .person:last-child img {
+    border-radius: 50%; outline: 2px solid #5deec6; outline-offset: 2px;
+  }
+  .session h3 { justify-content: center }
+  .linux h3 span { display: inline; border-radius: 7px; background: #33343a; color: #efeff5; padding: 3px 7px; font-size: 12px; font-weight: 500 }
+  .session h3 small, .mac h3 i { display: none }
+  .session h3::before, .session h3::after { content: ''; position: absolute }
+  .session h3::before { left: 21px; width: 9px; height: 9px; border: solid currentColor; border-width: 0 0 2px 2px; transform: rotate(45deg) }
+  .session h3::after { right: 27px; width: 4px; height: 4px; background: currentColor; border-radius: 50%; box-shadow: 7px 0, -7px 0 }
+  .session::after { content: ''; background: currentColor; border-radius: 12px; margin: 0 auto 8px; width: 29%; height: 4px }
+  .composer { border-radius: 24px; margin-bottom: 12px }
+  .composer .icon:last-child { border-radius: 50% }
 }
 @media (max-width: 660px) {
   .workflow { padding-block: 42px 28px }
   .workflow h2 { font-size: clamp(28px, 8vw, 36px) }
   #workflow-title > * { display: block }
-  .workspace { --pad: 17px; border-radius: 16px; scroll-margin-top: 62px }
+  .workspace { --pad: 17px; border-radius: 24px; scroll-margin-top: 62px }
   .route { padding: 12px; gap: 10px }
   .person { gap: 7px; font-size: 11.5px }
   .person img { width: 32px; height: 32px }
@@ -530,7 +556,7 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
   .relay strong { padding: 0 4px }
   .relay strong span { display: none }
   .chapters { gap: 0; justify-content: space-between }
-  .chapters [data-start] { padding-inline: 5px }
+  .chapters [data-start] { padding-inline: 2px; font-size: clamp(12px, 3.45vw, 15px); min-width: 32px }
   #run-handoff { width: 44px; justify-content: center; padding-left: 6px }
   #run-handoff span { position: absolute; width: 1px; height: 1px; overflow: hidden }
   .session h3 { height: 45px }
@@ -543,14 +569,14 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
   .relay strong { padding: 0 2px }
   .person { gap: 5px; font-size: 11px }
   .person img { width: 27px; height: 27px }
-  .person strong span, .favorite, .mac h3 small { display: none }
+  .person strong span, .favorite { display: none }
   .workspace { --pad: 14px }
   .edit { font-size: 12px }
   .filename { font-size: 11px }
   .test-run div { margin-left: 0; font-size: 12px; gap: 5px }
   .conversation .sw-address { font-size: 10.5px }
   .conversation .sw-author { column-gap: 5px }
-  .chapters [data-start] { padding-inline: 2px }
+  .chapters [data-start] { padding-inline: 0 }
 }
 @media (min-width: 761px) and (max-height: 850px) {
   .workflow h2 { font-size: 40px }

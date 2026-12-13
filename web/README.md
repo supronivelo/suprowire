@@ -133,22 +133,31 @@ account under Web Analytics to view visits, page views and performance.
 - Check that the homepage loads a single beacon on `www.suprowire.dev`
   and none on localhost or Pages preview domains.
 - Play the [CRM handoff](http://127.0.0.1:4317/#handoff) in each language.
-  Bob gives Codex the only prompt on Omarchy Linux. Alice’s Claude Code
-  chat on the Mac should be empty until the request arrives. The example
-  assumes a separate standing authorization on the Mac to implement and
-  test changes. SuproWire delivers messages and grants no such permission.
+  Bob needs the new CRM alerts on iOS too. Alice has no advance notice
+  of this feature. Her Claude Code chat initially shows only her standing
+  instructions for team requests. She has already allowed edits, tests
+  and replies on her Mac. SuproWire delivers messages and grants no such
+  permission.
 - Check the outgoing bubbles for one check, two checks, then two blue checks
   in both directions. Bob's request stays delivered until Claude sends the
   response. The desktop chats share the MCP App styles from
   `src/bin/suprowire/mcp/bubble.css`. On narrow screens the view switches
-  to the empty Mac before delivery. The demo never contacts a mailbox.
+  to Alice’s chat before delivery. The mobile layout shows one project
+  chat at a time, as in [ChatGPT Remote](https://developers.openai.com/blog/mastering-codex-remote-for-engineering)
+  or [Claude Code Remote Control](https://code.claude.com/docs/en/remote-control).
+  The work still runs on Bob’s Linux machine and Alice’s Mac. The demo
+  never contacts a mailbox.
 - Follow the edits to `taskEvents.ts` in Codex and `NotificationRouter.swift`
   in Claude Code. Select **Tests** to see the assigned alert open task #42
   and the overdue alert open #37. Claude replies after both tests pass.
-  The example ends with the app ready for release. No release takes place.
+  Select **Reply** to see the results back in Bob’s Codex thread. Then
+  select **Release**. Bob asks Alice to ship a new iOS version. Alice
+  sees his request and Claude waits for her approval. Scroll back in
+  her chat to check the original request, edits, tests and reply.
+  No release takes place.
 - Scroll until only the controls are visible. One click on **Play** should
   bring the chats into view and start playback. Pause, resume, replay and
-  select all four steps. With reduced motion **Step by step** opens the
+  select all five steps. With reduced motion **Step by step** opens the
   first step. Without JavaScript both completed chats stay visible.
   Check playback in landscape and navigate the steps with the keyboard.
   Screen readers should only announce captions after a manual interaction.

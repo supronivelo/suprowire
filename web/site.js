@@ -102,6 +102,7 @@ function handoffState(time, end, paused, canPlay) {
 function animateHandoff() {
   const stage = document.querySelector('#handoff');
   const workspace = stage.querySelector('.workspace');
+  const conversations = workspace.querySelectorAll('.conversation');
   const controls = stage.querySelector('.chapters');
   const toggle = stage.querySelector('#run-handoff');
   const watch = document.querySelector('#watch');
@@ -121,6 +122,11 @@ function animateHandoff() {
   let announce = false;
   let state, previous, frame, lastCue;
   const times = [...new Set(cues.flatMap(cue => [cue.start, cue.stop]).concat(end))].sort((a, b) => a - b);
+
+  // Keep the latest message in view without scrolling the surrounding page.
+  function followMessages() {
+    for (const chat of conversations) chat.scrollTop = chat.scrollHeight;
+  }
 
   function draw() {
     const index = chapters.findLastIndex(button => time >= Number(button.dataset.start));
@@ -149,6 +155,7 @@ function animateHandoff() {
         announcement.textContent = caption.textContent;
       }
     }
+    followMessages();
   }
 
   function tick(now) {
@@ -183,21 +190,27 @@ function animateHandoff() {
     watchLabel.textContent = reduced.matches ? ui.watchSteps : playLabel;
     seek(reduced.matches ? end : 0, false);
   }
+  function showStep() {
+    if (controls.getBoundingClientRect().top < 0 || narration.getBoundingClientRect().bottom > innerHeight) {
+      controls.scrollIntoView({ block: 'start' });
+    }
+  }
   // Scrolling into the autoplay demo should never interrupt a screen reader.
   chapters.forEach(button => button.addEventListener('click', () => {
     announce = true;
     seek(Number(button.dataset.seek), true);
+    showStep();
   }));
   toggle.addEventListener('click', () => {
     announce = true;
-    if (!visible) controls.scrollIntoView({ block: 'start' });
+    if (!state.running) showStep();
     seek(time === end ? 0 : time, state.running);
   });
   watch.addEventListener('click', event => {
     announce = true;
     seek(reduced.matches ? Number(chapters[0].dataset.seek) : 0, reduced.matches);
-    // Keep the final reply in view when the full introduction won't fit.
-    const height = workspace.getBoundingClientRect().bottom - stage.getBoundingClientRect().top;
+    // Keep the active chat and its caption together on short screens.
+    const height = narration.getBoundingClientRect().bottom - stage.getBoundingClientRect().top;
     if (height + parseFloat(getComputedStyle(stage).scrollMarginTop) > innerHeight) {
       event.preventDefault();
       controls.querySelector('[aria-current]').focus({ preventScroll: true });
@@ -208,6 +221,7 @@ function animateHandoff() {
   document.addEventListener('visibilitychange', playback);
   let observer;
   function observeWorkspace() {
+    followMessages();
     const threshold = handoffThreshold(workspace.offsetHeight, innerHeight);
     observer?.disconnect();
     observer = new IntersectionObserver(entries => {
