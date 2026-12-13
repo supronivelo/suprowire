@@ -55,7 +55,7 @@ function mount(serverTools = true, age = 0) {
     hostContext: { locale: 'cs-CZ', theme: 'dark' } } });
   assert.equal(sent[1].method, 'ui/notifications/initialized');
   return {
-    sent, receive, select, timers, receipt: select('.sw-receipt'),
+    sent, receive, select, timers, root: document.documentElement, receipt: select('.sw-receipt'),
     show(direction, data = message) {
       const presentation = direction && { direction, reference: direction === 'incoming' ? '#123abc' : null };
       receive({ method: 'ui/notifications/tool-result', params: { structuredContent: { message: data, presentation } } });
@@ -81,11 +81,21 @@ function mount(serverTools = true, age = 0) {
   };
 }
 
+test('host theme covers the entire frame and follows changes without replacing the message', () => {
+  const app = mount(false);
+  app.show('incoming');
+  assert.equal(app.root.style.colorScheme, 'dark');
+  for (const [theme, expected] of [['light', 'light'], ['dark', 'dark'], ['invalid', 'dark']]) {
+    app.receive({ method: 'ui/notifications/host-context-changed', params: { theme } });
+    assert.equal(app.root.style.colorScheme, expected);
+    assert.equal(app.select('.sw-bubble').hidden, false);
+  }
+});
+
 test('only visible outgoing mail can refresh and only explicit timestamps advance the checks', () => {
   const app = mount();
   app.show('outgoing');
   assert.equal(app.select('#body').textContent, '<b>literal</b>');
-  assert.equal(app.select('.sw-bubble').style.colorScheme, 'dark');
   assert.equal(app.receipt.textContent, 'Odesláno');
   assert.equal(app.timers.size, 0);
   app.visible(true);

@@ -43,7 +43,7 @@ bleibt die Textvorschau auch nach dem Abruf des HTML oder einer Statusabfrage
 erhalten.
 
 Bei kompatiblen Clients verweist `_meta.ui.resourceUri` auf die statische
-Ressource `ui://suprowire/message-v1.html` für `resources/list` und
+Ressource `ui://suprowire/message-v2.html` für `resources/list` und
 `resources/read`. Der Text kommt aus `structuredContent.message`, die Richtung
 aus `structuredContent.presentation.direction`. Für `suprowire_send`,
 `suprowire_reply` und Textantworten über `suprowire_respond` gilt `outgoing`.
@@ -58,6 +58,12 @@ Die Ressource enthält weder Nachrichten noch Zugangsdaten und greift nicht
 direkt auf das Netz zu. Die Ansicht darf über den Host nur
 `suprowire_delivery` aufrufen. Der Adapter prüft die Berechtigungen des Chats.
 Die Ansicht gleicht die IDs von Nachricht und Unterhaltung ab.
+
+Bei `mcp --paired claude` setzt das mitgelieferte Plugin `SUPROWIRE_CLAUDE_RECEIPTS=1`.
+Gilt auch `CLAUDE_CODE_ENTRYPOINT=claude-desktop`, verweisen nur eingehende
+Nachrichten auf die HTML-Ressource. Das Plugin zeigt ausgehende Nachrichten
+über `ui.render` an und ruft im selben gekoppelten Chat `suprowire_delivery`
+auf. Text und strukturierte Ergebnisse bleiben unverändert.
 Siehe [Zustellberichte](./agents.md#zustellberichte).
 
 ## Identitäten

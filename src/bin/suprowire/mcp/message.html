@@ -7,7 +7,11 @@
   <title>SuproWire</title>
   <style>
     /* bubble.css */
-    .sw-bubble { color-scheme: light dark }
+    /* Some hosts composite a transparent app frame onto a white canvas. */
+    :root {
+      color-scheme: light dark;
+      background: var(--color-background-primary, light-dark(transparent, #191919));
+    }
     body { margin: 0; background: transparent }
     body:has(.sw-bubble:not([hidden])) { padding: 4px 10px 6px }
     [hidden] { display: none !important }

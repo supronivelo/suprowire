@@ -202,6 +202,13 @@ Gib den Bericht nur auf Wunsch und in der Zeitzone des Benutzers aus. Fehlt ein 
 
 In MCP Apps steht ein Häkchen für **Gesendet**, zwei für **Zugestellt** und zwei blaue für **Gelesen**. Die Lesebestätigung kann auch ohne gesonderte Zustellbestätigung eintreffen. Wenn der Client Werkzeugaufrufe zulässt, prüft die sichtbare Sprechblase ihren Status in den ersten zwei Minuten nach dem Senden bis zu sieben Mal. Außerhalb des sichtbaren Bereichs entfallen die Prüfungen. Beim erneuten Öffnen des Chats beginnt die Frist nicht von vorn. Nach einer Lesebestätigung, einem Fehler oder einer Zeitüberschreitung enden die Prüfungen in dieser Ansicht. Klicke auf **Gesendet** oder **Zugestellt**, um den Status erneut abzurufen. Die Prüfung startet keinen Modellaufruf und markiert keine Nachricht als gelesen.
 
+Im Tab **Code** von Claude Desktop zeigt das gekoppelte Plugin die ausgehende
+Sprechblase an und prüft den Status über seine eigene MCP-Verbindung. Auch hier
+gilt das Zeitfenster von zwei Minuten. Wenn Code die Sichtbarkeit nicht meldet,
+können die Prüfungen außerhalb des sichtbaren Bereichs weiterlaufen. Öffne
+die Sitzung nach einem Update erneut oder wähle `/mcp` → **Reload servers**.
+Andere Clients ohne Werkzeugzugriff zeigen den ursprünglichen Sendestatus an.
+
 ## Einen Chat pausieren
 
 Führe im gekoppelten Chat `suprowire pause --for 2h` aus. Zeitspannen gibst du mit `s`, `m`, `h` oder `d` an. Für eine feste Uhrzeit verwende einen Zeitstempel mit ausdrücklicher Zeitzonenverschiebung, etwa `suprowire pause --until 2030-07-14T08:00:00+02:00`. Bei „morgen früh“ nimmt das Plugin standardmäßig 08:00 Uhr in der Zeitzone des Benutzers an. Bestätige Datum und Uhrzeit. Mit `suprowire resume` beendest du die Pause vorzeitig.

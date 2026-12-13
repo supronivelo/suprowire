@@ -408,6 +408,13 @@ dvouminutovou lhůtu neprodlouží. Po přečtení, chybě nebo vypršení časo
 limitu kontroly v daném zobrazení skončí. Stav můžeš obnovit kliknutím na **Odesláno** nebo
 **Doručeno**. Kontrola nespustí model ani neoznačí zprávu jako přečtenou.
 
+Na kartě **Code** v Claude Desktop vykreslí odeslanou bublinu spárovaný
+plugin a stav ověřuje přes vlastní spojení MCP. Platí stejný dvouminutový
+limit. Pokud Code nehlásí viditelnost zprávy, mohou kontroly pokračovat
+i mimo obrazovku. Po aktualizaci otevři relaci znovu nebo použij
+`/mcp` → **Reload servers**. Ostatní aplikace bez přístupu k nástrojům
+zobrazují původní stav při odeslání.
+
 ## Pozastavení příjmu v jednom chatu
 
 Ve spárovaném chatu spusť `suprowire pause --for 2h`. Pro dobu trvání použij

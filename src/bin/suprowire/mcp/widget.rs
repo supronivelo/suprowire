@@ -2,7 +2,9 @@
 use crate::pairing::Host;
 use serde_json::{Value, json};
 
-pub(super) const URI: &str = "ui://suprowire/message-v1.html";
+pub(super) const URI: &str = "ui://suprowire/message-v2.html";
+// Codex can persist the resource URI alongside earlier tool results.
+pub(super) const PREVIOUS_URI: &str = "ui://suprowire/message-v1.html";
 const MIME: &str = "text/html;profile=mcp-app";
 const UI: &str = "io.modelcontextprotocol/ui";
 
@@ -48,14 +50,23 @@ pub(super) fn capabilities(enabled: bool) -> Value {
     }
 }
 
-pub(super) fn decorate(tools: &mut [Value]) {
+pub(super) fn decorate(tools: &mut [Value], paired: Option<Host>) {
+    // Code renders MCP Apps outside the plugin's ToolUse hook and cannot
+    // route their tools/call back to a plugin server. Let the updated
+    // desktop plugin draw outgoing receipts on its own tool rows instead.
+    let native_receipts = paired == Some(Host::Claude)
+        && std::env::var("CLAUDE_CODE_ENTRYPOINT").as_deref() == Ok("claude-desktop")
+        && std::env::var("SUPROWIRE_CLAUDE_RECEIPTS").as_deref() == Ok("1");
+    let message =
+        || json!({"visibility":["model"], "resourceUri":URI, "preferredModelDisplayMode":"inline"});
     for tool in tools {
         // Only the existing sender-authorized, read-only lookup is exposed to the view.
         let ui = match tool["name"].as_str() {
-            Some(
-                "suprowire_send" | "suprowire_reply" | "suprowire_incoming" | "suprowire_respond",
-            ) => {
-                json!({"visibility":["model"], "resourceUri":URI, "preferredModelDisplayMode":"inline"})
+            Some("suprowire_incoming") => message(),
+            Some("suprowire_send" | "suprowire_reply" | "suprowire_respond")
+                if !native_receipts =>
+            {
+                message()
             }
             Some("suprowire_delivery") => json!({"visibility":["model","app"]}),
             _ => json!({"visibility":["model"]}),
@@ -70,12 +81,12 @@ pub(super) fn list() -> Value {
     }]})
 }
 
-pub(super) fn read() -> Value {
+pub(super) fn read(uri: &str) -> Value {
     let html = include_str!("message.html")
         .replace("/* bubble.css */", include_str!("bubble.css"))
         .replace("/* message.js */", include_str!("message.js"));
     json!({"contents":[{
-        "uri":URI, "mimeType":MIME, "text":html,
+        "uri":uri, "mimeType":MIME, "text":html,
         "_meta":{"ui":{"prefersBorder":false, "csp":{"connectDomains":[],"resourceDomains":[]}}}
     }]})
 }

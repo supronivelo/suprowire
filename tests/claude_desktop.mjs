@@ -172,3 +172,153 @@ test('Desktop verifies the session without a prompt and never confirms altered o
     signals.end()
   }
 })
+
+const at = '2026-03-03T10:23:00Z'
+const message = {
+  id: '00000000-0000-4000-8000-000000000001', thread_id: '00000000-0000-4000-8000-000000000002',
+  sender: 'alice/shop/claude', recipient: 'alice/shop/ui', created_at: at, body: '<b>literal</b>\u202e',
+}
+const report = { message_id: message.id, thread_id: message.thread_id }
+const tool = 'mcp__plugin_suprowire_suprowire__suprowire_'
+const output = m => JSON.stringify({
+  message: m, presentation: { direction: 'outgoing' }, message_id: 'incoming', read_at: at,
+})
+
+async function desktop(t) {
+  const hooks = new Map()
+  register((name, ...args) => hooks.set(name, args.at(-1)))
+  const stream = new PassThrough({ objectMode: true })
+  let now = Date.parse(at)
+  t.mock.method(Date, 'now', () => now)
+  t.mock.method(Intl.DateTimeFormat.prototype, 'resolvedOptions', () => ({ locale: 'en-GB' }))
+  const timers = new Map()
+  const answers = []
+  const calls = []
+  const host = {
+    env: { get: key => key === 'HOME' ? '/local' : 'claude-desktop' },
+    session: { id: () => 'current' },
+    process: { spawn: () => stream[Symbol.asyncIterator]() },
+    clock: { after(ms, fn) {
+      timers.set(fn, ms)
+      return { cancel: () => timers.delete(fn) }
+    } },
+    ui: {
+      resolve: () => ({ Box: p => p.children, Text: p => p.children, Button: p => p }),
+      invalidate: t.mock.fn(),
+    },
+    mcp: { call(...args) { calls.push(args); return answers.shift() } },
+  }
+  const fire = (name, e = {}) => hooks.get(name)(host, e, () => 'default')
+  await fire('session.start')
+  t.after(() => { fire('session.end'); stream.end() })
+  return {
+    timers, calls, host, answers, fire,
+    draw(props = {}, surface = 'desktop') {
+      const row = fire('ui.render', { surface, props: { tool: tool + 'respond', output: output(message), ...props } })
+      return row === 'default' ? row : row.flat(Infinity)
+    },
+    elapse(ms) { now += ms },
+    tick(delay) {
+      assert.equal(timers.size, 1)
+      const [[fn, ms]] = timers
+      assert.equal(ms, delay)
+      timers.delete(fn)
+      now += delay
+      return fn()
+    },
+  }
+}
+
+test('Code draws just the paired outgoing tool rows and never trusts mail or the outer ack', async t => {
+  const app = await desktop(t)
+  for (const props of [
+    { tool: tool + 'incoming' }, { tool: 'mcp__suprowire__suprowire_send' }, { isErrored: true },
+    { isRunning: true }, { isInterrupted: true }, { isExpanded: true }, { output: '{' },
+    { output: '{"replied":false}' }, { output: output({ ...message, id: 'bad' }) },
+    { output: JSON.stringify({ message, presentation: { direction: 'incoming' } }) },
+  ]) assert.equal(app.draw(props), 'default')
+  assert.equal(app.draw({}, 'terminal'), 'default')
+  assert.equal(app.timers.size, 0)
+  for (const name of ['send', 'respond', 'reply']) {
+    const row = app.draw({ tool: tool + name })
+    assert.ok(row.includes('<b>literal</b>'))
+    assert.ok(row.some(c => c.label === 'Sent ✓'))
+  }
+  assert.equal(app.timers.size, 1)
+  app.answers.push(
+    { content: [{ text: JSON.stringify({ ...report, reply_in_thread_at: at, read_at: '1' }) }] },
+    { structuredContent: { ...report, delivered_at: at } },
+    { content: [{ text: JSON.stringify({ ...report, read_at: at }) }] },
+  )
+  await app.tick(1000)
+  assert.ok(app.draw().some(c => c.label === 'Sent ✓'))
+  await app.tick(2000)
+  assert.ok(app.draw().some(c => c.label === 'Delivered ✓✓'))
+  await app.tick(4000)
+  assert.ok(app.draw().includes('Read ✓✓'))
+  assert.equal(app.timers.size, 0)
+  assert.equal(app.host.ui.invalidate.mock.callCount(), 3)
+  assert.deepEqual(app.calls, Array(3).fill([
+    'plugin:suprowire:suprowire', 'suprowire_delivery', { message_id: message.id },
+  ]))
+})
+
+test('Code skips expired and offscreen checks, supports manual refresh and stops after two minutes', async t => {
+  const app = await desktop(t)
+  app.draw()
+  app.draw({ onScreen: null })
+  assert.equal(app.timers.size, 0)
+  app.elapse(45000)
+  app.draw()
+  app.answers.push({ structuredContent: report }, { structuredContent: report })
+  await app.tick(15000)
+  await app.tick(60000)
+  const long = { output: output({ ...message, body: 'x'.repeat(500) }) }
+  app.draw(long).find(c => c.key === 'more').onPress()
+  assert.ok(app.draw(long).includes('x'.repeat(500)))
+  assert.equal(app.timers.size, 0)
+  assert.equal(app.calls.length, 2)
+  app.answers.push({ structuredContent: { ...report, read_at: at } })
+  await app.draw().find(c => c.key === 'receipt').onPress()
+  assert.ok(app.draw().includes('Read ✓✓'))
+  const another = { ...message, id: message.thread_id }
+  assert.ok(app.draw({ output: output(another) }).some(c => c.label === 'Sent ✓'))
+  assert.equal(app.timers.size, 0)
+})
+
+test('Code stops on mismatched receipts, errors and timeouts and discards late answers', async t => {
+  const app = await desktop(t)
+  for (const answer of [
+    { structuredContent: { ...report, thread_id: 'other', read_at: at } },
+    { structuredContent: { ...report, message_id: 'other', read_at: at } },
+    { isError: true, structuredContent: { ...report, read_at: at } },
+    { content: [{ text: 'not JSON' }] },
+  ]) {
+    app.answers.push(answer)
+    await app.draw().find(c => c.key === 'receipt').onPress()
+    assert.equal(app.timers.size, 0)
+    assert.ok(app.draw().some(c => c.label === 'Sent ✓'))
+  }
+  const late = Promise.withResolvers()
+  app.answers.push(late.promise)
+  const pending = app.draw().find(c => c.key === 'receipt').onPress()
+  await setImmediate()
+  app.tick(15000)
+  late.resolve({ structuredContent: { ...report, read_at: at } })
+  await pending
+  assert.ok(app.draw().some(c => c.label === 'Sent ✓'))
+  assert.equal(app.timers.size, 0)
+})
+
+test('Code leaves no pending checks or buttons across session changes', async t => {
+  const app = await desktop(t)
+  const button = app.draw().find(c => c.key === 'receipt')
+  app.host.session.id = () => 'another'
+  await app.tick(1000)
+  assert.equal(app.calls.length, 0)
+  assert.equal(app.timers.size, 0)
+  app.fire('session.end')
+  await button.onPress()
+  assert.equal(app.draw(), 'default')
+  assert.equal(app.calls.length, 0)
+})

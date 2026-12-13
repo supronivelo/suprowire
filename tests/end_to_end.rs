@@ -534,6 +534,12 @@ async fn message_app_is_negotiated_per_client_and_reads_only_static_html() {
     );
     let init = mcp.call("initialize", json!({"capabilities":caps})).await;
     assert!(init["result"]["capabilities"]["resources"].is_object());
+    // Older conversations retain the previous URI even after a client upgrade.
+    let previous = "ui://suprowire/message-v1.html";
+    assert_ne!(uri, previous);
+    let old = mcp.call("resources/read", json!({"uri":previous})).await;
+    assert_eq!(old["result"]["contents"][0]["uri"], previous);
+    assert_eq!(old["result"]["contents"][0]["text"], html);
     assert_eq!(
         mcp.call("resources/read", json!({"uri":"file:///not-allowed"}))
             .await["error"]["code"],
@@ -1393,6 +1399,67 @@ async fn delivered(root: &Path, session: &str, mid: &str) -> String {
     })
     .await
     .expect("notification did not reach the expected chat")
+}
+
+#[tokio::test]
+async fn only_the_paired_claude_desktop_plugin_draws_its_own_outgoing_receipts() {
+    let lab = Lab::new().await;
+    let config: Value =
+        serde_json::from_str(include_str!("../integrations/claude/suprowire/.mcp.json")).unwrap();
+    let opt_in = config["suprowire"]["env"]["SUPROWIRE_CLAUDE_RECEIPTS"]
+        .as_str()
+        .unwrap();
+    let claude = ["mcp", "--paired", "claude"];
+    for (args, entry, flag, native) in [
+        (claude, "claude-desktop", opt_in, true),
+        (claude, "cli", opt_in, false),
+        (claude, "claude-desktop", "", false),
+        (
+            ["mcp", "--paired", "codex"],
+            "claude-desktop",
+            opt_in,
+            false,
+        ),
+        (
+            ["mcp", "--profile", "code"],
+            "claude-desktop",
+            opt_in,
+            false,
+        ),
+    ] {
+        let mut mcp = Mcp::new(
+            command(CLI, lab.root.path())
+                .args(args)
+                .env("CLAUDE_CODE_ENTRYPOINT", entry)
+                .env("SUPROWIRE_CLAUDE_RECEIPTS", flag),
+        );
+        let caps = json!({"extensions":{"io.modelcontextprotocol/ui":{}}});
+        mcp.call("initialize", json!({"capabilities":caps})).await;
+        let catalog = mcp.call("tools/list", json!({})).await;
+        let ui = |name| {
+            &catalog["result"]["tools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|t| t["name"] == name)
+                .unwrap()["_meta"]["ui"]
+        };
+        for name in ["suprowire_send", "suprowire_reply", "suprowire_respond"] {
+            if name == "suprowire_respond" && args[1] == "--profile" {
+                continue;
+            }
+            assert_eq!(ui(name)["resourceUri"].is_string(), !native);
+            assert_eq!(ui(name)["visibility"], json!(["model"]));
+        }
+        if args[1] == "--paired" {
+            assert!(ui("suprowire_incoming")["resourceUri"].is_string());
+        }
+        assert_eq!(
+            ui("suprowire_delivery")["visibility"],
+            json!(["model", "app"])
+        );
+        mcp.close().await;
+    }
 }
 
 #[tokio::test]
@@ -3136,6 +3203,7 @@ async fn claude_install_merges_only_delivery_permissions_and_is_repeatable() {
         2
     );
     assert!(plugin.join("hooks/desktop.js").is_file());
+    assert!(plugin.join("hooks/receipts.js").is_file());
     assert_eq!(
         log.matches("claude plugin install suprowire@supro-nivelo")
             .count(),

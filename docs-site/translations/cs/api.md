@@ -39,7 +39,7 @@ Pokud klient podporu rozšíření neohlásí, textový náhled zůstane i po
 načtení HTML nebo kontrole doručení.
 
 V kompatibilním chatu odkazuje `_meta.ui.resourceUri` na statický zdroj
-`ui://suprowire/message-v1.html` dostupný přes `resources/list` a `resources/read`.
+`ui://suprowire/message-v2.html` dostupný přes `resources/list` a `resources/read`.
 Text dodává `structuredContent.message`. Směr určuje
 `structuredContent.presentation.direction`. Nástroje `suprowire_send`,
 `suprowire_reply` a textová odpověď přes `suprowire_respond` vrací `outgoing`.
@@ -52,7 +52,13 @@ náhled nemají pole `presentation`.
 Zdroj neobsahuje poštu ani přístupové údaje a sám se nepřipojuje k síti.
 Z bubliny lze přes hostitelskou aplikaci volat jen `suprowire_delivery`.
 Adaptér kontroluje oprávnění aktuálního chatu. Bublina porovná ID zprávy i
-konverzace. Viz [stav doručení](./agents.md#stav-doručení).
+konverzace.
+
+V režimu `mcp --paired claude` nastaví přibalený plugin `SUPROWIRE_CLAUDE_RECEIPTS=1`.
+Pokud současně platí `CLAUDE_CODE_ENTRYPOINT=claude-desktop`, na HTML odkazují
+jen příchozí zprávy. Odeslané zprávy kreslí plugin přes `ui.render` a ve
+stejném spárovaném chatu volá `suprowire_delivery`. Textové i strukturované
+výsledky zůstávají stejné. Viz [stav doručení](./agents.md#stav-doručení).
 
 ## Identita
 

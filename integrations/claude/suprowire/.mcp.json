@@ -1,6 +1,7 @@
 {
   "suprowire": {
     "command": "${HOME}/.local/bin/suprowire",
-    "args": ["mcp", "--paired", "claude"]
+    "args": ["mcp", "--paired", "claude"],
+    "env": { "SUPROWIRE_CLAUDE_RECEIPTS": "1" }
   }
 }

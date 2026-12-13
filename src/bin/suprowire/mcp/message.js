@@ -27,7 +27,7 @@
   }
 
   function context(ctx) {
-    if (ctx?.theme === 'light' || ctx?.theme === 'dark') bubble.style.colorScheme = ctx.theme;
+    if (ctx?.theme === 'light' || ctx?.theme === 'dark') document.documentElement.style.colorScheme = ctx.theme;
     if (!ctx?.locale && message) return;
     const lang = String(ctx?.locale || navigator.language).split('-')[0].toLowerCase();
     document.documentElement.lang = Object.hasOwn(words, lang) ? lang : 'en';

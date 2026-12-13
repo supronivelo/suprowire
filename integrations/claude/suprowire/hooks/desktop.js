@@ -1,3 +1,5 @@
+import { clearReceipts, renderReceipt } from './receipts.js'
+
 // Each loaded mod belongs to one Claude Code session. The Rust client owns the
 // WebSocket, pairing and pending messages. Its stdout only signals a queue change.
 let active
@@ -5,6 +7,7 @@ let active
 function stopReceiver() {
   const receiver = active
   active = undefined
+  if (receiver) clearReceipts(receiver)
   if (receiver?.stream) void receiver.stream.return().catch(() => {})
 }
 
@@ -98,13 +101,16 @@ async function startReceiver($) {
   stopReceiver()
   const receiver = {
     id, bin: home + '/.local/bin/suprowire', env: { CLAUDE_CODE_SESSION_ID: id },
-    receipt: [], signalled: false, draining: false, paused: false, retryScheduled: false,
+    views: new Map(), receipt: [], signalled: false, draining: false, paused: false, retryScheduled: false,
   }
   active = receiver
   void listen($, receiver).catch(() => {})
 }
 
 export function register(on) {
+  on('ui.render', { component: 'ToolUse', surface: 'desktop' }, ($, e, next) => {
+    return renderReceipt($, e, active) ?? next(e)
+  })
   on('session.start', async ($, e, next) => {
     const result = await next(e)
     await startReceiver($)

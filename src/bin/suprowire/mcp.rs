@@ -527,9 +527,10 @@ impl Session {
             "resources/list" if ui => widget::list(),
             "resources/templates/list" if ui => json!({"resourceTemplates":[]}),
             "resources/read" if ui => {
-                if params["uri"] != widget::URI {
+                let Some(uri @ (widget::URI | widget::PREVIOUS_URI)) = params["uri"].as_str()
+                else {
                     return Response(error(id, -32002, "Resource not found"));
-                }
+                };
                 if declared
                     && self.paired == Some(Host::Codex)
                     && thread.is_none()
@@ -537,12 +538,12 @@ impl Session {
                 {
                     self.unscoped_view = true;
                 }
-                widget::read()
+                widget::read(uri)
             }
             "tools/list" => {
                 let mut tools = self.tools.clone();
                 if ui {
-                    widget::decorate(&mut tools);
+                    widget::decorate(&mut tools, self.paired);
                 }
                 json!({"tools":tools})
             }

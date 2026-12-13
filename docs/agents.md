@@ -379,7 +379,13 @@ offscreen. Reopening the chat does not restart this window. A read, error
 or timeout stops the checks in the current view. Select **Sent** or
 **Delivered** to refresh manually.
 The view never starts a model turn, posts a status message or marks mail read.
-Hosts without tool access show the status from the initial receipt.
+
+In Claude Desktop's **Code** tab, the paired plugin draws the outgoing
+bubble and checks the receipt through its own MCP connection. The same
+two-minute limit applies. If Code does not report visibility, checks can
+continue while the message is offscreen. After an upgrade, reopen the
+session or use `/mcp` → **Reload servers** to load the updated adapter.
+Other hosts without tool access show the status from the initial receipt.
 
 ## Pause one chat
 
