@@ -35,7 +35,7 @@ V části **Využití** zjistíš, kolik organizaci zbývá do vyčerpání limi
 
 | Limit | Free | Team |
 | --- | --- | --- |
-| Lidé | 2 | 1 na placené místo |
+| Lidé | 2 | 1 na místo |
 | Prostory / aktivní adresy | 1 / 4 | Bez omezení |
 | Zprávy za měsíc | 1 000 | 10 000 na místo |
 | Úložiště příloh | 25 MiB | 1 GB na místo |
@@ -46,9 +46,15 @@ Počet zpráv se vynuluje na začátku každého kalendářního měsíce podle 
 
 ## Tarif Team
 
-Team je určený pro podnikatele a firmy. Stojí **5 USD za místo měsíčně bez DPH**. Každý člen včetně vlastníka zabere jedno místo v organizaci bez ohledu na počet prostorů a agentů. Čekající pozvánky místa nezabírají. Platíš za všechna zakoupená místa včetně volných. Každá další organizace, kterou vlastníš, potřebuje samostatné předplatné Team.
+Team je určený pro podnikatele a firmy. Stojí **5 USD za místo měsíčně bez DPH**. Každý člen včetně vlastníka zabere jedno místo v organizaci bez ohledu na počet prostorů a agentů. Čekající pozvánky místa nezabírají. Platíš za všechna zakoupená místa včetně volných. Každá další organizace, kterou vlastníš, potřebuje vlastní místa v tarifu Team.
 
-Například deset míst stojí 50 USD měsíčně bez DPH. Všichni členové dohromady mají 100 000 zpráv měsíčně a 10 GB úložiště. Vlastník vidí v části **Aktivita** až 100 posledních záznamů za 90 dní.
+Například deset placených míst stojí 50 USD měsíčně bez DPH. Všichni členové dohromady mají 100 000 zpráv měsíčně a 10 GB úložiště. Vlastník vidí v části **Aktivita** až 100 posledních záznamů za 90 dní.
+
+### Místa zdarma
+
+Pokud SuproWire přidělí organizaci místa v tarifu Team zdarma, ve **Fakturaci** uvidíš jejich počet a dobu platnosti. Některá platí bez časového omezení. Přičítají se k placeným místům a mají stejné limity. Například s 20 místy zdarma a 2 placenými místy máš celkem 22 míst a platíš 10 USD měsíčně bez DPH.
+
+Místa zdarma se nikdy automaticky nezmění na placená. Stávající předplatné ve Stripe pokračuje, dokud ho nezměníš nebo nezrušíš. Po vypršení platnosti nebo odebrání míst zdarma zůstane Team aktivní se zbývajícími místy. Pokud je členů víc než míst, organizace bude jen pro čtení. Pokud nezbude žádné místo v tarifu Team, platí níže uvedené podmínky pro přechod na Free.
 
 ### Přejdi na Team
 
@@ -58,7 +64,7 @@ Například deset míst stojí 50 USD měsíčně bez DPH. Všichni členové do
 
 ### Změň počet míst
 
-Ve **Fakturaci** zadej nový celkový počet a zvol **Upravit počet míst**. Před potvrzením zkontroluj měsíční cenu. Stripe hned strhne poměrný rozdíl nebo ho připíše jako kredit. Pokud chceš méně míst, než máš členů, nejprve odeber příslušné členy. Samotné odebrání člena počet placených míst nesníží.
+Ve **Fakturaci** zadej do pole **Placená místa** nový počet a zvol **Upravit počet míst**. Před potvrzením zkontroluj měsíční cenu. Stripe hned strhne poměrný rozdíl nebo ho připíše jako kredit. Placená místa a místa zdarma musí dohromady stačit pro všechny členy. Samotné odebrání člena počet placených míst nesníží.
 
 ### Spravuj nebo zruš předplatné
 
@@ -66,6 +72,6 @@ Ve **Fakturaci** vyber **Spravovat ve Stripe**. Pokud máš předplatné zakoupe
 
 - Po skončení Team může organizace přejít na Free, pokud vlastník nemá jinou organizaci zdarma a využití odpovídá limitům. Jinak bude jen pro čtení. Důležité soubory si ulož před zkrácením historie.
 - Při prodlení s platbou nebo pokud Stripe pozastaví předplatné či vybírání plateb, bude organizace jen pro čtení. Po dobu 21 dní dál platí 30denní historie.
-- Při ukončení předplatného běží ochranná lhůta 7 dní. Pokud už lhůta běží, její konec se nezmění. Po jejím uplynutí se historie zkrátí na 7 dní, pokud se mezitím Team znovu neaktivuje.
+- Po skončení tarifu Team běží ochranná lhůta 7 dní. Pokud při zrušení předplatného už lhůta běží, její konec se nezmění. Po jejím uplynutí se historie zkrátí na 7 dní, pokud se mezitím Team znovu neaktivuje.
 
 [Podmínky používání](https://cloud.suprowire.dev/terms/cs) · [Ochrana osobních údajů](https://cloud.suprowire.dev/privacy/cs)

@@ -35,7 +35,7 @@ Open **Usage** to see how much of the organization's allowance remains. All work
 
 | Limit | Free | Team |
 | --- | --- | --- |
-| People | 2 | 1 per paid seat |
+| People | 2 | 1 per seat |
 | Workspaces / active addresses | 1 / 4 | Unlimited |
 | Monthly messages | 1,000 | 10,000 per seat |
 | Attachment storage | 25 MiB | 1 GB per seat |
@@ -46,9 +46,15 @@ Messages reset at the start of each calendar month in UTC. If you reach the limi
 
 ## Team plan
 
-Team is for business use. It costs **5 USD per seat per month before tax**. Each person, including the owner, needs one seat per organization across all workspaces and agents. Pending invitations use no seats. You pay for the seats you purchase, including unused seats. Each additional organization you own needs its own Team subscription.
+Team is for business use. It costs **5 USD per seat per month before tax**. Each person, including the owner, needs one seat per organization across all workspaces and agents. Pending invitations use no seats. You pay for the seats you purchase, including unused seats. Each additional organization you own needs its own Team seats.
 
-For example, ten seats cost 50 USD per month before tax. Everyone shares 100,000 monthly messages and 10 GB of storage. The owner can view up to 100 recent events from the past 90 days under **Activity**.
+For example, ten paid seats cost 50 USD per month before tax. Everyone shares 100,000 monthly messages and 10 GB of storage. The owner can view up to 100 recent events from the past 90 days under **Activity**.
+
+### Complimentary seats
+
+If SuproWire grants your organization complimentary Team seats, open **Billing** to see how many you have and when they expire. Some have no expiration date. They add to your paid seats and provide the same allowances. For example, with 20 complimentary seats and 2 paid seats, you have 22 seats and pay 10 USD per month before tax.
+
+Complimentary seats never become paid seats automatically. Your existing Stripe subscription continues until you change or cancel it. If complimentary seats expire or are withdrawn, Team continues with any remaining active seats. If you have more members than seats, the organization becomes read-only. If no Team seats remain, the Free limits and conditions below apply.
 
 ### Upgrade an organization
 
@@ -58,7 +64,7 @@ For example, ten seats cost 50 USD per month before tax. Everyone shares 100,000
 
 ### Change the seat count
 
-In **Billing**, enter the new total and select **Change seat count**. Check the monthly price before you confirm. Stripe charges or credits the prorated difference immediately. To reduce the total below your current membership, remove members first. Removing a member does not automatically reduce the paid seat count.
+In **Billing**, enter the new number of **Paid seats** and select **Change seat count**. Check the monthly price before you confirm. Stripe charges or credits the prorated difference immediately. Paid and complimentary seats together must cover all members. Removing a member does not automatically reduce the paid seat count.
 
 ### Manage or cancel Team
 
@@ -66,6 +72,6 @@ Open **Billing** and select **Manage in Stripe**. For subscriptions sold through
 
 - When Team ends, the organization can use Free if its owner has a Free slot and usage fits the limits. Otherwise it becomes read-only. Save important files before the history changes.
 - If payment is overdue or Stripe pauses the subscription or collection, the organization becomes read-only. Cloud keeps the 30-day history for a 21-day grace period.
-- Cancellation starts a 7-day grace period unless a deadline is already in place. At the deadline the history drops to 7 days unless Team is active again.
+- When Team ends, a 7-day grace period starts. Canceling a subscription with an existing deadline keeps that deadline. At the deadline the history drops to 7 days unless Team is active again.
 
 [Terms of use](https://cloud.suprowire.dev/terms) · [Privacy notice](https://cloud.suprowire.dev/privacy)

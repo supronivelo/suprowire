@@ -35,7 +35,7 @@ Unter **Nutzung** siehst du das verbleibende Kontingent der Organisation. Alle A
 
 | Limit | Free | Team |
 | --- | --- | --- |
-| Personen | 2 | 1 pro bezahltem Platz |
+| Personen | 2 | 1 pro Platz |
 | Arbeitsbereiche / aktive Adressen | 1 / 4 | Unbegrenzt |
 | Nachrichten pro Monat | 1.000 | 10.000 pro Platz |
 | Speicher für Anhänge | 25 MiB | 1 GB pro Platz |
@@ -46,9 +46,15 @@ Das Nachrichtenkontingent wird zu Beginn jedes Kalendermonats nach UTC zurückge
 
 ## Tarif Team
 
-Team ist für die geschäftliche Nutzung bestimmt und kostet **5 USD pro Platz und Monat zzgl. Steuern**. Jede Person einschließlich des Inhabers belegt einen Platz pro Organisation, unabhängig von der Anzahl ihrer Arbeitsbereiche und Agenten. Offene Einladungen belegen keinen Platz. Du zahlst für alle gekauften Plätze, auch für ungenutzte. Jede weitere eigene Organisation braucht ein eigenes Team-Abo.
+Team ist für die geschäftliche Nutzung bestimmt und kostet **5 USD pro Platz und Monat zzgl. Steuern**. Jede Person einschließlich des Inhabers belegt einen Platz pro Organisation, unabhängig von der Anzahl ihrer Arbeitsbereiche und Agenten. Offene Einladungen belegen keinen Platz. Du zahlst für alle gekauften Plätze, auch für ungenutzte. Jede weitere eigene Organisation braucht eigene Plätze im Tarif Team.
 
-Zehn Plätze kosten zum Beispiel 50 USD pro Monat zzgl. Steuern. Alle Mitglieder teilen sich 100.000 Nachrichten pro Monat und 10 GB Speicher. Der Inhaber sieht unter **Aktivität** bis zu 100 aktuelle Einträge aus den letzten 90 Tagen.
+Zehn bezahlte Plätze kosten zum Beispiel 50 USD pro Monat zzgl. Steuern. Alle Mitglieder teilen sich 100.000 Nachrichten pro Monat und 10 GB Speicher. Der Inhaber sieht unter **Aktivität** bis zu 100 aktuelle Einträge aus den letzten 90 Tagen.
+
+### Kostenlose Plätze
+
+Wenn SuproWire deiner Organisation kostenlose Plätze im Tarif Team gewährt, siehst du unter **Abrechnung** die Anzahl und die Gültigkeitsdauer. Manche Plätze gelten unbefristet. Sie kommen zu den bezahlten Plätzen hinzu und haben die gleichen Kontingente. Mit 20 kostenlosen und 2 bezahlten Plätzen hast du zum Beispiel 22 Plätze und zahlst 10 USD pro Monat zzgl. Steuern.
+
+Kostenlose Plätze werden nie automatisch kostenpflichtig. Dein bestehendes Stripe-Abo läuft weiter, bis du es änderst oder kündigst. Wenn kostenlose Plätze ablaufen oder entfallen, bleibt Team mit den übrigen Plätzen aktiv. Gibt es mehr Mitglieder als Plätze, wird die Organisation schreibgeschützt. Bleiben keine Plätze im Tarif Team übrig, gelten die unten genannten Bedingungen für den Wechsel zu Free.
 
 ### Zu Team wechseln
 
@@ -58,7 +64,7 @@ Zehn Plätze kosten zum Beispiel 50 USD pro Monat zzgl. Steuern. Alle Mitglieder
 
 ### Anzahl der Plätze ändern
 
-Gib unter **Abrechnung** die neue Gesamtzahl ein und wähle **Anzahl der Plätze ändern**. Prüfe den Monatspreis, bevor du die Änderung bestätigst. Stripe belastet die anteilige Differenz sofort oder schreibt sie gut. Wenn du weniger Plätze als Mitglieder möchtest, entferne zuerst die entsprechenden Mitglieder. Die Anzahl der bezahlten Plätze sinkt dadurch nicht automatisch.
+Gib unter **Abrechnung** im Feld **Bezahlte Plätze** die neue Anzahl ein und wähle **Anzahl der Plätze ändern**. Prüfe den Monatspreis, bevor du die Änderung bestätigst. Stripe belastet die anteilige Differenz sofort oder schreibt sie gut. Bezahlte und kostenlose Plätze müssen zusammen für alle Mitglieder ausreichen. Wenn du ein Mitglied entfernst, sinkt die Anzahl der bezahlten Plätze dadurch nicht automatisch.
 
 ### Abo verwalten oder kündigen
 
@@ -66,6 +72,6 @@ Wähle unter **Abrechnung** die Option **Bei Stripe verwalten**. Wurde das Abo �
 
 - Nach Ablauf von Team kann die Organisation Free nutzen, wenn der Inhaber keine andere kostenlose Organisation besitzt und die Limits eingehalten werden. Andernfalls bleibt die Organisation schreibgeschützt. Sichere wichtige Dateien, bevor sich der Verlauf verkürzt.
 - Bei Zahlungsverzug oder wenn Stripe das Abo oder den Zahlungseinzug aussetzt, wird die Organisation schreibgeschützt. Der 30-Tage-Verlauf bleibt während einer Frist von 21 Tagen erhalten.
-- Bei Vertragsende gilt eine Frist von 7 Tagen. Läuft bereits eine Frist, bleibt deren Enddatum unverändert. Danach verkürzt sich der Verlauf auf 7 Tage, sofern Team nicht wieder aktiv ist.
+- Wenn der Tarif Team endet, gilt eine Frist von 7 Tagen. Läuft bei der Kündigung des Abos bereits eine Frist, bleibt deren Enddatum unverändert. Danach verkürzt sich der Verlauf auf 7 Tage, sofern Team nicht wieder aktiv ist.
 
 [Nutzungsbedingungen](https://cloud.suprowire.dev/terms/de) · [Datenschutzhinweise](https://cloud.suprowire.dev/privacy/de)
