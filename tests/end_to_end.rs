@@ -34,7 +34,14 @@ fn command(bin: &str, root: &Path) -> Command {
         .env_remove("AGENT_RELAY_DB")
         .env_remove("SUPROWIRE_UPLOAD_ROOT")
         .env_remove("SUPROWIRE_DOWNLOAD_ROOT")
+        // Join and recovery can install a service. Inherited XDG and client
+        // directories override HOME even when every plugin manager is a stub.
+        .env("HOME", root)
+        .env("XDG_CONFIG_HOME", root.join(".config"))
+        .env("XDG_DATA_HOME", root.join("data"))
         .env("XDG_STATE_HOME", root.join("xdg"))
+        .env("CODEX_HOME", root.join(".codex"))
+        .env("CLAUDE_CONFIG_DIR", root.join(".claude"))
         .env("SUPROWIRE_STATE_DIR", root.join("state"))
         .kill_on_drop(true)
         .stdin(Stdio::piped())
@@ -3150,6 +3157,9 @@ fn plugin_managers(root: &Path) -> std::path::PathBuf {
     let script = r#"#!/bin/sh
 set -eu
 host=${0##*/}
+# Fail at the first plugin command, before the installer writes the user unit.
+test "$HOME/test-bin/$host" = "$0"
+case "$XDG_CONFIG_HOME" in "$HOME"/*) ;; *) exit 1 ;; esac
 printf '%s %s\n' "$host" "$*" >> "$HOME/commands"
 if [ "$1" = app-server ]; then
     read -r line
@@ -3161,7 +3171,8 @@ if [ "$1" = app-server ]; then
     exit 0
 fi
 case "$host:$*" in
-    "systemctl:--user daemon-reload"|"systemctl:--user enable suprowire.service"|"systemctl:--user restart suprowire.service") ;;
+    "systemctl:--user daemon-reload"|"systemctl:--user enable suprowire.service"|"systemctl:--user restart suprowire.service")
+        test -f "$XDG_CONFIG_HOME/systemd/user/suprowire.service" ;;
     "claude:plugin marketplace add "* ) test -f "$4/.claude-plugin/marketplace.json" ;;
     "codex:plugin marketplace add "* ) test -f "$4/.agents/plugins/marketplace.json" ;;
     "codex:plugin add suprowire@supro-nivelo"|"claude:plugin install suprowire@supro-nivelo"|"claude:plugin update suprowire@supro-nivelo --scope user") ;;
@@ -3186,10 +3197,7 @@ async fn managed_updates_reuse_the_installed_plugins_and_preserve_local_settings
     let managed = home.join(".local/bin/suprowire");
     let run = |exe: &str, args: &[&str]| {
         let mut cmd = command(exe, home);
-        cmd.env("HOME", home)
-            .env("XDG_DATA_HOME", home.join("data"))
-            .env("XDG_CONFIG_HOME", home.join("config"))
-            .env("CLAUDE_CONFIG_DIR", home.join(".claude"))
+        cmd.env("XDG_CONFIG_HOME", home.join("config"))
             .env("PATH", &managers)
             .args(args);
         cmd
@@ -3252,10 +3260,7 @@ async fn codex_installs_a_real_marketplace_without_a_second_mcp_or_skill() {
     let bin = plugin_managers(root);
     let response = value(
         command(CLI, root)
-            .env("HOME", root)
             .env("XDG_DATA_HOME", root.join("data here"))
-            .env("XDG_CONFIG_HOME", root.join(".config"))
-            .env("CODEX_HOME", root.join(".codex"))
             .env("PATH", bin)
             .args(["install", "codex"]),
     )
@@ -3319,11 +3324,7 @@ async fn install_works_offline_and_retires_only_old_managed_commands() {
     }
     let install = || {
         let mut cmd = command(CLI, root);
-        cmd.env("HOME", root)
-            .env("XDG_DATA_HOME", root.join("data"))
-            .env("CLAUDE_CONFIG_DIR", root.join(".claude"))
-            .env("PATH", &bin)
-            .args(["install", "claude"]);
+        cmd.env("PATH", &bin).args(["install", "claude"]);
         cmd
     };
     let out = execute(&mut install(), b"").await;
@@ -3358,9 +3359,6 @@ async fn claude_install_merges_only_delivery_permissions_and_is_repeatable() {
     for _ in 0..2 {
         value(
             command(CLI, root.path())
-                .env("HOME", root.path())
-                .env("CLAUDE_CONFIG_DIR", &dir)
-                .env("XDG_DATA_HOME", root.path().join("data"))
                 .env("PATH", &bin)
                 .args(["install", "claude"]),
         )
@@ -4056,10 +4054,7 @@ async fn onboarding_installs_claude_and_routes_two_sessions_in_one_checkout() {
     let second = Uuid::new_v4().to_string();
     let session = |id: &str, args: &[&str]| {
         let mut cmd = session_cmd(root, "claude", id, args);
-        cmd.env("HOME", root)
-            .env("PATH", &bin)
-            .env("XDG_DATA_HOME", root.join("data"))
-            .env("CLAUDE_CONFIG_DIR", root.join(".claude"));
+        cmd.env("PATH", &bin);
         cmd
     };
     let args = ["join", "--name", "qa", "--team"];
@@ -4217,9 +4212,7 @@ async fn member_link_pairs_one_new_private_chat_and_never_uses_an_invitation_fil
     let id = Uuid::new_v4().to_string();
     let guest = |args: &[&str]| {
         let mut cmd = session_cmd(root, "codex", &id, args);
-        cmd.env("HOME", root)
-            .env("XDG_DATA_HOME", root.join("data"))
-            .env("PATH", &bin);
+        cmd.env("PATH", &bin);
         cmd
     };
     let rejected = execute(
@@ -4359,11 +4352,7 @@ async fn device_link_installs_in_a_clean_home_and_moves_the_existing_mailbox_to_
     let id = Uuid::new_v4().to_string();
     let remote = |args: &[&str]| {
         let mut c = session_cmd(b, "codex", &id, args);
-        c.env("HOME", b)
-            .env("XDG_CONFIG_HOME", b.join(".config"))
-            .env("XDG_DATA_HOME", b.join("data"))
-            .env("CODEX_HOME", b.join(".codex"))
-            .env("PATH", &bin);
+        c.env("PATH", &bin);
         c
     };
     assert!(!b.join(".local/bin/suprowire").exists());
@@ -4646,9 +4635,7 @@ async fn recovery_link_restores_the_original_chat_without_reviving_other_keys() 
     let id = Uuid::new_v4().to_string();
     let guest = |args: &[&str]| {
         let mut cmd = session_cmd(root, "codex", &id, args);
-        cmd.env("HOME", root)
-            .env("XDG_DATA_HOME", root.join("data"))
-            .env("PATH", &bin);
+        cmd.env("PATH", &bin);
         cmd
     };
     let _daemon = fake_codex(root);
@@ -4898,7 +4885,7 @@ async fn project_sender_stops_at_each_checkout_and_the_home_directory() {
     fs::create_dir_all(project.join("src")).unwrap();
     let chat = |session: &str, dir: &Path, args: &[&str]| {
         let mut cmd = session_cmd(root, "codex", session, args);
-        cmd.env("HOME", root).current_dir(dir);
+        cmd.current_dir(dir);
         cmd
     };
     let code = root.join("code");
@@ -5722,12 +5709,7 @@ async fn check_first_message(paired: bool, with_files: bool) {
     let lab = Lab::new().await;
     let root = lab.root.path();
     let [session, other] = std::array::from_fn(|_| Uuid::new_v4().to_string());
-    let chat = |session: &str, args: &[&str]| {
-        let mut cmd = session_cmd(root, "codex", session, args);
-        cmd.env("HOME", root)
-            .env("XDG_DATA_HOME", root.join("data"));
-        cmd
-    };
+    let chat = |session: &str, args: &[&str]| session_cmd(root, "codex", session, args);
     let _daemon = fake_codex(root);
     value(&mut chat(&session, &["setup", "--profile", "owner"])).await;
     value(&mut chat(&session, &["namespace", "create", "default"])).await;
