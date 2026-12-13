@@ -54,7 +54,6 @@
     "tests": "Testy",
     "reply": "Odpověď",
     "release": "Vydání",
-    "backendTitle": "Notifikace k úkolům",
     "iosTitle": "Upozornění v iOS",
     "prompt": "Přidej upozornění na nový úkol a prošlý termín.",
     "prepared": "Obě upozornění jsou hotová. Vzory najdeš ve feat/alerts.",

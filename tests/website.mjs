@@ -259,12 +259,12 @@ for (const [lang, path] of Object.entries(routes)) {
     assert.match(handoff.intro, /iPhon[eu]/);
 
     for (const [chat, label, title, device, placeholder] of [
-      [linux, 'Jarda · ChatGPT · Codex', handoff.backendTitle, 'crm-api · Omarchy Linux', handoff.composerCodex],
+      [linux, 'Jarda · ChatGPT · Codex', '@chose/crm/ios', 'crm-api · Omarchy Linux', handoff.composerCodex],
       [mac, 'Chose · Claude Code', handoff.iosTitle, 'Mac mini · crm-ios', handoff.composerClaude],
     ]) {
       assert.ok(chat.includes(`role="region" aria-label="${label}"`));
       const heading = chat.split('<h3>')[1].split('</h3>')[0];
-      assert.ok(heading.includes(title) && heading.includes(device));
+      assert.ok(heading.includes(`<span class="topic">${title}<small>${device}</small></span>`));
       const composer = chat.split('class="composer" aria-hidden="true"')[1];
       assert.ok(composer.includes(placeholder));
       for (const icon of ['compose', 'mic', 'send']) assert.ok(composer.includes(`href="#${icon}"`));

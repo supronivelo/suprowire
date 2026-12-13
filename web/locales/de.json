@@ -54,7 +54,6 @@
     "tests": "Tests",
     "reply": "Antwort",
     "release": "Release",
-    "backendTitle": "Hinweise zu Aufgaben",
     "iosTitle": "Hinweise für iOS",
     "prompt": "Ergänze Hinweise für neue und überfällige Aufgaben.",
     "prepared": "Beide Hinweise sind fertig. Beispiele findest du auf feat/alerts.",

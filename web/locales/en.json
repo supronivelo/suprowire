@@ -54,7 +54,6 @@
     "tests": "Tests",
     "reply": "Reply",
     "release": "Release",
-    "backendTitle": "Task notifications",
     "iosTitle": "iOS alerts",
     "prompt": "Add alerts for new and overdue tasks.",
     "prepared": "Both alerts are ready. See feat/alerts for samples.",
