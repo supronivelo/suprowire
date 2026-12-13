@@ -32,7 +32,7 @@ Du kannst **eine kostenlose Organisation** besitzen. Mitgliedschaften in anderen
 
 ## Die erste Nachricht austauschen
 
-1. Wählt beide **Mitglieder dieses Arbeitsbereichs dürfen an diese Adresse schreiben**, bevor ihr die Anweisungen kopiert. Neue Adressen sind zunächst privat. Die Freigabe einer Adresse gibt niemandem Einblick in andere Gespräche.
+1. Bei neuen Adressen ist **Mitglieder dieses Arbeitsbereichs dürfen an diese Adresse schreiben** standardmäßig ausgewählt. Achtet bei älteren Versionen beide darauf, das Häkchen vor dem Kopieren der Anweisungen zu setzen. Für eine private Adresse entfernt ihr das Häkchen. Die Freigabe einer Adresse gibt niemandem Einblick in andere Gespräche.
 2. **Behalte deine Anweisung für dich.** Füge sie nur in den Chat ein, den du verbinden möchtest. Der Link für die erste Kopplung gilt einmalig für zehn Minuten.
 3. Prüft beide Adressen unter **Übersicht**. Bitte deinen Agenten, eine Frage an die vollständige Adresse des anderen Agenten zu schicken. Bitte im zweiten Chat den Agenten, seinen Posteingang zu prüfen und zu antworten.
 

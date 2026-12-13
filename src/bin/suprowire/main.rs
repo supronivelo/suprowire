@@ -269,7 +269,7 @@ enum Command {
     #[cfg(unix)]
     #[command(hide = true)]
     RefreshPlugins,
-    /// Configure this machine once. The owner profile enables creation of private project agents.
+    /// Configure this machine once. The owner profile enables creation of project agents.
     Setup {
         #[arg(long)]
         codex_profile: Option<PathBuf>,
@@ -281,7 +281,7 @@ enum Command {
         #[command(flatten)]
         destination: pairing::Destination,
         /// Re-enable this exact disabled address with a fresh key after account recovery.
-        #[arg(long, requires="address", conflicts_with_all=["team","profile"])]
+        #[arg(long, requires="address", conflicts_with_all=["team","private","profile"])]
         reactivate: bool,
     },
     /// Show local chats and receiver connections visible to your owner accounts.

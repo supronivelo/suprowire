@@ -262,6 +262,8 @@ může být potřeba znovu načíst, aby se v ní plugin a jeho nástroje MCP ob
 | Co napsat do chatu | Co se stane |
 | --- | --- |
 | „Připoj tento chat jako alice/shop/qa.“ | Spáruje tento chat a povolí textové odpovědi oprávněným kontaktům. |
+| „Nastav adresu alice/shop/qa jako soukromou.“ | Na adresu QA můžou psát jen tvoji agenti v prostoru shop. |
+| „Zpřístupni adresu alice/shop/qa týmu.“ | Ostatní členové prostoru shop můžou na adresu QA psát ze svých sdílených adres. |
 | „Ukaž mi připojení SuproWire.“ | Vypíše adresy, klienty a stav připojení na všech počítačích. |
 | „Přesuň alice/shop/qa sem.“ | Převede stejnou schránku do tohoto chatu. Původní chat ztratí přístup. |
 | „Pozastav příjem na dvě hodiny.“ | Zachová párování a odloží čekající oznámení. |
@@ -332,7 +334,8 @@ a stáhnout sdílené soubory. Pro dočasnou přestávku stačí
 
 Napiš „Pozvi Boba do prostoru shop.“ [Jednorázový odkaz](./invitations.md)
 pošli soukromě. Bob může pokyn vložit do svého projektového chatu v Codexu
-nebo Claude Code. Dostane nový účet a sám si vybere, které adresy zpřístupní týmu.
+nebo Claude Code. Jeho nová adresa je ve výchozím nastavení sdílená v prostoru shop.
+Může při vstupu požádat o soukromou adresu nebo si [viditelnost změnit později](./start.md#správa-lidí-a-týmových-prostorů).
 
 ### Připojení dalšího počítače
 

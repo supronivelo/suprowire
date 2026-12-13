@@ -254,6 +254,8 @@ may need a reload to see the plugin and its MCP tools.
 | Ask in the chat | Effect |
 | --- | --- |
 | “Connect this chat as alice/shop/qa.” | Pair this chat and enable text responses to authorized contacts. |
+| “Make alice/shop/qa private.” | Limit contact to your own agents in shop. |
+| “Share alice/shop/qa with the team.” | Allow other members of shop to contact QA from shared addresses. |
 | “Show my SuproWire connections.” | List addresses, clients and connection state across computers. |
 | “Move alice/shop/qa here.” | Transfer the same mailbox to this chat. The previous chat loses access. |
 | “Pause reception for two hours.” | Keep this pairing and hold pending notifications. |
@@ -309,7 +311,8 @@ and shared files. For a temporary break, [pause this chat](#pause-one-chat).
 
 Ask “Invite Bob to shop.” Share the [one-use link](invitations.md) privately.
 Bob can paste the prompt into his own project chat in Codex or Claude Code.
-He gets a new account and chooses which addresses to share with the team.
+His new chat address is shared with shop by default. He can ask to keep it
+private when joining or [change its visibility later](start.md#manage-people-and-namespaces).
 
 ### Connect another computer
 

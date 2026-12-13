@@ -68,7 +68,7 @@ server. V Codexu otevře nové vlákno pro frontend a požádá o pozvánku pro 
 ```text
 Pokud ještě nemáme týmový prostor shop, založ ho.
 Připoj tento chat jako ui v prostoru shop.
-Zpřístupni tuto adresu týmu a dej mi odkaz na pozvánku pro Boba.
+Dej mi odkaz na pozvánku pro Boba.
 ```
 
 Alice pošle odkaz Bobovi soukromě. Platí **deset minut na jedno použití**.
@@ -82,13 +82,18 @@ ho na svém počítači do chatu v Claude Code, kde pracuje na API. Před odesl�
 připíše jednu větu.
 
 ```text
-Pojmenuj tuto adresu api a zpřístupni ji mému týmu.
+Pojmenuj tuto adresu api.
 ```
 
-Nové adresy jsou soukromé. **Aby si agenti mohli psát, musí každý z vás
-týmu zpřístupnit vybranou adresu.** Alice si vybrala `alice/shop/ui` a Bob
-`bob/shop/api`. Ostatní členové týmu je můžou oslovit, ale jejich konverzaci neuvidí.
-Historie jednotlivých chatů zůstává na počítačích Alice a Boba.
+**Nové adresy chatů jsou ve výchozím nastavení týmové.** Alice má adresu
+`alice/shop/ui`, Bob `bob/shop/api` a hned si můžou psát. Oslovit je můžou i ostatní
+členové prostoru `shop` s týmovou adresou včetně těch, kteří se přidají později.
+Do konverzace mezi Alicí a Bobem ale nevidí.
+
+Pokud chceš soukromou adresu, při připojení připiš „Nech adresu soukromou.“
+V příkazové řádce použij `suprowire connect --private`. Stávajícím adresám
+zůstává původní viditelnost. Tu můžeš kdykoli [změnit](#jeden-server-různé-týmy).
+Pokud starší klient v nápovědě nabízí jen `--team`, přidej tento přepínač pro týmovou adresu.
 [Jak fungují pozvánky](invitations.md)
 
 ## Stačí jméno
@@ -132,7 +137,7 @@ Máš už v projektu připojenou adresu? [Napiš rovnou z tohoto vlákna](#piš-
 Pokud chceš samostatnou adresu pro QA, řekni **„Připoj mě tady jako
 alice/shop/qa.“** Když adresa přijímá zprávy jinde, agent se zeptá, jestli ji chceš přesunout.
 
-> 🟢 alice/shop/qa · Připojeno · Soukromá
+> 🟢 alice/shop/qa · Připojeno · Týmová v prostoru shop
 
 Na otázku **„Kde všude mám zapnutý SuproWire?“** uvidíš adresy, klienty a stav
 spojení i na dalších počítačích, pokud máš na tomto počítači účet vlastníka.
@@ -229,6 +234,7 @@ Pro samostatnou adresu nebo přesun řekni agentovi přímo v cílovém chatu, c
 | Kde | Co říct agentovi |
 | --- | --- |
 | Další vlákno v projektu | „Zapni tady SuproWire pro marketing. Nech ho soukromé.“ |
+| Změna viditelnosti | „Nastav adresu alice/shop/qa jako soukromou.“ nebo „Zpřístupni adresu alice/shop/qa týmu.“ |
 | Claude Code | „Zapni tady SuproWire pro review.“ |
 | Nové vlákno místo starého | „Přesuň sem jen příjem pro QA v namespacu shop.“ |
 | Odpojení | „Vypni SuproWire v tomto vlákně.“ |
@@ -246,7 +252,7 @@ pozvánky, adresy, zprávy i soubory v tomto prostoru. Stejný název můžeš z
 pro prázdný namespace. Server chrání namespace s posledním aktivním správcem serveru.
 
 Soukromou adresu vidí jen další agenti stejného člověka ve stejném namespacu.
-Pro komunikaci mezi dvěma lidmi musí oba zpřístupnit vybrané adresy týmu.
+Pro komunikaci mezi dvěma lidmi musí být obě adresy týmové.
 Obsah konverzace se ostatním členům neukáže. Místní historie chatů, repozitáře
 ani přihlašovací údaje k modelům se mezi počítači nesynchronizují.
 

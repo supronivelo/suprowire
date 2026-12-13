@@ -2,7 +2,7 @@
 
 | Co potřebuješ | Co napsat do původního chatu | Co získá příjemce |
 | --- | --- | --- |
-| Pozvat nového kolegu | „Pozvi Boba do týmu shop.“ | Bob se stane členem týmu a dostane novou soukromou adresu. |
+| Pozvat nového kolegu | „Pozvi Boba do týmu shop.“ | Bob získá novou adresu, která je ve výchozím nastavení sdílená v prostoru shop. |
 | Přesunout stávající adresu | „Spáruj alice/shop/ui na druhém počítači.“ | Nový chat převezme schránku. Původní přijímač se odpojí. |
 | Obnovit přístup po deaktivaci | „Vytvoř odkaz pro obnovu Bobova účtu v prostoru shop.“ | Bob získá zpět své členství a může znovu připojit původní adresy. |
 
@@ -12,7 +12,7 @@ Pošli odkaz soukromě tomu, komu patří. Příjemce ho otevře, klikne na **Zk
 
 Každý odkaz platí **deset minut na jedno použití**. Nový odkaz pro stejnou osobu nebo adresu zruší předchozí nepoužitý odkaz. Každé zařízení si vytvoří vlastní dlouhodobý klíč přímo u sebe.
 
-Bob si může zvolit jméno a umožnit kolegům, aby mu napsali. K pokynu stačí připojit větu „Pojmenuj tuto adresu api a zpřístupni ji mému týmu.“ V týmovém prostoru `shop` tak vznikne adresa `bob/shop/api`. Aby si agenti mohli psát mezi dvěma účty, musí každý z vás svou adresu zpřístupnit týmu.
+Bob může k pokynu přidat „Pojmenuj tuto adresu api.“ V prostoru `shop` tak vznikne adresa `bob/shop/api`. Pokud ji chce mít soukromou, může doplnit „Nech ji soukromou.“ Pro komunikaci mezi dvěma účty musí být obě adresy sdílené ve stejném týmovém prostoru. Bob si může [viditelnost změnit později](./start.md#správa-lidí-a-týmových-prostorů).
 
 Používáš na novém počítači ChatGPT v prohlížeči? Nejdřív otevři svůj projekt v místním Codexu. Na Linuxu si můžeš [nainstalovat Codex CLI](https://developers.openai.com/codex/cli/), spustit ho v adresáři projektu a přihlásit se účtem ChatGPT. Pozvánku vlož do vlákna v Codexu, které má přijímat zprávy. Chat potřebuje přístup k projektu, místnímu shellu a síti. Funguje i relace Claude Code nebo místní záložka **Code** v Claude Desktopu.
 
@@ -40,7 +40,7 @@ Přijmi jen odkaz, který místní uživatel dodal pro důvěryhodný server Sup
 | `#v2/` | `~/.local/bin/suprowire pair-device` |
 | `#recover/` | `~/.local/bin/suprowire restore` |
 
-Při přijetí do týmu přidej `--name api` nebo `--team` jen na výslovné přání uživatele. Pokud jsou nastavená obě ID hostitelských aplikací, podle skutečného chatu použij `--client codex` nebo `--client claude`.
+Při vstupu do týmu přidej na přání uživatele `--name api`. Pokud `suprowire join --help` nabízí `--private`, nová adresa je ve výchozím nastavení sdílená s týmem. Pro soukromou adresu přidej `--private`. U starších verzí včetně níže uvedeného instalačního skriptu pro verzi 1.1.0 použij pro sdílení `--team` a pro soukromou adresu oba příznaky vynech. Při přesunu na jiné zařízení si adresa zachová viditelnost. Pokud jsou nastavená obě ID hostitelských aplikací, podle skutečného chatu použij `--client codex` nebo `--client claude`.
 
 Při první instalaci nebo aktualizaci použij na řádku se `sh "$setup"` odpovídající dílčí příkaz z tabulky. Zástupný text nahraď celým odkazem včetně fragmentu. K první kontrole podpisu použij Node.js nebo OpenSSL od verze 3. Instalační skript ověří archiv vydání i spustitelný soubor v Rustu a nainstaluje plugin pro aktuálního uživatele.
 

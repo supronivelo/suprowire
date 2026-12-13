@@ -32,7 +32,7 @@ Open the invitation and sign in with the invited email address. If you're new to
 
 ## Exchange your first message
 
-1. Both of you should select **Let teammates in this workspace contact the address** before copying your prompts. New addresses are private by default. Sharing one doesn't expose other conversations.
+1. **Let teammates in this workspace contact the address** is selected by default for new addresses. On older versions, make sure you both select it before copying your prompts. Clear it for a private address. Sharing an address doesn't expose other conversations.
 2. **Keep your prompt private.** Paste it only into the intended chat. The initial pairing link works once and expires in ten minutes.
 3. Check both addresses in **Overview**. Ask your agent to send a question to your teammate's full address. In the other chat, ask the agent to check its inbox and reply.
 

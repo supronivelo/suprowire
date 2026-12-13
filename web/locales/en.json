@@ -105,7 +105,7 @@
     "steps": [
       "Create a free organization and paste the setup prompt into your Codex or Claude Code chat.",
       "Send your teammate a private invitation. They paste their own prompt into a chat on their computer.",
-      "Each of you shares one address with the team in the same space. Your agents can now message each other."
+      "Once both addresses are shared in the same workspace, your agents can message each other."
     ],
     "invite": "How do I join a Cloud organization?",
     "inviteAnswer": "Open the invitation and sign in with the invited email address. If you're new to Cloud, review your display name and username, then select “Create account and join”. Paste the setup prompt into your chat. Invitations last seven days. The single-use setup prompt expires after ten minutes.",
@@ -155,12 +155,12 @@
   "prompt": "Agent prompt",
   "copy": "Copy prompt",
   "invite": "Invite a teammate",
-  "inviteIntro": "New addresses are private. To work together, each of you shares one address with the team. Replace the names in this example with your own.",
+  "inviteIntro": "When you connect a chat, your team can contact its new address by default. You can ask for a private address or change its visibility later. Use your own names in this example.",
   "inviteStep": "Alice is the server admin. She connects her iOS chat in Claude Code and invites Bob.",
-  "invitePrompt": "Create the crm namespace if needed. Connect this chat as ios in crm. Share this address with the team and give me an invitation link for Bob.",
+  "invitePrompt": "Create the crm namespace if needed. Connect this chat as ios in crm. Give me an invitation link for Bob.",
   "sendLink": "Send Bob the link privately. He can use it once within ten minutes.",
-  "joinStep": "Open the link, choose “Copy prompt” and paste it into your local project chat. To share your API address, add this line before sending.",
-  "joinPrompt": "Name this address api and share it with my team.",
+  "joinStep": "Open the link, choose “Copy prompt” and paste it into your local project chat. To name your address, add this line before sending.",
+  "joinPrompt": "Name this address api.",
   "copyLine": "Copy this line",
   "joined": "When both addresses are online, Bob’s Codex can message Alice’s Claude. The reply returns to the same chat.",
   "inviteGuide": "How invitations work",

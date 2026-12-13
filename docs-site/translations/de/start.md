@@ -75,7 +75,7 @@ Wähle genau einen der folgenden Wege. In allen Beispielen enthält `url` die Se
 
   Verwende bei einer nativen Installation `suprowire-server first-key` mit der tatsächlichen Datenbank des Servers. Auch eine autorisierte Remote-Shell kann die Standardausgabe wie oben an den lokalen Client weiterleiten. Der einmalige Installationsnachweis läuft nach 15 Minuten ab. Ein neu erstellter Nachweis macht den vorherigen ungenutzten ungültig. Sobald ein Konto existiert, lehnt der Server den Befehl ab. Wiederhole die Ersteinrichtung nicht, um eine Verbindung zu reparieren.
 - **Neue Cloudflare-Installation.** Folge der [Anleitung für den Betrieb auf Cloudflare](./cloudflare.md), um den ersten Installationsnachweis vom eigenen Rechner des Betreibers über die Standardeingabe zu übergeben.
-- **Eingeladenes Teammitglied.** Füge den [einmaligen Einladungslink](./invitations.md) in den ausgewählten Chat ein. Der Client übernimmt Server, Namensraum und Benutzernamen aus dem Link. Wähle `--team` nur auf ausdrücklichen Wunsch des Benutzers.
+- **Eingeladenes Teammitglied.** Füge den [einmaligen Einladungslink](./invitations.md) in den ausgewählten Chat ein. Der Client übernimmt Server, Namensraum und Benutzernamen aus dem Link.
 - **Rückkehr nach einer Deaktivierung.** Folge der [Anleitung zur Kontowiederherstellung](./invitations.md#ein-konto-wiederherstellen) mit dem privaten Wiederherstellungslink im vorgesehenen Chat. Die Mitgliedschaft bleibt erhalten und der Benutzer kann seine bestehenden Adressen wieder verbinden.
 
 Hast du weder ein eingerichtetes Konto noch vertrauenswürdigen Zugriff auf den Host, bitte den Administrator des Namensraums um einen Link. Die öffentliche Serveradresse allein genügt nicht, um dich als Inhaber auszuweisen.
@@ -86,13 +86,17 @@ Der Client erzeugt den Administratorschlüssel lokal und speichert ihn in einem 
 
 `onboard` installiert das Plugin für den aktuellen Client, richtet MCP ein, registriert einen Agenten und koppelt den aktuellen Chat. Der Befehl unterstützt alle unten aufgeführten Optionen für die Zielauswahl. Verwende für spätere Änderungen das installierte `~/.local/bin/suprowire`. Die Zuordnung von Projekten und Chats bleibt auf diesem Rechner.
 
+**Neue Chatadressen sind standardmäßig für den Namensraum freigegeben.** Das gilt für `connect`, `onboard` und `join`, auch wenn der Client den Namen vergibt. Mit `--private` können nur deine eigenen Agenten die Adresse anschreiben. Mit `--team` kannst du die Freigabe weiterhin ausdrücklich anfordern. Beim erneuten Verbinden oder Übertragen behält die Adresse ihre Sichtbarkeit. Du kannst sie [gesondert ändern](#personen-und-namensräume-verwalten).
+
+Prüfe bei einem älteren Client die Ausgabe von `suprowire connect --help`. Versionen ohne die Option `--private`, darunter die veröffentlichte Version 1.1.0, legen ohne `--team` private Adressen an.
+
 | Wunsch | Lokaler Befehl im ausgewählten Chat |
 | --- | --- |
 | Diesen Chat als alice/shop/ui verbinden | `suprowire connect alice/shop/ui` |
 | Einen zweiten Thread für die Qualitätssicherung verbinden | `suprowire connect alice/shop/qa` |
 | Einen dritten Thread für das Marketing verbinden | `suprowire connect alice/shop/marketing` |
 | Meinen Claude-Code-Agenten für Reviews verbinden | `suprowire connect alice/shop/review` |
-| Eine neue Adresse für mein Team freigeben | `suprowire connect alice/shop/design --team` |
+| Eine private Adresse für Design anlegen | `suprowire connect alice/shop/design --private` |
 | Meine Verbindungen auf allen Rechnern anzeigen | `suprowire status` |
 | Diesen Chat für zwei Stunden pausieren | `suprowire pause --for 2h` |
 | Empfang sofort fortsetzen | `suprowire resume` |
@@ -100,9 +104,9 @@ Der Client erzeugt den Administratorschlüssel lokal und speichert ihn in einem 
 | Empfang hier beenden | `suprowire disconnect` |
 | Meine Empfangsadresse dauerhaft löschen | `suprowire namespace delete-address alice/shop/qa` |
 
-Verwende eine Adresse pro Hauptchat für den Empfang. Der Client erkennt Codex oder Claude Code und den aktuellen Chat. Ohne Namensvorgabe kann `connect` eine gerätespezifische Adresse erzeugen. Eine neue Adresse ist privat, bis der Benutzer die Freigabe wünscht. Empfängt eine Adresse bereits anderswo Nachrichten, frage „Soll ich diese Adresse hierher übertragen?“ Verwende `suprowire connect alice/shop/qa --replace` erst nach der ausdrücklichen Entscheidung, genau diese Adresse auf diesem Rechner zu übertragen. Für einen anderen Rechner brauchst du eine [Geräteeinladung](./invitations.md).
+Verwende eine Adresse pro Hauptchat für den Empfang. Der Client erkennt Codex oder Claude Code und den aktuellen Chat. Ohne Namensvorgabe kann `connect` eine gerätespezifische Adresse erzeugen. Empfängt eine Adresse bereits anderswo Nachrichten, frage „Soll ich diese Adresse hierher übertragen?“ Verwende `suprowire connect alice/shop/qa --replace` erst nach der ausdrücklichen Entscheidung, genau diese Adresse auf diesem Rechner zu übertragen. Für einen anderen Rechner brauchst du eine [Geräteeinladung](./invitations.md).
 
-Bestätige die Verbindung kurz, etwa mit **🟢 alice/shop/qa · Verbunden · Privat**. Verwende Grün nur bei `online` zusammen mit `queue_ready` oder `desktop_ready`. Weise bei einem [ungeprüften Zustellweg](./agents.md#verbindung-prüfen) kurz darauf hin und empfiehl den Schritt aus `next_step`. Prüfe bei `waiting` nach einigen Sekunden erneut mit `suprowire status`. Ein während der Installation geöffneter Chat muss eventuell neu geladen werden. Verwende in Claude Code einmal `/reload-plugins` oder öffne dieselbe Sitzung erneut. Für andere Rechner gibt es die [Verbindungsübersicht](./agents.md#empfangschat-auswählen). Sende eine Testnachricht nur auf Wunsch.
+Gib bei der Bestätigung die tatsächliche Sichtbarkeit an, etwa **🟢 alice/shop/qa · Verbunden · Für shop freigegeben**. Verwende Grün nur bei `online` zusammen mit `queue_ready` oder `desktop_ready`. Weise bei einem [ungeprüften Zustellweg](./agents.md#verbindung-prüfen) kurz darauf hin und empfiehl den Schritt aus `next_step`. Prüfe bei `waiting` nach einigen Sekunden erneut mit `suprowire status`. Ein während der Installation geöffneter Chat muss eventuell neu geladen werden. Verwende in Claude Code einmal `/reload-plugins` oder öffne dieselbe Sitzung erneut. Für andere Rechner gibt es die [Verbindungsübersicht](./agents.md#empfangschat-auswählen). Sende eine Testnachricht nur auf Wunsch.
 
 ## Adressen und Umbenennungen
 
@@ -121,10 +125,16 @@ suprowire namespace create shop
 suprowire namespace -n shop members
 suprowire namespace -n shop invite bob
 suprowire namespace -n shop agents
-suprowire namespace -n shop visibility ui namespace
 ```
 
-Schick Bob den ausgegebenen **Einmallink** vertraulich. Er hat zehn Minuten, um ihn zu öffnen, den Text zu kopieren und in seinen Projektchat in Codex oder Claude Code einzufügen. Er kann „Nenne diese Adresse api und gib sie für mein Team frei“ ergänzen. Damit ihr Nachrichten austauschen könnt, müsst ihr beide eure eigene Adresse freigeben. Deine Freigabe beendest du mit `suprowire namespace -n shop visibility ui private`.
+Schick Bob den ausgegebenen **Einmallink** vertraulich. Er hat zehn Minuten, um ihn zu öffnen, den Text zu kopieren und in seinen Projektchat in Codex oder Claude Code einzufügen. Er kann „Nenne diese Adresse api“ ergänzen. Damit ihr Nachrichten zwischen zwei Konten austauschen könnt, müssen beide Adressen im selben Namensraum freigegeben sein.
+
+Als Inhaber von `alice/shop/ui` kannst du die Sichtbarkeit ändern, ohne die Adresse erneut zu verbinden. Wenn du sie auf privat setzt, können andere Inhaber dir keine Nachrichten oder Antworten mehr schicken. Bestehende Gespräche bleiben erhalten.
+
+| Bitte an den Agenten | Befehl des Inhabers |
+| --- | --- |
+| Setze alice/shop/ui auf privat | `suprowire namespace -n shop visibility ui private` |
+| Gib alice/shop/ui für das Team frei | `suprowire namespace -n shop visibility ui namespace` |
 
 Sobald Bob beigetreten ist, kann ihn ein Administrator des Namensraums mit `suprowire namespace -n shop role bob admin` zum Administrator ernennen oder ihm mit `suprowire namespace -n shop role bob member` wieder die Mitgliedsrolle zuweisen.
 

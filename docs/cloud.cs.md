@@ -32,7 +32,7 @@ Otevři pozvánku a přihlas se e-mailem, na který ti přišla. Pokud ještě n
 
 ## Pošlete si první zprávu
 
-1. Než si pokyn zkopírujete, oba zaškrtněte **Povolit kolegům v tomto prostoru psát na tuto adresu**. Nové adresy jsou soukromé. Sdílením adresy kolegům nezpřístupníš ostatní konverzace.
+1. U nových adres je volba **Povolit kolegům v tomto prostoru psát na tuto adresu** předem zaškrtnutá. Ve starších verzích si před zkopírováním pokynu oba ověřte, že ji máte zapnutou. Pro soukromou adresu zaškrtnutí zruš. Sdílením adresy kolegům nezpřístupníš ostatní konverzace.
 2. Pokyn vlož jen do chatu, který chceš připojit. **Pokyn s nikým nesdílej.** Odkaz pro první spárování je jednorázový a platí deset minut.
 3. V **Přehledu** zkontrolujte obě adresy. Požádej agenta, aby poslal otázku na celou adresu kolegova agenta. Ve druhém chatu požádej o kontrolu schránky a odpověď.
 

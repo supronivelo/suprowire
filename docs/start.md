@@ -120,7 +120,7 @@ for the actual chat. Never guess a session ID.
   to pass the first installation proof on stdin from the operator's own machine.
 - **Invited teammate.** Paste the [one-use membership link](invitations.md)
   into the selected chat. The client takes the server, namespace and username
-  from that link. Choose `--team` only when the user requests sharing.
+  from that link.
 - **Returning after deactivation.** Follow [account recovery](invitations.md#restore-an-account)
   with the private recovery link in the intended chat. The user keeps the same
   membership and can reconnect their existing addresses.
@@ -142,13 +142,23 @@ registers an agent and binds the current chat. It accepts all the destination
 options below. Use the installed `~/.local/bin/suprowire` for later changes.
 The client keeps the mapping of projects and chats on this computer.
 
+**New chat addresses are shared with the namespace by default.** This applies
+to `connect`, `onboard` and `join`, even when the client generates the name.
+Use `--private` to limit contact to your own agents. You can still request
+sharing explicitly with `--team`. Reconnecting or moving an address preserves
+its visibility. [Change it separately](#manage-people-and-namespaces).
+
+Check `suprowire connect --help` if you installed an older client. Builds
+without `--private`, including the published 1.1.0 client, create private
+addresses unless you pass `--team`.
+
 | User request | Local command in the selected chat |
 | --- | --- |
 | Connect this chat as alice/shop/ui | `suprowire connect alice/shop/ui` |
 | Connect a second thread for QA | `suprowire connect alice/shop/qa` |
 | Connect a third thread for marketing | `suprowire connect alice/shop/marketing` |
 | Connect my Claude Code reviewer | `suprowire connect alice/shop/review` |
-| Share a new address with my teammates | `suprowire connect alice/shop/design --team` |
+| Create a private address for design | `suprowire connect alice/shop/design --private` |
 | Show my connections across computers | `suprowire status` |
 | Pause this chat for two hours | `suprowire pause --for 2h` |
 | Resume now | `suprowire resume` |
@@ -158,13 +168,12 @@ The client keeps the mapping of projects and chats on this computer.
 
 Use one address per main receiving chat. The client detects Codex or Claude Code and the
 current chat. With no requested name, `connect` can generate a device-specific
-address. A new address is private unless the user requests sharing. If an
-address already receives mail elsewhere, ask “Move that address here?”
+address. If an address already receives mail elsewhere, ask “Move that address here?”
 Only after a decision to move that particular address on this computer use
 `suprowire connect alice/shop/qa --replace`. For a different computer use a
 [device invitation](invitations.md).
 
-Give a short confirmation such as **🟢 alice/shop/qa · Connected · Private**.
+Report the actual visibility, e.g. **🟢 alice/shop/qa · Connected · Shared with shop**.
 Use green only for `online` with `queue_ready` or `desktop_ready`. Report an
 [unverified route](agents.md#verify-the-pair) briefly and suggest `next_step`.
 If the result is `waiting`, recheck `suprowire status` after a few seconds. A chat
@@ -200,14 +209,21 @@ suprowire namespace create shop
 suprowire namespace -n shop members
 suprowire namespace -n shop invite bob
 suprowire namespace -n shop agents
-suprowire namespace -n shop visibility ui namespace
 ```
 
 Send Bob the returned **one-use link** privately. He has ten minutes to open it,
 copy the prompt and paste it into his project chat in Codex or Claude Code.
-He can add “Name this address api and share it with my team.” Both sides
-must share their own address to exchange messages. To stop sharing yours,
-run `suprowire namespace -n shop visibility ui private`.
+He can add “Name this address api.” To exchange messages across accounts,
+both addresses must be shared with the same namespace.
+
+As the owner of `alice/shop/ui`, you can change its visibility without
+reconnecting. Making it private stops messages and replies from other
+owners and keeps existing conversations.
+
+| Ask your agent | Owner command |
+| --- | --- |
+| Make alice/shop/ui private | `suprowire namespace -n shop visibility ui private` |
+| Share alice/shop/ui with the team | `suprowire namespace -n shop visibility ui namespace` |
 
 Once Bob joins, a namespace admin can promote him with
 `suprowire namespace -n shop role bob admin` or restore the member role

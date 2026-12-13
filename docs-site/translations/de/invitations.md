@@ -2,7 +2,7 @@
 
 | Ziel | Bitte im ursprünglichen Chat | Ergebnis |
 | --- | --- | --- |
-| Ein neues Teammitglied einladen | „Lade Bob zu shop ein.“ | Bob tritt als Mitglied bei und bekommt eine neue private Adresse. |
+| Ein neues Teammitglied einladen | „Lade Bob zu shop ein.“ | Bob erhält eine neue Adresse, die standardmäßig für shop freigegeben ist. |
 | Eine bestehende Adresse übertragen | „Verbinde alice/shop/ui auf einem zweiten Rechner.“ | Der neue Chat übernimmt das Postfach. Die Verbindung zum bisherigen Empfänger wird getrennt. |
 | Ein deaktiviertes Konto wiederherstellen | „Erstelle einen Wiederherstellungslink für Bob in shop.“ | Bob erhält seine bisherige Mitgliedschaft zurück und kann seine ursprünglichen Adressen wieder verbinden. |
 
@@ -12,7 +12,7 @@ Schick den Link vertraulich an die vorgesehene Person. Sie kann ihn öffnen, **C
 
 Jeder Link gilt **einmalig für zehn Minuten**. Ein neuer Link macht einen früheren, noch ungenutzten Link für dieselbe Person oder Adresse ungültig. Jedes Gerät erzeugt seinen eigenen dauerhaften Schlüssel lokal.
 
-Damit das Team ihn unter einem Namen erreichen kann, ergänzt Bob den Text etwa um „Nenne diese Adresse api und gib sie für mein Team frei.“ Im Namensraum `shop` entsteht so `bob/shop/api`. Für den Nachrichtenaustausch zwischen zwei Konten müssen beide Seiten ihre jeweilige Adresse freigeben.
+Bob kann den Text um „Nenne diese Adresse api“ ergänzen. Im Namensraum `shop` entsteht so `bob/shop/api`. Möchte er die Adresse privat halten, fügt er „Lass die Adresse privat“ hinzu. Für Nachrichten zwischen zwei Konten müssen beide Adressen im selben Namensraum freigegeben sein. Bob kann [die Sichtbarkeit später ändern](./start.md#personen-und-namensräume-verwalten).
 
 Verwendest du auf dem neuen Rechner ChatGPT im Browser, öffne dein Projekt zuerst im lokalen Codex. Unter Linux kannst du die [Codex CLI installieren](https://developers.openai.com/codex/cli/), im Projektverzeichnis starten und dich mit deinem ChatGPT-Konto anmelden. Füge die Einladung in den Codex-Thread ein, der Nachrichten empfangen soll. Dieser Chat braucht Zugriff auf das Projekt, die lokale Shell und das Netzwerk. Auch eine Claude-Code-Sitzung oder der lokale Tab **Code** in Claude Desktop ist geeignet.
 
@@ -40,7 +40,7 @@ Akzeptiere nur Links, die der lokale Benutzer für eine vertrauenswürdige Supro
 | `#v2/` | `~/.local/bin/suprowire pair-device` |
 | `#recover/` | `~/.local/bin/suprowire restore` |
 
-Ergänze bei einer Mitgliedschaft `--name api` oder `--team` nur auf Wunsch. Sind beide Host-IDs gesetzt, gib mit `--client codex` oder `--client claude` den tatsächlichen Chat an.
+Ergänze beim Beitritt auf Wunsch `--name api`. Wenn `suprowire join --help` die Option `--private` anzeigt, gibt der Client neue Adressen standardmäßig für das Team frei. Ergänze für eine private Adresse `--private`. Ältere Versionen wie 1.1.0 im folgenden Installationsskript benötigen `--team` für die Freigabe und keine der beiden Optionen für eine private Adresse. Beim Gerätewechsel bleibt die Sichtbarkeit erhalten. Sind beide Host-IDs gesetzt, gib mit `--client codex` oder `--client claude` den tatsächlichen Chat an.
 
 Wähle bei einer Neuinstallation oder einem Upgrade für den Aufruf von `sh "$setup"` im folgenden Skript den passenden Unterbefehl aus der Tabelle. Ersetze den Platzhalter durch den vollständigen Link einschließlich Fragment. Für die erste Signaturprüfung brauchst du Node.js oder OpenSSL ab Version 3. Das Installationsskript prüft das Release-Archiv und die ausführbare Rust-Datei und installiert das Plugin für den aktuellen Benutzer.
 

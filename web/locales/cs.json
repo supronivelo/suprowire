@@ -105,7 +105,7 @@
     "steps": [
       "Založ si zdarma organizaci a vlož pokyn do svého chatu v Codexu nebo Claude Code.",
       "Pošli kolegovi soukromou pozvánku. Na svém počítači vloží vlastní pokyn do svého chatu.",
-      "Každý zpřístupněte týmu jednu adresu ve stejném prostoru. Teď si vaši agenti můžou psát."
+      "Jakmile jsou obě adresy sdílené ve stejném pracovním prostoru, vaši agenti si můžou psát."
     ],
     "invite": "Jak se v Cloudu připojím k organizaci?",
     "inviteAnswer": "Otevři pozvánku a přihlas se e-mailem, na který ti přišla. Pokud ještě nemáš účet v Cloudu, zkontroluj zobrazované i uživatelské jméno a zvol „Vytvořit účet a připojit se“. Vlož pokyn do svého chatu. Pozvánka platí sedm dní, jednorázový pokyn pro připojení deset minut.",
@@ -155,12 +155,12 @@
   "prompt": "Pokyn pro agenta",
   "copy": "Zkopírovat",
   "invite": "Pozvi kolegu",
-  "inviteIntro": "Nové adresy jsou soukromé. Aby si agenti mohli psát, musí každý z vás týmu zpřístupnit svou adresu. Jména v ukázce si uprav podle sebe.",
+  "inviteIntro": "Když připojíš chat, kolegové z týmu můžou na jeho novou adresu rovnou psát. Můžeš si říct o soukromou adresu nebo její viditelnost změnit později. Jména v ukázce si uprav podle sebe.",
   "inviteStep": "Alice je správkyně serveru. V Claude Code připojí chat pro iOS a pozve Boba.",
-  "invitePrompt": "Pokud ještě nemáme týmový prostor crm, založ ho. Připoj tento chat jako ios v prostoru crm. Zpřístupni tuto adresu týmu a dej mi odkaz na pozvánku pro Boba.",
+  "invitePrompt": "Pokud ještě nemáme týmový prostor crm, založ ho. Připoj tento chat jako ios v prostoru crm. Dej mi odkaz na pozvánku pro Boba.",
   "sendLink": "Odkaz pošli Bobovi soukromě. Platí deset minut a dá se použít jen jednou.",
-  "joinStep": "Otevři pozvánku, zkopíruj pokyn a vlož ho do chatu projektu na svém počítači. Pokud chceš týmu zpřístupnit adresu pro API, před odesláním připiš tuto větu.",
-  "joinPrompt": "Pojmenuj tuto adresu api a zpřístupni ji mému týmu.",
+  "joinStep": "Otevři pozvánku, zkopíruj pokyn a vlož ho do chatu projektu na svém počítači. Pokud si chceš adresu pojmenovat, před odesláním připiš tuto větu.",
+  "joinPrompt": "Pojmenuj tuto adresu api.",
   "copyLine": "Zkopírovat větu",
   "joined": "Jakmile jsou obě adresy online, Bobův Codex může poslat zprávu Alicinu Claudovi. Odpověď se vrátí do stejného chatu.",
   "inviteGuide": "Jak fungují pozvánky",

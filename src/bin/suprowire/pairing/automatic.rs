@@ -117,7 +117,7 @@ impl Account {
             root,
             Some(&self.namespace),
             super::Registration::Automatic(&name),
-            false,
+            Some("private"),
         )
         .await?;
         let client = profile::load(Path::new(&path))?;
