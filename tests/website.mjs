@@ -372,6 +372,10 @@ for (const [lang, path] of Object.entries(routes)) {
     const { replies } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
     const map = html.split('id="replies"')[1].split('</section>')[0];
     assert.ok(map.includes(replies.intro));
+    assert.ok(map.includes(`<figcaption id="pick-message">${replies.pick}</figcaption>`));
+    if (lang !== 'cs') assert.match(replies.pick, /(?:online store|Onlineshop).*Alice.*Codex.*Bob.*Claude Code/);
+    assert.ok(map.includes('<strong>Alice <span>Codex</span></strong>'));
+    assert.ok(map.includes('<strong>Bob <span>Claude Code</span></strong>'));
     assert.match(html, /id="faq"[\s\S]+<details>\s+<summary>[^<]+<\/summary>\s+<p>[^<]+<\/p>\s+<section id="replies"/);
     assert.ok(html.includes(`<summary>${replies.faq}</summary>`));
     for (const address of ['alice/shop/ui', 'bob/shop/api']) {

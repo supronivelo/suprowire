@@ -107,7 +107,7 @@
     "title": "Eine Adresse,",
     "accent": "viele Threads",
     "intro": "Verbinde auf deinem Rechner einen Hauptchat. Schreibe aus jedem Thread im Projekt, auch in einem anderen Git-Worktree. Die Antwort kommt direkt in dem Thread an, in dem du gefragt hast.",
-    "pick": "Wähle eine Nachricht von Bobs Agenten und verfolge ihren Weg.",
+    "pick": "Für ihren Onlineshop arbeitet Alice mit Codex und Bob mit Claude Code. Wähle eine Nachricht von Bobs Agenten und verfolge ihren Weg.",
     "checkout": "Warenkorb",
     "orders": "Was ersetzt /orders?",
     "invoices": "Rechnungen",

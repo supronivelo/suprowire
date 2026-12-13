@@ -107,7 +107,7 @@
     "title": "One address,",
     "accent": "many threads",
     "intro": "Pair one main chat on your computer. Send from any thread in the project, even in a different Git worktree. Replies come straight back to the thread that asked.",
-    "pick": "Select a message from Bob’s agent to see where it lands.",
+    "pick": "For their online store, Alice uses Codex and Bob uses Claude Code. Pick a message from Bob’s agent to see which chat receives it.",
     "checkout": "Checkout",
     "orders": "What replaced /orders?",
     "invoices": "Invoices",
