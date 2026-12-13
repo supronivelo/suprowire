@@ -1,5 +1,6 @@
 //! The network routes to an agent. Only this machine knows the local destination.
 //! Store profile paths and opaque message IDs here, never keys or message bodies.
+mod automatic;
 pub mod work;
 use crate::{
     client::{Client, bad_response},
@@ -112,7 +113,7 @@ fn db() -> Result<Connection> {
         tx.commit()?;
     }
     if !conn
-        .prepare("SELECT 1 FROM sqlite_schema WHERE name='uncertain_work_notices'")?
+        .prepare("SELECT 1 FROM sqlite_schema WHERE name='send_sources'")?
         .exists([])?
     {
         let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
@@ -493,7 +494,7 @@ impl Binding {
     }
     pub fn state(&self, state: &str) -> Result<()> {
         let changed = db()?.execute(
-            "UPDATE bindings SET state=? WHERE generation=? AND session IS NOT NULL",
+            "UPDATE bindings SET state=? WHERE generation=? AND generation IN active_receivers",
             params![state, self.generation],
         )?;
         if changed == 0 {
@@ -504,7 +505,7 @@ impl Binding {
     pub fn route(&self, route: &str) -> Result<()> {
         if db()?.execute(
             "INSERT INTO chat_state(generation,route)
-            SELECT generation,? FROM bindings WHERE generation=? AND session IS NOT NULL
+            SELECT generation,? FROM bindings WHERE generation=? AND generation IN active_receivers
             ON CONFLICT(generation) DO UPDATE SET route=excluded.route",
             params![route, self.generation],
         )? == 0
@@ -550,7 +551,7 @@ impl Binding {
         let changed = db()?.execute(
             "INSERT INTO notices(generation,mid,tid,seq,desktop_pending)
              SELECT generation,?,?,?,? FROM bindings LEFT JOIN chat_state USING(generation)
-             WHERE generation=? AND session IS NOT NULL AND coalesce(paused_until,0)<=unixepoch()
+             WHERE generation=? AND generation IN active_receivers AND coalesce(paused_until,0)<=unixepoch()
              ON CONFLICT(generation,mid) DO UPDATE SET seq=excluded.seq",
             params![mid, tid, seq, desktop, self.generation],
         )?;
@@ -770,7 +771,7 @@ pub fn status() -> Result<Value> {
     let conn = db()?;
     let mut stmt = conn.prepare(
         "SELECT project,host,session,visibility,namespace,agent,origin,state,agent_id,
-        CASE WHEN paused_until>unixepoch() THEN strftime('%Y-%m-%dT%H:%M:%SZ',paused_until,'unixepoch') END,route,generation
+        CASE WHEN paused_until>unixepoch() THEN strftime('%Y-%m-%dT%H:%M:%SZ',paused_until,'unixepoch') END,route,generation,generation IN work_senders
         FROM bindings LEFT JOIN chat_state USING(generation) ORDER BY namespace,project,host,agent",
     )?;
     let dir = receiver::state_dir(None)?;
@@ -787,9 +788,9 @@ pub fn status() -> Result<Value> {
         let here = session.is_some() && env::var(var).ok() == session;
         let mut state: String = row.get(7)?;
         // The lifetime of the lock follows the process, including crashes. No heartbeat writes.
-        if let Some(id) = session.as_deref()
-            && matches!(state.as_str(), "online" | "connecting" | "reconnecting")
-        {
+        let generation: String = row.get(11)?;
+        if matches!(state.as_str(), "online" | "connecting" | "reconnecting") {
+            let id = session.as_deref().unwrap_or(&generation);
             if !matches!(host.as_str(), "codex" | "claude") || !canonical_id(id) {
                 return Err(Error::invalid("binding"));
             }
@@ -818,7 +819,10 @@ pub fn status() -> Result<Value> {
         if state == "paused" {
             item["paused_until"] = json!(until);
         }
-        let uncertain = work::uncertain_codex(&conn, &row.get::<_, String>(11)?)?;
+        if row.get::<_, bool>(12)? {
+            item["replies_only"] = json!(true);
+        }
+        let uncertain = work::uncertain_codex(&conn, &generation)?;
         if !uncertain.is_empty() {
             item["uncertain_work"] = json!(uncertain);
         }
@@ -1159,6 +1163,7 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
         .prepare(
             "SELECT profile,session,agent,origin,namespace,generation,credential,host FROM bindings
          WHERE ((project=?1 AND host=?2) OR ?4 IS NOT NULL) AND namespace=?3 AND (?4 IS NULL OR agent=?4)
+         AND (?4 IS NOT NULL OR ?5 IS NOT NULL OR generation NOT IN work_senders)
          AND (?5 IS NULL OR agent GLOB '*/'||?5) LIMIT 2",
         )?
         .query_map(params![root, host.key(), selected, target, custom], |r| {
@@ -1746,9 +1751,9 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
             work::wake_claude(&conn, session, desktop, &mut signalled)?;
         }
         let mut stmt = conn.prepare_cached(&format!(
-            "{SELECT_ALL} WHERE session IS NOT NULL AND state<>'disabled' AND
+            "{SELECT_ALL} WHERE generation IN active_receivers AND
              ((host=?1 AND (?2 IS NULL OR session=?2)) OR
-              (host='claude' AND EXISTS (SELECT 1 FROM work_routes w WHERE w.generation=bindings.generation
+              ((host='claude' OR session IS NULL) AND EXISTS (SELECT 1 FROM work_routes w WHERE w.generation=bindings.generation
                 AND w.host=?1 AND (?2 IS NULL OR w.session=?2))))"
         ))?;
         let rows = stmt

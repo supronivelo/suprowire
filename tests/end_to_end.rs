@@ -3585,6 +3585,8 @@ async fn renames_preserve_paired_chats_receipts_and_history() {
                 &[
                     "send",
                     "alice/qa",
+                    "--from",
+                    "alice/shop/code",
                     "--body",
                     "unreachable",
                     "--subject",
@@ -3596,6 +3598,20 @@ async fn renames_preserve_paired_chats_receipts_and_history() {
         .await
         .status
         .success()
+    );
+    let sent = value(&mut session_cmd(
+        root,
+        "codex",
+        &first,
+        &["send", "alice/qa", "--body", "Exact address"],
+    ))
+    .await;
+    assert_eq!(sent["message"]["recipient"], "alice/qa");
+    assert_eq!(
+        suprowire::Address::parse(sent["message"]["sender"].as_str().unwrap())
+            .unwrap()
+            .namespace,
+        "default"
     );
 }
 
@@ -3925,7 +3941,9 @@ async fn upgrade_quarantines_only_a_legacy_work_handoff() {
     {
         let local = rusqlite::Connection::open(root.join("state/bindings.db")).unwrap();
         local
-            .execute_batch("DROP TRIGGER clear_received; DROP TABLE work_received; DROP INDEX uncertain_work_notices;")
+            .execute_batch("DROP TRIGGER clear_received; DROP TABLE work_received; DROP INDEX uncertain_work_notices;
+                DROP TABLE send_sources; DROP VIEW notice_targets; DROP VIEW active_receivers;
+                DROP TRIGGER remove_work_sender; DROP TRIGGER forget_work_sender; DROP TABLE work_senders;")
             .unwrap();
         local
             .execute(
@@ -4423,4 +4441,310 @@ async fn work_chat_prefers_its_host_and_can_return_to_a_different_client() {
     let continued = value(&mut chat(&origin, &["reply", tid, "--body", "Same topic"])).await;
     assert_eq!(continued["message"]["sender"], "alice/team/code");
     assert_eq!(continued["message"]["thread_id"], tid);
+}
+
+#[cfg(unix)]
+async fn check_first_send(paired: bool) {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let [session, other] = std::array::from_fn(|_| Uuid::new_v4().to_string());
+    let chat = |session: &str, args: &[&str]| {
+        let mut cmd = session_cmd(root, "codex", session, args);
+        cmd.env("HOME", root)
+            .env("XDG_DATA_HOME", root.join("data"));
+        cmd
+    };
+    let _daemon = fake_codex(root);
+    value(&mut chat(&session, &["setup", "--profile", "owner"])).await;
+    value(&mut chat(&session, &["namespace", "create", "default"])).await;
+    // The preferred namespace and an identically named contact must not
+    // override the namespace in the exact recipient address.
+    let owner = root
+        .join("data/suprowire")
+        .join(&suprowire::sha256(&lab.url)[..16])
+        .join("default/owner.json");
+    lab.cli(
+        owner.to_str().unwrap(),
+        &["register", "review", "--out", "default-review"],
+        b"",
+    )
+    .await;
+    value(&mut chat(
+        &session,
+        &["setup", "--profile", owner.to_str().unwrap()],
+    ))
+    .await;
+    if paired {
+        value(&mut chat(&session, &["connect", "alice/desk"])).await;
+        online(root, &session).await;
+    }
+
+    let mut mcp = Mcp::new(&mut chat(&other, &["mcp", "--paired", "codex"]));
+    mcp.call("initialize", json!({})).await;
+    let send = json!({"_meta":{"threadId":session},"name":"suprowire_send",
+        "arguments":{"to":"alice/team/review","body":"Review this","idempotency_key":"first-auto-send"}});
+    let sent = mcp.call("tools/call", send.clone()).await;
+    let msg = &sent["result"]["structuredContent"]["message"];
+    assert_eq!(msg["recipient"], "alice/team/review", "{sent}");
+    let retry = mcp.call("tools/call", send).await;
+    assert_eq!(
+        retry["result"]["structuredContent"]["replayed"], true,
+        "{retry}"
+    );
+    assert_eq!(
+        retry["result"]["structuredContent"]["message"]["id"],
+        msg["id"]
+    );
+    assert_eq!(
+        lab.cli("review", &["inbox"], b"").await["messages"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        lab.cli("default-review", &["inbox"], b"").await["messages"],
+        json!([])
+    );
+    let tid = msg["thread_id"].as_str().unwrap();
+    let reply = lab
+        .cli(
+            "review",
+            &["reply", tid, "--body", "Here is the review"],
+            b"",
+        )
+        .await;
+    let mid = reply["message"]["id"].as_str().unwrap();
+    assert_eq!(
+        delivered(root, &session, mid).await,
+        format!("SuproWire ✉ {mid}\n")
+    );
+    let incoming = |id: &str| json!({"_meta":{"threadId":id},"name":"suprowire_incoming","arguments":{"message_id":mid}});
+    assert_eq!(
+        mcp.call("tools/call", incoming(&other)).await["result"]["isError"],
+        true
+    );
+    assert_eq!(
+        mcp.call("tools/call", incoming(&session)).await["result"]["structuredContent"]["message"]
+            ["id"],
+        mid
+    );
+    assert!(!root.join(format!("{other}.log")).exists());
+    if paired {
+        assert_eq!(
+            value(&mut chat(&session, &["contacts"])).await["agent"],
+            "alice/desk"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn first_send_from_new_thread() {
+    check_first_send(false).await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn first_send_from_another_namespace() {
+    check_first_send(true).await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn first_send_is_atomic_and_survives_connecting_a_main_chat() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let [session, main] = std::array::from_fn(|_| Uuid::new_v4().to_string());
+    let chat = |session: &str, args: &[&str]| session_cmd(root, "codex", session, args);
+    lab.cli("owner", &["setup"], b"").await;
+    let _daemon = fake_codex(root);
+    let send = [
+        "send",
+        "review",
+        "--body",
+        "Only once",
+        "--idempotency-key",
+        "simultaneous-send",
+    ];
+    let mut a = chat(&session, &send);
+    let mut b = chat(&session, &send);
+    let (a, b) = tokio::join!(value(&mut a), value(&mut b));
+    assert_eq!(a["message"]["id"], b["message"]["id"]);
+    assert_ne!(a["replayed"], b["replayed"]);
+    let sender = a["message"]["sender"].as_str().unwrap();
+    let status = value(&mut chat(&session, &["status", "--diagnostic"])).await;
+    assert_eq!(status["bindings"].as_array().unwrap().len(), 1);
+    assert_eq!(status["bindings"][0]["replies_only"], true);
+    assert_eq!(status["bindings"][0]["visibility"], "private");
+    assert_eq!(status["bindings"][0]["current"], false);
+    for args in [&["inbox"][..], &["namespace", "--chat", "list"]] {
+        assert!(
+            !execute(&mut chat(&session, args), b"")
+                .await
+                .status
+                .success()
+        );
+    }
+    let pairing = value(&mut chat(&main, &["connect"])).await;
+    assert_ne!(pairing["agent"], sender);
+    let repeated = value(&mut chat(&session, &send)).await;
+    assert_eq!(repeated["message"]["id"], a["message"]["id"]);
+    let tid = a["message"]["thread_id"].as_str().unwrap();
+    lab.cli("review", &["send", sender, "--body", "Unrelated"], b"")
+        .await;
+    let reply = lab
+        .cli("review", &["reply", tid, "--body", "Late answer"], b"")
+        .await;
+    let mid = reply["message"]["id"].as_str().unwrap();
+    assert_eq!(
+        delivered(root, &session, mid).await,
+        format!("SuproWire ✉ {mid}\n")
+    );
+    assert!(!root.join(format!("{main}.log")).exists());
+    // Explicitly taking over this address retires the route. An uncertain
+    // retry must fail closed instead of creating a second message.
+    let moved = Uuid::new_v4().to_string();
+    value(&mut chat(&moved, &["connect", sender])).await;
+    assert!(
+        !execute(&mut chat(&session, &send), b"")
+            .await
+            .status
+            .success()
+    );
+    assert_eq!(
+        lab.cli("review", &["inbox"], b"").await["messages"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[tokio::test]
+async fn first_send_does_not_register_for_an_unknown_or_unavailable_contact() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    lab.cli("owner", &["setup"], b"").await;
+    let session = Uuid::new_v4().to_string();
+    let chat = |args: &[&str]| session_cmd(root, "codex", &session, args);
+    for args in [
+        &["contacts"][..],
+        &["send", "alice/team/missing", "--body", "No"],
+        &["send", "bob/team/review", "--body", "No"],
+        &["send", "alice/review", "--body", "No"],
+        &[
+            "send",
+            "alice/team/review",
+            "--from",
+            "alice/team/code",
+            "--body",
+            "No",
+        ],
+        &["send", "alice/team/review", "--body", "  "],
+        &[
+            "send",
+            "alice/team/review",
+            "--idempotency-key",
+            "x",
+            "--body",
+            "No",
+        ],
+    ] {
+        assert!(
+            !execute(&mut chat(args), b"").await.status.success(),
+            "{args:?}"
+        );
+    }
+    assert_eq!(
+        value(&mut chat(&["status", "--diagnostic"])).await["bindings"],
+        json!([])
+    );
+    assert_eq!(
+        lab.cli("owner", &["namespace", "agents"], b"").await["agents"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert_eq!(
+        lab.cli("review", &["inbox"], b"").await["messages"],
+        json!([])
+    );
+}
+
+#[tokio::test]
+async fn first_send_uses_a_configured_claude_sender_and_routes_the_reply() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let session = Uuid::new_v4().to_string();
+    let chat = |args: &[&str]| session_cmd(root, "claude", &session, args);
+    value(&mut chat(&["setup", "--claude-profile", "code"])).await;
+    let mut monitor = chat(&["monitor"]).spawn().unwrap();
+    let mut lines = BufReader::new(monitor.stdout.take().unwrap()).lines();
+    let sent = value(&mut chat(&["send", "alice:review", "--body", "Question"])).await;
+    assert_eq!(sent["message"]["sender"], "alice/team/code");
+    let tid = sent["message"]["thread_id"].as_str().unwrap();
+    let reply = lab
+        .cli("review", &["reply", tid, "--body", "Answer"], b"")
+        .await;
+    let mid = reply["message"]["id"].as_str().unwrap();
+    assert_eq!(
+        timeout(WAIT, lines.next_line())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap(),
+        format!("SuproWire ✉ {mid}")
+    );
+    assert_eq!(
+        value(&mut chat(&["respond", mid, "--ack-only"])).await["replied"],
+        false
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn first_send_selects_a_shared_sender_for_a_teammate() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let invite = lab.cli("owner", &["namespace", "invite", "bob"], b"").await;
+    lab.cli(
+        "bob",
+        &["enroll"],
+        invite["link"].as_str().unwrap().as_bytes(),
+    )
+    .await;
+    lab.cli(
+        "bob",
+        &["register", "qa", "--visibility", "namespace", "--out", "qa"],
+        b"",
+    )
+    .await;
+    let [private, shared, work] = std::array::from_fn(|_| Uuid::new_v4().to_string());
+    let _daemon = fake_codex(root);
+    let chat = |session: &str, args: &[&str]| session_cmd(root, "codex", session, args);
+    value(&mut chat(&private, &["connect", "--profile", "review"])).await;
+    value(&mut chat(&shared, &["connect", "--profile", "code"])).await;
+    let msg = value(&mut chat(
+        &work,
+        &["send", "bob/team/qa", "--body", "Question"],
+    ))
+    .await;
+    assert_eq!(msg["message"]["sender"], "alice/team/code");
+    let tid = msg["message"]["thread_id"].as_str().unwrap();
+    let reply = lab
+        .cli("qa", &["reply", tid, "--body", "Answer"], b"")
+        .await;
+    delivered(root, &work, reply["message"]["id"].as_str().unwrap()).await;
+    assert!(!root.join(format!("{private}.log")).exists());
+    assert!(!root.join(format!("{shared}.log")).exists());
+    lab.cli("owner", &["register", "notes", "--out", "notes"], b"")
+        .await;
+    let personal = value(&mut chat(
+        &work,
+        &["send", "alice/team/notes", "--body", "Personal"],
+    ))
+    .await;
+    assert_eq!(personal["message"]["sender"], "alice/team/code");
 }

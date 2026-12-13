@@ -500,7 +500,9 @@ async fn connected(
     };
     // A standalone mailbox integration cannot advertise a paired chat.
     let mut access = match target {
-        Target::Paired { binding, .. } => Some(binding.access_client()?),
+        Target::Paired { binding, .. } if !binding.session.is_empty() => {
+            Some(binding.access_client()?)
+        }
         _ => None,
     };
     let digest = access.as_ref().map(|c| suprowire::sha256(&c.token));
@@ -686,11 +688,21 @@ pub async fn paired(
     spool: bool,
     stop: std::sync::Arc<tokio::sync::Notify>,
 ) -> Result<()> {
-    validate_id(&binding.session)?;
-    let _guard =
-        lock(&state_dir(None)?.join(format!("{}-{}.lock", binding.host.key(), binding.session)))?;
+    // Reply-only sockets have no main host session or chat administration key.
+    let replies_only = binding.session.is_empty();
+    let id = if replies_only {
+        &binding.generation
+    } else {
+        &binding.session
+    };
+    validate_id(id)?;
+    let _guard = lock(&state_dir(None)?.join(format!("{}-{id}.lock", binding.host.key())))?;
     binding.state("connecting")?;
     let output = match binding.host {
+        _ if replies_only => {
+            binding.route("replies_only")?;
+            PairedOutput::Spool
+        }
         Host::Codex => {
             let program = codex_path()?;
             binding.route(crate::codex_check::check(&program, &binding.session).await)?;

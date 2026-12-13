@@ -18,9 +18,9 @@ fn denied() -> Error {
     )
 }
 
-fn by_generation(conn: &Connection, generation: &str) -> Result<Binding> {
+pub(super) fn by_generation(conn: &Connection, generation: &str) -> Result<Binding> {
     conn.query_row(
-        &format!("{SELECT_ALL} WHERE generation=? AND session IS NOT NULL AND state<>'disabled'"),
+        &format!("{SELECT_ALL} WHERE generation=? AND generation IN active_receivers"),
         [generation],
         Binding::row,
     )
@@ -47,29 +47,52 @@ pub fn notice(host: Host, meta: Option<&str>, mid: &str) -> Result<Binding> {
     by_generation(&conn, &generation)
 }
 
-fn project_sender(
+pub(super) fn project_sender(
     conn: &Connection,
     host: Host,
     from: Option<&str>,
     to: Option<&str>,
 ) -> Result<Binding> {
-    let namespace = to.and_then(Address::parse).map(|a| a.namespace);
+    let target = to.and_then(Address::parse);
+    let namespace = target.map(|a| a.namespace);
+    let owner = target
+        .map(|a| a.owner)
+        .or_else(|| to?.split_once(':').map(|(owner, _)| owner));
     if from.is_some_and(|s| Address::parse(s).is_none()) {
         return Err(Error::invalid("full sender address"));
     }
     let mut candidates = conn
         .prepare(&format!(
             "{SELECT_ALL}
-        WHERE project=?1 AND session IS NOT NULL AND state<>'disabled'
-        AND (?2 IS NULL OR agent=?2) AND (?3 IS NULL OR namespace=?3) ORDER BY agent"
+        WHERE project=?1 AND generation IN active_receivers
+        AND (?2 IS NULL OR agent=?2) AND (?3 IS NULL OR namespace=?3)
+        AND (?4 IS NULL OR agent<>?4)
+        AND (?5 IS NULL OR agent GLOB ?5||'/*' OR visibility IS NOT 'private') ORDER BY agent"
         ))?
         .query_map(
-            params![path_str(&project()?)?, from, namespace],
+            params![path_str(&project()?)?, from, namespace, to, owner],
             Binding::row,
         )?
         .collect::<rusqlite::Result<Vec<_>>>()?;
+    // A reply-only sender must not introduce ambiguity for a subsequent
+    // normal pairing. Prefer explicitly connected senders when possible.
+    if candidates.iter().any(|b| !b.session.is_empty()) {
+        candidates.retain(|b| !b.session.is_empty());
+    }
     if candidates.iter().any(|b| b.host == host) {
         candidates.retain(|b| b.host == host);
+    }
+    // With an exact personal recipient, equivalent senders from the same
+    // account are ordered by canonical address. Never choose between accounts.
+    if let Some(target) = target
+        && let Some(first) = candidates.first()
+        && candidates.iter().all(|b| {
+            b.origin == first.origin
+                && b.namespace_id == first.namespace_id
+                && Address::parse(&b.agent).is_some_and(|a| a.owner == target.owner)
+        })
+    {
+        candidates.truncate(1);
     }
     match candidates.len() {
         0 => Err(Error::local(
@@ -122,7 +145,51 @@ fn sent_to(conn: &Connection, host: Host, session: &str, to: &str) -> Result<Str
     found.map(|f| f.0).ok_or_else(denied)
 }
 
-pub fn resolve(host: Host, meta: Option<&str>, tool: &str, args: &mut Value) -> Result<Sender> {
+// A retry follows the original route across changes of the preferred
+// account or main pairing. A retired sender cannot be silently replaced.
+fn retry_sender(
+    conn: &Connection,
+    host: Host,
+    session: &str,
+    from: Option<&str>,
+    key: &Value,
+) -> Result<Option<Sender>> {
+    let key = key
+        .as_str()
+        .ok_or_else(|| Error::invalid("idempotency_key"))?;
+    suprowire::attachment::key(key)?;
+    let Some(generation) = conn
+        .query_row(
+            "SELECT generation FROM send_sources WHERE host=? AND session=? AND request_key=?",
+            params![host.key(), session, sha256(key)],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()?
+    else {
+        return Ok(None);
+    };
+    let binding = by_generation(conn, &generation)?;
+    let direct = binding.host == host && binding.session == session;
+    if from.is_some_and(|s| s != binding.agent)
+        || (!direct
+            && !conn
+                .prepare("SELECT 1 FROM bindings WHERE generation=? AND project=?")?
+                .exists(params![generation, path_str(&project()?)?])?)
+    {
+        return Err(denied());
+    }
+    Ok(Some(Sender {
+        binding,
+        work: (!direct).then(|| (host, session.into())),
+    }))
+}
+
+pub async fn resolve(
+    host: Host,
+    meta: Option<&str>,
+    tool: &str,
+    args: &mut Value,
+) -> Result<Sender> {
     if tool == "resolve"
         && let Some(id) = args["message_id"].as_str()
         && let Ok(binding) = notice(host, meta, id)
@@ -156,8 +223,10 @@ pub fn resolve(host: Host, meta: Option<&str>, tool: &str, args: &mut Value) -> 
     // Replies and receipts stay with the original conversation, including
     // when the work chat has since acquired a different mailbox.
     if tool == "suprowire_delivery"
-        && paired.is_none()
         && let Some(to) = args["to"].as_str()
+        && paired.as_ref().is_none_or(|b| {
+            Address::parse(to).is_some_and(|target| target.namespace != b.namespace)
+        })
     {
         if args.get("message_id").is_some() {
             return Err(Error::invalid("message ID or recipient"));
@@ -199,7 +268,31 @@ pub fn resolve(host: Host, meta: Option<&str>, tool: &str, args: &mut Value) -> 
             return Err(denied());
         }
     }
-    if let Some(binding) = paired {
+    let sending = tool == "suprowire_send";
+    let to = args["to"].as_str();
+    if sending {
+        if !to.is_some_and(suprowire::recipient) {
+            return Err(Error::invalid("recipient"));
+        }
+        if let Some(key) = args.get("idempotency_key")
+            && let Some(sender) = retry_sender(&conn, host, &session, from, key)?
+        {
+            return Ok(sender);
+        }
+    }
+    let project_tool = matches!(
+        tool,
+        "suprowire_identity"
+            | "suprowire_send"
+            | "suprowire_upload_image"
+            | "suprowire_upload_file"
+    );
+    let requested = to
+        .and_then(Address::parse)
+        .or_else(|| from.and_then(Address::parse));
+    if let Some(binding) = paired
+        && !(project_tool && requested.is_some_and(|a| a.namespace != binding.namespace))
+    {
         if from.is_some_and(|s| s != binding.agent) {
             return Err(denied());
         }
@@ -208,16 +301,22 @@ pub fn resolve(host: Host, meta: Option<&str>, tool: &str, args: &mut Value) -> 
             work: None,
         });
     }
-    if !matches!(
-        tool,
-        "suprowire_identity"
-            | "suprowire_send"
-            | "suprowire_upload_image"
-            | "suprowire_upload_file"
-    ) {
+    if !project_tool {
         return Err(not_paired());
     }
-    let binding = project_sender(&conn, host, from, args["to"].as_str())?;
+    let binding = match project_sender(&conn, host, from, to) {
+        Err(e) if e.code == "no_project_sender" && sending && from.is_none() => {
+            if args
+                .get("attachment_ids")
+                .is_some_and(|ids| ids.as_array().is_none_or(|a| !a.is_empty()))
+            {
+                // A new sender cannot own a previously uploaded attachment.
+                return Err(denied());
+            }
+            super::automatic::sender(host, to.ok_or_else(|| Error::invalid("recipient"))?).await?
+        }
+        result => result?,
+    };
     Ok(Sender {
         binding,
         work: Some((host, session)),
@@ -240,19 +339,28 @@ impl Sender {
     }
 
     pub fn prepare(&self, tool: &str, args: &mut Value) -> Result<()> {
-        let Some((host, session)) = &self.work else {
+        if self.work.is_none() && tool != "suprowire_send" {
             return Ok(());
-        };
+        }
         let generation = &self.binding.generation;
         let mut conn = db()?;
         let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        let active = tx.prepare(
-            "SELECT 1 FROM bindings WHERE generation=? AND session IS NOT NULL AND state<>'disabled'",
-        )?.exists([generation])?;
+        let active = tx
+            .prepare(
+                "SELECT 1 FROM bindings WHERE generation=? AND generation IN active_receivers",
+            )?
+            .exists([generation])?;
         if !active {
             return Err(denied());
         }
-        if let Some(ids) = args["attachment_ids"].as_array() {
+        let (host, session) = self
+            .work
+            .as_ref()
+            .map(|(h, s)| (*h, s))
+            .unwrap_or((self.binding.host, &self.binding.session));
+        if self.work.is_some()
+            && let Some(ids) = args["attachment_ids"].as_array()
+        {
             let mut owned = tx.prepare(
                 "SELECT 1 FROM work_files WHERE generation=? AND host=? AND session=? AND id=?",
             )?;
@@ -268,6 +376,18 @@ impl Sender {
                 .ok_or_else(|| Error::invalid("idempotency_key"))?;
             suprowire::attachment::key(key)?;
             let hash = sha256(key);
+            if tx.execute(
+                "INSERT INTO send_sources VALUES(?,?,?,?) ON CONFLICT(host,session,request_key)
+                 DO UPDATE SET generation=excluded.generation WHERE generation=excluded.generation",
+                params![host.key(), session, hash, generation],
+            )? != 1
+            {
+                return Err(denied());
+            }
+            if self.work.is_none() {
+                tx.commit()?;
+                return Ok(());
+            }
             tx.execute(
                 "INSERT INTO work_routes(generation,host,session,request_key,return_id)
                  VALUES(?,?,?,?,?) ON CONFLICT(generation,request_key) DO NOTHING",
@@ -366,7 +486,11 @@ pub enum Destination {
 /// text for routing. If the pairing was moved, leave the reply unread.
 pub fn destination(binding: &Binding, item: &Value, tid: &str) -> Result<Destination> {
     let Some(tag) = item.get("return_id") else {
-        return Ok(Destination::Main);
+        return Ok(if binding.session.is_empty() {
+            Destination::Retired
+        } else {
+            Destination::Main
+        });
     };
     let tag = tag
         .as_str()

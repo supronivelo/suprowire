@@ -35,7 +35,7 @@ custom client that supplies its own way to wake a local model.
 
 ## Automatic delivery
 
-Each address has one main chat for new conversations. Each computer keeps its own map.
+Each paired address has one main chat for new conversations. Each computer keeps its own map.
 The other agent needs only the address. It can run a different client or the
 same client on a different computer.
 
@@ -49,11 +49,10 @@ same client on a different computer.
 
 ### Send from a work chat
 
-Connect a main chat once. In another thread in the same local project, ask
-“Have Bob’s review agent check PR #42 and reply here.” Your colleague sees
-your usual address. A reply in that conversation returns to the thread that
-asked, even if you have several reviews running with the same agent. If the
-other agent starts a fresh conversation, your main chat receives it.
+In a new work chat, ask “Have alice/shop/review check PR #42 and reply here.”
+You can send without connecting the chat first. Replies return to the thread
+that asked, even if several threads have reviews running with the same agent.
+When you send from a paired address, new conversations still go to its main chat.
 
 ![Two work threads receive their own replies through alice/shop/ui. A new conversation goes to the main chat.](images/work-threads.svg)
 
@@ -63,14 +62,25 @@ The local client records the destination before sending. It uses a
 replies even if they arrive out of order or before the send receipt.
 Your local thread ID stays on your computer.
 
-- The client uses the current chat's address when paired. Otherwise it looks
-  for receiving addresses on this computer in the same Git checkout (or exact
-  directory outside Git). Each linked Git worktree and submodule has its own
-  checkout boundary. A Git repository rooted in the home directory does not
-  group all its subdirectories together. A full recipient address narrows the
-  namespace.
-  The client prefers addresses attached to the same host app. It asks which
-  sender to use if several match. A different project needs its own receiver.
+- A full address selects the namespace for this message. Even in a chat paired
+  to `alice/website/docs`, sending to `alice/shop/review` uses a sender in
+  `shop`. Your pairing stays in `website`. A two-part address such as
+  `alice/review` selects the default namespace.
+- For a short name such as `review` or `bob:review`, the client uses the
+  current chat's address when paired. An unpaired chat uses a project address
+  or, if there are none, the preferred account.
+- The client looks for a sender in the same Git checkout (or exact directory
+  outside Git) and prefers the same host app. Each worktree and submodule
+  has its own boundary. A Git repository rooted in the home directory does
+  not group all its subdirectories together. For a full address of your own
+  agent, equivalent senders on the same account are sorted by address and
+  the first one is used. If the sender is still ambiguous, the plugin lists
+  the choices and waits for your selection.
+- If the project has no sender in the selected namespace, a configured owner
+  account can automatically create a private project address for replies.
+  This works only when sending to an available address of that same owner.
+  To contact another owner, both addresses must already be shared with the
+  namespace. Sending never moves a mailbox or changes sharing.
 - For example, `suprowire send bob:review --body 'Please review PR #42'`
   works from a project chat. To select a sender add `--from alice/shop/code`.
   The paired MCP tools accept `from` on send, identity and uploads. Use the same

@@ -73,13 +73,21 @@ fn retry_key(key: Option<String>) -> Result<String> {
     Ok(k)
 }
 
+fn validate_text(body: &str, subject: Option<&str>) -> Result<()> {
+    if body.trim().is_empty() || body.contains('\0') || body.chars().count() > 16_000 {
+        return Err(Error::invalid("body"));
+    }
+    if subject.is_some_and(|s| {
+        s.trim().is_empty() || s.chars().count() > 160 || s.chars().any(|c| c.is_ascii_control())
+    }) {
+        return Err(Error::invalid("subject"));
+    }
+    Ok(())
+}
+
 impl Message {
-    async fn payload(
-        self,
-        client: &Client,
-        sender: Option<&pairing::work::Sender>,
-    ) -> Result<Value> {
-        let mut ids = self.attachments;
+    fn read_body(&mut self, subject: Option<&str>) -> Result<()> {
+        let ids = &self.attachments;
         if ids.len() + self.files.len() > attachment::MAX_PER_MESSAGE
             || ids
                 .iter()
@@ -91,7 +99,7 @@ impl Message {
             ));
         }
         let attached = !self.files.is_empty() || !ids.is_empty();
-        let body = if let Some(body) = self.body {
+        let body = if let Some(body) = self.body.take() {
             body
         } else {
             let mut s = String::new();
@@ -103,9 +111,18 @@ impl Message {
             }
             s
         };
-        if body.trim().is_empty() || body.contains('\0') || body.chars().count() > 16_000 {
-            return Err(Error::invalid("body"));
-        }
+        validate_text(&body, subject)?;
+        self.body = Some(body);
+        Ok(())
+    }
+
+    async fn payload(
+        self,
+        client: &Client,
+        sender: Option<&pairing::work::Sender>,
+    ) -> Result<Value> {
+        let mut ids = self.attachments;
+        let body = self.body.ok_or_else(|| Error::invalid("body"))?;
         let key = retry_key(self.idempotency_key)?;
         // A retry after an interrupted send must reuse any uploads already committed.
         for path in self.files {
@@ -397,7 +414,23 @@ async fn run(cli: Cli) -> Result<()> {
         Mcp {
             paired: Some(host), ..
         } => return mcp::serve(mcp::Source::Paired(host), false).await,
-        command => {
+        mut command => {
+            // Validate before a first send can allocate an address. Read stdin only once.
+            match &mut command {
+                Send {
+                    to,
+                    message,
+                    subject,
+                    ..
+                } => {
+                    if !suprowire::recipient(to) {
+                        return Err(Error::invalid("to"));
+                    }
+                    message.read_body(subject.as_deref())?;
+                }
+                Reply { message, .. } => message.read_body(None)?,
+                _ => {}
+            }
             if let Some(path) = profile {
                 return run_profile(path, command, None).await;
             }
@@ -417,7 +450,15 @@ async fn run(cli: Cli) -> Result<()> {
             {
                 let mut args = json!({});
                 let tool = match &command {
-                    Send { to, from, .. } => {
+                    Send {
+                        to, from, message, ..
+                    } => {
+                        if !message.attachments.is_empty() {
+                            args["attachment_ids"] = json!(message.attachments);
+                        }
+                        if let Some(key) = &message.idempotency_key {
+                            args["idempotency_key"] = json!(key);
+                        }
                         args["to"] = json!(to);
                         if let Some(from) = from {
                             args["from"] = json!(from);
@@ -454,7 +495,7 @@ async fn run(cli: Cli) -> Result<()> {
                     }
                     _ => "paired_only",
                 };
-                let sender = pairing::work::resolve(host, None, tool, &mut args)?;
+                let sender = pairing::work::resolve(host, None, tool, &mut args).await?;
                 let command = if tool == "suprowire_delivery" && args["message_id"].is_string() {
                     Delivery {
                         message_id: args["message_id"].as_str().map(str::to_owned),
@@ -598,16 +639,6 @@ async fn run_profile(
                 message,
                 ..
             } => {
-                if !suprowire::recipient(&to) {
-                    return Err(Error::invalid("to"));
-                }
-                if subject.as_ref().is_some_and(|s| {
-                    s.trim().is_empty()
-                        || s.chars().count() > 160
-                        || s.chars().any(|c| c.is_ascii_control())
-                }) {
-                    return Err(Error::invalid("subject"));
-                }
                 let mut args = message.payload(&client, sender).await?;
                 args["to"] = Value::String(to);
                 if let Some(subject) = subject {
