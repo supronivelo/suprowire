@@ -674,16 +674,16 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
   padding: clamp(18px, 2.1vw, 32px); box-shadow: 0 16px 48px #020f2b40;
 }
 .mail-example figcaption { font-size: 16px; font-weight: 570; text-align: center; text-wrap: balance }
-.mail-switch { display: none; background: #182b47; border-radius: 12px; padding: 4px; margin-block: 16px 24px }
-.mail-switch label { flex: 1; position: relative }
-.mail-switch input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer }
-.mail-switch label span {
+.view-switch { display: none; background: #182b47; border-radius: 12px; padding: 4px; margin-block: 16px 24px }
+.view-switch label { flex: 1; position: relative }
+.view-switch input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer }
+.view-switch label span {
   display: flex; justify-content: center; align-items: center; gap: 8px; min-height: 44px;
   font-size: 15px; font-weight: 570; color: #c6d6ef; border-radius: 8px;
 }
-.mail-switch label:hover span { color: white }
-.mail-switch input:checked + span { background: white; color: var(--ink) }
-.mail-switch input:focus-visible + span { outline: 3px solid #69efc8; outline-offset: 2px }
+.view-switch label:hover span { color: white }
+.view-switch input:checked + span { background: white; color: var(--ink) }
+.view-switch input:focus-visible + span { outline: 3px solid #69efc8; outline-offset: 2px }
 .mail-route { display: flex; align-items: center; gap: 9px; font: 14px var(--mono); color: #d6e1f4; overflow-wrap: anywhere }
 .mail-route span { color: #87a9f6; font-size: 20px; margin-inline: 5px }
 .mail-content { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: 18px; border-top: 1px solid #293c58; padding-top: 18px }
@@ -694,7 +694,7 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
 .server-view { color: #69efc8 }
 /* Stack both labelled views if the browser cannot switch between them. */
 @supports selector(:has(*)) {
-  .mail-switch { display: flex }
+  .view-switch { display: flex }
   .mail-content strong { display: none }
   .mail-content > div { grid-area: 1 / 1; min-width: 0 }
   .chat-view { visibility: hidden }
@@ -703,18 +703,18 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
 }
 @media (max-width: 550px) {
   .encryption-link, .encryption-label { font-size: 14px }
-  .mail-switch label span { font-size: 14px; gap: 5px }
+  .view-switch label span { font-size: 14px; gap: 5px }
   .mail-route { gap: 6px; font-size: 12px }
   .mail-route img { width: 21px; height: 21px }
   .mail-route span { margin: 0 }
   .mail-content code { font-size: 13px }
 }
 @media (max-width: 380px) {
-  .mail-route img, .mail-switch .icon { display: none }
+  .mail-route img, .view-switch .icon { display: none }
 }
 @media (forced-colors: active) {
-  .mail-switch input:checked + span { outline: 2px solid Highlight; outline-offset: -3px }
-  .mail-switch input:focus-visible + span { outline: 3px dashed Highlight }
+  .view-switch input:checked + span { outline: 2px solid Highlight; outline-offset: -3px }
+  .view-switch input:focus-visible + span { outline: 3px dashed Highlight }
 }
 
 /* SuproWire Cloud */
@@ -809,8 +809,41 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
 #join .example { background: #e6faf5 }
 #join .example button { color: #06674f }
 
+/* Omarchy plugin */
+#omarchy {
+  background: radial-gradient(ellipse at 75% 55%, #d7e5ff, transparent 55%), #f6f9ff;
+  border-block: 1px solid var(--line);
+}
+#omarchy .split { max-width: 1030px; padding-block: clamp(44px, 5vw, 72px) }
+@media (min-width: 961px) {
+  #omarchy .split { grid-template-columns: minmax(0, 1fr) minmax(350px, 41%); gap: 7% }
+}
+#omarchy-title { text-wrap: balance }
+.plugin-info p { margin-top: 16px; max-width: 49ch; font-size: 18px; line-height: 1.6; color: var(--text); text-wrap: pretty }
+.plugin-info .buttons { gap: 12px 24px }
+.plugin-info .text-link { margin: 0; min-height: 44px }
+.plugin-info small { display: block; margin-top: 14px; color: var(--text); font-size: 14px; text-wrap: pretty }
+.plugin-preview { width: min(100%, 414px); justify-self: center }
+.plugin-preview .view-switch { background: #dfe8fb; margin: 0 0 18px }
+.plugin-preview .view-switch span { color: #33486b }
+.plugin-preview .view-switch label:hover span { color: #154ee7 }
+.plugin-preview input:checked + span { box-shadow: 0 1px 5px #20437224 }
+.plugin-preview input:focus-visible + span { outline-color: var(--blue) }
+.plugin-shots { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); align-items: center }
+.plugin-shots a { display: block; cursor: zoom-in; border-radius: 14px; box-shadow: 0 16px 34px -10px #0f244652 }
+.plugin-shots img { display: block; width: 100%; height: auto; border-radius: inherit }
+.plugin-preview figcaption { margin-top: 18px; text-align: center; font-size: 13px; color: var(--text); text-wrap: balance }
+@supports selector(:has(*)) {
+  .plugin-shots a { grid-area: 1 / 1 }
+  .plugin-preview:has([value="agents"]:checked) .plugin-shots a:last-child,
+  .plugin-preview:has([value="send"]:checked) .plugin-shots a:first-child { visibility: hidden }
+}
+@media (max-width: 760px) {
+  .plugin-info p { font-size: 16px }
+}
+
 /* FAQ and footer */
-#faq { max-width: 900px; padding-block: clamp(46px, 6vw, 84px); border-top: 1px solid var(--line) }
+#faq { max-width: 900px; padding-block: clamp(46px, 6vw, 84px) }
 #faq h2 { margin-bottom: 30px }
 .questions { border-bottom: 1px solid var(--line) }
 details { border-top: 1px solid var(--line) }

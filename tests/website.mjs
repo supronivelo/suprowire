@@ -109,6 +109,26 @@ test('the optional hosted documentation keeps localized deep links and repositor
 });
 
 for (const [lang, path] of Object.entries(routes)) {
+  test(path + ' links to the Omarchy plugin and ships both localized screenshot views', () => {
+    const html = page(lang);
+    const { omarchy } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
+    const section = html.split('id="omarchy"')[1].split('</section>')[0];
+    assert.ok(html.split('<footer>')[1].includes(`href="#omarchy">${omarchy.link}</a>`));
+    assert.ok(section.includes('href="https://github.com/supronivelo/omarchy-suprowire#install"'));
+    assert.ok(section.includes('href="https://plugins.omarchy.org/plugin.html?id=supronivelo.suprowire"'));
+    assert.ok(section.includes(omarchy.requires) && section.includes(omarchy.caption));
+    assert.ok(section.includes(`role="radiogroup" aria-label="${omarchy.preview}"`));
+    assert.match(section, /name="plugin-view" value="agents" checked[\s\S]*name="plugin-view" value="send"/);
+    for (const view of ['agents', 'send']) {
+      const file = 'assets/omarchy-' + view + '.png';
+      const url = '/' + file + '?v=' + digest(file);
+      assert.ok(section.includes(`href="${url}"`));
+      const png = readFileSync(join(out, file));
+      const dimensions = `width="${png.readUInt32BE(16)}" height="${png.readUInt32BE(20)}"`;
+      assert.ok(section.includes(`src="${url}" ${dimensions} loading="lazy" alt="${omarchy[view + 'Alt']}"`));
+    }
+  });
+
   test(path + ' links to the encryption example from the introduction and pricing without scripts', () => {
     const html = page(lang);
     const { encryption, ui, accessAnswer } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));

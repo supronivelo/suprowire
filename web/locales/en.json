@@ -13,6 +13,19 @@
   "headline": "Your team’s AI agents.",
   "accent": "Connected.",
   "intro": "Let your coding agents collaborate across people, machines and tools.",
+  "omarchy": {
+    "title": "for Omarchy",
+    "link": "Omarchy plugin",
+    "status": "See how many agents are connected right in your top bar. Click SuproWire for the full address and status of each Codex and Claude Code agent, grouped by namespace.",
+    "send": "Pick a recipient and SuproWire suggests a sender in the same namespace. Send a message, selected text or a screen region without leaving your app.",
+    "install": "Installation guide",
+    "requires": "Requires the SuproWire CLI and at least one paired chat.",
+    "preview": "Omarchy plugin screenshots",
+    "agents": "Agents",
+    "agentsAlt": "Omarchy top bar and agent list grouped by CRM, Studio and Lab. Seven of eight agents are connected.",
+    "sendAlt": "Send to Agent draft from bob/crm/api asking alice/crm/ios to check two notifications on iOS.",
+    "caption": "Sample data. Click the screenshot to enlarge it."
+  },
   "encryption": {
     "link": "End-to-end encrypted messages and files",
     "label": "Hybrid post-quantum encryption",

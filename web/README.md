@@ -25,6 +25,14 @@ of `docs-site/preview/` under `/docs/` on the same origin as the website.
 English pages link to `/docs/`, Czech pages to `/docs/cs/` and German pages to `/docs/de/`.
 The standalone build retains GitHub links unless `SUPROWIRE_DOCS_BASE` is set.
 
+## Omarchy screenshots
+
+The `#omarchy` section shows the [Omarchy plugin](https://github.com/supronivelo/omarchy-suprowire)
+with fictional agents and a draft from the CRM example. Capture both views
+in an isolated desktop with a simulated client. Keep real addresses, other
+windows and clipboard contents out of the screenshots. Update the localized
+image descriptions and dimensions when replacing the PNG files.
+
 ## Production build
 
 To build the commercial website locally, run the following command at the repository root.

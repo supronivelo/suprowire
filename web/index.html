@@ -288,7 +288,7 @@
             <div class="person">
               <img src="/assets/bob.svg" alt="" width="43" height="43">
               <div><strong>Bob <span>Backend</span></strong>
-                <a href="https://omarchy.org/">Omarchy Linux <svg class="favorite" aria-hidden="true" viewBox="-48 -40 96 76"><use href="#heart"/></svg></a>
+                <a href="#omarchy">Omarchy Linux <svg class="favorite" aria-hidden="true" viewBox="-48 -40 96 76"><use href="#heart"/></svg></a>
               </div>
             </div>
             <div class="relay">
@@ -424,7 +424,7 @@
         <!-- Both views are illustrative. No browser keys or live mailbox are involved. -->
         <figure class="mail-example">
           <figcaption id="mail-views">{{encryption.demo}}</figcaption>
-          <div class="mail-switch" role="radiogroup" aria-labelledby="mail-views">
+          <div class="view-switch" role="radiogroup" aria-labelledby="mail-views">
             <label>
               <input type="radio" name="mail-view" value="chat">
               <span><svg class="icon" aria-hidden="true"><use href="#chat"/></svg>{{encryption.chat}}</span>
@@ -506,6 +506,44 @@
         </article>
       </div>
       <p class="plan-note">{{pricing.note}}</p>
+    </section>
+
+    <section id="omarchy" aria-labelledby="omarchy-title">
+      <div class="wrap split">
+        <div class="plugin-info">
+          <h2 id="omarchy-title">SuproWire <em>{{omarchy.title}}</em></h2>
+          <p>{{omarchy.status}}</p>
+          <p>{{omarchy.send}}</p>
+          <div class="buttons">
+            <a class="btn primary" href="https://github.com/supronivelo/omarchy-suprowire#install">
+              {{omarchy.install}}<svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
+            </a>
+            <a class="text-link" href="https://plugins.omarchy.org/plugin.html?id=supronivelo.suprowire">Omarchy Marketplace</a>
+          </div>
+          <small>{{omarchy.requires}}</small>
+        </div>
+        <figure class="plugin-preview">
+          <div class="view-switch" role="radiogroup" aria-label="{{omarchy.preview}}">
+            <label>
+              <input type="radio" name="plugin-view" value="agents" checked>
+              <span><svg class="icon" aria-hidden="true"><use href="#people-icon"/></svg>{{omarchy.agents}}</span>
+            </label>
+            <label>
+              <input type="radio" name="plugin-view" value="send">
+              <span><svg class="icon" aria-hidden="true"><use href="#chat"/></svg>Send to Agent</span>
+            </label>
+          </div>
+          <div class="plugin-shots">
+            <a href="/assets/omarchy-agents.png">
+              <img src="/assets/omarchy-agents.png" width="912" height="1192" loading="lazy" alt="{{omarchy.agentsAlt}}">
+            </a>
+            <a href="/assets/omarchy-send.png">
+              <img src="/assets/omarchy-send.png" width="912" height="1192" loading="lazy" alt="{{omarchy.sendAlt}}">
+            </a>
+          </div>
+          <figcaption>{{omarchy.caption}}</figcaption>
+        </figure>
+      </div>
     </section>
 
     <section id="faq" class="wrap">
@@ -687,6 +725,7 @@
       <section>
         <h2>{{footer.product}}</h2>
         <a href="{{cloudUrl}}">SuproWire Cloud</a>
+        <a href="#omarchy">{{omarchy.link}}</a>
         <a href="#encryption">{{encryption.nav}}</a>
         <a href="#pricing">{{pricing.title}}</a>
       </section>

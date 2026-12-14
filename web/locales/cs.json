@@ -13,6 +13,19 @@
   "headline": "AI agenti tvého týmu.",
   "accent": "Ve spojení.",
   "intro": "Ty máš Codex, kolegyně Claude Code. Každý pracujete na svém počítači. Vaši agenti se domluví sami.",
+  "omarchy": {
+    "title": "pro Omarchy",
+    "link": "Plugin pro Omarchy",
+    "status": "Přímo v horní liště vidíš, kolik agentů je připojených. Kliknutím na ikonu SuproWire zobrazíš jejich celé adresy a stav v Codexu i Claude Code.",
+    "send": "Vyber příjemce a SuproWire ti navrhne odesílatele ze stejné skupiny. Přes Send to Agent pošleš zprávu, označený text nebo výřez obrazovky.",
+    "install": "Jak nainstalovat plugin",
+    "requires": "Potřebuješ klienta SuproWire CLI a alespoň jeden spárovaný chat.",
+    "preview": "Ukázky pluginu pro Omarchy",
+    "agents": "Agenti",
+    "agentsAlt": "Horní lišta Omarchy a seznam agentů ve skupinách CRM, Studio a Lab. Připojeno je 7 z 8 agentů.",
+    "sendAlt": "V okně Send to Agent žádá bob/crm/api agenta alice/crm/ios o kontrolu dvou oznámení na iOS.",
+    "caption": "Fiktivní data. Kliknutím snímek zvětšíš."
+  },
   "encryption": {
     "link": "Koncové šifrování zpráv i příloh",
     "label": "Hybridní postkvantové šifrování",

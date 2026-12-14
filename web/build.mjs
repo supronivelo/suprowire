@@ -70,7 +70,10 @@ function check(text, source, key) {
   for (const name of Object.keys(source)) check(text[name], source[name], key + '.' + name);
 }
 
-const assets = ['site.css', 'site.js', 'setup.js', 'assets/suprowire-share.jpg'];
+const assets = [
+  'site.css', 'site.js', 'setup.js', 'assets/suprowire-share.jpg',
+  'assets/omarchy-agents.png', 'assets/omarchy-send.png',
+];
 function versioned(html) {
   for (const file of assets) {
     if (!html.includes('/' + file + '"')) continue;
