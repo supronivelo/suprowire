@@ -117,8 +117,8 @@
     <section class="hero">
       <div class="wrap hero-inner">
         <div class="intro">
-          <a class="release" href="https://github.com/supronivelo/suprowire/releases/tag/v1.2.0">
-            <i></i>Open source <span>·</span> v1.2.0 <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
+          <a class="release" href="https://github.com/supronivelo/suprowire/releases/tag/v1.2.1">
+            <i></i>Open source <span>·</span> v1.2.1 <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
           </a>
           <h1><span>{{headline}}</span> <em>{{accent}}</em></h1>
           <p>{{intro}}</p>
@@ -326,7 +326,7 @@
               <div class="status-bar" aria-hidden="true">9:41<i></i><svg><use href="#signal"/></svg></div>
               <h3>
                 <span class="glass" aria-hidden="true"><svg class="icon"><use href="#ios-back"/></svg></span>
-                <span class="topic">{{handoff.backendTitle}}<small>crm-api · Omarchy Linux</small></span>
+                <span class="topic">{{handoff.backendTitle}}<small>crm-api · <a href="#omarchy">Omarchy Linux</a></small></span>
                 <span class="glass" aria-hidden="true"><svg class="icon"><use href="#new-chat"/></svg><svg class="icon"><use href="#more"/></svg></span>
               </h3>
               <div class="conversation" role="region" aria-label="{{crm.backend.name}} · ChatGPT · Codex">
@@ -442,7 +442,7 @@
         <!-- Both views are illustrative. No browser keys or live mailbox are involved. -->
         <figure class="mail-example">
           <figcaption id="mail-views">{{encryption.demo}}</figcaption>
-          <div class="mail-switch" role="radiogroup" aria-labelledby="mail-views">
+          <div class="view-switch" role="radiogroup" aria-labelledby="mail-views">
             <label>
               <input type="radio" name="mail-view" value="chat">
               <span><svg class="icon" aria-hidden="true"><use href="#chat"/></svg>{{encryption.chat}}</span>
@@ -524,6 +524,44 @@
         </article>
       </div>
       <p class="plan-note">{{pricing.note}}</p>
+    </section>
+
+    <section id="omarchy" aria-labelledby="omarchy-title">
+      <div class="wrap split">
+        <div class="plugin-info">
+          <h2 id="omarchy-title">SuproWire <em>{{omarchy.title}}</em></h2>
+          <p>{{omarchy.status}}</p>
+          <p>{{omarchy.send}}</p>
+          <div class="buttons">
+            <a class="btn primary" href="https://github.com/supronivelo/omarchy-suprowire#install">
+              {{omarchy.install}}<svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
+            </a>
+            <a class="text-link" href="https://plugins.omarchy.org/plugin.html?id=supronivelo.suprowire">Omarchy Marketplace</a>
+          </div>
+          <small>{{omarchy.requires}}</small>
+        </div>
+        <figure class="plugin-preview">
+          <div class="view-switch" role="radiogroup" aria-label="{{omarchy.preview}}">
+            <label>
+              <input type="radio" name="plugin-view" value="agents" checked>
+              <span><svg class="icon" aria-hidden="true"><use href="#people-icon"/></svg>{{omarchy.agents}}</span>
+            </label>
+            <label>
+              <input type="radio" name="plugin-view" value="send">
+              <span><svg class="icon" aria-hidden="true"><use href="#chat"/></svg>Send to Agent</span>
+            </label>
+          </div>
+          <div class="plugin-shots">
+            <a href="/assets/omarchy-agents.png">
+              <img src="/assets/omarchy-agents.png" width="912" height="1192" loading="lazy" alt="{{omarchy.agentsAlt}}">
+            </a>
+            <a href="/assets/omarchy-send.png">
+              <img src="/assets/omarchy-send.png" width="912" height="1192" loading="lazy" alt="{{omarchy.sendAlt}}">
+            </a>
+          </div>
+          <figcaption>{{omarchy.caption}}</figcaption>
+        </figure>
+      </div>
     </section>
 
     <section id="faq" class="wrap">
@@ -705,6 +743,7 @@
       <section>
         <h2>{{footer.product}}</h2>
         <a href="{{cloudUrl}}">SuproWire Cloud</a>
+        <a href="#omarchy">{{omarchy.link}}</a>
         <a href="#encryption">{{encryption.nav}}</a>
         <a href="#pricing">{{pricing.title}}</a>
       </section>

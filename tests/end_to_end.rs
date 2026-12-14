@@ -34,7 +34,21 @@ fn command(bin: &str, root: &Path) -> Command {
         .env_remove("AGENT_RELAY_DB")
         .env_remove("SUPROWIRE_UPLOAD_ROOT")
         .env_remove("SUPROWIRE_DOWNLOAD_ROOT")
+        .env_remove("CODEX_THREAD_ID")
+        .env_remove("CLAUDE_CODE_SESSION_ID")
+        .env_remove("CLAUDE_CODE_ENTRYPOINT")
+        .env_remove("CLAUDE_PLUGIN_ROOT")
+        .env_remove("SUPROWIRE_CLAUDE_RECEIPTS")
+        // Only tests that create stubs can find a plugin manager or systemctl.
+        .env("PATH", root.join("test-bin"))
+        // Join and recovery can install a service. Inherited XDG and client
+        // directories override HOME even when every plugin manager is a stub.
+        .env("HOME", root)
+        .env("XDG_CONFIG_HOME", root.join(".config"))
+        .env("XDG_DATA_HOME", root.join("data"))
         .env("XDG_STATE_HOME", root.join("xdg"))
+        .env("CODEX_HOME", root.join(".codex"))
+        .env("CLAUDE_CONFIG_DIR", root.join(".claude"))
         .env("SUPROWIRE_STATE_DIR", root.join("state"))
         .kill_on_drop(true)
         .stdin(Stdio::piped())
@@ -413,6 +427,222 @@ impl Mcp {
             "{}",
             String::from_utf8_lossy(&out.stderr)
         );
+    }
+}
+
+#[cfg(target_os = "linux")]
+mod live_mcp {
+    use super::*;
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+    // Install a new inode on the same filesystem, exactly as the updater does.
+    // Both copies of the CLI stay under our temporary home.
+    fn replace(root: &Path) -> std::path::PathBuf {
+        let bin = root.join(".local/bin/suprowire");
+        fs::create_dir_all(bin.parent().unwrap()).unwrap();
+        let next = bin.with_extension("new");
+        fs::copy(CLI, &next).unwrap();
+        fs::set_permissions(&next, fs::Permissions::from_mode(0o700)).unwrap();
+        fs::rename(next, &bin).unwrap();
+        bin
+    }
+
+    fn image(mcp: &Mcp) -> u64 {
+        let pid = mcp.child.id().unwrap();
+        fs::metadata(format!("/proc/{pid}/exe")).unwrap().ino()
+    }
+
+    #[tokio::test]
+    async fn second_install_during_exec_preserves_the_open_session() {
+        let home = tempdir().unwrap();
+        let root = home.path();
+        let bin = replace(root);
+        let mut mcp =
+            Mcp::new(command(bin.to_str().unwrap(), root).args(["mcp", "--paired", "codex"]));
+        mcp.call("initialize", json!({})).await;
+        // Simulate the installed path being replaced after exec has selected
+        // an image but before that image has opened the path at startup.
+        fs::hard_link(&bin, root.join("starting")).unwrap();
+        let next = root.join("latest");
+        fs::copy(CLI, &next).unwrap();
+        fs::set_permissions(&next, fs::Permissions::from_mode(0o700)).unwrap();
+        let shim = root.join("first-update");
+        fs::write(
+            &shim,
+            r#"#!/bin/bash
+set -e
+/bin/mv "$HOME/latest" "$0"
+exec -a "$0" "$HOME/starting" "$@"
+"#,
+        )
+        .unwrap();
+        fs::set_permissions(&shim, fs::Permissions::from_mode(0o700)).unwrap();
+        fs::rename(shim, &bin).unwrap();
+        assert!(mcp.call("tools/list", json!({})).await["result"]["tools"].is_array());
+        assert!(!next.exists());
+        assert_eq!(image(&mcp), bin.metadata().unwrap().ino());
+        mcp.close().await;
+    }
+
+    #[tokio::test]
+    async fn idle_server_only_follows_private_regular_files() {
+        let home = tempdir().unwrap();
+        let root = home.path();
+        let bin = replace(root);
+        let mut mcp =
+            Mcp::new(command(bin.to_str().unwrap(), root).args(["mcp", "--paired", "codex"]));
+        mcp.call("initialize", json!({})).await;
+        let old = image(&mcp);
+        let next = bin.with_extension("next");
+        fs::copy(CLI, &next).unwrap();
+        fs::set_permissions(&next, fs::Permissions::from_mode(0o700)).unwrap();
+        let link = bin.with_extension("link");
+        std::os::unix::fs::symlink(&next, &link).unwrap();
+        fs::rename(link, &bin).unwrap();
+        mcp.call("ping", json!({})).await;
+        assert_eq!(image(&mcp), old);
+        fs::set_permissions(&next, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::rename(next, &bin).unwrap();
+        mcp.call("ping", json!({})).await;
+        assert_eq!(image(&mcp), old);
+        fs::set_permissions(&bin, fs::Permissions::from_mode(0o700)).unwrap();
+        // No incoming request to wake up the server.
+        timeout(Duration::from_secs(25), async {
+            while image(&mcp) == old {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(image(&mcp), bin.metadata().unwrap().ino());
+        assert!(mcp.call("tools/list", json!({})).await["result"]["tools"].is_array());
+        mcp.close().await;
+    }
+
+    #[tokio::test]
+    async fn paired_hosts_reload_before_the_next_request_and_keep_their_readers() {
+        let lab = Lab::new().await;
+        let root = lab.root.path();
+        for (host, profile) in [("codex", "code"), ("claude", "review")] {
+            let id = Uuid::new_v4().to_string();
+            let chat = |args: &[&str]| session_cmd(root, host, &id, args);
+            value(&mut chat(&["connect", "--profile", profile])).await;
+            let bin = replace(root);
+            let mut cmd = command(bin.to_str().unwrap(), root);
+            if host == "claude" {
+                cmd.env("CLAUDE_CODE_SESSION_ID", &id);
+            }
+            let mut mcp = Mcp::new(cmd.args(["mcp", "--paired", host]));
+            let caps = json!({"extensions":{"io.modelcontextprotocol/ui":{}}});
+            mcp.call("initialize", json!({"capabilities":caps})).await;
+            let meta = json!({"threadId": id});
+            let list = mcp.call("resources/list", json!({})).await;
+            let uri = &list["result"]["resources"][0]["uri"];
+            let view = mcp
+                .call("resources/read", json!({"uri":uri,"_meta":meta}))
+                .await;
+            assert!(view["result"]["contents"].is_array());
+            let old = image(&mcp);
+            let guard = suprowire::files::receiver_file(&root.join("state/update.lock")).unwrap();
+            guard.lock().unwrap();
+            replace(root);
+            assert_eq!(mcp.call("ping", json!({})).await["result"], json!({}));
+            assert_eq!(image(&mcp), old);
+            drop(guard);
+            // Both frames can arrive in one read. No second initialize or
+            // duplicate response may appear on the existing connection.
+            mcp.child
+                .stdin
+                .as_mut()
+                .unwrap()
+                .write_all(
+                    concat!(
+                        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"resources/list\"}\n",
+                        "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}\n"
+                    )
+                    .as_bytes(),
+                )
+                .await
+                .unwrap();
+            let first = mcp.next().await;
+            assert_eq!(first["id"], 1);
+            assert_eq!(first["result"]["resources"][0]["uri"], *uri);
+            assert_eq!(mcp.next().await["id"], 2);
+            assert_ne!(image(&mcp), old);
+            assert_eq!(image(&mcp), bin.metadata().unwrap().ino());
+            assert_eq!(
+                value(&mut chat(&["previews"])).await["compact_notices"],
+                true
+            );
+            let identity = mcp
+                .call(
+                    "tools/call",
+                    json!({"name":"suprowire_identity","_meta":meta}),
+                )
+                .await;
+            assert_eq!(
+                identity["result"]["structuredContent"]["agent"],
+                format!("alice/team/{profile}")
+            );
+            mcp.close().await;
+            assert_eq!(
+                value(&mut chat(&["previews"])).await["compact_notices"],
+                false
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn pending_tool_finishes_once_before_replacing_the_process() {
+        use tokio::{io::AsyncReadExt, net::TcpListener};
+        let mut lab = Lab::new().await;
+        let root = lab.root.path();
+        let id = Uuid::new_v4().to_string();
+        value(&mut session_cmd(
+            root,
+            "codex",
+            &id,
+            &["connect", "--profile", "code"],
+        ))
+        .await;
+        lab._server.kill().await.unwrap();
+        let server = TcpListener::bind(lab.url.strip_prefix("http://").unwrap())
+            .await
+            .unwrap();
+        let bin = replace(root);
+        let mut mcp = Mcp::new(
+            command(bin.to_str().unwrap(), root)
+                .env("CODEX_THREAD_ID", &id)
+                .args(["mcp", "--paired", "codex"]),
+        );
+        mcp.call("initialize", json!({})).await;
+        let old = image(&mcp);
+        mcp.write(json!({"jsonrpc":"2.0","id":"busy","method":"tools/call",
+            "params":{"name":"suprowire_identity"}}))
+            .await;
+        let (mut socket, _) = timeout(WAIT, server.accept()).await.unwrap().unwrap();
+        let mut buf = [0; 4096];
+        assert!(timeout(WAIT, socket.read(&mut buf)).await.unwrap().unwrap() > 0);
+        replace(root);
+        assert_eq!(mcp.call("ping", json!({})).await["result"], json!({}));
+        assert_eq!(image(&mcp), old);
+        socket
+            .write_all(
+                b"HTTP/1.1 403 Forbidden\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}",
+            )
+            .await
+            .unwrap();
+        let response = mcp.next().await;
+        assert_eq!(response["id"], "busy");
+        assert_eq!(response["result"]["isError"], true);
+        assert!(mcp.call("tools/list", json!({})).await["result"]["tools"].is_array());
+        assert_eq!(image(&mcp), bin.metadata().unwrap().ino());
+        assert!(
+            timeout(Duration::from_millis(100), server.accept())
+                .await
+                .is_err()
+        );
+        mcp.close().await;
     }
 }
 
@@ -1295,17 +1525,12 @@ async fn binary_http_rejects_spoofed_metadata_and_oversize_bodies() {
 
 fn session_cmd(root: &Path, host: &str, session: &str, args: &[&str]) -> Command {
     let mut cmd = command(CLI, root);
-    cmd.env_remove("CODEX_THREAD_ID")
-        .env_remove("CLAUDE_CODE_SESSION_ID")
-        .env(
-            if host == "codex" {
-                "CODEX_THREAD_ID"
-            } else {
-                "CLAUDE_CODE_SESSION_ID"
-            },
-            session,
-        )
-        .args(args);
+    let variable = if host == "codex" {
+        "CODEX_THREAD_ID"
+    } else {
+        "CLAUDE_CODE_SESSION_ID"
+    };
+    cmd.env(variable, session).args(args);
     cmd
 }
 
@@ -3246,13 +3471,17 @@ async fn same_checkout_on_two_devices_gets_different_default_addresses() {
 // The test runner never uses a real plugin manager or a user's login service.
 // Check the native commands and the actual on-disk catalogs they receive.
 #[cfg(target_os = "linux")]
-fn plugin_managers(root: &Path) -> std::path::PathBuf {
+fn install_plugin_stubs(root: &Path) {
     use std::os::unix::fs::PermissionsExt;
     let bin = root.join("test-bin");
     fs::create_dir(&bin).unwrap();
     let script = r#"#!/bin/sh
 set -eu
 host=${0##*/}
+# Fail at the first plugin command, before the installer writes the user unit.
+test "$HOME/test-bin/$host" = "$0"
+config=${XDG_CONFIG_HOME:-"$HOME/.config"}
+case "$config" in "$HOME"/*) ;; *) exit 1 ;; esac
 printf '%s %s\n' "$host" "$*" >> "$HOME/commands"
 if [ "$1" = app-server ]; then
     read -r line
@@ -3264,7 +3493,8 @@ if [ "$1" = app-server ]; then
     exit 0
 fi
 case "$host:$*" in
-    "systemctl:--user daemon-reload"|"systemctl:--user enable suprowire.service"|"systemctl:--user restart suprowire.service") ;;
+    "systemctl:--user daemon-reload"|"systemctl:--user enable suprowire.service"|"systemctl:--user restart suprowire.service")
+        test -f "$config/systemd/user/suprowire.service" ;;
     "claude:plugin marketplace add "* ) test -f "$4/.claude-plugin/marketplace.json" ;;
     "codex:plugin marketplace add "* ) test -f "$4/.agents/plugins/marketplace.json" ;;
     "codex:plugin add suprowire@supro-nivelo"|"claude:plugin install suprowire@supro-nivelo"|"claude:plugin update suprowire@supro-nivelo --scope user") ;;
@@ -3276,7 +3506,29 @@ esac
         fs::write(&path, script).unwrap();
         fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
     }
-    bin
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn codex_install_without_xdg_overrides_stays_in_the_test_home() {
+    let home = tempdir().unwrap();
+    let root = home.path();
+    install_plugin_stubs(root);
+    let installed = value(
+        command(CLI, root)
+            .env_remove("XDG_CONFIG_HOME")
+            .env_remove("XDG_DATA_HOME")
+            .args(["install", "codex"]),
+    )
+    .await;
+    assert_eq!(
+        installed["marketplace"],
+        json!(root.join(".local/share/suprowire/marketplace"))
+    );
+    assert!(
+        root.join(".config/systemd/user/suprowire.service")
+            .is_file()
+    );
 }
 
 #[cfg(target_os = "linux")]
@@ -3285,16 +3537,11 @@ async fn managed_updates_reuse_the_installed_plugins_and_preserve_local_settings
     let mut lab = Lab::new().await;
     let home = lab.root.path();
     lab.cli("owner", &["setup"], b"").await;
-    let managers = plugin_managers(home);
+    install_plugin_stubs(home);
     let managed = home.join(".local/bin/suprowire");
     let run = |exe: &str, args: &[&str]| {
         let mut cmd = command(exe, home);
-        cmd.env("HOME", home)
-            .env("XDG_DATA_HOME", home.join("data"))
-            .env("XDG_CONFIG_HOME", home.join("config"))
-            .env("CLAUDE_CONFIG_DIR", home.join(".claude"))
-            .env("PATH", &managers)
-            .args(args);
+        cmd.env("XDG_CONFIG_HOME", home.join("config")).args(args);
         cmd
     };
     value(&mut run(CLI, &["install", "codex", "claude"])).await;
@@ -3352,14 +3599,10 @@ async fn managed_updates_reuse_the_installed_plugins_and_preserve_local_settings
 async fn codex_installs_a_real_marketplace_without_a_second_mcp_or_skill() {
     let tmp = tempdir().unwrap();
     let root = tmp.path();
-    let bin = plugin_managers(root);
+    install_plugin_stubs(root);
     let response = value(
         command(CLI, root)
-            .env("HOME", root)
             .env("XDG_DATA_HOME", root.join("data here"))
-            .env("XDG_CONFIG_HOME", root.join(".config"))
-            .env("CODEX_HOME", root.join(".codex"))
-            .env("PATH", bin)
             .args(["install", "codex"]),
     )
     .await;
@@ -3414,7 +3657,7 @@ async fn install_works_offline_and_retires_only_old_managed_commands() {
     let root = lab.root.path();
     lab.cli("owner", &["setup"], b"").await;
     lab._server.kill().await.unwrap();
-    let bin = plugin_managers(root);
+    install_plugin_stubs(root);
     let skills = root.join("data/suprowire/marketplace/claude/suprowire/skills");
     for name in ["workspace", "delete-workspace", "local"] {
         suprowire::files::mkdir(&skills.join(name)).unwrap();
@@ -3422,11 +3665,7 @@ async fn install_works_offline_and_retires_only_old_managed_commands() {
     }
     let install = || {
         let mut cmd = command(CLI, root);
-        cmd.env("HOME", root)
-            .env("XDG_DATA_HOME", root.join("data"))
-            .env("CLAUDE_CONFIG_DIR", root.join(".claude"))
-            .env("PATH", &bin)
-            .args(["install", "claude"]);
+        cmd.args(["install", "claude"]);
         cmd
     };
     let out = execute(&mut install(), b"").await;
@@ -3449,7 +3688,7 @@ async fn install_works_offline_and_retires_only_old_managed_commands() {
 #[tokio::test]
 async fn claude_install_merges_only_delivery_permissions_and_is_repeatable() {
     let root = tempdir().unwrap();
-    let bin = plugin_managers(root.path());
+    install_plugin_stubs(root.path());
     let dir = root.path().join(".claude");
     fs::create_dir(&dir).unwrap();
     let file = dir.join("settings.json");
@@ -3459,15 +3698,7 @@ async fn claude_install_merges_only_delivery_permissions_and_is_repeatable() {
     )
     .unwrap();
     for _ in 0..2 {
-        value(
-            command(CLI, root.path())
-                .env("HOME", root.path())
-                .env("CLAUDE_CONFIG_DIR", &dir)
-                .env("XDG_DATA_HOME", root.path().join("data"))
-                .env("PATH", &bin)
-                .args(["install", "claude"]),
-        )
-        .await;
+        value(command(CLI, root.path()).args(["install", "claude"])).await;
     }
     let rules: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
     assert_eq!(
@@ -4176,19 +4407,12 @@ async fn onboarding_installs_claude_and_routes_two_sessions_in_one_checkout() {
     let lab = Lab::new().await;
     let guest = tempdir().unwrap();
     let root = guest.path();
-    let bin = plugin_managers(root);
+    install_plugin_stubs(root);
     let invite = lab.cli("owner", &["namespace", "invite", "bob"], b"").await;
     let join = invite["link"].as_str().unwrap();
     let first = Uuid::new_v4().to_string();
     let second = Uuid::new_v4().to_string();
-    let session = |id: &str, args: &[&str]| {
-        let mut cmd = session_cmd(root, "claude", id, args);
-        cmd.env("HOME", root)
-            .env("PATH", &bin)
-            .env("XDG_DATA_HOME", root.join("data"))
-            .env("CLAUDE_CONFIG_DIR", root.join(".claude"));
-        cmd
-    };
+    let session = |id: &str, args: &[&str]| session_cmd(root, "claude", id, args);
     let args = ["join", "--name", "qa", "--team"];
     let result = success(execute(&mut session(&first, &args), join.as_bytes()).await);
     assert!(!String::from_utf8_lossy(&result).contains(join));
@@ -4340,15 +4564,9 @@ async fn member_link_pairs_one_new_private_chat_and_never_uses_an_invitation_fil
     let owner = |args: &[&str]| lab.cmd("owner", args);
     let dir = tempdir().unwrap();
     let root = dir.path();
-    let bin = plugin_managers(root);
+    install_plugin_stubs(root);
     let id = Uuid::new_v4().to_string();
-    let guest = |args: &[&str]| {
-        let mut cmd = session_cmd(root, "codex", &id, args);
-        cmd.env("HOME", root)
-            .env("XDG_DATA_HOME", root.join("data"))
-            .env("PATH", &bin);
-        cmd
-    };
+    let guest = |args: &[&str]| session_cmd(root, "codex", &id, args);
     let rejected = execute(
         &mut owner(&["namespace", "invite", "bob", "--out", "join.key"]),
         b"",
@@ -4482,17 +4700,9 @@ async fn device_link_installs_in_a_clean_home_and_moves_the_existing_mailbox_to_
     }
     let fresh = tempdir().unwrap();
     let b = fresh.path();
-    let bin = plugin_managers(b);
+    install_plugin_stubs(b);
     let id = Uuid::new_v4().to_string();
-    let remote = |args: &[&str]| {
-        let mut c = session_cmd(b, "codex", &id, args);
-        c.env("HOME", b)
-            .env("XDG_CONFIG_HOME", b.join(".config"))
-            .env("XDG_DATA_HOME", b.join("data"))
-            .env("CODEX_HOME", b.join(".codex"))
-            .env("PATH", &bin);
-        c
-    };
+    let remote = |args: &[&str]| session_cmd(b, "codex", &id, args);
     assert!(!b.join(".local/bin/suprowire").exists());
     let incorrect = link.replace("/alice/team/", "/alice/other/");
     let invalid = execute(&mut remote(&["pair-device"]), incorrect.as_bytes()).await;
@@ -4769,15 +4979,9 @@ async fn recovery_link_restores_the_original_chat_without_reviving_other_keys() 
     let lab = Lab::new().await;
     let home = tempdir().unwrap();
     let root = home.path();
-    let bin = plugin_managers(root);
+    install_plugin_stubs(root);
     let id = Uuid::new_v4().to_string();
-    let guest = |args: &[&str]| {
-        let mut cmd = session_cmd(root, "codex", &id, args);
-        cmd.env("HOME", root)
-            .env("XDG_DATA_HOME", root.join("data"))
-            .env("PATH", &bin);
-        cmd
-    };
+    let guest = |args: &[&str]| session_cmd(root, "codex", &id, args);
     let _daemon = fake_codex(root);
     let invite = lab.cli("owner", &["namespace", "invite", "bob"], b"").await;
     let joined = success(
@@ -5025,7 +5229,7 @@ async fn project_sender_stops_at_each_checkout_and_the_home_directory() {
     fs::create_dir_all(project.join("src")).unwrap();
     let chat = |session: &str, dir: &Path, args: &[&str]| {
         let mut cmd = session_cmd(root, "codex", session, args);
-        cmd.env("HOME", root).current_dir(dir);
+        cmd.current_dir(dir);
         cmd
     };
     let code = root.join("code");
@@ -5849,12 +6053,7 @@ async fn check_first_message(paired: bool, with_files: bool) {
     let lab = Lab::new().await;
     let root = lab.root.path();
     let [session, other] = std::array::from_fn(|_| Uuid::new_v4().to_string());
-    let chat = |session: &str, args: &[&str]| {
-        let mut cmd = session_cmd(root, "codex", session, args);
-        cmd.env("HOME", root)
-            .env("XDG_DATA_HOME", root.join("data"));
-        cmd
-    };
+    let chat = |session: &str, args: &[&str]| session_cmd(root, "codex", session, args);
     let _daemon = fake_codex(root);
     value(&mut chat(&session, &["setup", "--profile", "owner"])).await;
     value(&mut chat(&session, &["namespace", "create", "default"])).await;

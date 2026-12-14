@@ -1,4 +1,9 @@
-# Upgrade to SuproWire 1.2.0
+# Upgrade to SuproWire 1.2.1
+
+**Reload open chats once when upgrading from 1.2.0 or earlier.** Starting
+with 1.2.1, the installed paired MCP process in Codex and Claude Code on
+Linux and macOS follows client updates on the same connection. It finishes
+active calls first. You can keep your existing pairing.
 
 **New chat addresses are shared with the team by default.** This applies to
 `connect`, `join` and `onboard`, even when the client generates the name.
@@ -15,9 +20,10 @@ It marks that content as `legacy_message` in the inbox and threads.
 The server retains the original data until deletion.
 
 If you run your own server, back it up and upgrade it first. Then update
-the native client on every computer. Reload the plugins in all open chats.
-In Claude Code, reopen the session or run `/reload-plugins` and then select
-**Reload servers** in `/mcp`.
+the native client on every computer. Reload plugins still running older versions.
+In Claude Code, reopen the session. In the terminal you can also run
+`/reload-plugins` and then select **Reload servers** in `/mcp`.
+If you manually roll back to a version before 1.2.1, reload open chats again.
 
 Managed receivers register their public keys when they reconnect. For
 each standalone agent profile, run `suprowire --profile PATH contacts`
@@ -48,8 +54,8 @@ profiles and chat assignments. Check the destination with
 manual installer below with the plugins you already have.
 
 Chats that support MCP Apps can show [message bubbles and delivery checks](agents.md#delivery-reports).
-Reload the plugin after updating. A chat left open can still be running an
-older MCP process even when `suprowire update check` reports the latest version.
+The host may still need a plugin reload for new instructions, hooks or tool
+definitions. Restart standalone MCP servers using `--profile` manually.
 
 A single connected chat lets you send messages from the main Git
 checkout and all linked worktrees of the same repository on this computer.
@@ -78,7 +84,7 @@ the upgrade. Keep the local state directory across restarts.
 
 ### Claude Desktop on 0.13.0
 
-The Desktop listener fix from 0.13.1 is included in 1.2.0. If no managed receiver is
+The Desktop listener fix from 0.13.1 is included in 1.2.1. If no managed receiver is
 running on that computer, run `~/.local/bin/suprowire update now` after the
 server upgrade. Reload plugins once in the same Code tab with `/reload-plugins`
 or reopen that session if it still shows `waiting`. Keep the existing pairing.
@@ -100,9 +106,9 @@ on your computers. Deploy the server when you are ready.
   into the client and verifies the archive before extracting the executable.
   Automatic installation uses `/usr/bin/curl` and `/usr/bin/tar`.
 - Only existing plugins are refreshed. A successful update replaces the binary
-  atomically. Receivers restart between message handoffs. An open chat may keep
-  its previously loaded tools or instructions until reloaded. Mailboxes, chat
-  assignments and credentials do not need to be recreated.
+  atomically. Receivers restart between message handoffs. Idle paired MCP
+  processes check for a replacement every 15 seconds or when input arrives.
+  Mailboxes, chat assignments and credentials stay in place.
 
 | Ask in your local chat | Underlying command |
 | --- | --- |
@@ -121,13 +127,13 @@ are upgraded by their operators.
 ## Server
 
 1. Back up the database. For a native installation use
-   `suprowire-server backup --out /private/path/before-1.2.0.sqlite3`.
+   `suprowire-server backup --out /private/path/before-1.2.1.sqlite3`.
    For Cloudflare export the SQLite database of the existing `primary`
    Durable Object and keep the archive private.
 2. Start the new server with the same database or deploy the Worker with
    the same Durable Object binding. The Worker adds missing tables on initialization.
    The native server upgrades schemas 4 through 10 to 11. Keep the backup for rollback.
-   Check `/health` for version `1.2.0`.
+   Check `/health` for version `1.2.1`.
 3. Check `suprowire namespace list` as server administrator. The upgrade
    preserves existing names, addresses, messages and attachments.
 
@@ -139,7 +145,7 @@ updater. Keep every address paired. Do not issue a replacement invitation.
 Paste this into the original local project chat on each computer.
 
 ```text
-Upgrade SuproWire to 1.2.0 following https://github.com/supronivelo/suprowire/blob/v1.2.0/docs/upgrade.md.
+Upgrade SuproWire to 1.2.1 following https://github.com/supronivelo/suprowire/blob/v1.2.1/docs/upgrade.md.
 Keep existing profiles and sessions. Show my address and connection state.
 ```
 
@@ -156,8 +162,8 @@ OpenSSL 3+. Subsequent automatic checks run inside the Rust client.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v1.2.0/scripts/pair.sh -o "$setup"
-  checksum=8732c27044da8a911c372d76ac56ddc1c29b721a4b350512a6ade02e0bfbace2
+    https://raw.githubusercontent.com/supronivelo/suprowire/v1.2.1/scripts/pair.sh -o "$setup"
+  checksum=6d64336fc4b969a6ee47fcca38857c4c652aff5c4eacab608f6bd9789dbf0945
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else

@@ -1,4 +1,6 @@
 //! JSON-RPC over local stdio only. This allowlist never exposes owner operations.
+#[cfg(unix)]
+mod reload;
 mod widget;
 
 use crate::{
@@ -16,7 +18,7 @@ use serde_json::{Value, json};
 use std::{collections::HashMap, env, path::PathBuf, sync::Arc};
 use suprowire::{Error, Result};
 use tokio::{
-    io::{self, AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+    io::{self, AsyncBufReadExt, AsyncReadExt, AsyncWriteExt},
     sync::Mutex,
 };
 
@@ -598,6 +600,31 @@ impl Session {
     }
 }
 
+type Completion = (
+    Value,
+    std::result::Result<Value, futures_util::future::Aborted>,
+);
+
+// Continue servicing calls both while waiting for the first byte of a frame
+// and while reading the rest of it. Flush every response before going idle.
+async fn drive<T>(
+    input: impl Future<Output = io::Result<T>>,
+    pending: &mut FuturesUnordered<impl Future<Output = Completion>>,
+    calls: &mut HashMap<Value, AbortHandle>,
+    output: &Output,
+) -> Result<T> {
+    tokio::pin!(input);
+    loop {
+        tokio::select! {
+            n = &mut input => return Ok(n?),
+            Some((id, result)) = pending.next(), if !pending.is_empty() => {
+                calls.remove(&id);
+                if let Ok(response) = result { output.emit(response).await?; }
+            }
+        }
+    }
+}
+
 pub async fn serve(client: Source, channel: bool) -> Result<()> {
     let directory = |name| {
         env::var_os(name)
@@ -617,21 +644,29 @@ pub async fn serve(client: Source, channel: bool) -> Result<()> {
     let mut listener = None;
     let mut calls = HashMap::new();
     let mut pending = FuturesUnordered::new();
-    let mut input = BufReader::new(io::stdin());
+    #[cfg(unix)]
+    let (mut input, image) = reload::input(&mut session).await?;
+    #[cfg(not(unix))]
+    let mut input = io::BufReader::new(io::stdin());
     loop {
+        #[cfg(unix)]
+        if let Some(image) = &image
+            && input.buffer().is_empty()
+        {
+            loop {
+                let ready = drive(reload::ready(), &mut pending, &mut calls, &output).await?;
+                if pending.is_empty() && image.replaced() {
+                    reload::resume(image, &session);
+                }
+                if ready {
+                    break;
+                }
+            }
+        }
         let mut line = Vec::new();
         let mut bounded = (&mut input).take(MAX_LINE as u64 + 1);
         let read = bounded.read_until(b'\n', &mut line);
-        tokio::pin!(read);
-        let len = loop {
-            tokio::select! {
-                n = &mut read => break n?,
-                Some((id, result)) = pending.next(), if !pending.is_empty() => {
-                    calls.remove(&id);
-                    if let Ok(response) = result { output.emit(response).await?; }
-                }
-            }
-        };
+        let len = drive(read, &mut pending, &mut calls, &output).await?;
         if len == 0 {
             break;
         }

@@ -192,9 +192,22 @@ fn save_in_directory(_: &Path, _: &str, _: &[u8]) -> Result<PathBuf> {
     ))
 }
 
+// Cancellation drops the async caller but cannot stop a blocking file write.
+// Keep the guard inside the worker until publication and temporary file cleanup.
+async fn publish_download(save: impl FnOnce() -> Result<Value> + Send + 'static) -> Result<Value> {
+    #[cfg(unix)]
+    let guard = crate::updates::HANDOFF.read().await;
+    tokio::task::spawn_blocking(move || {
+        #[cfg(unix)]
+        let _guard = guard;
+        save()
+    })
+    .await?
+}
+
 pub async fn download(client: &Client, id: String, destination: Destination) -> Result<Value> {
     let (info, bytes) = client.get_file(&id).await?;
-    tokio::task::spawn_blocking(move || {
+    publish_download(move || {
         if info["sha256"] != sha256(&bytes) {
             return Err(Error::local(
                 "integrity",
@@ -214,7 +227,34 @@ pub async fn download(client: &Client, id: String, destination: Destination) -> 
         };
         Ok(json!({"attachment":info,"path":path.to_string_lossy()}))
     })
-    .await?
+    .await
+}
+
+#[cfg(all(unix, test))]
+#[tokio::test]
+async fn cancelled_download_defers_reload_until_cleanup() {
+    use crate::updates::HANDOFF;
+    use tokio::{
+        sync::oneshot,
+        time::{Duration, timeout},
+    };
+    let (started, writing) = oneshot::channel();
+    let (finish, wait) = oneshot::channel();
+    let task = tokio::spawn(publish_download(move || {
+        started.send(()).unwrap();
+        wait.blocking_recv().unwrap();
+        Ok(Value::Null)
+    }));
+    writing.await.unwrap();
+    task.abort();
+    assert!(task.await.unwrap_err().is_cancelled());
+    assert!(HANDOFF.try_write().is_err());
+    finish.send(()).unwrap();
+    drop(
+        timeout(Duration::from_secs(5), HANDOFF.write())
+            .await
+            .unwrap(),
+    );
 }
 
 pub fn upload(root: &Path, args: Value) -> Result<(Value, String)> {

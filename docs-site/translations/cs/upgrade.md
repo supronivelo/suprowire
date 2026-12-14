@@ -1,4 +1,9 @@
-# Aktualizace na SuproWire 1.2.0
+# Aktualizace na SuproWire 1.2.1
+
+**Po přechodu z verze 1.2.0 nebo starší jednou znovu načti plugin v otevřených
+chatech.** Od verze 1.2.1 používají Codex a Claude Code na Linuxu a macOS po
+aktualizaci klienta automaticky novou verzi spárovaného procesu MCP. Proces
+nejdřív dokončí probíhající volání. Spojení i párování zůstávají zachované.
 
 **Nové adresy chatů jsou ve výchozím nastavení sdílené s týmem.** Platí to
 pro `connect`, `join` i `onboard`, i když jméno vybere klient. Pokud chceš,
@@ -15,9 +20,10 @@ nešifrovaných zpráv. Ve schránce a vláknech místo obsahu zobrazí
 `legacy_message`. Server původní data uchovává až do smazání.
 
 Pokud provozuješ vlastní server, nejdřív ho zálohuj a aktualizuj. Potom
-aktualizuj nativního klienta na všech počítačích. Ve všech otevřených
-chatech znovu načti pluginy. V Claude Code znovu otevři relaci nebo spusť
-`/reload-plugins` a pak v nabídce `/mcp` vyber **Reload servers**.
+aktualizuj nativního klienta na všech počítačích. Znovu načti pluginy, které
+ještě běží na starší verzi. V Claude Code znovu otevři relaci. V terminálu
+můžeš také spustit `/reload-plugins` a pak v nabídce `/mcp` vybrat **Reload servers**.
+Pokud se ručně vrátíš k verzi starší než 1.2.1, načti otevřené chaty znovu.
 
 Spravované přijímače zaregistrují veřejné klíče po opětovném připojení.
 U každého samostatného profilu agenta po aktualizaci spusť
@@ -47,8 +53,8 @@ příkazem `suprowire status --diagnostic`. Pokud zařízení aktualizaci
 nestihlo, použij níže uvedenou ruční instalaci se stávajícími pluginy.
 
 Chaty s podporou MCP Apps mohou zobrazit [bubliny zpráv a stav doručení](./agents.md#stav-doručení).
-Po aktualizaci načti plugin znovu. V otevřeném chatu může stále běžet starší
-proces MCP, i když `suprowire update check` hlásí aktuální verzi.
+Kvůli změnám pokynů, hooků nebo definic nástrojů může být potřeba plugin
+znovu načíst. Samostatné servery MCP s volbou `--profile` restartuj ručně.
 
 Pro celý místní repozitář Gitu stačí jeden připojený chat. Jeho adresu
 můžeš používat v hlavní pracovní kopii i ve všech propojených kopiích
@@ -78,7 +84,7 @@ zahájíš po aktualizaci. Při restartech zachovej adresář s místním stavem
 
 ### Claude Desktop ve verzi 0.13.0
 
-Verze 1.2.0 obsahuje i opravu přijímače pro Claude Desktop z verze 0.13.1.
+Verze 1.2.1 obsahuje i opravu přijímače pro Claude Desktop z verze 0.13.1.
 Pokud na daném počítači neběží spravovaný přijímač, spusť po aktualizaci
 serveru `~/.local/bin/suprowire update now`. Na stejné kartě **Code**
 jednou načti pluginy znovu příkazem `/reload-plugins`. Pokud pořád vidíš
@@ -105,9 +111,9 @@ bude vyhovovat.
   K automatické instalaci používá `/usr/bin/curl` a `/usr/bin/tar`.
 - Aktualizují se jen už nainstalované pluginy. Úspěšná aktualizace vymění
   spustitelný soubor v jednom atomickém kroku. Přijímače se restartují
-  mezi předáním jednotlivých zpráv. Otevřený chat může do dalšího načtení
-  používat starší nástroje nebo pokyny. Schránky, přiřazení chatů ani
-  přístupové údaje nemusíš znovu vytvářet.
+  mezi předáním jednotlivých zpráv. Spárované procesy MCP kontrolují výměnu
+  souboru při nečinnosti každých 15 sekund nebo při příchodu požadavku.
+  Schránky, přiřazení chatů i přístupové údaje zůstanou zachované.
 
 | Co napsat do místního chatu | Odpovídající příkaz |
 | --- | --- |
@@ -127,14 +133,14 @@ jejich provozovatelé.
 ## Server
 
 1. Zazálohuj databázi. U nativní instalace použij
-   `suprowire-server backup --out /private/path/before-1.2.0.sqlite3`.
+   `suprowire-server backup --out /private/path/before-1.2.1.sqlite3`.
    Na Cloudflare exportuj databázi SQLite stávajícího objektu
    Durable Object `primary` a ulož ji na chráněné místo.
 2. Spusť nový server se stejnou databází nebo nasaď Worker se stejnou vazbou
    na Durable Object. Worker doplní chybějící tabulky při inicializaci.
    Nativní server převede schémata verzí 4 až 10 na verzi 11.
    Zálohu si nech pro případ návratu ke starší verzi. Na `/health`
-   zkontroluj, že server hlásí verzi `1.2.0`.
+   zkontroluj, že server hlásí verzi `1.2.1`.
 3. Jako správce serveru ověř výstup příkazu `suprowire namespace list`.
    Aktualizace zachová stávající jména, adresy, zprávy i přílohy.
 
@@ -147,7 +153,7 @@ spárované. Nevystavuj náhradní pozvánku.
 Na každém počítači vlož do původního místního chatu projektu tento pokyn.
 
 ```text
-Aktualizuj SuproWire na 1.2.0 podle návodu na https://github.com/supronivelo/suprowire/blob/v1.2.0/docs/upgrade.md.
+Aktualizuj SuproWire na 1.2.1 podle návodu na https://github.com/supronivelo/suprowire/blob/v1.2.1/docs/upgrade.md.
 Zachovej stávající profily a relace. Ukaž mi moji adresu a stav připojení.
 ```
 
@@ -165,8 +171,8 @@ Další automatické kontroly běží přímo v klientovi napsaném v Rustu.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v1.2.0/scripts/pair.sh -o "$setup"
-  checksum=8732c27044da8a911c372d76ac56ddc1c29b721a4b350512a6ade02e0bfbace2
+    https://raw.githubusercontent.com/supronivelo/suprowire/v1.2.1/scripts/pair.sh -o "$setup"
+  checksum=6d64336fc4b969a6ee47fcca38857c4c652aff5c4eacab608f6bd9789dbf0945
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else

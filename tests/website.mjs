@@ -141,13 +141,33 @@ for (const [lang, path] of Object.entries(routes)) {
   const iosBadge = `<b class="initial ios" aria-hidden="true">${ios[0]}</b>`;
 
   test(path + ' uses only the local CRM names and addresses', () => {
-    // The separate shop example uses Alice and Bob in every language.
-    const html = page(lang);
+    // The independent Omarchy screenshots and shop example use Alice and Bob in every language.
+    const html = page(lang).replace(/<section id="omarchy"[\s\S]*?<\/section>/, '');
     if (lang === 'cs') {
       assert.doesNotMatch(html, /(?:alice|bob)\/crm\//i);
       assert.doesNotMatch(html.split('id="faq"')[0] + setupPage(lang), /\b(?:Alice|Bob)/i);
     } else {
       assert.doesNotMatch(html + setupPage(lang), /\b(?:Jard\p{L}*|Chose\b|(?:jarda|chose)\/crm\/)/u);
+    }
+  });
+
+  test(path + ' links to the Omarchy plugin and ships both localized screenshot views', () => {
+    const html = page(lang);
+    const { omarchy } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
+    const section = html.split('id="omarchy"')[1].split('</section>')[0];
+    assert.ok(html.split('<footer>')[1].includes(`href="#omarchy">${omarchy.link}</a>`));
+    assert.ok(section.includes('href="https://github.com/supronivelo/omarchy-suprowire#install"'));
+    assert.ok(section.includes('href="https://plugins.omarchy.org/plugin.html?id=supronivelo.suprowire"'));
+    assert.ok(section.includes(omarchy.requires) && section.includes(omarchy.caption));
+    assert.ok(section.includes(`role="radiogroup" aria-label="${omarchy.preview}"`));
+    assert.match(section, /name="plugin-view" value="agents" checked[\s\S]*name="plugin-view" value="send"/);
+    for (const view of ['agents', 'send']) {
+      const file = 'assets/omarchy-' + view + '.png';
+      const url = '/' + file + '?v=' + digest(file);
+      assert.ok(section.includes(`href="${url}"`));
+      const png = readFileSync(join(out, file));
+      const dimensions = `width="${png.readUInt32BE(16)}" height="${png.readUInt32BE(20)}"`;
+      assert.ok(section.includes(`src="${url}" ${dimensions} loading="lazy" alt="${omarchy[view + 'Alt']}"`));
     }
   });
 
@@ -287,7 +307,7 @@ for (const [lang, path] of Object.entries(routes)) {
 
     const backendTitle = { en: 'Implement alerts', de: 'Hinweise einbauen', cs: 'Implementace upozornění' }[lang];
     for (const [chat, label, title, device, placeholder] of [
-      [linux, `${backend} · ChatGPT · Codex`, backendTitle, 'crm-api · Omarchy Linux', handoff.composerCodex],
+      [linux, `${backend} · ChatGPT · Codex`, backendTitle, 'crm-api · <a href="#omarchy">Omarchy Linux</a>', handoff.composerCodex],
       [mac, `${ios} · Claude Code`, '@' + iosAddress, 'Mac mini · crm-ios', handoff.composerClaude],
     ]) {
       assert.ok(chat.includes(`role="region" aria-label="${label}"`));

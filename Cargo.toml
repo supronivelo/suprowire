@@ -1,6 +1,6 @@
 [package]
 name = "suprowire"
-version = "1.2.0"
+version = "1.2.1"
 exclude = ["/dist/"]
 edition = "2024"
 rust-version = "1.95"
@@ -45,7 +45,8 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 
 [target.'cfg(unix)'.dependencies]
 ring = "0.17"
-rustix = { version = "1", features = ["fs", "process"] }
+rustix = { version = "1", features = ["event", "fs", "process"] }
+tokio = { version = "1", features = ["fs"] }
 
 [profile.release]
 opt-level = "s"
