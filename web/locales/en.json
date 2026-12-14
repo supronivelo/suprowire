@@ -105,7 +105,7 @@
     "modelEffort": "High",
     "captions": [
       "Bob needs the new alerts on iOS too. Alice doesn’t know yet.",
-      "SuproWire encrypts the task on Bob’s computer.",
+      "Bob’s computer encrypts the request.",
       "The server delivers the message but can’t read it.",
       "Alice sees Bob’s request in her chat. Claude Code follows the instructions Alice set earlier.",
       "Claude checks that tapping each alert opens the right task.",
@@ -114,7 +114,7 @@
       "Bob asks Alice to ship a new iOS version.",
       "Alice can review the changes, tests and replies in one chat. She decides when to ship."
     ],
-    "privacy": "Privacy",
+    "privacy": "Encryption",
     "server": "SuproWire server",
     "source": "Open source. Server included.",
     "scope": "Client, plugins, protocol and server",

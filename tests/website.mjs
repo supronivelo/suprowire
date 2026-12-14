@@ -393,6 +393,7 @@ for (const [lang, path] of Object.entries(routes)) {
     const { handoff, section, linux, mac } = handoffDemo(lang);
     const steps = [...section.matchAll(/data-start="([\d.]+)" data-seek="([\d.]+)">([^<]+)<\/button>/g)];
     assert.deepEqual(steps.map(step => step[3]), ['Backend', handoff.privacy, 'iOS', handoff.tests, handoff.reply, handoff.release]);
+    assert.equal(handoff.privacy, { cs: 'Šifrování', de: 'Verschlüsselung', en: 'Encryption' }[lang]);
     assert.match(section, /class="chapters" role="group" aria-labelledby="workflow-title"/);
     assert.doesNotMatch(section, /class="simulator"|class="narration" aria-live/);
     assert.match(section, /class="announcement" aria-live="polite" aria-atomic="true"><\/span>/);
@@ -660,13 +661,17 @@ test('reading earlier messages survives new cues and resizing until the reader r
   assert.equal(chat.scrollTop, chat.scrollHeight - chat.clientHeight);
 });
 
-test('the relay only displays ciphertext, including when seeking directly to the privacy chapter', () => {
+test('the encryption chapter stops with the lock beside the relay and only ciphertext visible', () => {
   const { header } = handoffDemo('en');
   const [, at, until] = header.match(/class="transfer" data-at="([\d.]+)" data-until="([\d.]+)"/);
   const [, start, stop] = header.match(/class="relay-name" data-at="([\d.]+)" data-until="([\d.]+)"/);
   const steps = [...header.matchAll(/data-start="([\d.]+)" data-seek="([\d.]+)"/g)];
   const seek = Number(steps[1][2]);
   assert.ok(Number(start) <= seek && seek < Number(stop));
+  // The keyframe at 65% puts the fully visible lock just beyond the logo.
+  const [, sent, delivered] = header.match(/class="packet"[^>]+data-at="([\d.]+)" data-until="([\d.]+)"/);
+  const progress = (seek - Number(sent)) / (Number(delivered) - Number(sent));
+  assert.ok(Math.abs(progress - .65) < .001);
   const helper = readFileSync('web/site.js', 'utf8').match(/function showTransfer\([\s\S]*?\n}/)[0];
   const values = {};
   const draw = runInNewContext('(' + helper + ')')({

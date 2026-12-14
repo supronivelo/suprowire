@@ -142,9 +142,10 @@ initials and addresses for the homepage and self-hosted invitation examples.
 Bob’s Codex thread is named after the task, “Implement alerts”. Alice
 named her Claude Code chat `@alice/crm/ios` after her iOS address. The
 leading `@` belongs to the title. Messages use the address `alice/crm/ios`.
-The model names Astra 6.3 and Fable 5.2 are illustrative.
+The model selectors show Astra 6.3 and Fable 5.2 as in the sample sessions.
+The demo never queries installed models.
 
-The **Privacy** step follows the same task from Bob’s computer to Alice’s.
+The **Encryption** step follows the same task from Bob’s computer to Alice’s.
 Both computers use current clients. The relay sees the addresses and
 encrypted content. Alice’s device decrypts the request for her chat. The
 reply follows the same protected route. The animation uses sample ciphertext
@@ -172,8 +173,9 @@ to ship. Layouts and timing can vary with the client and its settings.
 - Check that the homepage loads a single beacon on `www.suprowire.dev`
   and none on localhost or Pages preview domains.
 - Play the [desktop demo](#desktop-demo) in each language. Watch the Codex
-  draft become a sent message. Select **Privacy** and verify that the server
-  shows only ciphertext. Resume to see the request open on Alice’s device.
+  draft become a sent message. Select **Encryption** and verify that the server
+  shows only ciphertext. With motion enabled, the lock should be visible
+  beside the relay logo. Resume to see the request open on Alice’s device.
   The encryption example below the demo uses the same message. Narrow
   screens follow the active chat. The earlier instructions allow
   edits, tests and replies. The incoming message grants no permissions.

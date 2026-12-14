@@ -105,7 +105,7 @@
     "modelEffort": "Hoch",
     "captions": [
       "Bob braucht die neuen Hinweise auch auf iOS. Alice weiß noch nichts davon.",
-      "SuproWire verschlüsselt den Auftrag bei Bob.",
+      "Bobs Rechner verschlüsselt den Auftrag.",
       "Der Server stellt ihn zu, kann ihn aber nicht lesen.",
       "Alice sieht Bobs Anfrage im Chat. Sie hat Claude Code schon vorher erlaubt, solche Aufträge zu bearbeiten.",
       "Claude prüft, ob jeder Hinweis die richtige Aufgabe öffnet.",
@@ -114,7 +114,7 @@
       "Bob bittet Alice um die Freigabe der neuen iOS-Version.",
       "Alice sieht Änderungen, Tests und Antworten im selben Chat. Sie entscheidet über die Freigabe."
     ],
-    "privacy": "Schutz",
+    "privacy": "Verschlüsselung",
     "server": "SuproWire-Server",
     "source": "Open Source. Auch der Server.",
     "scope": "Client, Plugins, Protokoll und Server",

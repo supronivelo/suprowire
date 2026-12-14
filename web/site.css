@@ -428,6 +428,9 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
   0%, 45%, 55%, 100% { opacity: 0 }
   8%, 35%, 65%, 92% { opacity: 1 }
   0% { left: 0 }
+  /* The lock clears the centered relay before it fades, even on a short route. */
+  35% { left: max(0px, 50% - 2 * var(--packet) - 4px) }
+  65% { left: min(100% - var(--packet), 50% + var(--packet) + 4px) }
   100% { left: calc(100% - var(--packet)) }
 }
 .desktops { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(14px, 1.8vw, 30px) }
@@ -644,11 +647,11 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
   .environment { margin-inline: 10px; gap: 4px; font-size: 10px }
   .accessories { font-size: 11px }
 }
-@media (max-width: 364px) {
-  .chapters { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px }
+@media (max-width: 460px) {
+  .chapters { display: grid; grid-template-columns: 1fr minmax(max-content, 1fr) 1fr; gap: 4px }
   .chapters [data-start] { min-height: 34px; font-size: 13px }
   #run-handoff { grid-area: 1 / 4 / 3; align-self: stretch }
-  .workspace[data-view] .session { height: clamp(329px, calc(100svh - 246px), 760px) }
+  .workspace[data-view] .session { height: clamp(329px, 100svh - 246px, 625px) }
 }
 @media (max-height: 700px) {
   .composer { padding: 7px 10px; margin-inline: 9px }
