@@ -159,8 +159,7 @@ for (const [lang, path] of Object.entries(routes)) {
 
   test(path + ' uses only the local CRM names and addresses', () => {
     // The independent Omarchy screenshots and shop example use Alice and Bob in every language.
-    const html = page(lang).replace(/<section id="omarchy"[\s\S]*?<\/section>/, '')
-      .replace(/src="\/assets\/(?:alice|bob)\.svg"/g, '');
+    const html = page(lang).replace(/<section id="omarchy"[\s\S]*?<\/section>/, '');
     if (lang === 'cs') {
       assert.doesNotMatch(html, /(?:alice|bob)\/crm\//i);
       assert.doesNotMatch(html.split('id="faq"')[0] + setupPage(lang), /\b(?:Alice|Bob)/i);
@@ -297,12 +296,17 @@ for (const [lang, path] of Object.entries(routes)) {
     const speakers = html.split('class="speakers"')[1].split('class="computers"')[0];
     const [ask, answer] = speakers.split('class="bubble answer"');
     const [, apiPerson, iosPerson] = header.split('class="person"');
-    for (const [bubble, person, badge, name, role, app] of [
-      [ask, apiPerson, backendBadge, backend, 'Backend', 'Codex Desktop'],
-      [answer, iosPerson, iosBadge, ios, 'iOS', 'Claude Code'],
+    for (const [bubble, person, chat, badge, name, role, app] of [
+      [ask, apiPerson, linux, backendBadge, backend, 'Backend', 'Codex Desktop'],
+      [answer, iosPerson, mac, iosBadge, ios, 'iOS', 'Claude Code'],
     ]) {
       assert.ok(bubble.includes(badge) && bubble.includes(`${name} <small>${role}</small>`) && bubble.includes(app));
       assert.ok(person.includes(`<strong>${name} <span>${role}</span></strong>`) && person.includes(app));
+      const avatar = `assets/${name.toLowerCase()}.svg`;
+      const profile = chat.match(/class="profile">([\s\S]*?)<\/div>/)[1];
+      assert.ok(person.includes(`src="/${avatar}"`), `${name} route avatar`);
+      assert.ok(profile.includes(name) && profile.includes(`src="/${avatar}"`), `${name} sidebar profile`);
+      assert.match(readFileSync(join(out, avatar), 'utf8'), /<svg\b/);
     }
     const { automaticAnswer } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
     assert.ok(automaticAnswer.includes(ios) && html.includes(automaticAnswer));

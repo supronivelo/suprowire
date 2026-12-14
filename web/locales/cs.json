@@ -58,11 +58,13 @@
   "crm": {
     "backend": {
       "name": "Jarda",
+      "avatar": "jarda.svg",
       "initial": "J",
       "address": "jarda/crm/api"
     },
     "ios": {
       "name": "Chose",
+      "avatar": "chose.svg",
       "initial": "C",
       "address": "chose/crm/ios"
     }

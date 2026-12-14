@@ -133,11 +133,13 @@ account under Web Analytics to view visits, page views and performance.
 ## Desktop demo
 
 The [CRM handoff](http://127.0.0.1:4317/#handoff) simulates two desktop
-apps. Bob uses Codex Desktop on Omarchy Linux. Alice uses the Code tab in
-Claude Desktop on a Mac mini. She maintains the iOS app. The English and
-German examples use Bob and Alice, the [Czech demo](http://127.0.0.1:4317/cs#handoff)
-uses Jarda and Chose. The `crm` block in each locale supplies the names,
-initials and addresses for the homepage and self-hosted invitation examples.
+apps. Bob uses Codex Desktop on Omarchy Linux. Alice uses Claude Code in
+the Code tab of Claude Desktop on a Mac mini. She maintains the iOS app.
+The English and German examples use Bob and Alice. The
+[Czech demo](http://127.0.0.1:4317/cs#handoff) uses Jarda and Chose.
+The `crm` block in each locale supplies the names, initials and addresses
+for the homepage and self-hosted invitation examples. Each person's
+`avatar` appears above the chats and in their sidebar profile.
 
 Bob’s Codex thread is named after the task, “Implement alerts”. Alice
 named her Claude Code chat `@alice/crm/ios` after her iOS address. The

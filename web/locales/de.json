@@ -58,11 +58,13 @@
   "crm": {
     "backend": {
       "name": "Bob",
+      "avatar": "bob.svg",
       "initial": "B",
       "address": "bob/crm/api"
     },
     "ios": {
       "name": "Alice",
+      "avatar": "alice.svg",
       "initial": "A",
       "address": "alice/crm/ios"
     }
