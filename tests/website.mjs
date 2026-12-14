@@ -291,19 +291,43 @@ for (const [lang, path] of Object.entries(routes)) {
     }
   });
 
+  test(path + ' introduces the two iOS alerts and leaves the release with ' + ios, () => {
+    const { html, handoff, linux } = handoffDemo(lang);
+    const speakers = html.split('class="speakers"')[1].split('class="computers"')[0];
+    const [, ready, release, pending] = bubbles(linux).map(row => row.text);
+    const request = {
+      cs: /iOS.*nový úkol.*prošlý termín/,
+      en: /iOS.*new and overdue tasks/,
+      de: /iOS.*neue und überfällige Aufgaben/,
+    }[lang];
+    assert.match(handoff.heroRequest, request);
+    assert.doesNotMatch(speakers, /#42|#37|feat\/alerts/);
+    for (const [step, question, reply, status] of [
+      ['task-message', handoff.heroRequest, ready, 'check'],
+      ['release-message', release, pending, 'clock'],
+    ]) {
+      const messages = speakers.split(`class="${step}">`).slice(1).map(row => row.split('</span>')[0]);
+      assert.equal(messages.length, 2);
+      assert.equal(messages[0], question);
+      assert.equal(messages[1].split('&nbsp;')[0], reply);
+      assert.ok(messages[1].includes(`href="#${status}"`));
+    }
+  });
+
   test(`${path} shows ${backend}’s Codex and ${ios}’s Claude Code desktop sessions`, () => {
     const { html, handoff, receipts, ui, section, header, linux, mac } = handoffDemo(lang);
     const speakers = html.split('class="speakers"')[1].split('class="computers"')[0];
     const [ask, answer] = speakers.split('class="bubble answer"');
     const [, apiPerson, iosPerson] = header.split('class="person"');
-    for (const [bubble, person, chat, badge, name, role, app] of [
-      [ask, apiPerson, linux, backendBadge, backend, 'Backend', 'Codex Desktop'],
-      [answer, iosPerson, mac, iosBadge, ios, 'iOS', 'Claude Code'],
+    for (const [bubble, person, chat, name, role, app] of [
+      [ask, apiPerson, linux, backend, 'Backend', 'Codex Desktop'],
+      [answer, iosPerson, mac, ios, 'iOS', 'Claude Code'],
     ]) {
-      assert.ok(bubble.includes(badge) && bubble.includes(`${name} <small>${role}</small>`) && bubble.includes(app));
+      assert.ok(bubble.includes(`${name} <small>${role}</small>`) && bubble.includes(app));
       assert.ok(person.includes(`<strong>${name} <span>${role}</span></strong>`) && person.includes(app));
       const avatar = `assets/${name.toLowerCase()}.svg`;
       const profile = chat.match(/class="profile">([\s\S]*?)<\/div>/)[1];
+      assert.ok(bubble.includes(`src="/${avatar}"`), `${name} opening avatar`);
       assert.ok(person.includes(`src="/${avatar}"`), `${name} route avatar`);
       assert.ok(profile.includes(name) && profile.includes(`src="/${avatar}"`), `${name} sidebar profile`);
       assert.match(readFileSync(join(out, avatar), 'utf8'), /<svg\b/);
@@ -312,8 +336,6 @@ for (const [lang, path] of Object.entries(routes)) {
     assert.ok(automaticAnswer.includes(ios) && html.includes(automaticAnswer));
     assert.match(html, /href="#handoff" id="watch"/);
     assert.ok(html.includes(`<a href="https://omarchy.org/">Omarchy Linux</a> ${handoff.favorite}`));
-    assert.equal(ui.exchanges.length, 4);
-    for (const line of ui.exchanges[0]) assert.ok(html.includes(`<span>${line}</span>`));
     assert.doesNotMatch(html.split('id="faq"')[0], /\/orders|class="scenarios"|class="team-example"/);
     for (const label of ['play', 'resume', 'pause', 'replay', 'watchSteps']) assert.ok(ui[label]);
     assert.match(header, /class="desktops"/);

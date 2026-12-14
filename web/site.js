@@ -26,14 +26,13 @@ function animateConversation() {
   const image = art.querySelector('.computers');
   const motion = art.querySelector('.motion');
   const question = art.querySelector('.ask > span');
-  const answer = art.querySelector('.answer > span');
   const codex = art.querySelector('.codex .reaction');
   const claude = art.querySelector('.claude .reaction');
   const reactions = [
     { claude: 'happy', codex: 'delighted' },
-    { claude: 'wink', codex: 'happy', offline: true },
-    { claude: 'puzzled', codex: 'surprised' },
-    { claude: 'thinking', codex: 'wink' }
+    { claude: 'thinking', codex: 'wink', release: true, offline: true },
+    { claude: 'wink', codex: 'happy' },
+    { claude: 'puzzled', codex: 'surprised', release: true }
   ];
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   let index = 0;
@@ -43,9 +42,7 @@ function animateConversation() {
   function showMessage(i) {
     index = i;
     const reaction = reactions[i];
-    const [ask, reply] = ui.exchanges[i];
-    question.textContent = ask;
-    answer.textContent = reply;
+    art.classList.toggle('awaiting-approval', Boolean(reaction.release));
     codex.setAttribute('href', '#' + reaction.codex);
     claude.setAttribute('href', '#' + reaction.claude);
     art.classList.toggle('offline', Boolean(reaction.offline));

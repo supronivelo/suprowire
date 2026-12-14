@@ -103,7 +103,7 @@ em { color: var(--blue); font-style: normal }
 .primary .icon { width: 20px; height: 20px; stroke-width: 2.05 }
 .secondary .icon { stroke-width: 2; width: 18px; height: 18px }
 
-.art { position: relative; isolation: isolate; margin: 0 -3.2% 0 4%; padding-top: 25%; container-type: inline-size }
+.art { position: relative; isolation: isolate; margin: 0 -3.2% 0 4%; container-type: inline-size }
 .art::before, .art::after { content: ''; position: absolute; inset: -28% -35% -23% -20%; pointer-events: none; z-index: -2 }
 .art::before { background: radial-gradient(ellipse at 56% 52%, #dbe9ff 0%, #edf4ff 42%, transparent 68%) }
 .art::after {
@@ -137,11 +137,14 @@ em { color: var(--blue); font-style: normal }
 .motion:not([hidden]) { display: grid; place-items: center }
 .motion:hover { color: var(--blue); background: white; border-color: #abc2fd }
 .motion .icon { width: 16px; height: 16px }
-.speakers { position: absolute; inset: 0; z-index: 1 }
+.speakers {
+  position: relative; z-index: 1; display: flex; justify-content: space-between;
+  align-items: flex-start; margin-bottom: 4cqw;
+}
 .bubble {
   --edge: #d7e0f0;
-  position: absolute; background: #fff; padding: 2.45cqw 2.9cqw; font-size: 3.05cqw;
-  width: 43.5%; white-space: nowrap;
+  position: relative; background: #fff; padding: 2.45cqw 2.9cqw; font-size: 3.05cqw;
+  width: 43.5%;
   letter-spacing: -.02em; border-radius: 3cqw; line-height: 1.35; color: #152840;
   box-shadow: 0 8px 24px #1232650d, 0 2px 4px #12326509; border: 1px solid var(--edge);
 }
@@ -150,14 +153,14 @@ em { color: var(--blue); font-style: normal }
   border: solid var(--edge); border-width: 0 1px 1px 0; background: white;
   border-radius: 0 0 .45cqw; transform: skewY(-10deg) rotate(45deg);
 }
-.speaker { display: flex; align-items: center; gap: 1.65cqw; line-height: 1.15; margin-bottom: 1.5cqw }
+.speaker { display: flex; align-items: center; gap: 1.65cqw; white-space: nowrap; line-height: 1.15; margin-bottom: 1.5cqw }
 .initial {
   display: grid; place-items: center; flex-shrink: 0; aspect-ratio: 1; border-radius: 50%;
   font-family: Geist, sans-serif; font-weight: 680; line-height: 1; color: white;
 }
 .initial.backend { background: #3156c6 }
 .initial.ios { background: #087963 }
-.speaker .initial { width: 7.6cqw; font-size: 1.15em }
+.speaker > img { width: 7.6cqw; height: auto; flex-shrink: 0 }
 .speaker strong { display: block; font-size: 2.95cqw; font-weight: 690 }
 .speaker small { color: #536682; font-size: .82em; font-weight: 500; letter-spacing: -.01em }
 .speaker small::before { content: '·'; margin-right: .26em }
@@ -165,8 +168,13 @@ em { color: var(--blue); font-style: normal }
 .client img { width: 2.9cqw; height: 2.9cqw }
 .ask .client img { width: 4cqw; margin-inline: -.55cqw; object-fit: cover }
 .bubble .icon { width: 3.1cqw; height: 3.1cqw; color: #059b71; stroke-width: 3; vertical-align: -.2cqw }
-.ask { left: 3.5%; top: 0 }
-.answer { right: 2.5%; top: 3.5% }
+.release-message .icon { color: #96600a; stroke-width: 2 }
+.ask { left: 3.5% }
+.answer { right: 2.5%; margin-top: 3.25cqw }
+/* Reserve space for both exchanges so the computers stay put when the text changes. */
+.speech { display: grid }
+.speech > span { grid-area: 1 / 1; text-wrap: balance; overflow-wrap: anywhere }
+.art:not(.awaiting-approval) .release-message, .art.awaiting-approval .task-message { visibility: hidden }
 .answer::after { left: 55% }
 .sparks svg { position: absolute; color: #477dff; width: 4.5cqw; height: 4.5cqw }
 .sparks svg:nth-child(1) { left: -3%; top: 15%; width: 4cqw }
@@ -321,7 +329,7 @@ em { color: var(--blue); font-style: normal }
   0%, 11%, 100% { transform: none; outline: 0 solid transparent }
   5% { transform: translateY(-.33em); outline: .22em solid var(--halo) }
 }
-.live .bubble > span { display: inline-block; animation-name: ask }
+.live .bubble > span { animation-name: ask }
 .live .answer > span { animation-name: answer }
 .live.offline .answer > span { animation-name: late-answer }
 @keyframes ask {
@@ -361,12 +369,12 @@ em { color: var(--blue); font-style: normal }
 .live.offline .answer .icon { animation-name: late-received }
 @keyframes received {
   0%, 61%, 100% { opacity: 0; transform: scale(.4) }
-  64% { opacity: 1; transform: scale(1.25) }
+  64% { opacity: 1; transform: scale(1.1) }
   67%, 96% { opacity: 1; transform: none }
 }
 @keyframes late-received {
   0%, 81%, 100% { opacity: 0; transform: scale(.4) }
-  84% { opacity: 1; transform: scale(1.25) }
+  84% { opacity: 1; transform: scale(1.1) }
   87%, 96% { opacity: 1; transform: none }
 }
 .live .sparks svg { animation-name: twinkle; animation-delay: var(--wait) }
@@ -998,11 +1006,11 @@ footer .daily-os a { color: var(--blue); font-weight: 570; white-space: nowrap }
   .sign-in { padding-inline: 13px; font-size: 14px }
   .hero-inner { padding-block: 60px }
   .intro p { font-size: 17px }
-  .art { margin-right: -1%; padding-top: 26% }
+  .art { margin-right: -1% }
   .bubble { font-size: 3.4cqw; width: 45% }
   .ask { left: 2% }
   .answer { right: 2% }
-  .speaker .initial { width: 8.6cqw }
+  .speaker > img { width: 8.6cqw }
   .speaker strong { font-size: 3.5cqw }
   .client { font-size: 3cqw }
   .client img { height: 3.4cqw; width: 3.4cqw }
@@ -1028,7 +1036,7 @@ footer .daily-os a { color: var(--blue); font-weight: 570; white-space: nowrap }
   :lang(cs) h1 { font-size: 6.35vw }
   :lang(de) h1 { font-size: 5.55vw }
   .intro p { font-size: 16px }
-  .art { margin: 0 -3% 0 1%; padding-top: 28% }
+  .art { margin: 0 -3% 0 1% }
   .motion { bottom: -10px }
   .bubble { font-size: 3.55cqw; width: 46%; padding-inline: 2.45cqw }
   .ask { left: 1% }
@@ -1061,7 +1069,7 @@ footer .daily-os a { color: var(--blue); font-weight: 570; white-space: nowrap }
   :lang(de) h1 { font-size: min(11.45vw, 64px) }
   .intro p { width: 100%; max-width: 455px; margin-inline: auto; font-size: 17px; text-wrap: balance }
   .buttons { margin-top: 26px; justify-content: center }
-  .art { width: min(98%, 516px); padding-top: min(28%, 145px); margin: 44px 0 0 }
+  .art { width: min(98%, 516px); margin: 44px 0 0 }
   .art::after { background-size: 17px 17px }
   .sparks svg:nth-child(1) { top: 20% }
   .sparks svg:nth-child(2) { top: 7%; left: 48.5% }
@@ -1097,7 +1105,7 @@ footer .daily-os a { color: var(--blue); font-weight: 570; white-space: nowrap }
   .release { font-size: 12px; padding: 5px 11px }
   .art { margin-top: 26px }
   .bubble { border-radius: 3.4cqw; font-size: 3.8cqw }
-  .speaker .initial { width: 9.6cqw }
+  .speaker > img { width: 9.6cqw }
   .speaker strong { font-size: 4cqw }
   .client { font-size: 3.45cqw }
   .intro p { font-size: 16px; line-height: 1.45 }
@@ -1122,8 +1130,8 @@ footer .daily-os a { color: var(--blue); font-weight: 570; white-space: nowrap }
   .locale { padding-inline: 4px }
   .sign-in { padding-inline: 8px }
   .actions { gap: 5px }
-  .art { width: 100%; padding-top: 29% }
-  .bubble { font-size: 3.9cqw; width: 47% }
+  .art { width: 100% }
+  .bubble { font-size: max(12px, 3.9cqw); width: 47% }
   .answer { right: 0 }
   .ask { left: 0 }
   .btn { font-size: 13px; padding-inline: 10px; gap: 5px }

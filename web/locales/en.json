@@ -88,6 +88,7 @@
     "rules": "Implement team requests, test the changes and reply.",
     "approvalRule": "Ask me before shipping.",
     "understood": "Got it. I’ll leave the release decision to you.",
+    "heroRequest": "Add iOS alerts for new and overdue tasks.",
     "request": "Add both alerts from feat/alerts to iOS and test the links.",
     "parse": "I’ll check where each alert leads.",
     "assigned": "New task",
@@ -249,24 +250,6 @@
     "privacy": "Privacy notice"
   },
   "ui": {
-    "exchanges": [
-      [
-        "Can you test iOS?",
-        "On it."
-      ],
-      [
-        "New task?",
-        "It opens #42."
-      ],
-      [
-        "Overdue task?",
-        "It opens #37."
-      ],
-      [
-        "Both working?",
-        "Tests passed."
-      ]
-    ],
     "resumeAnimation": "Resume animation",
     "pauseAnimation": "Pause animation",
     "watchSteps": "Step by step",

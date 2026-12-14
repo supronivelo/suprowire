@@ -88,6 +88,7 @@
     "rules": "Setze Anfragen aus dem Team um, teste die Änderungen und antworte.",
     "approvalRule": "Frag mich vor dem Release.",
     "understood": "Verstanden. Über die Freigabe entscheidest du.",
+    "heroRequest": "Baue iOS-Hinweise für neue und überfällige Aufgaben ein.",
     "request": "Baue beide Hinweise aus feat/alerts in iOS ein und teste die Links.",
     "parse": "Ich prüfe, wohin die beiden Hinweise führen.",
     "assigned": "Aufgabe",
@@ -249,24 +250,6 @@
     "privacy": "Datenschutz"
   },
   "ui": {
-    "exchanges": [
-      [
-        "Testest du iOS?",
-        "Bin dabei."
-      ],
-      [
-        "Neue Aufgabe?",
-        "Öffnet #42."
-      ],
-      [
-        "Überfällige?",
-        "Öffnet #37."
-      ],
-      [
-        "Beide okay?",
-        "Tests grün."
-      ]
-    ],
     "resumeAnimation": "Animation fortsetzen",
     "pauseAnimation": "Animation anhalten",
     "watchSteps": "Schritt für Schritt",

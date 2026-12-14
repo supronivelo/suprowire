@@ -139,17 +139,20 @@
           <div class="speakers">
             <div class="bubble ask">
               <div class="speaker">
-                <b class="initial backend" aria-hidden="true">{{crm.backend.initial}}</b>
+                <img src="/assets/{{crm.backend.avatar}}" alt="" width="43" height="43">
                 <div>
                   <strong>{{crm.backend.name}} <small>Backend</small></strong>
                   <div class="client"><img src="/assets/marks/codex-color.svg" alt="" width="24" height="24">Codex Desktop</div>
                 </div>
               </div>
-              <span>{{ui.exchanges.0.0}}</span>
+              <span class="speech">
+                <span class="task-message">{{handoff.heroRequest}}</span>
+                <span class="release-message">{{handoff.releaseRequest}}</span>
+              </span>
             </div>
             <div class="bubble answer">
               <div class="speaker">
-                <b class="initial ios" aria-hidden="true">{{crm.ios.initial}}</b>
+                <img src="/assets/{{crm.ios.avatar}}" alt="" width="43" height="43">
                 <div>
                   <strong>{{crm.ios.name}} <small>iOS</small></strong>
                   <div class="client"><img src="/assets/marks/claude-color.svg" alt="" width="19" height="19">Claude Code</div>
@@ -158,8 +161,10 @@
               <i class="sleep-status" aria-hidden="true">Offline</i>
               <i class="sleep-status connected" aria-hidden="true">Online</i>
               <i class="typing" aria-hidden="true"><i></i><i></i><i></i></i>
-              <span>{{ui.exchanges.0.1}}</span>
-              <svg class="icon" aria-hidden="true"><use href="#check"/></svg>
+              <span class="speech">
+                <span class="task-message">{{handoff.ready}}&nbsp;<svg class="icon" aria-hidden="true"><use href="#check"/></svg></span>
+                <span class="release-message">{{handoff.pending}}&nbsp;<svg class="icon" aria-hidden="true"><use href="#clock"/></svg></span>
+              </span>
             </div>
           </div>
           <img class="computers" src="/assets/agents.webp" alt="" width="1536" height="1024" fetchpriority="high">

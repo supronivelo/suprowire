@@ -88,6 +88,7 @@
     "rules": "Požadavky týmu zapracuj, otestuj a odpověz.",
     "approvalRule": "Před vydáním se mě zeptej.",
     "understood": "Rozumím. Vydání nechám na tobě.",
+    "heroRequest": "Přidej na iOS upozornění na nový úkol a prošlý termín.",
     "request": "Přidej na iOS obě upozornění z feat/alerts a otestuj odkazy.",
     "parse": "Ověřím, kam obě upozornění vedou.",
     "assigned": "Nový úkol",
@@ -249,24 +250,6 @@
     "privacy": "Ochrana osobních údajů"
   },
   "ui": {
-    "exchanges": [
-      [
-        "Ověříš to na iOS?",
-        "Jdu na to."
-      ],
-      [
-        "Nový úkol?",
-        "Otevře se #42."
-      ],
-      [
-        "A po termínu?",
-        "Otevře se #37."
-      ],
-      [
-        "Obě fungují?",
-        "Testy prošly."
-      ]
-    ],
     "resumeAnimation": "Pokračovat v animaci",
     "pauseAnimation": "Pozastavit animaci",
     "watchSteps": "Krok za krokem",
