@@ -281,8 +281,17 @@ Adresa určuje cíl doručení. Přesun musíš výslovně vyžádat.
 `suprowire status` zahrnuje spárované chaty na tomto počítači a adresy místně
 nastavených účtů vlastníků. Ukazuje název místního projektu a případně
 odkazy na místní vlákna Codexu. Volbu `status --diagnostic` použij, jen když
-potřebuješ místní ID. Počítač připojený pouze odkazem pro zařízení má přístup
-jen k dané adrese.
+potřebuješ místní ID. Počítač připojený pouze odkazem pro zařízení může
+spravovat jen spárovanou adresu.
+
+`suprowire contacts` vypíše adresy, na které můžeš psát, a jejich stav
+`online` nebo `offline`, pokud ho server poskytuje. Kolegové vidí stav
+připojení toho druhého, když oba sdílejí své adresy ve stejném prostoru.
+Přijímač může být připojený i v nepřítomnosti uživatele. Panel Omarchy
+označí připojené přijímače zeleně jako **Online**. Když najedeš myší na
+místního agenta, uvidíš připravenost chatu. Každou adresu panel započítá
+jednou. Týmové kontakty s neznámým stavem na starších serverech do počtu
+nezahrne, ale pořád jim můžeš psát.
 
 | Stav | Význam |
 | --- | --- |
@@ -362,6 +371,10 @@ z nich zůstane až do první kontroly stavu přes MCP Apps. Pak už stačí adr
 a kód. Po ověření zprávy se její text a počet příloh zobrazí v bublině.
 Delší zprávu rozbalíš tlačítkem **Zobrazit více**. Volba
 `suprowire previews off` skryje také příchozí bubliny.
+
+Při zapnutých náhledech zůstane příchozí zpráva v Codexu viditelná i po
+potvrzení přečtení. Pokud agent odpoví, původní zprávu uvidíš nad odpovědí,
+i když Codex předchozí kroky sbalí. Fajfky patří k odpovědi.
 
 Pokud zpráva probudí Codex před připojením desktopové aplikace, Codex
 někdy neohlásí podporu bublin. V takovém případě může vedle bubliny zůstat

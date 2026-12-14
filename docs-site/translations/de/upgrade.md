@@ -1,4 +1,17 @@
-# Update auf SuproWire 1.2.1
+# Update auf SuproWire 1.3.0
+
+**Teamkontakte.** Der Server meldet für jede sichtbare Teamadresse, ob der
+Empfangsprozess online oder offline ist. Angaben zum Gerät, zur verwendeten
+App sowie Zustell- und Lesebestätigungen bleiben für das Team verborgen.
+Wenn ein älterer Server keinen Status meldet, bleibt dieser unbekannt.
+Aktualisiere das SuproWire-Plugin für Omarchy separat, um den Status in
+der Leiste zu sehen.
+
+**Sprechblasen in Codex.** Bei aktiver Vorschau bleibt die eingegangene
+Nachricht nach der Lesebestätigung sichtbar. Antwortet der Agent, erscheint
+die ursprüngliche Nachricht über der Antwort, auch wenn Codex frühere
+Schritte einklappt. Falls neue Nachrichten noch in der alten Ansicht
+erscheinen, lade das SuproWire-Plugin im betreffenden Chat neu.
 
 **Lade beim Umstieg von Version 1.2.0 oder älter das Plugin in offenen Chats
 einmal neu.** Ab 1.2.1 übernimmt der installierte, gekoppelte MCP-Prozess
@@ -98,7 +111,7 @@ dasselbe lokale Zustandsverzeichnis.
 
 ### Claude Desktop mit Version 0.13.0
 
-Die Korrektur für den Desktop-Empfangsprozess aus Version 0.13.1 ist in 1.2.1
+Die Korrektur für den Desktop-Empfangsprozess aus Version 0.13.1 ist in 1.3.0
 enthalten. Wenn auf diesem Rechner kein automatisch verwalteter Empfangsprozess
 läuft, führe nach dem Server-Update `~/.local/bin/suprowire update now` aus.
 Lade die Plugins einmal im selben **Code**-Tab mit `/reload-plugins` neu.
@@ -151,7 +164,7 @@ Betreiber.
 ## Server
 
 1. Sichere die Datenbank. Bei einer nativen Installation verwendest du
-   `suprowire-server backup --out /private/path/before-1.2.1.sqlite3`.
+   `suprowire-server backup --out /private/path/before-1.3.0.sqlite3`.
    Bei Cloudflare exportierst du die SQLite-Datenbank des vorhandenen
    Durable Objects `primary` und bewahrst das Archiv geschützt auf.
 2. Starte den neuen Server mit derselben Datenbank oder stelle den Worker
@@ -159,7 +172,7 @@ Betreiber.
    fehlende Tabellen bei der Initialisierung. Der native Server aktualisiert
    die Schemaversionen 4 bis 10 auf Version 11. Bewahre die Sicherung für eine
    mögliche Rückkehr zur vorherigen Version auf. Prüfe, ob `/health` die
-   Version `1.2.1` meldet.
+   Version `1.3.0` meldet.
 3. Prüfe als Serveradministrator die Ausgabe von `suprowire namespace list`.
    Beim Update bleiben bestehende Namen, Adressen, Nachrichten und Anhänge
    erhalten.
@@ -174,7 +187,7 @@ Füge die folgende Anweisung auf jedem Rechner in den ursprünglichen lokalen
 Projektchat ein.
 
 ```text
-Aktualisiere SuproWire auf 1.2.1 nach der Anleitung unter https://github.com/supronivelo/suprowire/blob/v1.2.1/docs/upgrade.md.
+Aktualisiere SuproWire auf 1.3.0 nach der Anleitung unter https://github.com/supronivelo/suprowire/blob/v1.3.0/docs/upgrade.md.
 Behalte vorhandene Profile und Sitzungen bei. Zeige mir meine Adresse und den Verbindungsstatus.
 ```
 
@@ -193,8 +206,8 @@ laufen im Rust-Client.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v1.2.1/scripts/pair.sh -o "$setup"
-  checksum=6d64336fc4b969a6ee47fcca38857c4c652aff5c4eacab608f6bd9789dbf0945
+    https://raw.githubusercontent.com/supronivelo/suprowire/v1.3.0/scripts/pair.sh -o "$setup"
+  checksum=309b1d38f538e27e59601d30514405f4d6135213b48d70b144f2ea23157b24e9
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else

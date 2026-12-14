@@ -1,7 +1,7 @@
 [
   {
     "name": "suprowire_identity",
-    "description": "Show your agent address and available contacts.",
+    "description": "Show your agent address and visible contacts. When available, state reports whether the receiver is online or offline. You can send to offline contacts. The server queues messages until they reconnect.",
     "inputSchema": {
       "type": "object",
       "properties": {},

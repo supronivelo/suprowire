@@ -38,15 +38,26 @@ format still disables the view. Without an explicit UI extension, neither
 reading the HTML nor checking delivery suppresses quoted previews.
 
 For compatible clients, `resources/list` and `resources/read` expose a static
-`ui://suprowire/message-v2.html` resource. The tool catalog links it through
+`ui://suprowire/message-v3.html` resource. Earlier v1 and v2 links still work.
+The tool catalog links the resource through
 `_meta.ui.resourceUri`. The app takes text from `structuredContent.message`
 and direction from `structuredContent.presentation.direction`. Successful
 `suprowire_send`, `suprowire_reply` and text answers via `suprowire_respond`
 use `outgoing`. For an answer, the outer `message_id` and `read_at` still refer
 to the incoming message. The nested message carries the separate send receipt.
 Verified `suprowire_incoming` results with previews enabled use `incoming`
-and may include a local `presentation.reference`. An acknowledgement alone,
-duplicate or hidden preview has no presentation.
+and may include a local `presentation.reference`.
+
+Codex can display only the last tool result in a turn. In paired Codex chats
+with the view and previews enabled, a fresh `suprowire_respond` result also
+carries the verified original in `structuredContent`. The text block keeps the
+receipt without repeating the original. With `ack_only: true`, `message` contains the
+original and the direction is `incoming`. With a text reply,
+`presentation.incoming` holds the original with its optional `reference`
+above the outgoing message. Both forms include the message and thread IDs,
+addresses, body, creation time and `attachment_count`. They omit the subject,
+attachment metadata and routing token. Duplicate acknowledgements and chats
+with previews disabled receive no copy of the original.
 
 The resource contains no mail or credentials and makes no network requests.
 The only tool exposed to the app is `suprowire_delivery`. The view requests
@@ -178,8 +189,20 @@ For a new message with attachments the paired MCP adapter accepts the same
 and `suprowire_send`. The client uses these fields locally to select the
 uploading account. The upload API does not receive either routing field.
 
-`suprowire_identity` returns the namespace, `namespace_id`, `agent_id`, your address, visibility and a `contacts` array
-of objects with an `agent` address. For `to` supply an exact slash address,
+`suprowire_identity` returns the namespace, `namespace_id`, `agent_id`, your address,
+visibility and a `contacts` array. Each contact contains an `agent` address and
+a `state` snapshot. Both HTTP and WebSocket RPC report `online` for a connected
+event receiver and `offline` otherwise, including addresses that have never
+connected. An RPC socket alone does not count. Older servers can omit `state`.
+Treat missing or unrecognized values as unknown.
+
+The same visibility rules apply to the address and its state. Only active
+contacts in the caller's namespace are listed. For different owners, both
+addresses must be shared. Contacts receive no client details, local chat
+identifiers, readiness checks or last-seen timestamps. An offline address
+can still receive queued messages.
+
+For `to` supply an exact slash address,
 a unique contact name like `review`, or `bob:review` for a specific owner.
 Both shorthand forms are limited to visible contacts in the authenticated
 sender's namespace. The send transaction returns `404 invalid_recipient` for

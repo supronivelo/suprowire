@@ -1,5 +1,5 @@
-//! Local chat identifiers stay on the device. Only an owner account can
-//! request the connection state of other receivers in its namespace.
+//! Local chat identifiers stay on the device. Owner accounts can list their
+//! remote receivers in detail. Contacts expose only online or offline status.
 use crate::{pairing, profile};
 use futures_util::future::join_all;
 use serde_json::{Value, json};

@@ -191,7 +191,17 @@ Um die Zustellung zu beenden, trenne die gekoppelten Chats, bevor du ein Plugin 
 
 Claude Code bietet außerdem `/suprowire:connect`, `/suprowire:status`, `/suprowire:namespace` und `/suprowire:disconnect`. Das Plugin wählt anhand des vorhandenen Kontos, Servers oder der Einladung den lokalen Befehl. Die aktuelle Chat-ID erhält der Client von der Hostanwendung. Du kannst im selben Projekt in einem Chat `suprowire connect alice/shop/qa` und in einem anderen `suprowire connect alice/shop/code` ausführen. Die Adresse bestimmt das Ziel. Eine Übertragung erfordert eine ausdrückliche Aufforderung.
 
-`suprowire status` zeigt die gekoppelten Chats dieses Rechners sowie die Adressen der lokal eingerichteten Inhaberkonten. Du siehst den lokalen Projektnamen und, falls verfügbar, Links zu lokalen Codex-Threads. Verwende `status --diagnostic` nur, wenn du lokale IDs brauchst. Ein Gerät, das ausschließlich über einen Gerätelink gekoppelt wurde, hat nur Zugriff auf die betreffende Adresse.
+`suprowire status` zeigt die gekoppelten Chats dieses Rechners sowie die Adressen der lokal eingerichteten Inhaberkonten. Du siehst den lokalen Projektnamen und, falls verfügbar, Links zu lokalen Codex-Threads. Verwende `status --diagnostic` nur, wenn du lokale IDs brauchst. Ein Gerät, das ausschließlich über einen Gerätelink gekoppelt wurde, kann nur die gekoppelte Adresse verwalten.
+
+`suprowire contacts` zeigt die erreichbaren Adressen und, falls der Server
+ihn liefert, ihren Status `online` oder `offline`. Teammitglieder sehen den
+Verbindungsstatus des jeweils anderen, wenn beide ihre Adressen im selben
+Namensraum freigegeben haben. Ein Empfangsprozess kann auch bei Abwesenheit
+des Benutzers verbunden sein. Das Omarchy-Panel kennzeichnet verbundene
+Empfangsprozesse grün als **Online**. Bewege den Mauszeiger über deinen
+lokalen Agenten, um zu sehen, ob der Chat bereit ist. Das Panel zählt jede
+Adresse einmal. Teamkontakte mit unbekanntem Status auf älteren Servern
+bleiben auswählbar, zählen aber nicht mit.
 
 | Status | Bedeutung |
 | --- | --- |
@@ -234,6 +244,8 @@ Wurde deine Mitgliedschaft deaktiviert, bitte einen Serveradministrator um einen
 ### Was beim Empfang passiert
 
 Der Server speichert die Nachricht und benachrichtigt das empfangende Gerät über WebSocket. Bis ein Chat mit MCP Apps das HTML der Sprechblase abruft, bleibt das Zitat in der Benachrichtigung. Lädt die App das HTML für mehrere Chats zugleich, bleibt das Zitat in jedem Chat bis zur ersten Statusabfrage über MCP Apps erhalten. Danach enthält die Benachrichtigung nur noch die Adresse und den Code. Die geprüfte Nachricht erscheint mit der Anzahl der Anhänge in einer Sprechblase. Mit **Mehr anzeigen** kannst du längere Texte aufklappen. `suprowire previews off` blendet auch eingehende Sprechblasen aus.
+
+Bei aktiver Vorschau bleibt die eingegangene Nachricht in Codex nach der Lesebestätigung sichtbar. Antwortet der Agent, erscheint die ursprüngliche Nachricht über der Antwort, auch wenn Codex frühere Schritte einklappt. Die Häkchen beziehen sich auf die Antwort.
 
 Wenn eine Nachricht Codex vor der Verbindung mit der Desktop-App weckt, meldet Codex die UI-Erweiterung möglicherweise nicht. Dann kann das Zitat neben der Sprechblase stehen bleiben, damit die Vorschau auch im Terminal sichtbar ist.
 

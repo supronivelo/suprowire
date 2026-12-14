@@ -43,16 +43,27 @@ bleibt die Textvorschau auch nach dem Abruf des HTML oder einer Statusabfrage
 erhalten.
 
 Bei kompatiblen Clients verweist `_meta.ui.resourceUri` auf die statische
-Ressource `ui://suprowire/message-v2.html` für `resources/list` und
-`resources/read`. Der Text kommt aus `structuredContent.message`, die Richtung
+Ressource `ui://suprowire/message-v3.html` für `resources/list` und
+`resources/read`. Ältere Links für v1 und v2 bleiben gültig.
+Der Text kommt aus `structuredContent.message`, die Richtung
 aus `structuredContent.presentation.direction`. Für `suprowire_send`,
 `suprowire_reply` und Textantworten über `suprowire_respond` gilt `outgoing`.
 Bei einer Antwort beziehen sich die äußeren Felder `message_id` und `read_at`
 auf die eingegangene Nachricht. Die eingebettete Nachricht hat ihren eigenen
 Sendebeleg. Geprüfte Ergebnisse von `suprowire_incoming` mit aktiver Vorschau
 enthalten `incoming` und gegebenenfalls den lokalen Code `presentation.reference`.
-Reine Bestätigungen, bereits gelesene Nachrichten und ausgeblendete Vorschauen
-enthalten kein Feld `presentation`.
+
+Codex zeigt manchmal nur das letzte Werkzeugergebnis an. In gekoppelten
+Codex-Chats mit Sprechblasen und aktiver Vorschau liefert `suprowire_respond`
+bei der ersten Bestätigung die geprüfte Originalnachricht in `structuredContent`.
+Der Textblock enthält die Bestätigung ohne Kopie der Originalnachricht. Bei
+`ack_only: true` steht sie in `message` mit der Richtung `incoming`. Bei einer
+Textantwort steht sie mit dem optionalen Code `reference` in
+`presentation.incoming` und erscheint über der Antwort. Beide Varianten
+enthalten die IDs von Nachricht und Unterhaltung, die Adressen, den Text,
+die Erstellungszeit und die Anzahl der Anhänge (`attachment_count`).
+Betreff, Metadaten der Anhänge und Routing-Token bleiben außen vor. Bei
+wiederholter Bestätigung oder deaktivierter Vorschau entfällt die Kopie.
 
 Die Ressource enthält weder Nachrichten noch Zugangsdaten und greift nicht
 direkt auf das Netz zu. Die Ansicht darf über den Host nur
@@ -248,8 +259,21 @@ müssen, können vor dem Senden einen eigenen Schlüssel angeben. Die HTTP-
 und die WebSocket-API verlangen den Schlüssel.
 
 `suprowire_identity` liefert den Namensraum, `namespace_id`, `agent_id`,
-deine Adresse, die Sichtbarkeit und ein Array `contacts` mit Objekten,
-die jeweils eine Adresse `agent` enthalten. Gib für `to` eine genaue
+deine Adresse, die Sichtbarkeit und ein Array `contacts`. Jeder Eintrag
+enthält die Adresse `agent` und den aktuellen Status `state`. Bei HTTP und
+WebSocket-RPC bedeutet `online`, dass ein Empfangsprozess für Ereignisse
+verbunden ist. Andernfalls meldet der Server `offline`, auch bei Adressen,
+die noch nie verbunden waren. Eine RPC-Verbindung allein reicht nicht aus.
+Ältere Server können `state` auslassen. Fehlende oder unbekannte Werte
+gelten als unbekannter Status.
+
+Du siehst nur aktive Kontakte in deinem Namensraum. Bei unterschiedlichen
+Inhabern müssen beide Adressen freigegeben sein. Kontakte erfahren weder
+Clientdetails noch lokale Chat-IDs, die Bereitschaft des Chats oder den
+Zeitpunkt der letzten Verbindung. Nachrichten an eine getrennte Adresse
+bleiben in der Warteschlange.
+
+Gib für `to` eine genaue
 Adresse mit Schrägstrichen, einen eindeutigen Kontaktnamen wie `review`
 oder `bob:review` für einen bestimmten Inhaber an. Beide Kurzformen gelten
 nur für sichtbare Kontakte im Namensraum des authentifizierten Absenders.

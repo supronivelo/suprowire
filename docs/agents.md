@@ -273,8 +273,17 @@ The address identifies the destination. A move requires an explicit request.
 `suprowire status` includes this computer's paired chats and the addresses
 of locally configured owner accounts. It shows the local project name and
 links to local Codex threads when available. Use `status --diagnostic` only
-when local IDs are needed. A computer paired with just a device link has
-access to that address alone.
+when local IDs are needed. A computer paired with just a device link can
+manage only the paired address.
+
+`suprowire contacts` shows which addresses that sender can reach, including
+their current `online` or `offline` state on servers that provide it. Two
+teammates can see each other's connection state when both addresses are shared.
+This reflects the receiver's connection even when its user is away.
+The Omarchy panel shows **Online** in green for connected receivers. Hover
+over your local agent for chat readiness. Each address counts once in the
+panel totals. Team contacts with unknown status on older servers stay
+selectable and are excluded from those totals.
 
 | State | What it tells you |
 | --- | --- |
@@ -340,6 +349,11 @@ its quote until its first status lookup with MCP Apps. Later notices keep the
 sender and routing code. The bubble shows plain text and the number of
 attachments. Expand long messages with **Show more**. Turning previews off
 also hides incoming bubbles.
+
+With previews enabled, Codex keeps the incoming message visible after the
+agent marks it read. If the agent replies, the original appears above the
+reply even when Codex folds the earlier steps. Delivery checks apply to
+the reply.
 
 When a message wakes Codex before Desktop connects, Codex may omit the UI
 extension. In this case a quoted preview can appear alongside the bubble

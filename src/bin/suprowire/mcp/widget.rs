@@ -2,11 +2,17 @@
 use crate::pairing::Host;
 use serde_json::{Value, json};
 
-pub(super) const URI: &str = "ui://suprowire/message-v2.html";
-// Codex can persist the resource URI alongside earlier tool results.
-pub(super) const PREVIOUS_URI: &str = "ui://suprowire/message-v1.html";
+const URI: &str = "ui://suprowire/message-v3.html";
 const MIME: &str = "text/html;profile=mcp-app";
 const UI: &str = "io.modelcontextprotocol/ui";
+
+// Codex can persist the resource URI alongside earlier tool results.
+pub(super) fn supports_uri(uri: &str) -> bool {
+    matches!(
+        uri,
+        URI | "ui://suprowire/message-v2.html" | "ui://suprowire/message-v1.html"
+    )
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) enum Support {
@@ -71,6 +77,24 @@ pub(super) fn outgoing(name: &str) -> bool {
         name,
         "suprowire_send" | "suprowire_reply" | "suprowire_respond"
     )
+}
+
+// Codex can fold the incoming call and display only the final response.
+// Carry only the fields needed to draw the verified original in that frame.
+pub(super) fn include_original(result: &mut Value, message: &Value, reference: Option<&str>) {
+    let mut original = json!({
+        "id":message["id"], "thread_id":message["thread_id"],
+        "sender":message["sender"], "recipient":message["recipient"],
+        "body":message["body"], "created_at":message["created_at"],
+        "attachment_count":message["attachments"].as_array().map_or(0, Vec::len)
+    });
+    if result["presentation"]["direction"] == "outgoing" {
+        original["reference"] = json!(reference);
+        result["presentation"]["incoming"] = original;
+    } else if result["replied"] == false {
+        result["message"] = original;
+        result["presentation"] = json!({"direction":"incoming", "reference":reference});
+    }
 }
 
 pub(super) fn decorate(tools: &mut [Value], native_receipts: bool) {

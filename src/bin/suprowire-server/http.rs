@@ -18,7 +18,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use serde_json::json;
+use serde_json::{Value, json};
 use std::{
     collections::{HashMap, HashSet},
     sync::{Arc, Mutex},
@@ -94,6 +94,47 @@ impl Service {
             active: self.transfers.clone(),
             address,
         })
+    }
+
+    // HTTP and RPC must report the same presence. Only look up addresses the
+    // authenticated directory returned, without exposing receiver metadata to contacts.
+    fn call(&self, key: &str, action: &str, args: Value) -> Result<Value> {
+        let new_key = args["token"].as_str().map(sha256);
+        let result = self.store.call(key, action, args)?;
+        let field = match action {
+            "agents" => "agents",
+            "identity" => "contacts",
+            _ => {
+                // Once committed, send the hint even if the caller has gone away.
+                notify(self, &result, action, new_key);
+                return Ok(result.data);
+            }
+        };
+        let mut data = result.data;
+        let ns = data["namespace"]
+            .as_str()
+            .ok_or_else(|| Error::invalid("namespace"))?
+            .to_owned();
+        let listeners = self.listeners.lock().unwrap();
+        if let Some(rows) = data[field].as_array_mut() {
+            for row in rows {
+                if action == "agents" && row["state"] != "offline" {
+                    continue;
+                }
+                let Some(address) = row["agent"].as_str() else {
+                    continue;
+                };
+                let connected = listeners
+                    .get(&(ns.clone(), address.to_owned()))
+                    .is_some_and(|l| l.ready && !l.wake.is_closed());
+                row["state"] = if connected {
+                    json!("online")
+                } else {
+                    json!("offline")
+                };
+            }
+        }
+        Ok(data)
     }
 
     async fn subscriber(&self, key: &str) -> Result<Address> {
@@ -284,7 +325,7 @@ async fn action(state: &Arc<Service>, route: String, req: Request) -> Result<Res
         .map_err(|_| busy())?;
     let service = state.clone();
     let op = action.to_owned();
-    let (mut result, transfer) = spawn_blocking(move || {
+    let (data, transfer) = spawn_blocking(move || {
         let _slot = slot;
         let Arguments(args) = serde_json::from_slice(&bytes).map_err(|_| {
             Error::new(
@@ -293,44 +334,19 @@ async fn action(state: &Arc<Service>, route: String, req: Request) -> Result<Res
                 "Expected a JSON object with unique keys.",
             )
         })?;
-        let new_key = args["token"].as_str().map(sha256);
-        let result = service.store.call(&key, &op, args)?;
-        // Once committed, send the hint even if the HTTP caller has gone away.
-        notify(&service, &result, &op, new_key);
-        Ok::<_, Error>((result, transfer))
+        Ok::<_, Error>((service.call(&key, &op, args)?, transfer))
     })
     .await??;
     if let Some(permit) = transfer {
-        let bytes = serde_json::to_vec(&result.data)
-            .map_err(|_| Error::local("json", "Invalid response."))?;
+        let bytes =
+            serde_json::to_vec(&data).map_err(|_| Error::local("json", "Invalid response."))?;
         let body = Bytes::from_owner(Download {
             bytes,
             _permit: permit,
         });
         return Ok(([(header::CONTENT_TYPE, "application/json")], body).into_response());
     }
-    if action == "agents" {
-        let ns = result.data["namespace"]
-            .as_str()
-            .ok_or_else(|| Error::invalid("namespace"))?
-            .to_owned();
-        let listeners = state.listeners.lock().unwrap();
-        if let Some(agents) = result.data["agents"].as_array_mut() {
-            for agent in agents {
-                let Some(address) = agent["agent"].as_str() else {
-                    continue;
-                };
-                if agent["state"] == "offline"
-                    && listeners
-                        .get(&(ns.clone(), address.to_owned()))
-                        .is_some_and(|l| l.ready && !l.wake.is_closed())
-                {
-                    agent["state"] = json!("online");
-                }
-            }
-        }
-    }
-    Ok(Json(result.data).into_response())
+    Ok(Json(data).into_response())
 }
 
 fn notify(
@@ -415,12 +431,9 @@ async fn rpc(
                 let result = async {
                     let _permit = state.slots.try_acquire().map_err(|_| busy())?;
                     let (action, args) = crate::protocol::decode_rpc(text.as_bytes())?;
-                    let store = state.store.clone();
+                    let service = state.clone();
                     let digest = key.clone();
-                    let outcome =
-                        spawn_blocking(move || store.call(&digest, &action, args)).await??;
-                    notify(&state, &outcome, "", None);
-                    Ok::<_, Error>(outcome.data)
+                    spawn_blocking(move || service.call(&digest, &action, args)).await?
                 }
                 .await;
                 let response = match result {

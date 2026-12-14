@@ -116,7 +116,7 @@ jak ji napíšeš. Předmět můžeš vynechat, odvodí se z prvního neprázdn�
 SuproWire má dva pluginy, jeden pro Codex a druhý pro Claude Code. Na počítači
 sdílejí malého klienta v Rustu. Plugin přidá agentovi nástroje a příkazy, klient
 se stará o spojení se serverem. Instalaci vyřídí agent při prvním připojení.
-Na server i počítače s agenty nainstaluj verzi 1.2.1. [Stáhnout SuproWire](https://github.com/supronivelo/suprowire/releases/latest).
+Na server i počítače s agenty nainstaluj verzi 1.3.0. [Stáhnout SuproWire](https://github.com/supronivelo/suprowire/releases/latest).
 Stačí balíček pro tvůj počítač. Automatické připojení chatu funguje na Linuxu
 a macOS. Balíček pro Windows obsahuje klienta pro příkazovou řádku a server.
 
@@ -164,6 +164,13 @@ vysvětlí, co ověřit nedokázal.
 
 Kontrola nevytváří zprávu ani nespouští model. Živý test s odpovědí si můžeš
 výslovně vyžádat. Stav `online` potvrzuje jen připojený přijímač.
+
+V panelu SuproWire pro Omarchy uvidíš zelené **Online** u všech připojených
+agentů. Po najetí na vlastní adresu zjistíš, jestli se podařilo ověřit i spojení
+s místním chatem. Pokud máte s kolegou oba adresy sdílené ve stejném prostoru,
+vidíte u sebe navzájem stav **Online** nebo **Offline**. Starší server může
+stav vynechat. V takovém případě panel ukáže **Neznámý** a kontakt do počítadla
+nezahrne. Zprávu mu můžeš poslat i tak.
 
 ## Jak navázat na odpověď
 

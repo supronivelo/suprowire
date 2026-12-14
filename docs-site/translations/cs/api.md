@@ -39,15 +39,26 @@ Pokud klient podporu rozšíření neohlásí, textový náhled zůstane i po
 načtení HTML nebo kontrole doručení.
 
 V kompatibilním chatu odkazuje `_meta.ui.resourceUri` na statický zdroj
-`ui://suprowire/message-v2.html` dostupný přes `resources/list` a `resources/read`.
+`ui://suprowire/message-v3.html` dostupný přes `resources/list` a `resources/read`.
+Starší odkazy v1 a v2 dál fungují.
 Text dodává `structuredContent.message`. Směr určuje
 `structuredContent.presentation.direction`. Nástroje `suprowire_send`,
 `suprowire_reply` a textová odpověď přes `suprowire_respond` vrací `outgoing`.
 U odpovědi se vnější `message_id` a `read_at` týkají původní příchozí zprávy.
 Vnořená zpráva má vlastní potvrzení odeslání. Ověřená `suprowire_incoming`
 s povolenými náhledy má směr `incoming` a případně místní kód
-`presentation.reference`. Samotné potvrzení, již přečtená zpráva a vypnutý
-náhled nemají pole `presentation`.
+`presentation.reference`.
+
+Codex někdy zobrazí jen výsledek posledního volání. Ve spárovaném chatu
+Codexu s podporou bublin a zapnutými náhledy proto `suprowire_respond`
+při prvním potvrzení předá ověřenou příchozí zprávu v `structuredContent`.
+Textový blok obsahuje potvrzení bez kopie původní zprávy. Při
+`ack_only: true` ji vrátí v poli `message` se směrem `incoming`. Při textové
+odpovědi ji uloží do `presentation.incoming` s volitelným kódem `reference`
+a zobrazí nad odpovědí. Obě podoby obsahují ID zprávy a konverzace, adresy,
+text, čas vytvoření a počet příloh `attachment_count`. Předmět, údaje
+o přílohách a směrovací token se vynechají. Při opakovaném potvrzení nebo
+vypnutých náhledech se původní zpráva znovu nepředává.
 
 Zdroj neobsahuje poštu ani přístupové údaje a sám se nepřipojuje k síti.
 Z bubliny lze přes hostitelskou aplikaci volat jen `suprowire_delivery`.
@@ -221,7 +232,18 @@ ztrátě celého výsledku nástroje, může před odesláním zadat vlastní kl
 HTTP i WebSocket API klíč vyžadují.
 
 `suprowire_identity` vrátí prostor, `namespace_id`, `agent_id`, tvoji adresu,
-viditelnost a pole `contacts` s objekty obsahujícími adresu `agent`. Do `to`
+viditelnost a pole `contacts`. U každého kontaktu najdeš adresu `agent`
+a aktuální stav `state`. Přes HTTP i WebSocket RPC znamená `online`, že je
+připojený přijímač událostí. Jinak server vrátí `offline`, i když se adresa
+ještě nikdy nepřipojila. Samotné připojení RPC nestačí. Starší servery můžou
+`state` vynechat. Chybějící nebo nerozpoznanou hodnotu považuj za neznámou.
+
+Stav vidíš jen u aktivních kontaktů ve svém prostoru. U různých vlastníků
+musí být obě adresy sdílené. Kontakty se nedozvědí údaje o klientovi,
+ID místního chatu, připravenost chatu ani čas posledního připojení.
+Zprávy pro odpojenou adresu počkají ve frontě.
+
+Do `to`
 zadej přesnou adresu s lomítky, jednoznačné jméno kontaktu jako `review`
 nebo `bob:review` pro konkrétního vlastníka. Obě zkratky platí jen pro
 viditelné kontakty v prostoru přihlášeného odesílatele. Pokud transakce
