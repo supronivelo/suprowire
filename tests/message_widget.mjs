@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash, webcrypto } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
@@ -16,7 +17,7 @@ const original = {
 };
 
 // Run the embedded script with a sandbox parent, controllable visibility and clock.
-function mount(serverTools = true, age = 0) {
+function mount(serverTools = true, age = 0, storage) {
   let now = Date.parse(at) + age;
   const events = {};
   const listeners = {
@@ -44,10 +45,17 @@ function mount(serverTools = true, age = 0) {
   const sent = [];
   const parent = { postMessage: value => sent.push(structuredClone(value)) };
   const timers = new Map();
+  const hashes = [];
+  function digest(...args) {
+    const hash = webcrypto.subtle.digest(...args);
+    hashes.push(hash);
+    return hash;
+  }
   class Observer { observe() {} disconnect() {} }
   let intersection;
   runInNewContext(script, {
-    document, parent, window: listeners, navigator: { language: 'en' },
+    document, parent, window: { ...listeners, localStorage: storage }, navigator: { language: 'en' },
+    TextEncoder, crypto: { subtle: { digest } },
     Date: class extends Date { static now() { return now; } },
     ResizeObserver: Observer,
     IntersectionObserver: class extends Observer { constructor(fn) { super(); intersection = fn; } },
@@ -61,6 +69,7 @@ function mount(serverTools = true, age = 0) {
   assert.equal(sent[1].method, 'ui/notifications/initialized');
   return {
     sent, receive, select, timers, root: document.documentElement, receipt: select('.sw-receipt'),
+    async settled() { await Promise.all(hashes); },
     show(direction, data = message) {
       const presentation = direction && { direction, reference: direction === 'incoming' ? '#123abc' : null };
       receive({ method: 'ui/notifications/tool-result', params: { structuredContent: { message: data, presentation } } });
@@ -125,11 +134,11 @@ test('only visible outgoing mail can refresh and only explicit timestamps advanc
   app.visible(false);
   assert.equal(app.timers.size, 0);
   app.visible(true);
-  app.tick(2000);
+  app.tick(250);
   app.report({ delivered_at: at });
   assert.equal(app.receipt.textContent, 'Doručeno');
   app.show('outgoing');
-  app.tick(4000);
+  app.tick(1750);
   app.report({ read_at: at });
   app.show('outgoing');
   assert.equal(app.receipt.textContent, 'Přečteno');
@@ -252,6 +261,9 @@ test('stop on rejection, timeout or unrelated receipts and allow a deliberate re
     else app.report({ [reason]: 'unrelated', read_at: at });
     assert.equal(app.timers.size, 0);
     assert.equal(app.receipt.dataset.status, 'sent');
+    app.visible(false);
+    app.visible(true);
+    assert.equal(app.timers.size, 0);
     app.receipt.onclick();
     app.report({ read_at: at });
     assert.equal(app.receipt.dataset.status, 'read');
@@ -277,24 +289,116 @@ test('the automatic lookup budget is finite and teardown cancels outstanding wor
   assert.equal(app.timers.size, 0);
 });
 
-test('remounts and offscreen time skip expired checks, old mail refreshes only on request', () => {
+test('a visible receipt gets one check without restarting its original polling window', () => {
   const app = mount(true, 45000);
   app.show('outgoing');
   app.visible(true);
-  app.tick(15000);
+  app.tick(250);
+  app.report({});
+  app.tick(14750);
   app.report({});
   app.hidden(true);
   app.elapse(70000);
   app.hidden(false);
+  app.tick(250);
+  app.report({});
   assert.equal(app.timers.size, 0);
 
   const replay = mount(true, 130000);
-  replay.show('outgoing');
-  replay.visible(true);
+  replay.reply(original);
   assert.equal(replay.timers.size, 0);
-  replay.receipt.onclick();
+  replay.visible(true);
+  replay.visible(false);
+  assert.equal(replay.timers.size, 0);
+  replay.visible(true);
+  replay.tick(250);
+  replay.visible(false);
+  replay.visible(true);
+  replay.report({ delivered_at: at });
+  replay.visible(true);
+  replay.reply(original);
+  assert.equal(replay.timers.size, 0);
+  assert.equal(replay.receipt.dataset.status, 'delivered');
+  replay.visible(false);
+  replay.visible(true);
+  replay.tick(250);
   replay.report({ read_at: at });
+  replay.hidden(true);
+  replay.hidden(false);
   assert.equal(replay.receipt.dataset.status, 'read');
+  assert.equal(replay.timers.size, 0);
+  assert.equal(replay.sent.filter(r => r.method === 'tools/call').length, 2);
+});
+
+test('remember only a confirmed outgoing Read across mounts, scoped to message and thread', async () => {
+  const saved = new Map();
+  const storage = {
+    getItem: k => saved.get(k) ?? null,
+    setItem: (k, v) => saved.set(k, v),
+  };
+  const first = mount(true, 180000, storage);
+  first.reply(original);
+  first.visible(true);
+  first.tick(250);
+  first.report({ delivered_at: at });
+  await first.settled();
+  assert.equal(saved.size, 0);
+  first.receipt.onclick();
+  first.report({ read_at: at });
+  await first.settled();
+  assert.equal(saved.size, 1);
+  const expected = createHash('sha256').update(JSON.stringify([message.thread_id, message.id])).digest('hex');
+  assert.deepEqual(JSON.parse([...saved.values()][0]), [expected]);
+  const again = mount(true, 190000, storage);
+  again.reply(original);
+  again.visible(true);
+  await again.settled();
+  assert.equal(again.receipt.dataset.status, 'read');
+  assert.equal(again.timers.size, 0);
+  assert.equal(again.sent.some(r => r.method === 'tools/call'), false);
+  for (const change of [{ thread_id: 'other' }, { id: 'other' }]) {
+    const other = mount(true, 190000, storage);
+    other.reply(original);
+    other.show('outgoing', { ...message, ...change });
+    other.visible(true);
+    await other.settled();
+    assert.equal(other.receipt.dataset.status, 'sent');
+    other.tick(250);
+    assert.equal(other.sent.at(-1).params.arguments.message_id, change.id ?? message.id);
+  }
+});
+
+test('only a matching read can persist, and history stays bounded even on replay', async () => {
+  let saved = JSON.stringify(Array.from({ length: 1024 }, (_, n) => n.toString(16).padStart(64, '0')));
+  const storage = { getItem: () => saved, setItem: (_, value) => { saved = value; } };
+  const app = mount(true, 180000, storage);
+  app.reply(original);
+  app.visible(true);
+  app.tick(250);
+  app.report({ thread_id: 'another-thread', read_at: at });
+  await app.settled();
+  assert.equal(app.receipt.dataset.status, 'sent');
+  assert.equal(JSON.parse(saved)[0], '0'.repeat(64));
+  app.show('outgoing', { ...message, read_at: at });
+  app.reply(original);
+  await app.settled();
+  assert.equal(app.receipt.dataset.status, 'read');
+  assert.equal(JSON.parse(saved).length, 1024);
+  assert.equal(JSON.parse(saved)[0], '1'.padStart(64, '0'));
+  assert.equal(app.timers.size, 0);
+});
+
+test('denied or corrupt browser storage does not prevent an old reply from refreshing', async () => {
+  for (const getItem of [() => { throw Error('denied'); }, () => 'not JSON']) {
+    const app = mount(true, 180000, { getItem, setItem() { throw Error('quota'); } });
+    app.reply(original);
+    app.visible(true);
+    app.tick(250);
+    app.report({ read_at: at });
+    await app.settled();
+    assert.equal(app.receipt.dataset.status, 'read');
+    assert.equal(app.timers.size, 0);
+  }
 });
 
 test('non-message results and cancelled calls leave the view collapsed', () => {

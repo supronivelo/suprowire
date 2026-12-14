@@ -507,12 +507,20 @@ přečetl člověk nebo že byla požadovaná práce dokončena.
 
 V aplikaci s podporou MCP Apps znamená jedna fajfka **Odesláno**, dvě
 **Doručeno** a dvě modré **Přečteno**. Potvrzení přečtení může přijít
-i bez samostatného potvrzení předání. Pokud aplikace povolí volání nástrojů
-z bubliny, viditelná zpráva si během prvních dvou minut po odeslání až sedmkrát
-ověří stav. Mimo obrazovku se kontroly vynechají. Opětovné otevření chatu
-dvouminutovou lhůtu neprodlouží. Po přečtení, chybě nebo vypršení časového
-limitu kontroly v daném zobrazení skončí. Stav můžeš obnovit kliknutím na **Odesláno** nebo
-**Doručeno**. Kontrola nespustí model ani neoznačí zprávu jako přečtenou.
+i bez samostatného potvrzení předání.
+
+V Codexu a dalších aplikacích s podporou MCP Apps, které povolují volání
+nástrojů z bubliny, se stav odeslané zprávy obnoví, když se bublina objeví
+na obrazovce. Platí to i pro starší zprávy a při opětovném otevření chatu.
+Rychlé změny viditelnosti se sloučí do jedné kontroly. Během prvních dvou
+minut po odeslání proběhne navíc až sedm plánovaných kontrol. Mimo obrazovku
+se vynechají. Opětovné otevření chatu nespustí další dvouminutový cyklus.
+
+Po potvrzení stavu **Přečteno** kontroly skončí. Pokud je k dispozici místní
+úložiště, bublina si tento stav zapamatuje. Při chybě nebo vypršení časového
+limitu se automatické kontroly v daném zobrazení zastaví. Stav můžeš ručně
+obnovit kliknutím na **Odesláno** nebo **Doručeno**. Kontrola nespustí model,
+nepošle zprávu o stavu ani neoznačí zprávu jako přečtenou.
 
 Na kartě **Code** v Claude Desktop vykreslí odeslanou bublinu spárovaný
 plugin a stav ověřuje přes vlastní spojení MCP. Platí stejný dvouminutový

@@ -476,13 +476,20 @@ requested work was completed.
 
 In MCP Apps clients, outgoing bubbles show one check for **Sent**, two for
 **Delivered**, and two blue checks for **Read**. A confirmed read can appear
-even if the receiving client cannot report handoff. When the host allows
-tool calls from the view, the visible bubble checks its own message up to
-seven times in the first two minutes after sending. It skips checks while
-offscreen. Reopening the chat does not restart this window. A read, error
-or timeout stops the checks in the current view. Select **Sent** or
-**Delivered** to refresh manually.
-The view never starts a model turn, posts a status message or marks mail read.
+even if the receiving client cannot report handoff.
+
+In Codex and other MCP Apps clients that allow tool calls from the bubble,
+the status refreshes when the bubble comes into view, even for older messages
+or after you reopen the chat. The bubble combines rapid visibility changes
+into one check. It also schedules up to seven checks in the first two minutes
+after sending. It skips checks while offscreen. Reopening the chat does not
+restart that schedule.
+
+Once **Read** is confirmed, checks stop. The bubble remembers this status
+locally when storage is available. An error or timeout stops automatic checks
+in the current view. Select **Sent** or **Delivered** to refresh manually.
+Checking the status never starts a model turn, posts a status message or
+marks mail read.
 
 In Claude Desktop's **Code** tab, the paired plugin draws the outgoing
 bubble and checks the receipt through its own MCP connection. The same

@@ -12,14 +12,18 @@
   let language = words.en;
   let ready = false;
   let canRefresh = false;
+  let intersecting = false;
   let visible = false;
+  let stopped = false;
   let status;
   let sequence = 1;
   let pending, timer;
   // Use the original send time so replaying a transcript cannot start a
-  // fresh two-minute polling period. No cross-chat browser storage needed.
+  // fresh two-minute polling period.
   const offsets = [1000, 3000, 7000, 15000, 30000, 60000, 120000];
   let checks = [];
+  const readHistory = 'suprowire:read:v1';
+  const readLimit = 1024;
 
   function post(method, params, id) {
     parent.postMessage({ jsonrpc: '2.0', method, params, ...(id ? { id } : {}) }, '*');
@@ -108,10 +112,36 @@
     return new Date(value).toLocaleTimeString(document.documentElement.lang, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   }
 
-  function update(report) {
+  // The host may recreate this frame from the original Sent result. Keep
+  // only bounded, opaque markers for terminal reads, never mail or addresses.
+  async function readMarker(item, save) {
+    try {
+      const store = window.localStorage;
+      if (!store) return;
+      const bytes = new TextEncoder().encode(JSON.stringify([item.thread_id, item.id]));
+      const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+      const key = Array.from(hash, b => b.toString(16).padStart(2, '0')).join('');
+      let keys;
+      try { keys = JSON.parse(store.getItem(readHistory)); } catch {}
+      if (!Array.isArray(keys)) keys = [];
+      if (save) {
+        if (!keys.includes(key)) store.setItem(readHistory, JSON.stringify([...keys.slice(1 - readLimit), key]));
+      } else if (ready && keys.includes(key) && item.id === outgoing.item?.id && item.thread_id === outgoing.item.thread_id) {
+        update({}, true);
+      }
+    } catch {
+      // Sandboxed frames can deny storage. A visible view still asks the host.
+    }
+  }
+
+  function update(report, restored = false) {
     // A reply is not a read receipt. A read may arrive without a host handoff.
-    if (time(report.read_at)) status = 'read';
-    else if (time(report.delivered_at) && status !== 'read') status = 'delivered';
+    if (status !== 'read' && (restored || time(report.read_at))) {
+      status = 'read';
+      clearTimeout(timer);
+      pending = null;
+      if (!restored) void readMarker(outgoing.item, true);
+    } else if (time(report.delivered_at) && status !== 'read') status = 'delivered';
     receipt.dataset.status = status;
     receipt.textContent = language[status];
     receipt.disabled = !canRefresh || status === 'read' || !!pending;
@@ -119,19 +149,22 @@
     receipt.setAttribute('aria-label', receipt.disabled ? language[status] : language[status] + '. ' + language.refresh);
   }
 
-  function schedule() {
+  function schedule(appeared = false) {
     clearTimeout(timer);
-    if (ready && outgoing.item && !receipt.disabled && visible && !document.hidden) {
+    if (ready && outgoing.item && !receipt.disabled && visible && !stopped) {
       const now = Date.now();
       while (checks[0] <= now) checks.shift();
-      if (checks.length) timer = setTimeout(refresh, checks[0] - now);
+      // Skip fast scrolls. A regular check due within a second also covers
+      // this appearance. Otherwise check once, even for an old transcript.
+      const delay = checks.length ? checks[0] - now : Infinity;
+      if (appeared && delay > 1000) timer = setTimeout(refresh, 250);
+      else if (checks.length) timer = setTimeout(refresh, delay);
     }
   }
 
-  function refresh(manual = false) {
+  function refresh() {
     if (!ready || !outgoing.item || receipt.disabled || document.hidden || !visible) return;
     clearTimeout(timer);
-    if (!manual) checks.shift();
     pending = ++sequence;
     receipt.disabled = true;
     post('tools/call', { name: 'suprowire_delivery', arguments: { message_id: outgoing.item.id } }, pending);
@@ -141,7 +174,8 @@
   function finish(report) {
     clearTimeout(timer);
     pending = null;
-    if (report?.message_id === outgoing.item.id && report.thread_id === outgoing.item.thread_id) {
+    stopped = report?.message_id !== outgoing.item.id || report.thread_id !== outgoing.item.thread_id;
+    if (!stopped) {
       update(report);
       schedule();
     } else {
@@ -151,13 +185,16 @@
     }
   }
 
-  receipt.onclick = () => refresh(true);
-  const onVisibility = new IntersectionObserver(([entry]) => {
-    visible = entry.isIntersecting;
-    if (!pending) schedule();
+  receipt.onclick = refresh;
+  const onVisibility = new IntersectionObserver(entries => {
+    intersecting = entries.at(-1).isIntersecting;
+    visibility();
   });
   function visibility() {
-    if (!pending) schedule();
+    const next = intersecting && !document.hidden && !!outgoing.item;
+    if (next === visible) return;
+    visible = next;
+    if (!pending) schedule(visible);
   }
 
   function valid(item) {
@@ -183,15 +220,13 @@
     // Hosts can replay the original result. Never downgrade a newer receipt.
     if (sent && previous && sent.id === previous.id && sent.thread_id === previous.thread_id) {
       update(sent);
-      if (status === 'read') {
-        clearTimeout(timer);
-        pending = null;
-      }
       size();
       return;
     }
     clearTimeout(timer);
     pending = null;
+    visible = false;
+    stopped = false;
     if (!incoming.item && !sent) {
       post('ui/notifications/size-changed', { height: 0 });
       return;
@@ -201,11 +236,12 @@
       const start = Math.min(Date.parse(sent.created_at), Date.now());
       checks = Number.isFinite(start) ? offsets.map(offset => start + offset) : [];
       update(sent);
+      if (status !== 'read') void readMarker(sent, false);
       onVisibility.observe(outgoing.root);
     }
     resize.observe(document.body);
     size();
-    schedule();
+    visibility();
   }
 
   function receive(event) {

@@ -43,8 +43,8 @@ bleibt die Textvorschau auch nach dem Abruf des HTML oder einer Statusabfrage
 erhalten.
 
 Bei kompatiblen Clients verweist `_meta.ui.resourceUri` auf die statische
-Ressource `ui://suprowire/message-v3.html` für `resources/list` und
-`resources/read`. Ältere Links für v1 und v2 bleiben gültig.
+Ressource `ui://suprowire/message-v4.html` für `resources/list` und
+`resources/read`. Links auf v1, v2 und v3 bleiben gültig.
 Der Text kommt aus `structuredContent.message`, die Richtung
 aus `structuredContent.presentation.direction`. Für `suprowire_send`,
 `suprowire_reply` und Textantworten über `suprowire_respond` gilt `outgoing`.
@@ -69,6 +69,11 @@ Die Ressource enthält weder Nachrichten noch Zugangsdaten und greift nicht
 direkt auf das Netz zu. Die Ansicht darf über den Host nur
 `suprowire_delivery` aufrufen. Der Adapter prüft die Berechtigungen des Chats.
 Die Ansicht gleicht die IDs von Nachricht und Unterhaltung ab.
+
+Die Ansicht kann die Lesebestätigung für diese Nachricht und Unterhaltung
+lokal speichern. Nachrichtentexte, Kontaktnamen und Zugangsdaten speichert
+sie dabei nicht. Ist der Speicher nicht verfügbar, kann eine neu geladene
+Ansicht den Status erneut über den Host abfragen.
 
 Bei `mcp --paired claude` setzt das mitgelieferte Plugin `SUPROWIRE_CLAUDE_RECEIPTS=1`.
 Gilt auch `CLAUDE_CODE_ENTRYPOINT=claude-desktop` und liegen die Module für

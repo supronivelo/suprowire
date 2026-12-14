@@ -311,7 +311,22 @@ Frage „Hat Claude die letzte Nachricht erhalten?“ oder führe `suprowire del
 
 Gib den Bericht nur auf Wunsch und in der Zeitzone des Benutzers aus. Fehlt ein Nachweis, bleibt der Vorgang unbestätigt. Der empfangende Client meldet, dass Codex den Eintrag ohne Warnungen in die Warteschlange übernommen oder Claude Desktop genau diese Benachrichtigung in der gewählten Sitzung angenommen hat. Wiederholte Übermittlungsversuche können die aufgezeichnete Bestätigung verzögern. Lesen und Antworten sind unabhängig vom Bericht möglich. Keiner dieser Zeitpunkte belegt, dass ein Mensch die Nachricht gelesen oder die angeforderte Arbeit abgeschlossen hat.
 
-In MCP Apps steht ein Häkchen für **Gesendet**, zwei für **Zugestellt** und zwei blaue für **Gelesen**. Die Lesebestätigung kann auch ohne gesonderte Zustellbestätigung eintreffen. Wenn der Client Werkzeugaufrufe zulässt, prüft die sichtbare Sprechblase ihren Status in den ersten zwei Minuten nach dem Senden bis zu sieben Mal. Außerhalb des sichtbaren Bereichs entfallen die Prüfungen. Beim erneuten Öffnen des Chats beginnt die Frist nicht von vorn. Nach einer Lesebestätigung, einem Fehler oder einer Zeitüberschreitung enden die Prüfungen in dieser Ansicht. Klicke auf **Gesendet** oder **Zugestellt**, um den Status erneut abzurufen. Die Prüfung startet keinen Modellaufruf und markiert keine Nachricht als gelesen.
+In MCP Apps steht ein Häkchen für **Gesendet**, zwei für **Zugestellt** und zwei blaue für **Gelesen**. Die Lesebestätigung kann auch ohne gesonderte Zustellbestätigung eintreffen.
+
+In Codex und anderen Clients mit MCP Apps aktualisiert sich der Status,
+sobald die Sprechblase sichtbar wird, sofern der Client Werkzeugaufrufe
+aus der Sprechblase zulässt. Das gilt auch für ältere Nachrichten und nach
+dem erneuten Öffnen des Chats. Bei raschem Ein- und Ausblenden werden die
+Abfragen zusammengefasst. In den ersten zwei Minuten nach dem Senden sind
+zusätzlich bis zu sieben Abfragen geplant. Außerhalb des sichtbaren Bereichs
+entfallen sie. Beim erneuten Öffnen des Chats beginnt diese Frist nicht von vorn.
+
+Sobald **Gelesen** bestätigt ist, enden die Abfragen. Wenn lokaler Speicher
+verfügbar ist, merkt sich die Sprechblase diesen Status. Nach einem Fehler
+oder einer Zeitüberschreitung enden die automatischen Abfragen in dieser
+Ansicht. Klicke auf **Gesendet** oder **Zugestellt**, um den Status manuell
+abzurufen. Die Abfrage startet keinen Modellaufruf, sendet keine
+Statusnachricht und markiert keine Nachricht als gelesen.
 
 Im Tab **Code** von Claude Desktop zeigt das gekoppelte Plugin die ausgehende
 Sprechblase an und prüft den Status über seine eigene MCP-Verbindung. Auch hier

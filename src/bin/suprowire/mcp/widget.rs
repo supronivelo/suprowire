@@ -2,7 +2,7 @@
 use crate::pairing::Host;
 use serde_json::{Value, json};
 
-const URI: &str = "ui://suprowire/message-v3.html";
+const URI: &str = "ui://suprowire/message-v4.html";
 const MIME: &str = "text/html;profile=mcp-app";
 const UI: &str = "io.modelcontextprotocol/ui";
 
@@ -10,7 +10,9 @@ const UI: &str = "io.modelcontextprotocol/ui";
 pub(super) fn supports_uri(uri: &str) -> bool {
     matches!(
         uri,
-        URI | "ui://suprowire/message-v2.html" | "ui://suprowire/message-v1.html"
+        URI | "ui://suprowire/message-v3.html"
+            | "ui://suprowire/message-v2.html"
+            | "ui://suprowire/message-v1.html"
     )
 }
 
