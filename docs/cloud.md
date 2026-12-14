@@ -73,7 +73,9 @@ For example, ten paid seats cost 20 USD per month or 180 USD per year before tax
 
 If SuproWire grants your organization complimentary Team seats, open **Billing** to see how many you have and when they expire. Some have no expiration date. They add to your paid seats and provide the same allowances. For example, with 20 complimentary seats and 2 paid seats, you have 22 seats and pay 4 USD per month or 36 USD per year before tax.
 
-Complimentary seats never become paid seats automatically. Your existing Stripe subscription continues until you change or cancel it. If complimentary seats expire or are withdrawn, Team continues with any remaining active seats. If you have more members than seats, the organization becomes read-only. If no Team seats remain, the organization becomes inactive.
+Complimentary seats never become paid seats automatically. Your existing Stripe subscription continues until you change or cancel it.
+
+If complimentary seats expire or are withdrawn, Team continues with any remaining seats. If no Team seats remain and your organization is still eligible for its trial, you can use Cloud with up to five people. The trial clock does not restart. If you have more members than available seats, the organization becomes read-only. Without Team seats or a trial, the organization becomes inactive once any read-only period ends.
 
 An organization can use up to 1,000 seats. Paid seats count first. If you reduce the number of paid seats, any unused complimentary seats within the limit become available again.
 

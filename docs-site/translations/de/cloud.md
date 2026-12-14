@@ -74,7 +74,9 @@ Zehn bezahlte Plätze kosten zum Beispiel 20 USD pro Monat oder 180 USD pro Jahr
 
 Wenn SuproWire deiner Organisation kostenlose Plätze im Tarif Team gewährt, siehst du unter **Abrechnung** die Anzahl und die Gültigkeitsdauer. Manche Plätze gelten unbefristet. Sie kommen zu den bezahlten Plätzen hinzu und haben die gleichen Kontingente. Mit 20 kostenlosen und 2 bezahlten Plätzen hast du zum Beispiel 22 Plätze und zahlst 4 USD pro Monat oder 36 USD pro Jahr zzgl. Steuern.
 
-Kostenlose Plätze werden nie automatisch kostenpflichtig. Dein bestehendes Stripe-Abo läuft weiter, bis du es änderst oder kündigst. Wenn kostenlose Plätze ablaufen oder entfallen, bleibt Team mit den übrigen Plätzen aktiv. Gibt es mehr Mitglieder als Plätze, wird die Organisation schreibgeschützt. Bleiben keine Plätze übrig, wird die Organisation inaktiv.
+Kostenlose Plätze werden nie automatisch kostenpflichtig. Dein bestehendes Stripe-Abo läuft weiter, bis du es änderst oder kündigst.
+
+Wenn kostenlose Plätze ablaufen oder entfallen, bleibt Team mit den übrigen Plätzen aktiv. Bleiben keine Team-Plätze übrig und hat deine Organisation noch Anspruch auf die Testphase, können bis zu fünf Personen die Cloud weiter nutzen. Die Testphase beginnt dabei nicht von vorn. Gibt es mehr Mitglieder als verfügbare Plätze, wird die Organisation schreibgeschützt. Ohne Team-Plätze und ohne Testphase wird die Organisation inaktiv, sobald auch eine mögliche Frist für den Lesezugriff abgelaufen ist.
 
 Eine Organisation kann bis zu 1.000 Plätze nutzen. Bezahlte Plätze haben Vorrang. Reduzierst du ihre Anzahl, werden die kostenlosen Plätze wieder verfügbar, die dann unter das Limit fallen.
 

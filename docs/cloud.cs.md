@@ -74,7 +74,9 @@ Například deset placených míst stojí 20 USD měsíčně nebo 180 USD ročn�
 
 Pokud SuproWire přidělí organizaci místa v tarifu Team zdarma, ve **Fakturaci** uvidíš jejich počet a dobu platnosti. Některá platí bez časového omezení. Přičítají se k placeným místům a mají stejné limity. Například s 20 místy zdarma a 2 placenými místy máš celkem 22 míst a platíš 4 USD měsíčně nebo 36 USD ročně bez DPH.
 
-Místa zdarma se nikdy automaticky nezmění na placená. Stávající předplatné ve Stripe pokračuje, dokud ho nezměníš nebo nezrušíš. Po vypršení platnosti nebo odebrání míst zdarma zůstane Team aktivní se zbývajícími místy. Pokud je členů víc než míst, organizace bude jen pro čtení. Pokud nezbude žádné místo, organizace bude neaktivní.
+Místa zdarma se nikdy automaticky nezmění na placená. Stávající předplatné ve Stripe pokračuje, dokud ho nezměníš nebo nezrušíš.
+
+Po vypršení platnosti nebo odebrání míst zdarma zůstane Team aktivní se zbývajícími místy. Pokud nezbude žádné místo v tarifu Team a organizace má ještě nárok na zkušební dobu, může Cloud dál používat až pět lidí. Zkušební doba nezačne běžet znovu. Pokud je členů víc než dostupných míst, organizace bude jen pro čtení. Bez míst v tarifu Team a bez zkušební doby bude organizace neaktivní, jakmile skončí i případné období jen pro čtení.
 
 Organizace může využívat nejvýše 1 000 míst. Nejdřív se započítají placená místa. Když jejich počet snížíš, místa zdarma, která se nově vejdou do limitu, se znovu zpřístupní.
 
