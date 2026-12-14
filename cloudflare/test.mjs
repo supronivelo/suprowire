@@ -80,7 +80,7 @@ test("legacy mailboxes backfill creation types once and preserve renamed address
   worker = start(dir, owner, null, { legacy: true });
   const identity = await call(a, "suprowire_identity");
   assert.equal(identity.creation_type, "generated");
-  assert.deepEqual(identity.contacts, [{ agent: "alice/private/code" }]);
+  assert.deepEqual(identity.contacts, [{ agent: "alice/private/code", state: "offline" }]);
   assert.equal((await call(b, "me")).creation_type, "manual");
   await call(owner, "rename_agent", { agent: identity.agent, agent_id: identity.agent_id, new_name: "app" });
   await worker.dispose();
@@ -112,9 +112,9 @@ test("managed mailboxes report the version only for matching live receivers", { 
   // Seed the synthetic mailbox using only the ordinary self-hosted API.
   let worker = start(dir, owner);
   t.after(async () => { await worker.dispose(); await rm(dir, { recursive: true, force: true }); });
-  const call = async (action, data = {}) => {
+  const call = async (action, data = {}, key = owner) => {
     const response = await worker.dispatchFetch(base + action, {
-      method: "POST", headers: { ...auth(owner), "content-type": "application/json" }, body: JSON.stringify(data),
+      method: "POST", headers: { ...auth(key), "content-type": "application/json" }, body: JSON.stringify(data),
     });
     assert.equal(response.status, 200);
     return response.json();
@@ -137,6 +137,8 @@ test("managed mailboxes report the version only for matching live receivers", { 
   assert.ok(agents.every(agent => agent.state === "online"));
   assert.equal(agents.find(agent => agent.agent === "alice/private/current").receiver_version, version);
   assert.equal(agents.find(agent => agent.agent === "alice/private/old").receiver_version, undefined);
+  assert.deepEqual((await call("suprowire_identity", {}, old)).contacts,
+    [{ agent: "alice/private/current", state: "online" }]);
   a.close();
   b.close();
 });
@@ -172,7 +174,7 @@ test("private mailbox, delivery, attachments and persistent credentials", { time
   await call(owner, "register", { creation_type: "manual", name: "one", token: a });
   await call(owner, "register", { creation_type: "manual", name: "two", token: b });
   await call(a, "agents", {}, 401);
-  assert.deepEqual((await call(a, "suprowire_identity")).contacts, [{ agent: "alice/private/two" }]);
+  assert.deepEqual((await call(a, "suprowire_identity")).contacts, [{ agent: "alice/private/two", state: "offline" }]);
   const invite = await call(owner, "invite", { owner: "bob" });
   const bob = token();
   const membership = {namespace: "private", owner: "bob", token: bob};
@@ -352,6 +354,27 @@ test("empty installation, delegated administration and bidirectional WebSocket m
     };
   };
   const a = await connect(client), b = await connect(reviewer);
+  const checkContacts = async expected => {
+    assert.deepEqual((await call(client, "suprowire_identity")).contacts, expected);
+    assert.deepEqual((await a.call("suprowire_identity")).data.contacts, expected);
+  };
+  // An RPC socket alone is not a receiver. Visibility still applies to live agents.
+  const offline = [{ agent: "bob/shop/review", state: "offline" }];
+  const online = [{ agent: "bob/shop/review", state: "online" }];
+  await checkContacts(offline);
+  const { webSocket } = await worker.dispatchFetch(base + "events", { headers: {
+    ...auth(reviewer), upgrade: "websocket", "suprowire-client": "codex",
+  } });
+  webSocket.accept();
+  await checkContacts(online);
+  await call(user, "visibility", { name: "review", visibility: "private" });
+  await checkContacts([]);
+  await call(user, "visibility", { name: "review", visibility: "namespace" });
+  await checkContacts(online);
+  const closed = new Promise(resolve => webSocket.addEventListener("close", resolve, { once: true }));
+  webSocket.close();
+  await closed;
+  await checkContacts(offline);
   const returnId = randomUUID();
   const { data: sent } = await a.call("suprowire_send", {
     return_id: returnId, to: "bob/shop/review", subject: "Review", body: "Ready?", idempotency_key: "test-ws-01",
@@ -373,6 +396,7 @@ test("empty installation, delegated administration and bidirectional WebSocket m
   await call(owner, "delete_agent", { name: "review", agent_id }, 404);
   await call(reviewer, "delete_agent", { name: "review", agent_id }, 401);
   await call(user, "delete_agent", { name: "review", agent_id });
+  await checkContacts([]);
   assert.equal((await b.call("suprowire_inbox")).status, 410);
   a.close(); b.close();
   await worker.dispose();
