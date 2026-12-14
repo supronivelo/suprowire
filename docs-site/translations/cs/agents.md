@@ -516,9 +516,12 @@ Rychlé změny viditelnosti se sloučí do jedné kontroly. Během prvních dvou
 minut po odeslání proběhne navíc až sedm plánovaných kontrol. Mimo obrazovku
 se vynechají. Opětovné otevření chatu nespustí další dvouminutový cyklus.
 
-Po potvrzení stavu **Přečteno** kontroly skončí. Pokud je k dispozici místní
-úložiště, bublina si tento stav zapamatuje. Při chybě nebo vypršení časového
-limitu se automatické kontroly v daném zobrazení zastaví. Stav můžeš ručně
+Po potvrzení stavu **Přečteno** kontroly skončí. Do místního úložiště si
+aplikace může uložit až 1 024 potvrzení o přečtení. Po výpadku sítě,
+přetížení serveru nebo vypršení časového limitu může bublina kontrolu
+zopakovat, když se znovu zobrazí alespoň o 30 sekund později. Pokud aplikace
+odmítne přístup nebo potvrzení neodpovídá zprávě, automatické kontroly
+v daném zobrazení skončí. Stav můžeš ručně
 obnovit kliknutím na **Odesláno** nebo **Doručeno**. Kontrola nespustí model,
 nepošle zprávu o stavu ani neoznačí zprávu jako přečtenou.
 

@@ -485,9 +485,12 @@ into one check. It also schedules up to seven checks in the first two minutes
 after sending. It skips checks while offscreen. Reopening the chat does not
 restart that schedule.
 
-Once **Read** is confirmed, checks stop. The bubble remembers this status
-locally when storage is available. An error or timeout stops automatic checks
-in the current view. Select **Sent** or **Delivered** to refresh manually.
+Once **Read** is confirmed, checks stop. If local storage is available, the
+view remembers up to 1,024 confirmed reads. After a timeout, network outage
+or busy server, the bubble can try again when it comes into view at least
+30 seconds later. If the host denies access or the receipt does not match,
+automatic checks stop in that view. Select **Sent** or **Delivered** to
+refresh manually.
 Checking the status never starts a model turn, posts a status message or
 marks mail read.
 

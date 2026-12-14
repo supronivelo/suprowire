@@ -14,7 +14,8 @@
   let canRefresh = false;
   let intersecting = false;
   let visible = false;
-  let stopped = false;
+  let retryAfter = 0;
+  let lastCheck = 0;
   let status;
   let sequence = 1;
   let pending, timer;
@@ -121,9 +122,18 @@
       const bytes = new TextEncoder().encode(JSON.stringify([item.thread_id, item.id]));
       const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
       const key = Array.from(hash, b => b.toString(16).padStart(2, '0')).join('');
-      let keys;
-      try { keys = JSON.parse(store.getItem(readHistory)); } catch {}
-      if (!Array.isArray(keys)) keys = [];
+      let keys = [];
+      // Other frames may share the origin. Bound the input before parsing.
+      const raw = store.getItem(readHistory);
+      // Each JSON entry takes 64 hex digits, two quotes and a separator.
+      if (raw && raw.length <= 1 + 67 * readLimit) {
+        try {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length <= readLimit) {
+            keys = parsed.filter(k => typeof k === 'string' && /^[a-f0-9]{64}$/.test(k));
+          }
+        } catch { /* Ignore malformed local data. */ }
+      }
       if (save) {
         if (!keys.includes(key)) store.setItem(readHistory, JSON.stringify([...keys.slice(1 - readLimit), key]));
       } else if (ready && keys.includes(key) && item.id === outgoing.item?.id && item.thread_id === outgoing.item.thread_id) {
@@ -151,14 +161,19 @@
 
   function schedule(appeared = false) {
     clearTimeout(timer);
-    if (ready && outgoing.item && !receipt.disabled && visible && !stopped) {
+    if (ready && outgoing.item && !receipt.disabled && visible) {
       const now = Date.now();
+      if (now < retryAfter) return;
       while (checks[0] <= now) checks.shift();
       // Skip fast scrolls. A regular check due within a second also covers
       // this appearance. Otherwise check once, even for an old transcript.
-      const delay = checks.length ? checks[0] - now : Infinity;
-      if (appeared && delay > 1000) timer = setTimeout(refresh, 250);
-      else if (checks.length) timer = setTimeout(refresh, delay);
+      let delay = checks.length ? checks[0] - now : Infinity;
+      if (appeared && delay > 1000) {
+        // Stagger a screenful of frames sharing one MCP connection.
+        const wait = Math.max(250, lastCheck + 1000 - now);
+        delay = Math.min(delay, wait + Math.floor(Math.random() * 500));
+      }
+      if (Number.isFinite(delay)) timer = setTimeout(refresh, delay);
     }
   }
 
@@ -168,18 +183,21 @@
     pending = ++sequence;
     receipt.disabled = true;
     post('tools/call', { name: 'suprowire_delivery', arguments: { message_id: outgoing.item.id } }, pending);
-    timer = setTimeout(() => finish(null), 15000);
+    timer = setTimeout(() => finish(null, true), 15000);
   }
 
-  function finish(report) {
+  function finish(report, temporary = false) {
     clearTimeout(timer);
     pending = null;
-    stopped = report?.message_id !== outgoing.item.id || report.thread_id !== outgoing.item.thread_id;
-    if (!stopped) {
+    if (report?.message_id === outgoing.item.id && report.thread_id === outgoing.item.thread_id) {
+      retryAfter = 0;
+      lastCheck = Date.now();
       update(report);
       schedule();
     } else {
-      // Do not repeatedly prompt after a denial, timeout, or invalid response.
+      // No automatic retry in place. Only a later appearance may retry a
+      // transient failure. Denials and mismatches require a manual refresh.
+      retryAfter = temporary ? Date.now() + 30000 : Infinity;
       checks.length = 0;
       update({});
     }
@@ -226,7 +244,8 @@
     clearTimeout(timer);
     pending = null;
     visible = false;
-    stopped = false;
+    retryAfter = 0;
+    lastCheck = 0;
     if (!incoming.item && !sent) {
       post('ui/notifications/size-changed', { height: 0 });
       return;
@@ -256,7 +275,11 @@
       return;
     }
     if (pending && rpc.id === pending && !rpc.method) {
-      finish(rpc.result?.isError ? null : rpc.result?.structuredContent);
+      const result = rpc.result;
+      const busy = rpc.error?.code === -32000 && rpc.error.message === 'Too many pending calls';
+      const code = result?.isError && result.structuredContent?.error?.code;
+      finish(rpc.error || result?.isError ? null : result?.structuredContent,
+        busy || code === 'network_error' || code === 'storage_unavailable');
     } else if (rpc.method === 'ui/notifications/tool-result') {
       show(rpc.params);
     } else if (rpc.method === 'ui/notifications/host-context-changed') {

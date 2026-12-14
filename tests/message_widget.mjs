@@ -17,7 +17,7 @@ const original = {
 };
 
 // Run the embedded script with a sandbox parent, controllable visibility and clock.
-function mount(serverTools = true, age = 0, storage) {
+function mount(serverTools = true, age = 0, storage, random = 0) {
   let now = Date.parse(at) + age;
   const events = {};
   const listeners = {
@@ -56,6 +56,7 @@ function mount(serverTools = true, age = 0, storage) {
   runInNewContext(script, {
     document, parent, window: { ...listeners, localStorage: storage }, navigator: { language: 'en' },
     TextEncoder, crypto: { subtle: { digest } },
+    Math: Object.assign(Object.create(Math), { random: () => random }),
     Date: class extends Date { static now() { return now; } },
     ResizeObserver: Observer,
     IntersectionObserver: class extends Observer { constructor(fn) { super(); intersection = fn; } },
@@ -134,11 +135,11 @@ test('only visible outgoing mail can refresh and only explicit timestamps advanc
   app.visible(false);
   assert.equal(app.timers.size, 0);
   app.visible(true);
-  app.tick(250);
+  app.tick(1000);
   app.report({ delivered_at: at });
   assert.equal(app.receipt.textContent, 'Doručeno');
   app.show('outgoing');
-  app.tick(1750);
+  app.tick(1000);
   app.report({ read_at: at });
   app.show('outgoing');
   assert.equal(app.receipt.textContent, 'Přečteno');
@@ -321,13 +322,40 @@ test('a visible receipt gets one check without restarting its original polling w
   assert.equal(replay.receipt.dataset.status, 'delivered');
   replay.visible(false);
   replay.visible(true);
-  replay.tick(250);
+  replay.tick(1000);
   replay.report({ read_at: at });
   replay.hidden(true);
   replay.hidden(false);
   assert.equal(replay.receipt.dataset.status, 'read');
   assert.equal(replay.timers.size, 0);
   assert.equal(replay.sent.filter(r => r.method === 'tools/call').length, 2);
+});
+
+test('stagger old receipts and retry a transient failure only on a later appearance', () => {
+  for (const reason of ['denied', 'busy', 'timeout', 'network_error', 'storage_unavailable']) {
+    const app = mount(true, 180000, undefined, 0.5);
+    app.reply(original);
+    app.visible(true);
+    app.tick(500);
+    const id = app.sent.at(-1).id;
+    if (reason === 'timeout') app.tick(15000);
+    else if (reason === 'denied') app.receive({ id, error: { code: -32601 } });
+    else if (reason === 'busy') app.receive({ id, error: { code: -32000, message: 'Too many pending calls' } });
+    else app.receive({ id, result: { isError: true, structuredContent: { error: { code: reason } } } });
+    app.visible(false);
+    app.visible(true);
+    assert.equal(app.timers.size, 0);
+    app.elapse(30000);
+    assert.equal(app.timers.size, 0);
+    app.hidden(true);
+    app.hidden(false);
+    if (reason === 'denied') assert.equal(app.timers.size, 0);
+    else {
+      app.tick(500);
+      app.report({ read_at: at });
+      assert.equal(app.receipt.dataset.status, 'read');
+    }
+  }
 });
 
 test('remember only a confirmed outgoing Read across mounts, scoped to message and thread', async () => {
@@ -388,11 +416,19 @@ test('only a matching read can persist, and history stays bounded even on replay
   assert.equal(app.timers.size, 0);
 });
 
-test('denied or corrupt browser storage does not prevent an old reply from refreshing', async () => {
-  for (const getItem of [() => { throw Error('denied'); }, () => 'not JSON']) {
+test('denied, corrupt or oversized storage does not prevent an old reply from refreshing', async () => {
+  const hash = createHash('sha256').update(JSON.stringify([message.thread_id, message.id])).digest('hex');
+  for (const getItem of [
+    () => { throw Error('denied'); },
+    () => 'not JSON',
+    () => JSON.stringify([hash, ...Array(1024).fill('')]),
+    () => JSON.stringify([hash, 'x'.repeat(70000)]),
+  ]) {
     const app = mount(true, 180000, { getItem, setItem() { throw Error('quota'); } });
     app.reply(original);
     app.visible(true);
+    await app.settled();
+    assert.equal(app.receipt.dataset.status, 'sent');
     app.tick(250);
     app.report({ read_at: at });
     await app.settled();

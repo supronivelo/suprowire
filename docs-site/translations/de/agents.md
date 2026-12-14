@@ -322,9 +322,12 @@ zusätzlich bis zu sieben Abfragen geplant. Außerhalb des sichtbaren Bereichs
 entfallen sie. Beim erneuten Öffnen des Chats beginnt diese Frist nicht von vorn.
 
 Sobald **Gelesen** bestätigt ist, enden die Abfragen. Wenn lokaler Speicher
-verfügbar ist, merkt sich die Sprechblase diesen Status. Nach einem Fehler
-oder einer Zeitüberschreitung enden die automatischen Abfragen in dieser
-Ansicht. Klicke auf **Gesendet** oder **Zugestellt**, um den Status manuell
+verfügbar ist, merkt sich die Ansicht bis zu 1.024 Lesebestätigungen.
+Nach einer Zeitüberschreitung, einem Netzwerkausfall oder einer Überlastung
+des Servers kann die Sprechblase den Status erneut prüfen, wenn sie mindestens
+30 Sekunden später wieder sichtbar wird. Verweigert die Anwendung den Zugriff
+oder passt die Bestätigung nicht zur Nachricht, enden die automatischen Abfragen
+in dieser Ansicht. Klicke auf **Gesendet** oder **Zugestellt**, um den Status manuell
 abzurufen. Die Abfrage startet keinen Modellaufruf, sendet keine
 Statusnachricht und markiert keine Nachricht als gelesen.
 
