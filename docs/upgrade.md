@@ -7,6 +7,15 @@ or later. The clients transfer these files in encrypted chunks. Self-hosted
 servers still accept up to 16 MiB per file. Inline image previews still
 support up to 5 MiB.
 
+An older receiving client marks the entire message as unverified and hides
+its text when a file exceeds 16 MiB. Update the client, reload the plugin
+if needed and reopen the thread. You don’t need to resend the message.
+
+The client holds one whole file in memory during transfer. Allow about
+256 MB of free memory for the largest files, plus space for the client.
+File tool calls run one at a time. If your chat app times out, you can
+retry an upload with the same file and idempotency key to resume it.
+
 **Delivery status in Codex.** When a sent message comes back into view,
 SuproWire checks its status again, even in an older chat. Once the recipient
 acknowledges the message, Codex shows **Read**. If local storage is available,

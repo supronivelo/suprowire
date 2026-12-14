@@ -187,17 +187,24 @@ impl Client {
         let bytes = Bytes::from(bytes);
         let size = bytes.len();
         if size <= attachment::MAX_BYTES {
-            return self.upload_part(attachment::encode(meta)?, bytes).await;
+            return self
+                .upload_part(attachment::encode(meta)?, bytes, false)
+                .await;
         }
         // Split only the transport. Every part is a view into the same
         // ciphertext, with a single authenticated file descriptor and tag.
-        for (part, start) in (0..size).step_by(attachment::PART_BYTES).enumerate() {
+        let count = size.div_ceil(attachment::PART_BYTES);
+        let mut part = 0;
+        loop {
+            let start = part * attachment::PART_BYTES;
             let end = (start + attachment::PART_BYTES).min(size);
             let header = attachment::encode(&json!({
                 "filename":meta.filename, "idempotency_key":meta.idempotency_key,
                 "size_bytes":size, "sha256":hash, "part":part,
             }))?;
-            let reply = self.upload_part(header, bytes.slice(start..end)).await?;
+            let reply = self
+                .upload_part(header, bytes.slice(start..end), true)
+                .await?;
             // A retry can recover a committed result on its first request.
             if end == size || reply["replayed"] == true {
                 if !reply["replayed"].is_boolean()
@@ -208,22 +215,51 @@ impl Client {
                 }
                 return Ok(reply);
             }
-            if reply != json!({"next_part":part + 1}) {
+            // An explicit retry starts at zero. The server may have retained
+            // a longer prefix under this exact key, size and ciphertext hash.
+            let next = reply["next_part"].as_u64().ok_or_else(bad_response)?;
+            if next <= part as u64 || next >= count as u64 || reply != json!({"next_part":next}) {
                 return Err(bad_response());
             }
+            part = next as usize;
         }
-        Err(bad_response())
     }
 
-    async fn upload_part(&self, header: String, bytes: Bytes) -> Result<Value> {
-        timeout(TRANSFER_TIMEOUT, async {
-            let res = self
-                .post("suprowire_upload_file", bytes, Some(header))
-                .await?;
-            json_response(res).await
-        })
-        .await
-        .map_err(|_| network())?
+    // Cloud serializes file and image transfers per organization. Retry only
+    // the current idempotent request, never a message or the entire file.
+    async fn retry_transfer(&self, multipart: bool, attempt: usize, error: Error) -> Result<()> {
+        let delays: &[u64] = match (error.status, error.code.as_str()) {
+            // Give another sender up to 12 seconds to finish its part.
+            (503, "busy") if self.file_limit() == attachment::CLOUD_MAX_BYTES => {
+                &[150, 450, 900, 1500, 2000, 3000, 4000]
+            }
+            (503, "storage_unavailable") | (0, "network_error") if multipart => &[150, 450, 900],
+            _ => return Err(error),
+        };
+        let Some(&delay) = delays.get(attempt) else {
+            return Err(error);
+        };
+        tokio::time::sleep(Duration::from_millis(delay)).await;
+        Ok(())
+    }
+
+    async fn upload_part(&self, header: String, bytes: Bytes, multipart: bool) -> Result<Value> {
+        let mut attempt = 0;
+        loop {
+            let result = timeout(TRANSFER_TIMEOUT, async {
+                let res = self
+                    .post("suprowire_upload_file", bytes.clone(), Some(header.clone()))
+                    .await?;
+                json_response(res).await
+            })
+            .await
+            .unwrap_or_else(|_| Err(network()));
+            match result {
+                Ok(reply) => return Ok(reply),
+                Err(error) => self.retry_transfer(multipart, attempt, error).await?,
+            }
+            attempt += 1;
+        }
     }
 
     pub async fn get_file(&self, id: &str) -> Result<(Value, Vec<u8>)> {
@@ -255,23 +291,39 @@ impl Client {
             } else {
                 size
             };
-            timeout(TRANSFER_TIMEOUT, async {
-                let res = self
-                    .post("suprowire_get_file", args.to_string(), None)
-                    .await?;
-                let header = file_header(&res)?;
-                if header["id"] != id
-                    || header["size_bytes"] != size
-                    || header["sha256"] != hash
-                    || (!info.is_null() && info != header)
-                {
-                    return Err(bad_response());
+            let start = bytes.len();
+            let mut attempt = 0;
+            loop {
+                let result = timeout(TRANSFER_TIMEOUT, async {
+                    let res = self
+                        .post("suprowire_get_file", args.to_string(), None)
+                        .await?;
+                    let header = file_header(&res)?;
+                    if header["id"] != id
+                        || header["size_bytes"] != size
+                        || header["sha256"] != hash
+                        || (!info.is_null() && info != header)
+                    {
+                        return Err(bad_response());
+                    }
+                    append_bounded(res, &mut bytes, end).await?;
+                    Ok(header)
+                })
+                .await
+                .unwrap_or_else(|_| Err(network()));
+                match result {
+                    Ok(header) => {
+                        info = header;
+                        break;
+                    }
+                    Err(error) => {
+                        // Replace a partial response without losing completed parts.
+                        bytes.truncate(start);
+                        self.retry_transfer(multipart, attempt, error).await?;
+                        attempt += 1;
+                    }
                 }
-                info = header;
-                append_bounded(res, &mut bytes, end).await
-            })
-            .await
-            .map_err(|_| network())??;
+            }
             if bytes.len() != end {
                 return Err(bad_response());
             }

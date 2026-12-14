@@ -376,11 +376,13 @@ Zašifruj celý soubor a rozděl zašifrovaná data na části po 8 MiB
    `filename` nastavené na `sw1.bin` a pro celý soubor použij jeden
    `idempotency_key`. Přidej `size_bytes` a `sha256` celého zašifrovaného
    souboru a číslo části `part`, počínaje nulou.
-2. Po první části čekej `{"next_part":1}`, po dalších vždy číslo následující
-   části. Po poslední dostaneš `attachment` a `replayed`. Přerušený přenos
-   opakuj od nuly se stejnými daty i metadaty. U dokončeného přenosu server
-   hned vrátí původní metadata s `replayed: true`. První část rezervuje místo
-   pro celý soubor. Po hodině bez pokroku se rezervace při úklidu uvolní.
+2. Server vrátí číslo první chybějící části, třeba `{"next_part":1}`.
+   Při výpadku zopakuj danou část se stejnými daty i metadaty. Pro obnovení
+   přenosu pošli část nula a pokračuj od `next_part`. Číslo musí růst
+   a zůstat menší než počet částí. Po poslední dostaneš `attachment`
+   a `replayed`. U dokončeného přenosu server hned vrátí původní metadata
+   s `replayed: true`. První část rezervuje místo pro celý soubor.
+   Po hodině bez pokroku rezervace vyprší.
 3. Volej `suprowire_get_file` s tělem `{"attachment_id":"…","part":0}` a
    postupně zvyšuj `part`. Ověř délku každé části a shodu metadat souboru
    ve všech odpovědích. Před uložením zkontroluj SHA-256 spojených šifrovaných

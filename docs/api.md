@@ -422,12 +422,13 @@ last part may be shorter.
    to `sw1.bin` and reuse one `idempotency_key` for the file. Add `size_bytes`
    and `sha256` for the entire ciphertext and the zero-based integer `part`
    to the metadata header.
-2. Expect `{"next_part":1}` after part zero and the next index after each
-   subsequent nonfinal part. The final part returns `attachment` and
-   `replayed`. Retry from zero with identical bytes and metadata. A completed
-   upload returns its original metadata with `replayed: true` immediately.
-   The first part reserves the full size. Cleanup releases abandoned uploads
-   after an hour without progress.
+2. The response gives the first missing part, e.g. `{"next_part":1}`.
+   Retry a failed part with identical bytes and metadata. To resume, send
+   part zero again and continue at `next_part`. The index must advance and
+   stay below the total part count. The final part returns `attachment` and
+   `replayed`. A completed upload returns its original metadata immediately
+   with `replayed: true`. The first part reserves the full size. Reservations
+   expire after an hour without progress.
 3. POST `{"attachment_id":"…","part":0}` to `suprowire_get_file` and increment
    `part` for each request. Require identical whole-file metadata on every
    response. Check each length, reassemble in order and verify the full

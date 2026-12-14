@@ -327,7 +327,7 @@ async fn cloud_upload_and_download_keep_one_authenticated_file_across_parts() {
         assert_eq!(meta["size_bytes"], SIZE);
         if stored.bad_step {
             assert_eq!(meta["part"], 0);
-            return Json(json!({"next_part":2}));
+            return Json(json!({"next_part":3}));
         }
         let replayed = stored.parts.len() == 3;
         if replayed {
@@ -427,4 +427,129 @@ async fn cloud_upload_and_download_keep_one_authenticated_file_across_parts() {
         );
         assert!(!path.exists());
     }
+}
+
+#[tokio::test]
+async fn cloud_retries_only_the_failed_part_and_skips_a_confirmed_prefix() {
+    use axum::{
+        body::{Body, Bytes},
+        extract::{DefaultBodyLimit, State},
+        http::HeaderMap,
+        response::IntoResponse,
+    };
+    use futures_util::{StreamExt, stream};
+    use suprowire::attachment::{self, BINARY, HEADER, MAX_BYTES, PART_BYTES};
+    const SIZE: usize = MAX_BYTES + 7;
+    const ID: &str = "3260be89-aabc-4e51-8ea4-adb3ec29ae49";
+    const TEAM: &str = "/t/ca9830fa904546429e822647bfad37a1";
+
+    #[derive(Default)]
+    struct Requests {
+        uploads: Vec<(Value, Bytes)>,
+        downloads: Vec<usize>,
+    }
+    type Shared = Arc<Mutex<Requests>>;
+    async fn upload(
+        State(state): State<Shared>,
+        headers: HeaderMap,
+        data: Bytes,
+    ) -> impl IntoResponse {
+        let mut calls = state.lock().unwrap();
+        let meta: Value = attachment::decode(headers[HEADER].to_str().unwrap()).unwrap();
+        calls.uploads.push((meta, data));
+        match calls.uploads.len() {
+            1 => (StatusCode::OK, Json(json!({"next_part":2}))),
+            2 => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({"error":{"code":"busy"}})),
+            ),
+            3 => (
+                StatusCode::OK,
+                Json(json!({"attachment":{"id":ID},"replayed":false})),
+            ),
+            4 => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({"error":{"code":"busy"}})),
+            ),
+            _ => (
+                StatusCode::CONFLICT,
+                Json(json!({"error":{"code":"quota_exceeded"}})),
+            ),
+        }
+    }
+    async fn download(
+        State(state): State<Shared>,
+        Json(args): Json<Value>,
+    ) -> axum::response::Response {
+        let mut calls = state.lock().unwrap();
+        let part = args["part"].as_u64().unwrap() as usize;
+        calls.downloads.push(part);
+        let hash = &calls.uploads[0].0["sha256"];
+        let header = attachment::encode(&json!({"id":ID,"size_bytes":SIZE,"sha256":hash})).unwrap();
+        let body = match calls.downloads.len() {
+            2 => {
+                return (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    Json(json!({"error":{"code":"storage_unavailable"}})),
+                )
+                    .into_response();
+            }
+            3 => {
+                // Force the HTTP body to fail after some bytes are visible.
+                let partial = stream::once(async {
+                    Ok::<_, std::io::Error>(Bytes::from_static(b"bad prefix"))
+                });
+                let broken = stream::once(async {
+                    tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+                    Err(std::io::Error::other("connection reset"))
+                });
+                Body::from_stream(partial.chain(broken))
+            }
+            _ => Body::from(vec![17; if part == 2 { 7 } else { PART_BYTES }]),
+        };
+        (
+            [(HEADER, header), ("content-type", BINARY.to_string())],
+            body,
+        )
+            .into_response()
+    }
+    let state = Shared::default();
+    let routes = Router::new()
+        .route("/v1/suprowire_upload_file", post(upload))
+        .route("/v1/suprowire_get_file", post(download))
+        .layer(DefaultBodyLimit::max(PART_BYTES))
+        .with_state(state.clone());
+    let base = server(Router::new().nest(TEAM, routes)).await;
+    let client = Client::new(&format!("{base}{TEAM}"), new_token().unwrap()).unwrap();
+    let meta = attachment::Upload {
+        filename: "sw1.bin".into(),
+        idempotency_key: "retry-file".into(),
+    };
+    let data = vec![17; SIZE];
+    let hash = sha256(&data);
+    client.raw_upload(&meta, data, &hash).await.unwrap();
+    {
+        let calls = state.lock().unwrap();
+        assert_eq!(calls.uploads.len(), 3);
+        assert_eq!(calls.uploads[0].0["part"], 0);
+        assert_eq!(calls.uploads[1].0["part"], 2);
+        assert_eq!(calls.uploads[1], calls.uploads[2]);
+    }
+    let (_, bytes) = client.raw_download(ID, SIZE, &hash).await.unwrap();
+    assert_eq!(bytes.len(), SIZE);
+    assert_eq!(state.lock().unwrap().downloads, [0, 1, 1, 1, 2]);
+    // A small encrypted file or image may also contend with a large file.
+    // Retry contention, then stop as soon as the server denies the upload.
+    let small = attachment::Upload {
+        filename: "sw1.bin".into(),
+        idempotency_key: "small-file".into(),
+    };
+    let err = client
+        .raw_upload(&small, vec![1], &sha256([1]))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, "quota_exceeded");
+    let calls = state.lock().unwrap();
+    assert_eq!(calls.uploads.len(), 5);
+    assert_eq!(calls.uploads[3], calls.uploads[4]);
 }

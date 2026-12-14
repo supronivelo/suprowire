@@ -7,6 +7,15 @@ nebo novější. Klienti tyto soubory přenášejí po zašifrovaných částech
 Na vlastním serveru zůstává limit 16 MiB na soubor. Pro náhledy obrázků
 v chatu dál platí limit 5 MiB.
 
+Starší klient příjemce označí zprávu se souborem nad 16 MiB jako neověřenou
+a skryje i její text. Po aktualizaci případně znovu načti plugin a otevři
+vlákno. Zprávu není potřeba posílat znovu.
+
+Při přenosu drží klient v paměti celý soubor. Pro největší přílohy počítej
+s dalšími 256 MB volné paměti. Nástroje pro soubory vyřizují přenosy postupně.
+Pokud chat ukončí nahrávání kvůli časovému limitu, pokračuj se stejným
+souborem a stejným klíčem `idempotency_key`.
+
 **Stav doručení v Codexu.** Když se odeslaná zpráva znovu objeví na obrazovce,
 SuproWire ověří její stav i ve starším chatu. Jakmile příjemce potvrdí přečtení,
 Codex zobrazí **Přečteno**. Pokud je k dispozici místní úložiště, bublina si

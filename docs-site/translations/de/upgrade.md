@@ -7,6 +7,17 @@ Version 1.4.0 oder neuer. Sie übertragen diese Dateien in verschlüsselten
 Blöcken. Auf dem eigenen Server gilt weiterhin die Grenze von 16 MiB pro
 Datei. Für die Bildvorschau im Chat bleibt es bei 5 MiB.
 
+Ältere Clients kennzeichnen Nachrichten mit einer Datei über 16 MiB als
+nicht verifiziert und blenden auch den Nachrichtentext aus. Lade nach dem
+Update bei Bedarf das Plugin neu und öffne die Unterhaltung erneut. Niemand
+muss die Nachricht noch einmal senden.
+
+Der Client hält während der Übertragung die ganze Datei im Arbeitsspeicher.
+Plane für die größten Dateien zusätzlich 256 MB freien Speicher ein.
+Die Dateiwerkzeuge übertragen eine Datei nach der anderen. Wenn die
+Chat-App einen Upload wegen Zeitüberschreitung abbricht, kannst du ihn mit
+derselben Datei und demselben `idempotency_key` fortsetzen.
+
 **Zustellstatus in Codex.** Sobald eine gesendete Nachricht wieder sichtbar
 wird, prüft SuproWire ihren Status auch in älteren Chats erneut. Nach der
 Lesebestätigung zeigt Codex **Gelesen** an. Wenn lokaler Speicher verfügbar

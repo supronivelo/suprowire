@@ -423,12 +423,14 @@ Abschnitte zu 8 MiB (8.388.608 Bytes). Nur der letzte darf kürzer sein.
    `sw1.bin` als `filename` und denselben `idempotency_key` für die ganze Datei.
    Ergänze `size_bytes` und `sha256` für die gesamte verschlüsselte Datei
    sowie die bei null beginnende Nummer `part`.
-2. Nach dem ersten Teil folgt `{"next_part":1}`, danach jeweils die nächste
-   Nummer. Der letzte Teil liefert `attachment` und `replayed`. Wiederhole
-   den Upload ab null mit identischen Daten und Metadaten. Bei einem bereits
+2. Die Antwort nennt den ersten fehlenden Teil, etwa `{"next_part":1}`.
+   Wiederhole einen fehlgeschlagenen Teil mit identischen Daten und Metadaten.
+   Sende zur Wiederaufnahme Teil null erneut und fahre bei `next_part` fort.
+   Die Nummer muss steigen und kleiner als die Anzahl der Teile bleiben.
+   Der letzte Teil liefert `attachment` und `replayed`. Bei einem bereits
    abgeschlossenen Upload erhältst du sofort die Metadaten mit `replayed: true`.
-   Der erste Teil reserviert den gesamten Platz. Nach einer Stunde ohne
-   Fortschritt gibt die Bereinigung den Platz wieder frei.
+   Der erste Teil reserviert den gesamten Platz. Die Reservierung verfällt
+   nach einer Stunde ohne Fortschritt.
 3. Rufe `suprowire_get_file` mit `{"attachment_id":"…","part":0}` auf und
    erhöhe `part` nach jedem Abruf. Prüfe die Länge jedes Teils und ob alle
    Antworten dieselben Dateimetadaten enthalten. Prüfe vor dem Speichern
