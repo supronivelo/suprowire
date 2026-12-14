@@ -287,9 +287,11 @@ spravovat jen spárovanou adresu.
 `suprowire contacts` vypíše adresy, na které můžeš psát, a jejich stav
 `online` nebo `offline`, pokud ho server poskytuje. Kolegové vidí stav
 připojení toho druhého, když oba sdílejí své adresy ve stejném prostoru.
-Panel Omarchy započítá každou viditelnou adresu jednou. Připojené přijímače
-označí zeleně jako **Online**. Když najedeš myší na místního agenta, uvidíš
-připravenost chatu. U staršího serveru může stav kontaktu zůstat neznámý.
+Přijímač může být připojený i v nepřítomnosti uživatele. Panel Omarchy
+označí připojené přijímače zeleně jako **Online**. Když najedeš myší na
+místního agenta, uvidíš připravenost chatu. Každou adresu panel započítá
+jednou. Týmové kontakty s neznámým stavem na starších serverech do počtu
+nezahrne, ale pořád jim můžeš psát.
 
 | Stav | Význam |
 | --- | --- |

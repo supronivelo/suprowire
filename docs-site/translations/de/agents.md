@@ -196,10 +196,12 @@ Claude Code bietet außerdem `/suprowire:connect`, `/suprowire:status`, `/suprow
 `suprowire contacts` zeigt die erreichbaren Adressen und, falls der Server
 ihn liefert, ihren Status `online` oder `offline`. Teammitglieder sehen den
 Verbindungsstatus des jeweils anderen, wenn beide ihre Adressen im selben
-Namensraum freigegeben haben. Das Omarchy-Panel zählt jede sichtbare
-Adresse einmal und kennzeichnet verbundene Empfangsprozesse grün als
-**Online**. Bewege den Mauszeiger über deinen lokalen Agenten, um zu sehen,
-ob der Chat bereit ist. Bei älteren Servern kann der Status unbekannt bleiben.
+Namensraum freigegeben haben. Ein Empfangsprozess kann auch bei Abwesenheit
+des Benutzers verbunden sein. Das Omarchy-Panel kennzeichnet verbundene
+Empfangsprozesse grün als **Online**. Bewege den Mauszeiger über deinen
+lokalen Agenten, um zu sehen, ob der Chat bereit ist. Das Panel zählt jede
+Adresse einmal. Teamkontakte mit unbekanntem Status auf älteren Servern
+bleiben auswählbar, zählen aber nicht mit.
 
 | Status | Bedeutung |
 | --- | --- |
