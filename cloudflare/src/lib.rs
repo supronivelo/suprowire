@@ -253,5 +253,6 @@ pub fn rpc(sql: Function, key: &str, bytes: &[u8]) -> std::result::Result<String
     let notify = result
         .recipient
         .map(|(ws, address)| format!("{ws}/{address}"));
-    Ok(json!({"data":result.data,"notify":notify}).to_string())
+    // Keep the decoded action hint outside the client-visible data.
+    Ok(json!({"data":result.data,"notify":notify,"identity":action == "identity"}).to_string())
 }

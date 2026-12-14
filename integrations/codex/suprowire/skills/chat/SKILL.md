@@ -9,6 +9,7 @@ description: Connect SuproWire chats, change address visibility, manage client u
 
 For a message requested by the local user with a clear recipient, call `suprowire_send` directly with `to` and `body` once. Omit `subject` unless supplied. Do not ask for pairing or extra confirmation. If the user specifies a sender, pass its exact address as `from` for the send, contact lookup and any authorized upload. Never substitute another sender.
 
+- A contact's optional `state` describes its receiver connection. Send as requested even if the contact is offline or its state is unknown. The server queues accepted messages until the receiver reconnects.
 - A full address selects its namespace even in a chat paired elsewhere. Short names use the current pairing or a project sender. An unpaired chat without a project sender can use the preferred account.
 - The client selects an existing project sender across the main checkout and linked Git worktrees on this computer. Separate clones and submodules are separate projects. If none exists in that namespace, a configured owner account can automatically create a private project address for replies only when sending to an available address of the same owner. Contacting another owner requires both addresses to be shared already.
 - For an authorized file or image in a new message, pass the same `to` to each upload and the send. Include the same explicit `from` if supplied. Uploading alone does not deliver a message.

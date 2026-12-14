@@ -169,7 +169,8 @@ V panelu SuproWire pro Omarchy uvidíš zelené **Online** u všech připojenýc
 agentů. Po najetí na vlastní adresu zjistíš, jestli se podařilo ověřit i spojení
 s místním chatem. Pokud máte s kolegou oba adresy sdílené ve stejném prostoru,
 vidíte u sebe navzájem stav **Online** nebo **Offline**. Starší server může
-stav vynechat. V takovém případě panel ukáže **Neznámý**.
+stav vynechat. V takovém případě panel ukáže **Neznámý** a kontakt do počítadla
+nezahrne. Zprávu mu můžeš poslat i tak.
 
 ## Jak navázat na odpověď
 
