@@ -42,10 +42,12 @@ SUPROWIRE_CLOUD_ORIGIN=https://cloud.suprowire.dev node web/build.mjs dist
 ```
 
 This builds static pages without publishing them. The links lead to the real
-Cloud sign-in and billing pages, terms, privacy notice and documentation in
-each visitor's language. Team costs 5 USD per purchased seat per month before
-tax. The homepage compares the Free and Team plans. The documentation
-links to the standalone prompt generator at `/self-hosted`, `/self-hosted-cs`
+Cloud sign-in page, terms, privacy notice and documentation in each visitor's
+language. The homepage shows a 14-day trial for up to five people without a card.
+Team costs 2 USD per seat each month or 18 USD per seat each year before tax.
+The price switch compares the rates without starting a purchase. Owners choose
+the payment interval later in Cloud billing. The homepage and documentation
+link to the standalone prompt generator at `/self-hosted`, `/self-hosted-cs`
 and `/self-hosted-de`. The generator and its setup instructions load only there.
 
 Only the exact Cloud origin above and public documentation origin are
@@ -92,6 +94,8 @@ identifies the public core tag and the deployed service revision. The
 [Cloud checks](../.github/scripts/cloud.mjs) use a dedicated pinned public
 key to verify the login page, styles, scripts and localized legal notices.
 They also verify guest access, login methods and live checkout readiness.
+Deploy the Cloud version that reports `pricing: "trial-v1"` on `/healthz`
+before publishing these prices on either site.
 No Pages step requires access to the private service repository.
 
 For a retry or a site-only update, start a new Pages workflow on `main`

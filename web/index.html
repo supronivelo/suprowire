@@ -6,6 +6,7 @@
   <title>{{title}}</title>
   <meta name="description" content="{{description}}">
   <meta name="suprowire-billing" content="{{billing}}">
+  <meta name="suprowire-pricing" content="trial-v1">
   <meta name="theme-color" content="#ffffff">
   <meta name="referrer" content="no-referrer">
   <link rel="canonical" href="{{canonical}}">
@@ -132,7 +133,7 @@
             <a class="btn primary" href="{{cloudUrl}}"><span>{{cloud.start}}</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
             <a class="btn secondary" href="#handoff" id="watch"><svg class="icon" aria-hidden="true"><use href="#play"/></svg><span>{{watch}}</span></a>
           </div>
-          <span class="cloud-note"><svg class="icon" aria-hidden="true"><use href="#cloud-icon"/></svg>SuproWire Cloud · {{cloud.note}}</span>
+          <a class="cloud-note" href="#pricing"><svg class="icon" aria-hidden="true"><use href="#cloud-icon"/></svg>SuproWire Cloud · {{cloud.note}}</a>
         </div>
 
         <div class="art">
@@ -547,36 +548,50 @@
     <section class="wrap" id="pricing" aria-labelledby="pricing-title">
       <h2 id="pricing-title">{{pricing.title}}</h2>
       <p>{{pricing.intro}}</p>
-      <a class="encryption-link" href="#encryption">
-        <svg class="icon" aria-hidden="true"><use href="#lock"/></svg>
-        <span>{{encryption.included}}</span>
-      </a>
-      <div class="plans">
-        <article>
-          <h3><svg class="icon" aria-hidden="true"><use href="#cloud-icon"/></svg>Free</h3>
-          <div class="rate"><strong>0 USD</strong><span>{{pricing.free.rate}}</span></div>
-          <a class="btn secondary" href="{{cloudUrl}}">{{cloud.start}}</a>
+      <article class="cloud-plan">
+        <div class="plan-choice">
+          <h3><svg class="icon" aria-hidden="true"><use href="#cloud-icon"/></svg>SuproWire Cloud</h3>
+          <div class="view-switch" role="radiogroup" aria-label="{{pricing.cycle}}">
+            <label>
+              <input type="radio" name="billing-cycle" value="month" checked>
+              <span>{{pricing.month}}</span>
+            </label>
+            <label>
+              <input type="radio" name="billing-cycle" value="year">
+              <span>{{pricing.year}} <b>−25 %</b></span>
+            </label>
+          </div>
+          <div class="rates" aria-live="polite" aria-atomic="true">
+            <p class="monthly-rate">
+              <strong>2 <span>USD</span></strong>
+              {{pricing.unit}}
+              <small>{{pricing.monthly}}</small>
+            </p>
+            <p class="annual-rate">
+              <strong>{{annualRate}} <span>USD</span></strong>
+              {{pricing.unit}}
+              <small>{{pricing.yearly}}</small>
+            </p>
+          </div>
+          <a class="btn primary" href="{{cloudUrl}}">{{pricing.cta}}<svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+          <p class="trial-note">{{pricing.hint}}</p>
+        </div>
+        <div class="benefits">
+          <h3>{{pricing.benefits}}</h3>
           <ul>
-            <li>{{pricing.free.organization}}</li>
-            <li>{{pricing.free.members}}</li>
-            <li>{{pricing.free.messages}}</li>
-            <li>{{pricing.free.storage}}</li>
-            <li>{{pricing.free.history}}</li>
+            <li><a href="#encryption">{{pricing.protect}}</a></li>
+            <li>{{pricing.unlimited}}</li>
+            <li>{{pricing.messages}}</li>
+            <li>{{pricing.storage}}</li>
+            <li>{{pricing.history}}</li>
           </ul>
-        </article>
-        <article class="team-plan">
-          <h3><svg class="icon" aria-hidden="true"><use href="#people-icon"/></svg>Team</h3>
-          <div class="rate"><strong>5 USD</strong><span>{{pricing.team.rate}}</span></div>
-          <a class="btn primary" href="{{cloudUrl}}#billing">{{pricing.team.cta}}<svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
-          <ul>
-            <li>{{pricing.team.members}}</li>
-            <li>{{pricing.team.messages}}</li>
-            <li>{{pricing.team.storage}}</li>
-            <li>{{pricing.team.history}}</li>
-            <li>{{pricing.team.activity}}</li>
-          </ul>
-        </article>
-      </div>
+        </div>
+      </article>
+      <details class="after-trial">
+        <summary>{{pricing.when}}</summary>
+        <p>{{cloud.cancellationAnswer}}</p>
+      </details>
+      <a class="text-link" href="{{setupUrl}}">{{pricing.server}} <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
       <p class="plan-note">{{pricing.note}}</p>
     </section>
 
@@ -783,39 +798,7 @@
 
   </main>
 
-  <footer>
-    <div class="wrap footer-grid">
-      <div class="footer-brand">
-        <a class="brand" href="#top"><img src="/assets/suprowire.svg" width="32" height="32" alt="">SuproWire</a>
-        <small class="daily-os"><a href="https://omarchy.org/">Omarchy Linux</a> {{handoff.favorite}}</small>
-        <small>© 2026 Supro Nivelo s.r.o.</small>
-        <div class="legal">
-          <a href="{{termsUrl}}">{{footer.terms}}</a>
-          <a href="{{privacyUrl}}">{{footer.privacy}}</a>
-        </div>
-      </div>
-      <section>
-        <h2>{{footer.product}}</h2>
-        <a href="{{cloudUrl}}">SuproWire Cloud</a>
-        <a href="#omarchy">{{omarchy.link}}</a>
-        <a href="#encryption">{{encryption.nav}}</a>
-        <a href="#pricing">{{pricing.title}}</a>
-      </section>
-      <section>
-        <h2>{{footer.help}}</h2>
-        <a href="https://github.com/supronivelo/suprowire/blob/main/docs/{{docsFile}}">{{docs}}</a>
-        <a href="#faq">{{faq}}</a>
-        <a href="https://github.com/supronivelo/suprowire/blob/main/SECURITY.md">{{security}}</a>
-      </section>
-      <section>
-        <h2>{{footer.source}}</h2>
-        <a href="https://github.com/supronivelo/suprowire">GitHub</a>
-        <a href="https://github.com/supronivelo/suprowire/releases/latest">{{download}}</a>
-        <a href="https://github.com/supronivelo/suprowire/blob/main/LICENSE">Apache 2.0</a>
-      </section>
-    </div>
-    <noscript><div class="wrap">{{links}}</div></noscript>
-  </footer>
+{{sharedFooter}}
   <script type="application/json" id="messages">{{messages}}</script>
 </body>
 </html>

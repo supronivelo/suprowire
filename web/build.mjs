@@ -83,8 +83,10 @@ function versioned(html) {
   return html;
 }
 
-const homepage = versioned(read('index.html'));
-const generator = versioned(read('setup.html'));
+const footer = read('footer.html').trimEnd();
+const readTemplate = file => versioned(read(file).replace('{{sharedFooter}}', footer));
+const homepage = readTemplate('index.html');
+const generator = readTemplate('setup.html');
 const bubbleStyles = read('../src/bin/suprowire/mcp/bubble.css');
 const languageScript = read('language.js').trim();
 
@@ -131,6 +133,9 @@ function render(lang, template, path, messages) {
   const route = path(lang);
   const fields = {
     ...text, lang, code: lang.toUpperCase(), canonical: site + route, home: home(lang), setupUrl: setup(lang),
+    sectionRoot: path === home ? '' : home(lang),
+    brandUrl: path === home ? '#top' : home(lang),
+    annualRate: (18 / 12).toLocaleString(lang, { minimumFractionDigits: 2 }),
     billing: cloudOrigin ? 'live' : 'preview',
     cloudUrl: cloudOrigin + '/cloud?lang=' + lang,
     privacyUrl: cloudOrigin + '/privacy' + (lang === 'en' ? '' : '/' + lang),

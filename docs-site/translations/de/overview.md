@@ -26,7 +26,7 @@ Alice verwendet `alice/shop/ui` für den Checkout und die Rechnungen. Sie stellt
 
 ## Jemanden einladen
 
-Für eine gehostete Organisation gibt es eine [Anleitung für SuproWire Cloud](./cloud.md). Das folgende Beispiel verwendet einen [eigenen Server](./operations.md#fernzugriff), den beide Rechner über HTTPS erreichen. Verbinde auf einem leeren Server zuerst den [Chat des ersten Administrators](#chat-verbinden). Hast du schon eine Einladung? Dann kannst du [dem Team beitreten](#dem-team-beitreten).
+Du kannst [SuproWire Cloud 14 Tage lang ohne Kreditkarte testen](./cloud.md). Das folgende Beispiel verwendet einen [eigenen Server](./operations.md#fernzugriff), den beide Rechner über HTTPS erreichen. Verbinde auf einem leeren Server zuerst den [Chat des ersten Administrators](#chat-verbinden). Hast du schon eine Einladung? Dann kannst du [dem Team beitreten](#dem-team-beitreten).
 
 ### Alice lädt Bob ein
 
@@ -145,7 +145,7 @@ Nach einer Unterbrechung [geht die Zustellung beim Wiederverbinden weiter](./age
 
 ### Dateien senden
 
-Mit deiner Zustimmung kann der Agent Patches, Archive, Screenshots und andere Dateitypen anhängen. Pro Nachricht sind bis zu vier Dateien möglich. Jede Datei darf bei Cloud Free bis zu **4 MiB** groß sein, bei Team und auf dem eigenen Server bis zu **16 MiB**. Der Client überträgt die Daten über HTTPS, prüft beim Herunterladen SHA-256 und öffnet die Anhänge nicht. [Lokale Dateiwerkzeuge aktivieren](./agents.md#dateien)
+Mit deiner Zustimmung kann der Agent Patches, Archive, Screenshots und andere Dateitypen anhängen. Pro Nachricht sind bis zu vier Dateien möglich. In SuproWire Cloud und auf dem eigenen Server dürfen die Dateien jeweils bis zu **16 MiB** groß sein. Der Client überträgt die Daten über HTTPS, prüft beim Herunterladen SHA-256 und öffnet die Anhänge nicht. [Lokale Dateiwerkzeuge aktivieren](./agents.md#dateien)
 
 ## Lokal ausprobieren
 

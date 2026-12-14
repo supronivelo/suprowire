@@ -12,7 +12,7 @@ const origin = "https://cloud.suprowire.dev";
 const resources = ["/cloud", "/app.js", "/view.js", "/style.css", "/privacy", "/privacy/cs", "/privacy/de",
   "/terms", "/terms/cs", "/terms/de"];
 const files = Object.fromEntries(resources.map(path => [path, createHash("sha256").update(path).digest("hex")]));
-const state = { ok: true, service: "suprowire-cloud", revision, version, access: "public", billing: "stripe-live", checkoutReady: true };
+const state = { ok: true, service: "suprowire-cloud", revision, version, access: "public", billing: "stripe-live", checkoutReady: true, pricing: "trial-v1" };
 const guest = { user: null, teams: [], admin: false, access: "public", google: true, github: true, email: true, freeOnly: true,
   simulatedBilling: false, local: false, previewEmail: false, siteOrigin: "https://www.suprowire.dev", docsBase: "https://docs.suprowire.dev/" };
 function proof(fields = {}) {
@@ -62,6 +62,8 @@ test("reject stale content, billing changes, authentication drift and exposed ad
   for (const overrides of [
     {"/healthz": () => json({...state, version:"1.2.2"})},
     {"/healthz": () => json({...state, checkoutReady:false})},
+    {"/healthz": () => json({...state, pricing:undefined})},
+    {"/healthz": () => json({...state, pricing:"legacy"})},
     {"/api/session": () => json({...guest, google:false})},
     {"/api/session": () => json({...guest, teams:[{}]})},
     {"/api/admin/users": () => json({})},

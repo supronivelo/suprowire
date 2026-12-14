@@ -3,7 +3,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { verifyRelease } from "./verify-release.mjs";
-import { checkCloud } from "./cloud.mjs";
+import { checkCloud, pricing } from "./cloud.mjs";
 
 const repo = "supronivelo/suprowire";
 const stable = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
@@ -55,6 +55,9 @@ function prepare() {
 export function stagePage(html, version) {
   if (!stable.test("v" + version) || !html.includes('<meta name="suprowire-billing" content="live">'))
     throw new Error("Expected live billing and a stable version");
+  // A replay of the latest release can still contain the previous Cloud offer.
+  if (!html.includes(`<meta name="suprowire-pricing" content="${pricing}">`))
+    throw new Error("Website pricing does not match the current Cloud offer");
   const badges = [...html.matchAll(/<a class="release" [^>]+>[\s\S]*?<\/a>/g)];
   if (badges.length !== 1) throw new Error("Expected one release badge");
   const badge = badges[0][0].replaceAll(/v\d+\.\d+\.\d+/g, "v" + version);

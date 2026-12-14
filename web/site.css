@@ -850,24 +850,71 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
 }
 #cloud .btn { margin-top: 24px }
 #cloud .split { padding-block: clamp(42px, 6vw, 84px) }
-/* Plans */
-#pricing { max-width: 930px; padding-block: clamp(54px, 6vw, 88px); text-align: center }
+
+/* Monthly and annual prices use the same per-person, per-month unit. */
+#pricing { max-width: 870px; padding-block: clamp(36px, 4.6vw, 72px); text-align: center }
 #pricing > p { text-wrap: balance; max-width: 66ch; margin-inline: auto }
-.plans { display: grid; grid-template-columns: repeat(2, 1fr); gap: clamp(14px, 1.8vw, 26px); text-align: left; margin-top: 30px }
-.plans article { padding: clamp(20px, 2.3vw, 34px); border: 1px solid #dce4ef; border-radius: 20px; box-shadow: 0 5px 16px #132f5e07 }
-.plans .team-plan { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue), 0 10px 35px #265cfa15; background: linear-gradient(160deg, #f0f5ff, #fff 80%) }
-.plans h3 { display: flex; gap: 10px; align-items: center; font-size: 22px; letter-spacing: -.03em; font-weight: 630 }
-.team-plan h3 { color: #174ee5 }
-.rate { color: var(--text); font-size: 15px; margin-block: 24px; line-height: 1.45 }
-.rate strong { display: block; color: var(--ink); font-size: clamp(34px, 3vw, 44px); letter-spacing: -.055em; font-weight: 660; line-height: 1.2; margin-bottom: 4px }
-.plans .btn { width: 100%; padding-inline: 8px; gap: 8px; min-height: 48px; font-size: 15px }
-.plans ul { display: grid; gap: 13px; margin-top: 24px; padding: 0; font-size: 15px; color: #34425b; list-style: none }
-.plans li { display: flex; gap: 12px }
-.plans li::before { content: ''; flex: none; width: 6px; height: 11px; margin: 3px 3px 0; border: solid #008769; border-width: 0 2px 2px 0; transform: rotate(45deg) }
-.plan-note { color: var(--text); font-size: 15px; margin-top: 26px; line-height: 1.6 }
-@media (min-width: 961px) {
-  .plans article { display: grid; grid-row: span 4; grid-template-rows: subgrid; row-gap: 0 }
-  .plans ul { align-self: start }
+#pricing h2 + p { margin-top: 11px }
+.cloud-plan {
+  display: grid; grid-template-columns: .96fr 1.04fr; margin-top: 30px;
+  border: 1px solid #dce5f6; border-radius: 22px; box-shadow: 0 12px 40px #102e6f0c, 0 3px 8px #102e6f04;
+  overflow: hidden; letter-spacing: -.012em; font-weight: 500;
+}
+.cloud-plan h3 { font-size: 22px; font-weight: 640; letter-spacing: -.03em }
+.plan-choice { background: linear-gradient(145deg, #eef4ff, #f8faff); padding: 34px 22px 30px; border-right: 1px solid #dce5f6 }
+.plan-choice h3 { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 23px; font-weight: 670 }
+.plan-choice h3 .icon { color: var(--blue) }
+.plan-choice .view-switch { width: fit-content; margin: 20px auto 16px; background: #e2eafa }
+.plan-choice .view-switch label { flex: auto }
+.plan-choice .view-switch span { padding: 6px 14px; gap: 6px; font-size: 14px; color: var(--text); white-space: nowrap }
+.plan-choice .view-switch input:checked + span { color: #174ee5; box-shadow: 0 1px 5px #142c591c }
+.plan-choice .view-switch input:focus-visible + span { outline-color: var(--blue) }
+.plan-choice .view-switch b { font-size: 12px; padding: 1px 5px; background: #caf4e6; color: #00745c; border-radius: 5px }
+.rates { display: grid; gap: 14px; font-size: 15px; font-weight: 565 }
+.rates strong { display: block; font-size: 60px; line-height: 1.1; font-weight: 680; letter-spacing: -.065em; margin-bottom: 5px }
+.rates strong span { font-size: 24px; font-weight: 630; letter-spacing: -.035em }
+.rates small { display: block; margin-top: 3px; font-size: 13px; font-weight: 450; color: var(--text) }
+/* Both labelled rates stay visible when the browser cannot show the switch. */
+@supports selector(:has(*)) {
+  .plan-choice:has([value="month"]:checked) .annual-rate,
+  .plan-choice:has([value="year"]:checked) .monthly-rate { display: none }
+}
+.plan-choice .btn { margin-top: 22px; width: 100%; max-width: 310px; padding: 10px; min-height: 51px; gap: 10px; font-size: 16px }
+.trial-note { margin-top: 11px; font-size: 14px; color: var(--text) }
+.benefits { text-align: left; align-self: center; padding: clamp(27px, 3vw, 48px) }
+.benefits ul { display: grid; padding: 0; gap: 16px; margin-top: 20px; color: #314560; font-weight: 460; list-style: none }
+.benefits li { display: flex; gap: 15px; line-height: 1.46 }
+.benefits li::before { content: ''; flex: none; width: 6px; height: 11px; margin: 3px 0 0 5px; border: solid #00745c; border-width: 0 2px 2px 0; transform: rotate(45deg) }
+.benefits a:hover, .cloud-note:hover { text-decoration: underline; text-underline-offset: .22em }
+#pricing .after-trial { margin: 18px auto 0; max-width: 590px; border: 0; padding: 0 }
+.after-trial summary { font-size: 15px; justify-content: center; gap: 12px; padding: 8px 0 }
+.after-trial p { font-size: 15px; line-height: 1.55; padding: 4px 0 12px; color: var(--text); text-wrap: pretty }
+#pricing .text-link { margin: 0; padding-block: 8px }
+#pricing .plan-note { margin-top: 10px; font-size: 13px; max-width: 82ch; color: var(--text); line-height: 1.6 }
+@media (max-width: 760px) {
+  #pricing { width: 91%; max-width: 530px }
+  .cloud-plan { grid-template-columns: 100%; margin-top: 19px }
+  .plan-choice { padding: 20px 15px; border: 0; border-bottom: 1px solid #dce5f6 }
+  .plan-choice h3 { font-size: 21px }
+  .plan-choice .view-switch { margin-block: 15px 12px }
+  .rates strong { font-size: 52px }
+  .plan-choice .btn { margin-top: 16px }
+  .benefits { padding: 22px }
+  .benefits h3 { font-size: 18px }
+  .benefits ul { font-size: 15px; margin-top: 14px; gap: 12px }
+  #pricing .after-trial { margin-top: 13px }
+}
+@media (max-width: 450px) {
+  .hero .buttons { gap: 9px }
+  .hero .buttons .btn { padding-inline: 11px; gap: 6px }
+  .hero .hero-inner { width: 91% }
+}
+@media (max-width: 370px) {
+  .plan-choice .view-switch span { padding-inline: 9px }
+  .plan-choice .btn { font-size: 15px }
+  .benefits { padding: 19px }
+  .hero .buttons .btn { padding-inline: 9px; font-size: 13px }
+  .hero .buttons .primary svg, .hero .cloud-note svg { display: none }
 }
 
 /* Setup */
@@ -1043,16 +1090,8 @@ footer .daily-os a { color: var(--blue); font-weight: 570; white-space: nowrap }
   .answer { right: 1% }
   .split { grid-template-columns: minmax(0, 1fr); gap: 32px; width: min(89%, 700px); padding-block: 76px }
   .split h2 + p { max-width: 62ch }
-  #pricing { max-width: 700px }
-  .plans { grid-template-columns: 1fr; gap: 20px; margin-top: 30px }
-  .plans article { padding: 26px }
-  .rate { margin-block: 15px }
   .setup #invite { width: min(89%, 700px) }
   .teammates { gap: 16px }
-}
-@media (min-width: 681px) and (max-width: 960px) {
-  .plans article { display: grid; grid-template-columns: .9fr 1fr; column-gap: 6% }
-  .plans ul { grid-area: 1 / 2 / span 3; align-self: center; margin: 0 }
 }
 @media (max-width: 760px) {
   .bar { height: 70px }
@@ -1097,7 +1136,6 @@ footer .daily-os a { color: var(--blue); font-weight: 570; white-space: nowrap }
   .sign-in { padding: 9px 11px; font-size: 13px }
   .locale svg:first-child { display: none }
   .locale { gap: 3px }
-  .plans article { padding: 22px }
   .hero-inner { padding-block: 20px 35px }
   h1 { margin-block: 14px 12px }
   .buttons { margin-top: 20px }

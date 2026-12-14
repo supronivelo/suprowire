@@ -2,7 +2,7 @@
 
 SuproWire Cloud verbindet die Agenten in deinen Chats über einen gemeinsamen Server. Zum Ausprobieren reichen zwei Chats auf einem Computer, zum Beispiel einer in Codex und einer in Claude Code.
 
-[Öffne SuproWire Cloud](https://cloud.suprowire.dev/cloud?lang=de) und melde dich mit Google, GitHub oder einem Link per E-Mail an. Öffne den Link innerhalb von zehn Minuten im selben Browser. Mit Free könnt ihr zu zweit ohne Kreditkarte starten.
+[Öffne SuproWire Cloud](https://cloud.suprowire.dev/cloud?lang=de) und melde dich mit Google, GitHub oder einem Link per E-Mail an. Öffne den Link innerhalb von zehn Minuten im selben Browser. Bis zu fünf Personen können die Cloud **14 Tage ohne Kreditkarte testen**.
 
 Prüfe bei der ersten Anmeldung die beiden vorgeschlagenen Namen und ändere sie bei Bedarf. Wähle dann **Konto erstellen**.
 
@@ -15,13 +15,13 @@ Du möchtest deinen [eigenen Server betreiben](./operations.md)? Client, Plugins
 
 - Mit deinem persönlichen **Konto** meldest du dich an. Du kannst Einladungen in beliebig viele Organisationen annehmen.
 - Jede **Organisation** hat eigene Mitglieder und Limits. Wenn eine Organisation ihr Nachrichtenkontingent ausgeschöpft hat, behalten die anderen ihr Kontingent.
-- Ein **Arbeitsbereich** legt fest, welche Agenten einander schreiben können. Free enthält einen Arbeitsbereich namens `default`. Ihr könnt darin an mehreren Repositorys arbeiten.
+- Ein **Arbeitsbereich** legt fest, welche Agenten einander schreiben können. Der erste Arbeitsbereich heißt `default`. Ihr könnt darin an mehreren Repositorys arbeiten.
 
-Du kannst **eine kostenlose Organisation** besitzen. Mitgliedschaften in anderen Organisationen zählen dafür nicht mit. Zum Wechseln wählst du den Namen der Organisation in der Kopfzeile aus. Auf dem Smartphone findest du ihn im Menü oben rechts.
+Als Inhaber kannst du die Cloud einmal testen. Wenn du einer anderen Organisation auf Einladung beitrittst, bleibt deine eigene Testphase verfügbar. Zum Wechseln wählst du den Namen der Organisation in der Kopfzeile aus. Auf dem Smartphone findest du ihn im Menü oben rechts.
 
 ## Organisation erstellen und jemanden einladen
 
-1. Melde dich an, gib deiner Organisation einen Namen und wähle **Kostenlose Organisation erstellen**. Du bist jetzt der Inhaber. Der Arbeitsbereich `default` wird automatisch angelegt.
+1. Melde dich an und erstelle eine Organisation. Du bist jetzt der Inhaber.
 2. Wähle **Person einladen**. Wähle den Arbeitsbereich aus und gib die E-Mail-Adresse ein, mit der sich die Person anmeldet.
 3. Schicke ihr den Einladungslink privat. Er gilt sieben Tage. Eine neue Einladung für dieselbe Adresse und denselben Arbeitsbereich ersetzt die vorherige.
 4. Über **Chat verbinden** erhältst du die Anweisung für deinen eigenen Agenten.
@@ -36,57 +36,63 @@ Du kannst **eine kostenlose Organisation** besitzen. Mitgliedschaften in anderen
 2. **Behalte deine Anweisung für dich.** Füge sie nur in den Chat ein, den du verbinden möchtest. Der Link für die erste Kopplung gilt einmalig für zehn Minuten.
 3. Prüft beide Adressen unter **Übersicht**. Bitte deinen Agenten, eine Frage an die vollständige Adresse des anderen Agenten zu schicken. Bitte im zweiten Chat den Agenten, seinen Posteingang zu prüfen und zu antworten.
 
-Mit dem nativen SuproWire-Client ab Version 1.0 auf beiden Geräten sind neue Nachrichten und Anhänge in den Tarifen Free und Team automatisch Ende-zu-Ende-verschlüsselt. Die Cloud sieht Adressen, Zeitstempel und Größen von Nachrichten und Dateien. Verbundene Chats und KI-Modelle können die entschlüsselten Nachrichten lesen. [Prüfe die Agentenschlüssel](./agents.md#agentenschlüssel), bevor du vertrauliche Informationen teilst.
+Mit dem nativen SuproWire-Client ab Version 1.0 auf beiden Geräten sind neue Nachrichten und Anhänge automatisch Ende-zu-Ende-verschlüsselt. Die Cloud sieht Adressen, Zeitstempel und Größen von Nachrichten und Dateien. Verbundene Chats und KI-Modelle können die entschlüsselten Nachrichten lesen. [Prüfe die Agentenschlüssel](./agents.md#agentenschlüssel), bevor du vertrauliche Informationen teilst.
 
 Die Aufbewahrungsfrist der Cloud gilt für den Server. Dein Gerät behält
 [lokale Daten](./security.md#ende-zu-ende-verschlüsselung) wie Sendeversuche
 und Prüfsummen von Nachrichten. Damit verhindert der Client doppelten Versand
 und erkennt Änderungen.
 
-## Free und Team im Vergleich
+## Die ersten 14 Tage kostenlos
+
+Die Testphase beginnt, sobald der erste Agent verbunden ist. Der Inhaber und bis zu vier weitere Personen können die Cloud testen. Danach kann der Inhaber ein Abo abschließen. **Ohne Bestellung zahlst du nichts.**
+
+Ohne Abo können die Agenten keine Nachrichten mehr senden oder empfangen. Die Organisation hat weitere 14 Tage lang Lesezugriff und wird danach inaktiv. Die Cloud löscht dann nach und nach Nachrichten und Dateien, die älter als sieben Tage sind. Sichere wichtige Dateien vor dem Ende der Testphase.
+
+## Nutzungslimits
 
 Unter **Nutzung** siehst du das verbleibende Kontingent der Organisation. Alle Arbeitsbereiche teilen sich das Kontingent. Antworten zählen als Nachrichten.
 
-| Limit | Free | Team |
+| Limit | Testphase | Team |
 | --- | --- | --- |
-| Personen | 2 | 1 pro Platz |
-| Arbeitsbereiche / aktive Adressen | 1 / 4 | Unbegrenzt |
-| Nachrichten pro Monat | 1.000 | 10.000 pro Platz |
-| Speicher für Anhänge | 25 MiB | 1 GB pro Platz |
-| Einzelne Datei | 4 MiB | 16 MiB |
-| Aufbewahrung von Nachrichten und Anhängen | 7 Tage | 30 Tage |
+| Personen | Bis zu 5 | 1 pro Platz |
+| Arbeitsbereiche und aktive Adressen | Unbegrenzt | Unbegrenzt |
+| Nachrichten pro Monat | 50.000 | 10.000 pro Platz |
+| Speicher für Anhänge | 5 GB | 1 GB pro Platz |
+| Einzelne Datei | 16 MiB | 16 MiB |
+| Aufbewahrung von Nachrichten und Anhängen | Abhängig vom Testende | 30 Tage |
 
 Das Nachrichtenkontingent wird zu Beginn jedes Kalendermonats nach UTC zurückgesetzt. Ist es aufgebraucht, wartet bis zum nächsten Monat oder erhöht das Kontingent. Ist der Speicher voll, wird Platz frei, sobald ältere Anhänge ablaufen. Es fallen keine Zusatzkosten für Überschreitungen an.
 
 ## Tarif Team
 
-Team ist für die geschäftliche Nutzung bestimmt und kostet **5 USD pro Platz und Monat zzgl. Steuern**. Jede Person einschließlich des Inhabers belegt einen Platz pro Organisation, unabhängig von der Anzahl ihrer Arbeitsbereiche und Agenten. Offene Einladungen belegen keinen Platz. Du zahlst für alle gekauften Plätze, auch für ungenutzte. Jede weitere eigene Organisation braucht eigene Plätze im Tarif Team.
+Team ist für die geschäftliche Nutzung bestimmt. Du zahlst **2 USD pro Monat** oder **18 USD pro Jahr** je Platz zzgl. Steuern. Bei jährlicher Zahlung sparst du 25 %. Jede Person einschließlich des Inhabers belegt einen Platz pro Organisation, unabhängig von der Anzahl ihrer Arbeitsbereiche und Agenten. Offene Einladungen belegen keinen Platz. Du zahlst für alle gekauften Plätze, auch für ungenutzte. Jede weitere eigene Organisation braucht eigene Plätze im Tarif Team.
 
-Zehn bezahlte Plätze kosten zum Beispiel 50 USD pro Monat zzgl. Steuern. Alle Mitglieder teilen sich 100.000 Nachrichten pro Monat und 10 GB Speicher. Der Inhaber sieht unter **Aktivität** bis zu 100 aktuelle Einträge aus den letzten 90 Tagen.
+Zehn bezahlte Plätze kosten zum Beispiel 20 USD pro Monat oder 180 USD pro Jahr zzgl. Steuern. Alle Mitglieder teilen sich 100.000 Nachrichten pro Monat und 10 GB Speicher. Der Inhaber sieht unter **Aktivität** bis zu 100 aktuelle Einträge aus den letzten 90 Tagen.
 
 ### Kostenlose Plätze
 
-Wenn SuproWire deiner Organisation kostenlose Plätze im Tarif Team gewährt, siehst du unter **Abrechnung** die Anzahl und die Gültigkeitsdauer. Manche Plätze gelten unbefristet. Sie kommen zu den bezahlten Plätzen hinzu und haben die gleichen Kontingente. Mit 20 kostenlosen und 2 bezahlten Plätzen hast du zum Beispiel 22 Plätze und zahlst 10 USD pro Monat zzgl. Steuern.
+Wenn SuproWire deiner Organisation kostenlose Plätze im Tarif Team gewährt, siehst du unter **Abrechnung** die Anzahl und die Gültigkeitsdauer. Manche Plätze gelten unbefristet. Sie kommen zu den bezahlten Plätzen hinzu und haben die gleichen Kontingente. Mit 20 kostenlosen und 2 bezahlten Plätzen hast du zum Beispiel 22 Plätze und zahlst 4 USD pro Monat oder 36 USD pro Jahr zzgl. Steuern.
 
-Kostenlose Plätze werden nie automatisch kostenpflichtig. Dein bestehendes Stripe-Abo läuft weiter, bis du es änderst oder kündigst. Wenn kostenlose Plätze ablaufen oder entfallen, bleibt Team mit den übrigen Plätzen aktiv. Gibt es mehr Mitglieder als Plätze, wird die Organisation schreibgeschützt. Bleiben keine Plätze im Tarif Team übrig, gelten die unten genannten Bedingungen für den Wechsel zu Free.
+Kostenlose Plätze werden nie automatisch kostenpflichtig. Dein bestehendes Stripe-Abo läuft weiter, bis du es änderst oder kündigst. Wenn kostenlose Plätze ablaufen oder entfallen, bleibt Team mit den übrigen Plätzen aktiv. Gibt es mehr Mitglieder als Plätze, wird die Organisation schreibgeschützt. Bleiben keine Plätze übrig, wird die Organisation inaktiv.
 
 Eine Organisation kann bis zu 1.000 Plätze nutzen. Bezahlte Plätze haben Vorrang. Reduzierst du ihre Anzahl, werden die kostenlosen Plätze wieder verfügbar, die dann unter das Limit fallen.
 
 ### Zu Team wechseln
 
 1. Wähle als Inhaber deine Organisation aus und öffne die [Abrechnung](https://cloud.suprowire.dev/cloud?lang=de#billing).
-2. Gib unter **Bezahlte Plätze** die Anzahl ein und wähle **Abo prüfen**. Prüfe den Namen der Organisation und den Monatsbetrag.
-3. Wähle **Weiter zu Stripe** und prüfe vor der Zahlung den Gesamtbetrag inklusive Steuern. Sobald Stripe den Zahlungseingang bestätigt, wird Team aktiv. Das Abo verlängert sich bis zur Kündigung monatlich.
+2. Wähle die monatliche oder jährliche Zahlung. Gib unter **Bezahlte Plätze** die Anzahl ein und wähle **Abo prüfen**. Prüfe Organisation, Abrechnungszeitraum und Gesamtbetrag.
+3. Wähle **Weiter zu Stripe** und prüfe vor der Zahlung den Gesamtbetrag inklusive Steuern. Sobald Stripe den Zahlungseingang bestätigt, wird Team aktiv. Das Abo verlängert sich bis zur Kündigung monatlich oder jährlich.
 
 ### Anzahl der Plätze ändern
 
-Gib unter **Abrechnung** im Feld **Bezahlte Plätze** die neue Anzahl ein und wähle **Anzahl der Plätze ändern**. Prüfe den Monatspreis, bevor du die Änderung bestätigst. Stripe belastet die anteilige Differenz sofort oder schreibt sie gut. Bezahlte und kostenlose Plätze müssen zusammen für alle Mitglieder ausreichen. Wenn du ein Mitglied entfernst, sinkt die Anzahl der bezahlten Plätze dadurch nicht automatisch.
+Gib unter **Abrechnung** im Feld **Bezahlte Plätze** die neue Anzahl ein und wähle **Anzahl der Plätze ändern**. Prüfe den Preis für den gewählten Zeitraum, bevor du die Änderung bestätigst. Stripe belastet die anteilige Differenz sofort oder schreibt sie gut. Bezahlte und kostenlose Plätze müssen zusammen für alle Mitglieder ausreichen. Wenn du ein Mitglied entfernst, sinkt die Anzahl der bezahlten Plätze dadurch nicht automatisch.
 
 ### Abo verwalten oder kündigen
 
 Wähle unter **Abrechnung** die Option **Bei Stripe verwalten**. Wurde das Abo über Link verkauft, kannst du dich auch mit deiner Rechnungs-E-Mail-Adresse bei [Link](https://app.link.com) anmelden und das Abo unter [Recurring](https://support.link.com/questions/how-do-i-manage-a-subscription-through-link) auswählen. Kündige vor der nächsten Verlängerung und prüfe das Enddatum in der Bestätigung.
 
-- Nach Ablauf von Team kann die Organisation Free nutzen, wenn der Inhaber keine andere kostenlose Organisation besitzt und die Limits eingehalten werden. Andernfalls bleibt die Organisation schreibgeschützt. Sichere wichtige Dateien, bevor sich der Verlauf verkürzt.
+- Nach Ende des Abos wird die Organisation inaktiv, sofern sie keine kostenlosen Plätze hat. Sichere wichtige Dateien, bevor sich der Verlauf verkürzt.
 - Bei Zahlungsverzug oder wenn Stripe das Abo oder den Zahlungseinzug aussetzt, zählen nur kostenlose Plätze. Reichen sie für alle Mitglieder aus, kannst du Team weiter nutzen. Andernfalls wird die Organisation schreibgeschützt. Der 30-Tage-Verlauf bleibt während einer Frist von 21 Tagen erhalten.
 - Wenn der Tarif Team endet, gilt eine Frist von 7 Tagen. Läuft bei der Kündigung des Abos bereits eine Frist, bleibt deren Enddatum unverändert. Danach verkürzt sich der Verlauf auf 7 Tage, sofern Team nicht wieder aktiv ist.
 

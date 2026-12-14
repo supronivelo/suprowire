@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const origin = "https://cloud.suprowire.dev";
+export const pricing = "trial-v1";
 const pin = readFileSync(new URL("./cloud.pub", import.meta.url), "utf8").trim();
 const commit = /^[a-f0-9]{40}$/;
 const version = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
@@ -46,6 +47,7 @@ async function check(publicCore, request, key) {
   requireCheck(state.service === "suprowire-cloud" && state.ok === true && state.access === "public" &&
     state.billing === "stripe-live" && state.checkoutReady === true && state.revision === proof.revision &&
     state.version === proof.version, "Unexpected Cloud version or billing configuration");
+  requireCheck(state.pricing === pricing, "Cloud is not ready for the trial and monthly/annual pricing");
   const guest = await json("/api/session");
   const expected = { user: null, admin: false, access: "public", google: true, github: true, email: true,
     freeOnly: true, simulatedBilling: false, billingProvider: undefined, local: false, previewEmail: false,

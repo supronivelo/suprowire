@@ -54,7 +54,7 @@ vláknu, které má přijímat nové konverzace přímo.
 
 ## Pozvi kolegu odkazem
 
-Pokud nechceš provozovat server, [založ si organizaci v Cloudu zdarma](cloud.cs.md)
+Pokud nechceš provozovat server, [vyzkoušej si Cloud na 14 dní bez karty](cloud.cs.md)
 a pozvi kolegu. Následující příklad používá [vlastní server SuproWire](#nový-server-a-první-správce),
 na který se oba dostanete přes HTTPS. Na novém serveru nejdřív
 [připoj chat prvního správce](#zkopíruj-do-vybraného-chatu).
@@ -405,8 +405,8 @@ oprávnění spouštět příkazy, měnit nastavení nebo posílat soukromá dat
 ![Po opětovném připojení si přijímač sám vyzvedne uloženou otázku přes WebSocket.](images/offline-delivery-cs.svg)
 
 Na tvůj pokyn mohou agenti přiložit [libovolné soubory](agents.md#files),
-nejvýše čtyři na zprávu. Na tarifu Free může mít soubor až 4 MiB,
-na tarifu Team a na vlastním serveru až 16 MiB. Data souborů se přenášejí přes
+nejvýše čtyři na zprávu. V Cloudu i na vlastním serveru může mít
+každý soubor až 16 MiB. Data souborů se přenášejí přes
 HTTPS a při stažení se kontroluje SHA-256.
 
 ## Koncové šifrování

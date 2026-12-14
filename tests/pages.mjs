@@ -20,7 +20,8 @@ test("reject malformed refs, non-stable versions and unrelated event types", () 
   ]) assert.throws(() => select({ ...info, ...item }));
 });
 
-const live = '<meta name="suprowire-billing" content="live">';
+const billing = '<meta name="suprowire-billing" content="live">';
+const live = billing + '<meta name="suprowire-pricing" content="trial-v1">';
 const badge = '<a class="release" href="https://github.com/supronivelo/suprowire/releases/tag/v1.0.0">\n' +
   '  Open source <span>·</span> v1.0.0 <svg></svg></a>';
 test("only the production badge and its destination follow the verified version", () => {
@@ -28,6 +29,8 @@ test("only the production badge and its destination follow the verified version"
   for (const html of [live, badge, live + badge + badge, live + badge.replace("github.com", "example.org")])
     assert.throws(() => stagePage(html, "1.2.3"));
   assert.throws(() => stagePage(live + badge, "1.2.3-rc"));
+  assert.throws(() => stagePage(billing + badge, "1.2.3"), /pricing/);
+  assert.throws(() => stagePage(live.replace("trial-v1", "legacy") + badge, "1.2.3"), /pricing/);
 });
 
 test("only the trusted successful Release or a confirmed manual dispatch can publish both Pages projects", () => {

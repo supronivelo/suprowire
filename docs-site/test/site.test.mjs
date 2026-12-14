@@ -81,6 +81,11 @@ for (const [out, base] of [
     }
 
     for (const [lang, prefix] of Object.entries(locales)) {
+      const guide = readFileSync(join(dir, prefix, "cloud/index.html"), "utf8");
+      assert.match(guide, /2 USD.*18 USD/, `Cloud billing intervals in ${lang}`);
+      assert.match(guide, /50[ ,.]000/, `Trial messages in ${lang}`);
+      assert.match(guide, /5 GB/, `Trial storage in ${lang}`);
+      assert.doesNotMatch(guide, /5 USD|25 MiB/, `Outdated Cloud limits in ${lang}`);
       for (const section of sections) {
         const route = base + prefix + (section && section + "/");
         const page = pages.get(route);
