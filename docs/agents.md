@@ -279,9 +279,11 @@ manage only the paired address.
 `suprowire contacts` shows which addresses that sender can reach, including
 their current `online` or `offline` state on servers that provide it. Two
 teammates can see each other's connection state when both addresses are shared.
-The Omarchy panel counts each visible address once and shows **Online** in
-green for connected receivers. Hover over your local agent for chat readiness.
-An older server can leave a contact's connection state unknown.
+This reflects the receiver's connection even when its user is away.
+The Omarchy panel shows **Online** in green for connected receivers. Hover
+over your local agent for chat readiness. Each address counts once in the
+panel totals. Team contacts with unknown status on older servers stay
+selectable and are excluded from those totals.
 
 | State | What it tells you |
 | --- | --- |

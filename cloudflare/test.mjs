@@ -29,17 +29,25 @@ test("stalled request bodies release the reader at the deadline", { timeout: 200
   }
 });
 
-function start(dir, owner, proof, { managed = false, legacy = false } = {}) {
+function start(dir, owner, proof, { managed = false, legacy = false, counters = false } = {}) {
   const options = convertV4MiniflareOptions({
     cf: false, name: "test",
     modules: [
-      ...(managed || legacy ? [{ type: "ESModule", path: "mailbox-test.mjs", contents: `
+      ...(managed || legacy || counters ? [{ type: "ESModule", path: "mailbox-test.mjs", contents: `
         export { default } from "./worker.mjs";
         import { Mailbox as Base } from "./worker.mjs";
         export class Mailbox extends Base {
           constructor(ctx, env) {
             ${legacy ? 'ctx.storage.sql.exec("ALTER TABLE agents DROP COLUMN creation_type");' : ""}
             super(ctx, env, ${managed});
+          }
+          checkResult(result, route) {
+            // A hosted hook can add counts to a non-directory response.
+            if (${counters} && (route === "register" || result.notify)) {
+              result.data.agents = 1;
+              result.data.contacts = 1;
+            }
+            return result;
           }
         }
       ` }] : []),
@@ -321,7 +329,7 @@ test("empty installation, delegated administration and bidirectional WebSocket m
   const args = { owner: "alice", namespace: "shop", token: owner };
   await call(token(), "claim", args, 401);
   await worker.dispose();
-  worker = start(dir, null, proof);
+  worker = start(dir, null, proof, { counters: true });
   await call(expired, "claim", args, 401);
   assert.equal((await call(proof, "claim", args)).server_admin, true);
   assert.equal((await call(proof, "claim", args)).server_admin, true);
@@ -355,8 +363,9 @@ test("empty installation, delegated administration and bidirectional WebSocket m
   };
   const a = await connect(client), b = await connect(reviewer);
   const checkContacts = async expected => {
-    assert.deepEqual((await call(client, "suprowire_identity")).contacts, expected);
-    assert.deepEqual((await a.call("suprowire_identity")).data.contacts, expected);
+    const data = await call(client, "suprowire_identity");
+    assert.deepEqual(data.contacts, expected);
+    assert.deepEqual(await a.call("suprowire_identity"), { data });
   };
   // An RPC socket alone is not a receiver. Visibility still applies to live agents.
   const offline = [{ agent: "bob/shop/review", state: "offline" }];
@@ -365,20 +374,25 @@ test("empty installation, delegated administration and bidirectional WebSocket m
   const { webSocket } = await worker.dispatchFetch(base + "events", { headers: {
     ...auth(reviewer), upgrade: "websocket", "suprowire-client": "codex",
   } });
+  const ready = new Promise(resolve => webSocket.addEventListener("message", resolve, { once: true }));
   webSocket.accept();
+  assert.deepEqual(JSON.parse((await ready).data), { type: "ready" });
   await checkContacts(online);
   await call(user, "visibility", { name: "review", visibility: "private" });
   await checkContacts([]);
   await call(user, "visibility", { name: "review", visibility: "namespace" });
   await checkContacts(online);
-  const closed = new Promise(resolve => webSocket.addEventListener("close", resolve, { once: true }));
-  webSocket.close();
-  await closed;
-  await checkContacts(offline);
+  const hint = new Promise(resolve => webSocket.addEventListener("message", resolve, { once: true }));
   const returnId = randomUUID();
   const { data: sent } = await a.call("suprowire_send", {
     return_id: returnId, to: "bob/shop/review", subject: "Review", body: "Ready?", idempotency_key: "test-ws-01",
   });
+  assert.equal(sent.contacts, 1);
+  assert.deepEqual(JSON.parse((await hint).data), { type: "inbox" });
+  const closed = new Promise(resolve => webSocket.addEventListener("close", resolve, { once: true }));
+  webSocket.close();
+  await closed;
+  await checkContacts(offline);
   const message = (await b.call("suprowire_inbox")).data.messages[0];
   assert.equal(message.id, sent.message.id);
   assert.equal(message.return_id, undefined);

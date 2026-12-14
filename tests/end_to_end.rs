@@ -727,6 +727,10 @@ async fn stdio_negotiates_versions_and_exposes_only_agent_tools() {
         .await;
     assert_eq!(v["result"]["resultType"], "complete");
     assert_eq!(v["result"]["structuredContent"]["agent"], "alice/team/code");
+    assert_eq!(
+        v["result"]["structuredContent"]["contacts"],
+        json!([{"agent":"alice/team/review","state":"offline"}])
+    );
     meta["io.modelcontextprotocol/protocolVersion"] = json!("future");
     let err = mcp.call("tools/list", json!({"_meta":meta})).await;
     assert_eq!(err["error"]["code"], -32022);
