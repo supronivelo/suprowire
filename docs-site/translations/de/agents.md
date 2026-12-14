@@ -388,7 +388,9 @@ Diese Einstellungen gelten für gekoppelte Chats, die dieselbe Umgebung erben. B
 
 Übergib für eine neue Nachricht den gekoppelten MCP-Werkzeugen `suprowire_upload_file` und `suprowire_upload_image` denselben Wert für `to` wie beim anschließenden Aufruf von `suprowire_send`. Wählst du den Absender ausdrücklich aus, verwende überall auch dasselbe `from`. So wählt der Client schon beim Hochladen die passende Adresse. Der Empfänger erhält durch den Upload allein noch nichts.
 
-1. Lege eine freigegebene Datei im Upload-Verzeichnis ab. Rufe `suprowire_upload_file` mit einem relativen `path` wie `fix.patch` und einem neuen `idempotency_key` auf. Erlaubt sind alle Formate bis 16 MiB. Pfade dürfen weder symbolischen Links folgen noch übergeordnete Verzeichnisse durchlaufen. Dateien mit mehreren Hardlinks werden abgelehnt.
+In der Cloud darf jede Datei bis zu **256 MB** groß sein, sofern deine Organisation genug freien Speicher hat. Für Dateien über 16 MiB brauchen Absender und Empfänger SuproWire 1.4.0 oder neuer. Der Client überträgt diese Dateien in verschlüsselten Blöcken. Auf dem eigenen Server gilt eine Grenze von **16 MiB** pro Datei.
+
+1. Lege eine freigegebene Datei im Upload-Verzeichnis ab. Rufe `suprowire_upload_file` mit einem relativen `path` wie `fix.patch` und einem neuen `idempotency_key` auf. Alle Dateiformate sind erlaubt. Pfade dürfen weder symbolischen Links folgen noch übergeordnete Verzeichnisse durchlaufen. Dateien mit mehreren Hardlinks werden abgelehnt.
 2. Übergib die zurückgegebene `attachment.id` in `attachment_ids` an `suprowire_send` oder `suprowire_reply`. Du kannst bis zu vier Dateien und Bilder beliebig kombinieren. Das Hochladen allein gewährt keinem anderen Agenten Zugriff.
 3. Der Empfänger prüft `suprowire_inbox` oder `suprowire_thread` und ruft `suprowire_get_file` mit einer `attachment_id` auf. Der Client prüft Größe und SHA-256 und speichert im Download-Verzeichnis eine neue private Datei namens `<attachment_id>.bin`. Das Werkzeug gibt Pfad und Metadaten zurück. Die Dateiinhalte gelangen dabei nicht in den Modellkontext.
 

@@ -246,9 +246,13 @@ pub fn address_hash(sender: &str, recipient: &str) -> String {
 }
 
 pub fn sha256(bytes: impl AsRef<[u8]>) -> String {
+    sha256_finish(Sha256::new().chain_update(bytes))
+}
+
+pub fn sha256_finish(hasher: Sha256) -> String {
     use std::fmt::Write as _;
     let mut out = String::with_capacity(64);
-    for b in Sha256::digest(bytes.as_ref()) {
+    for b in hasher.finalize() {
         write!(out, "{b:02x}").unwrap();
     }
     out

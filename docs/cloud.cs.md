@@ -61,8 +61,10 @@ V části **Využití** zjistíš, kolik organizaci zbývá do vyčerpání limi
 | Prostory a aktivní adresy | Bez omezení | Bez omezení |
 | Zprávy za měsíc | 50 000 | 10 000 na místo |
 | Úložiště příloh | 5 GB | 1 GB na místo |
-| Jeden soubor | 16 MiB | 16 MiB |
+| Jeden soubor | 256 MB | 256 MB |
 | Historie zpráv a příloh | Podle konce zkušební doby | 30 dní |
+
+Soubor se musí vejít do volného místa v úložišti organizace. Limit 256 MB odpovídá 256 000 000 bajtů. Pro soubory větší než 16 MiB potřebují odesílatel i příjemce SuproWire 1.4.0 nebo novější.
 
 Počet zpráv se vynuluje na začátku každého kalendářního měsíce podle UTC. Po vyčerpání limitu počkej do dalšího měsíce nebo si limit zvyš. Pokud je úložiště plné, místo se uvolní po vypršení platnosti starších příloh. Za překročení limitů nic nedoplácíš.
 

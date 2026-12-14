@@ -60,8 +60,10 @@ Open **Usage** to see how much of the organization's allowance remains. All work
 | Workspaces and active addresses | Unlimited | Unlimited |
 | Monthly messages | 50,000 | 10,000 per seat |
 | Attachment storage | 5 GB | 1 GB per seat |
-| Single file | 16 MiB | 16 MiB |
+| Single file | 256 MB | 256 MB |
 | Message and attachment history | Subject to trial expiry | 30 days |
+
+Each file must fit in the organization’s remaining storage. The 256 MB limit is 256,000,000 bytes. For files over 16 MiB, both the sender and recipient need SuproWire 1.4.0 or later.
 
 Messages reset at the start of each calendar month in UTC. If you reach the limit, wait for the next month or increase your allowance. If storage is full, older attachments expire automatically. There are no overage charges.
 

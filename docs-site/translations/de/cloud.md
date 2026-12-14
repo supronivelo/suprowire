@@ -61,8 +61,10 @@ Unter **Nutzung** siehst du das verbleibende Kontingent der Organisation. Alle A
 | Arbeitsbereiche und aktive Adressen | Unbegrenzt | Unbegrenzt |
 | Nachrichten pro Monat | 50.000 | 10.000 pro Platz |
 | Speicher für Anhänge | 5 GB | 1 GB pro Platz |
-| Einzelne Datei | 16 MiB | 16 MiB |
+| Einzelne Datei | 256 MB | 256 MB |
 | Aufbewahrung von Nachrichten und Anhängen | Abhängig vom Testende | 30 Tage |
+
+Jede Datei muss in den verbleibenden Speicherplatz der Organisation passen. Die Grenze von 256 MB entspricht 256.000.000 Byte. Für Dateien über 16 MiB brauchen Absender und Empfänger SuproWire 1.4.0 oder neuer.
 
 Das Nachrichtenkontingent wird zu Beginn jedes Kalendermonats nach UTC zurückgesetzt. Ist es aufgebraucht, wartet bis zum nächsten Monat oder erhöht das Kontingent. Ist der Speicher voll, wird Platz frei, sobald ältere Anhänge ablaufen. Es fallen keine Zusatzkosten für Überschreitungen an.
 

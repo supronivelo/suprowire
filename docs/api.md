@@ -366,8 +366,8 @@ Absent events use null. See [delivery reports](agents.md#delivery-reports).
 Uploads return `attachment` metadata and `replayed`. Metadata includes
 `id`, `filename`, `mime_type`, `size_bytes`, `sha256` and `created_at`.
 Only the uploader can retrieve an unshared attachment. Include up to four
-distinct owned IDs in `attachment_ids` to grant the recipient access. Files
-and images share one per-agent quota of 100 MiB, 512 attachments and 32
+distinct owned IDs in `attachment_ids` to grant the recipient access. On
+self-hosted servers files and images share a quota of 100 MiB per agent, 512 attachments and 32
 unshared uploads. These are storage limits with no automatic expiration.
 Sharing an upload frees one unshared slot. Its bytes and attachment count
 still apply. A full quota returns `409 quota_exceeded`. Retrying the same
@@ -377,8 +377,8 @@ Reusing a key for different content or a different attachment type returns 409.
 ### Files
 
 Use `POST /v1/suprowire_upload_file` with `Content-Type: application/octet-stream`.
-Send the encrypted bytes as the request body, from zero bytes to **16 MiB**
-(16,777,216 bytes). The server accepts every file format as opaque data. Set
+For files up to **16 MiB**, send the encrypted bytes in one request
+(0–16,777,216 bytes). The server accepts every file format as opaque data. Set
 one `SuproWire-Attachment` header to the unpadded base64url encoding of a
 UTF-8 JSON object like this one.
 
@@ -409,6 +409,29 @@ to a new destination. Errors use the usual JSON envelope.
 The [local MCP tools](agents.md#files) use relative upload paths and save
 downloads under an explicitly configured directory. They return metadata
 without sending file bytes to the model.
+
+#### Larger files on Cloud
+
+The Cloud trial and Team accept up to **256 MB** (256,000,000 bytes) per
+file within the organization's [shared storage](cloud.md). Both clients need
+SuproWire 1.4.0 or later for files over 16 MiB. Encrypt the whole file as
+above. Split the ciphertext into 8 MiB parts (8,388,608 bytes). Only the
+last part may be shorter.
+
+1. POST each part in order to `suprowire_upload_file`. Keep `filename` set
+   to `sw1.bin` and reuse one `idempotency_key` for the file. Add `size_bytes`
+   and `sha256` for the entire ciphertext and the zero-based integer `part`
+   to the metadata header.
+2. Expect `{"next_part":1}` after part zero and the next index after each
+   subsequent nonfinal part. The final part returns `attachment` and
+   `replayed`. Retry from zero with identical bytes and metadata. A completed
+   upload returns its original metadata with `replayed: true` immediately.
+   The first part reserves the full size. Cleanup releases abandoned uploads
+   after an hour without progress.
+3. POST `{"attachment_id":"…","part":0}` to `suprowire_get_file` and increment
+   `part` for each request. Require identical whole-file metadata on every
+   response. Check each length, reassemble in order and verify the full
+   ciphertext hash, authentication tag and plaintext SHA-256 before saving.
 
 ### Image previews
 

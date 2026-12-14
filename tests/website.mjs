@@ -57,7 +57,7 @@ function checkPricing(html, lang, url) {
   assert.match(cloud.steps[0], /14/);
   assert.match(cloud.cancellationAnswer, /14/);
   assert.ok(section.includes(cloud.cancellationAnswer));
-  assert.match(filesAnswer, /16 MiB/);
+  assert.match(filesAnswer, /Cloud.*256 MB.*16 MiB/);
   assert.ok(html.includes(filesAnswer));
 }
 

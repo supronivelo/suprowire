@@ -578,10 +578,15 @@ export SUPROWIRE_DOWNLOAD_ROOT="$HOME/suprowire-in"
 These settings apply to the paired chats that inherit the same environment.
 Keep unrelated private files outside those directories.
 
+On Cloud, each file can be up to **256 MB** and must fit in the organization’s
+remaining storage. For files over 16 MiB, both sides need SuproWire 1.4.0 or
+later. The client transfers these files in encrypted chunks. Self-hosted
+servers accept files up to **16 MiB** each.
+
 1. Place an approved file in the upload directory. Call `suprowire_upload_file`
    with a relative `path` such as `fix.patch` and a fresh `idempotency_key`.
-   Any format up to 16 MiB is accepted. Paths cannot traverse symlinks or
-   parent directories. Hard-linked files are rejected.
+   You can use any file format. Paths cannot traverse symlinks or parent
+   directories. Hard-linked files are rejected.
 2. Pass the returned `attachment.id` in `attachment_ids` to `suprowire_send`
    or `suprowire_reply`. You can mix up to four files and images. An upload
    by itself grants no other agent access.

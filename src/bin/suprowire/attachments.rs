@@ -71,25 +71,24 @@ fn local(path: &Path) -> Result<File> {
     Ok(opts.open(path)?)
 }
 
-fn read(handle: File, max: usize) -> Result<Vec<u8>> {
+fn read(mut handle: File, max: usize) -> Result<Vec<u8>> {
     let meta = handle.metadata()?;
     if !meta.is_file() {
         return Err(Error::invalid("upload path"));
     }
-    let too_large = || {
-        if max == images::MAX_BYTES {
-            Error::invalid("image size")
-        } else {
-            attachment::too_large()
-        }
-    };
     if meta.len() > max as u64 {
-        return Err(too_large());
+        return Err(match max {
+            images::MAX_BYTES => Error::invalid("image size"),
+            attachment::CLOUD_MAX_BYTES => attachment::cloud_too_large(),
+            _ => attachment::too_large(),
+        });
     }
-    let mut data = Vec::with_capacity(meta.len() as usize);
-    handle.take(max as u64 + 1).read_to_end(&mut data)?;
-    if data.len() > max {
-        return Err(too_large());
+    // Read exactly once into the buffer we encrypt. Probing EOF separately
+    // avoids growing a full-size allocation just to check for another byte.
+    let mut data = vec![0; meta.len() as usize];
+    handle.read_exact(&mut data)?;
+    if handle.read(&mut [0])? != 0 {
+        return Err(Error::invalid("upload size changed"));
     }
     Ok(data)
 }
@@ -100,7 +99,11 @@ pub async fn upload_file(
     path: PathBuf,
     key: String,
 ) -> Result<Value> {
-    send_file(client, prepare_file(root, path, key).await?).await
+    send_file(
+        client,
+        prepare_file(root, path, key, client.file_limit()).await?,
+    )
+    .await
 }
 
 // Keep the checked bytes across sender selection. Never reopen the path.
@@ -110,6 +113,7 @@ pub async fn prepare_file(
     root: Option<PathBuf>,
     path: PathBuf,
     key: String,
+    max: usize,
 ) -> Result<PreparedFile> {
     tokio::task::spawn_blocking(move || {
         let filename = path
@@ -126,7 +130,7 @@ pub async fn prepare_file(
             Some(dir) => approved(&dir, &path)?,
             None => local(&path)?,
         };
-        let bytes = read(file, attachment::MAX_BYTES)?;
+        let bytes = read(file, max)?;
         let hash = sha256(&bytes);
         Ok(PreparedFile(meta, bytes, hash))
     })

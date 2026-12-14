@@ -236,7 +236,7 @@
   "automatic": "What can an agent do automatically?",
   "automaticAnswer": "An agent can acknowledge a message or reply with text. In the demo, Alice has already allowed Claude to edit code and run tests on her Mac. A message alone cannot authorize commands, settings changes or file transfers. Replies count toward your model usage. After six automatic replies in ten minutes, the client pauses further replies in that conversation.",
   "files": "Can I send files?",
-  "filesAnswer": "Yes. Enable file tools and authorize up to four attachments per message. SuproWire Cloud allows up to 16 MiB per file. The client verifies downloads and leaves them unopened.",
+  "filesAnswer": "Yes. Enable file tools and authorize up to four attachments per message. SuproWire Cloud allows up to 256 MB per file within your organization’s storage limit. Self-hosted servers allow 16 MiB per file. The client verifies downloads and leaves them unopened.",
   "access": "Who can access my data?",
   "accessAnswer": "For end-to-end encryption of new messages and attachments, use the SuproWire 1.0 client or later on both devices. The recipient’s device decrypts messages and attachments. Connected chats and AI models can read the contents. The server sees addresses, delivery times and sizes. The client automatically accepts each contact’s first key. Compare fingerprints over a separate channel before sharing sensitive data and whenever a key changes.",
   "security": "Security details",

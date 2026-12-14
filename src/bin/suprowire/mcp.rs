@@ -150,7 +150,7 @@ pub async fn send_message(
 impl Call {
     // Validate before resolving the sender, which may allocate a new address.
     // Only the prepared payload crosses the network. Routing fields stay local.
-    async fn prepare_upload(&self, paired: bool) -> Result<Option<Upload>> {
+    async fn prepare_upload(&self, source: &Source) -> Result<Option<Upload>> {
         let file = self.name == "suprowire_upload_file";
         if !file && self.name != "suprowire_upload_image" {
             return Ok(None);
@@ -166,10 +166,17 @@ impl Call {
             let key = self.args["idempotency_key"]
                 .as_str()
                 .ok_or_else(|| Error::invalid("idempotency_key"))?;
+            // Paired calls select a sender after path validation. Check the
+            // selected endpoint's limit again before any file transfer.
+            let max = match source {
+                Source::Fixed(client) => client.file_limit(),
+                Source::Paired(_) => suprowire::attachment::CLOUD_MAX_BYTES,
+            };
             return Ok(Some(Upload::File(
-                attachments::prepare_file(Some(root), path.into(), key.into()).await?,
+                attachments::prepare_file(Some(root), path.into(), key.into(), max).await?,
             )));
         }
+        let paired = matches!(source, Source::Paired(_));
         let args = self.args.clone();
         if paired {
             suprowire::attachment::key(
@@ -189,9 +196,15 @@ impl Call {
     }
 
     async fn execute(self, source: Source) -> Result<Value> {
-        let upload = self
-            .prepare_upload(matches!(source, Source::Paired(_)))
-            .await?;
+        // The MCP session accepts eight concurrent calls. Queue binary file
+        // transfers before allocating a full-size buffer, but keep mail,
+        // receipts and image previews independent of long transfers.
+        static FILE_TRANSFER: Mutex<()> = Mutex::const_new(());
+        let _transfer = match self.name.as_str() {
+            "suprowire_upload_file" | "suprowire_get_file" => Some(FILE_TRANSFER.lock().await),
+            _ => None,
+        };
+        let upload = self.prepare_upload(&source).await?;
         let mut args = self.args;
         // The resolver replaces a local #code with the original UUID.
         let reference = args["message_id"]

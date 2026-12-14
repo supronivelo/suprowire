@@ -169,8 +169,53 @@ impl Client {
     pub async fn upload_file(&self, meta: &attachment::Upload, bytes: Vec<u8>) -> Result<Value> {
         encryption::upload(self, meta, attachment::BINARY, bytes).await
     }
-    pub async fn raw_upload(&self, meta: &attachment::Upload, bytes: Vec<u8>) -> Result<Value> {
-        let header = attachment::encode(meta)?;
+
+    pub fn file_limit(&self) -> usize {
+        if self.endpoint.contains("/t/") {
+            attachment::CLOUD_MAX_BYTES
+        } else {
+            attachment::MAX_BYTES
+        }
+    }
+
+    pub async fn raw_upload(
+        &self,
+        meta: &attachment::Upload,
+        bytes: Vec<u8>,
+        hash: &str,
+    ) -> Result<Value> {
+        let bytes = Bytes::from(bytes);
+        let size = bytes.len();
+        if size <= attachment::MAX_BYTES {
+            return self.upload_part(attachment::encode(meta)?, bytes).await;
+        }
+        // Split only the transport. Every part is a view into the same
+        // ciphertext, with a single authenticated file descriptor and tag.
+        for (part, start) in (0..size).step_by(attachment::PART_BYTES).enumerate() {
+            let end = (start + attachment::PART_BYTES).min(size);
+            let header = attachment::encode(&json!({
+                "filename":meta.filename, "idempotency_key":meta.idempotency_key,
+                "size_bytes":size, "sha256":hash, "part":part,
+            }))?;
+            let reply = self.upload_part(header, bytes.slice(start..end)).await?;
+            // A retry can recover a committed result on its first request.
+            if end == size || reply["replayed"] == true {
+                if !reply["replayed"].is_boolean()
+                    || !reply["attachment"].is_object()
+                    || reply.get("next_part").is_some()
+                {
+                    return Err(bad_response());
+                }
+                return Ok(reply);
+            }
+            if reply != json!({"next_part":part + 1}) {
+                return Err(bad_response());
+            }
+        }
+        Err(bad_response())
+    }
+
+    async fn upload_part(&self, header: String, bytes: Bytes) -> Result<Value> {
         timeout(TRANSFER_TIMEOUT, async {
             let res = self
                 .post("suprowire_upload_file", bytes, Some(header))
@@ -182,51 +227,68 @@ impl Client {
     }
 
     pub async fn get_file(&self, id: &str) -> Result<(Value, Vec<u8>)> {
-        encryption::download(self, id).await
+        encryption::download(self, id, false).await
     }
-    pub async fn raw_download(&self, id: &str) -> Result<(Value, Vec<u8>)> {
+
+    pub async fn raw_download(
+        &self,
+        id: &str,
+        size: usize,
+        hash: &str,
+    ) -> Result<(Value, Vec<u8>)> {
         if !canonical_id(id) {
             return Err(Error::invalid("attachment_id"));
         }
-        let body = json!({"attachment_id":id}).to_string().into_bytes();
-        timeout(TRANSFER_TIMEOUT, async {
-            let res = self.post("suprowire_get_file", body, None).await?;
-            if res
-                .headers()
-                .get(header::CONTENT_TYPE)
-                .is_none_or(|v| v != attachment::BINARY)
-                || res.headers().contains_key(header::CONTENT_ENCODING)
-            {
+        if size > self.file_limit() {
+            return Err(bad_response());
+        }
+        // Bound both allocation and request count by the signed descriptor,
+        // never by a size or continuation token supplied in a response.
+        let multipart = size > attachment::MAX_BYTES;
+        let mut bytes = Vec::with_capacity(size);
+        let mut info = Value::Null;
+        loop {
+            let mut args = json!({"attachment_id":id});
+            let end = if multipart {
+                args["part"] = json!(bytes.len() / attachment::PART_BYTES);
+                (bytes.len() + attachment::PART_BYTES).min(size)
+            } else {
+                size
+            };
+            timeout(TRANSFER_TIMEOUT, async {
+                let res = self
+                    .post("suprowire_get_file", args.to_string(), None)
+                    .await?;
+                let header = file_header(&res)?;
+                if header["id"] != id
+                    || header["size_bytes"] != size
+                    || header["sha256"] != hash
+                    || (!info.is_null() && info != header)
+                {
+                    return Err(bad_response());
+                }
+                info = header;
+                append_bounded(res, &mut bytes, end).await
+            })
+            .await
+            .map_err(|_| network())??;
+            if bytes.len() != end {
                 return Err(bad_response());
             }
-            let mut headers = res.headers().get_all(attachment::HEADER).iter();
-            let header = headers
-                .next()
-                .and_then(|v| v.to_str().ok())
-                .filter(|_| headers.next().is_none())
-                .ok_or_else(bad_response)?;
-            let info: Value = attachment::decode(header).map_err(|_| bad_response())?;
-            if info["id"] != id {
-                return Err(bad_response());
+            if end == size {
+                break;
             }
-            let size = info["size_bytes"]
-                .as_u64()
-                .filter(|n| *n <= attachment::MAX_BYTES as u64)
-                .ok_or_else(bad_response)? as usize;
-            let bytes = read_bounded(res, size).await?;
-            if bytes.len() != size || info["sha256"] != suprowire::sha256(&bytes) {
-                return Err(bad_response());
-            }
-            Ok((info, bytes))
-        })
-        .await
-        .map_err(|_| network())?
+        }
+        if suprowire::sha256(&bytes) != hash {
+            return Err(bad_response());
+        }
+        Ok((info, bytes))
     }
 
     async fn post(
         &self,
         action: &str,
-        body: Vec<u8>,
+        body: impl Into<Bytes>,
         meta: Option<String>,
     ) -> Result<Response<Incoming>> {
         if action.is_empty() || !action.bytes().all(|b| b.is_ascii_lowercase() || b == b'_') {
@@ -243,7 +305,7 @@ impl Client {
         };
         request = request.header(header::AUTHORIZATION, self.authorization()?);
         let req = request
-            .body(Full::new(Bytes::from(body)))
+            .body(Full::new(body.into()))
             .map_err(|_| network())?;
         let res = match self.http.as_ref() {
             Transport::Local(http) => http.request(req).await,
@@ -409,17 +471,41 @@ fn rejection(status: u16, error: &Value) -> Error {
     Error::new(status, code, detail)
 }
 
+fn file_header(res: &Response<Incoming>) -> Result<Value> {
+    if res
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .is_none_or(|v| v != attachment::BINARY)
+        || res.headers().contains_key(header::CONTENT_ENCODING)
+    {
+        return Err(bad_response());
+    }
+    let mut headers = res.headers().get_all(attachment::HEADER).iter();
+    let header = headers
+        .next()
+        .and_then(|v| v.to_str().ok())
+        .filter(|_| headers.next().is_none())
+        .ok_or_else(bad_response)?;
+    attachment::decode(header).map_err(|_| bad_response())
+}
+
 async fn read_bounded(res: Response<Incoming>, limit: usize) -> Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    append_bounded(res, &mut bytes, limit).await?;
+    Ok(bytes)
+}
+
+async fn append_bounded(res: Response<Incoming>, bytes: &mut Vec<u8>, limit: usize) -> Result<()> {
     let len = res
         .headers()
         .get(header::CONTENT_LENGTH)
         .and_then(|v| v.to_str().ok()?.parse::<usize>().ok())
         .unwrap_or_default();
-    if len > limit {
+    if len > limit - bytes.len() {
         return Err(bad_response());
     }
     let mut body = res.into_body();
-    let mut bytes = Vec::with_capacity(len);
+    bytes.reserve_exact(len);
     while let Some(frame) = body.frame().await {
         if let Ok(chunk) = frame.map_err(|_| network())?.into_data() {
             if chunk.len() > limit - bytes.len() {
@@ -428,7 +514,7 @@ async fn read_bounded(res: Response<Incoming>, limit: usize) -> Result<Vec<u8>> 
             bytes.extend_from_slice(&chunk);
         }
     }
-    Ok(bytes)
+    Ok(())
 }
 
 async fn json_response(res: Response<Incoming>) -> Result<Value> {

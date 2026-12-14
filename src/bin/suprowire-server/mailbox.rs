@@ -565,7 +565,8 @@ fn save_attachment(
     raw: &[u8],
     k: &str,
 ) -> Result<Value> {
-    let (hash, prior) = check_attachment(db, a, filename, mime, raw, k, MAX_STORAGE)?;
+    let hash = sha256(raw);
+    let prior = check_attachment(db, a, filename, mime, (&hash, raw.len()), k, MAX_STORAGE)?;
     if let Some(info) = prior {
         return Ok(json!({"attachment":info,"replayed":true}));
     }
@@ -594,17 +595,16 @@ pub(crate) fn check_attachment(
     a: &Agent,
     filename: &str,
     mime: &str,
-    raw: &[u8],
+    (hash, size): (&str, usize),
     k: &str,
     max_storage: i64,
-) -> Result<(String, Option<Value>)> {
+) -> Result<Option<Value>> {
     if db
         .prepare_cached("SELECT 1 FROM agent_public_keys WHERE agent_id=?")?
         .exists([a.id])?
     {
         encryption::check_marker(filename, mime)?;
     }
-    let hash = sha256(raw);
     let prior = db
         .query_row(
             &format!(
@@ -615,10 +615,14 @@ pub(crate) fn check_attachment(
         )
         .optional()?;
     if let Some(info) = prior {
-        if info["sha256"] != hash || info["filename"] != filename || info["mime_type"] != mime {
+        if info["sha256"] != hash
+            || info["size_bytes"] != size
+            || info["filename"] != filename
+            || info["mime_type"] != mime
+        {
             return Err(conflict());
         }
-        return Ok((hash, Some(info)));
+        return Ok(Some(info));
     }
     let (count, bytes, unshared): (i64, i64, i64) = db.query_row(
         "SELECT count(*),coalesce(sum(size_bytes),0),
@@ -627,17 +631,14 @@ pub(crate) fn check_attachment(
         [a.id],
         |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
     )?;
-    if count >= MAX_ATTACHMENTS
-        || bytes + raw.len() as i64 > max_storage
-        || unshared >= MAX_UNSHARED
-    {
+    if count >= MAX_ATTACHMENTS || bytes + size as i64 > max_storage || unshared >= MAX_UNSHARED {
         return Err(Error::new(
             409,
             "quota_exceeded",
             "This agent has reached its attachment storage limit.",
         ));
     }
-    Ok((hash, None))
+    Ok(None)
 }
 
 pub(crate) fn attachment_row(

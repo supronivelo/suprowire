@@ -270,9 +270,161 @@ async fn never_publish_corrupt_or_misdirected_downloads() {
         let c = Client::new(&server(app).await, new_token().unwrap()).unwrap();
         // Exercise the HTTP checks independently of key discovery, which
         // also fails on this mock server.
-        assert!(c.raw_download(&id).await.is_err(), "{field}");
+        assert!(
+            c.raw_download(&id, 3, &sha256(b"abc")).await.is_err(),
+            "{field}"
+        );
         let dest = attachments::Destination::Path(output.clone());
         assert!(attachments::download(&c, id.clone(), dest).await.is_err());
         assert_eq!(root.path().read_dir().unwrap().count(), 0);
+    }
+}
+
+#[tokio::test]
+async fn cloud_limit_uses_decimal_bytes_and_the_effective_endpoint() {
+    let mut client = Client::new("http://127.0.0.1:8123", new_token().unwrap()).unwrap();
+    assert_eq!(client.file_limit(), 16 * 1024 * 1024);
+    client.simulate_cutover("https://example.org/t/ca9830fa904546429e822647bfad37a1");
+    assert_eq!(client.file_limit(), 256_000_000);
+    let root = tempdir().unwrap();
+    let path = root.path().join("too-large");
+    fs::File::create(&path)
+        .unwrap()
+        .set_len(256_000_001)
+        .unwrap();
+    let error = attachments::upload_file(&client, None, path, "large-file".into())
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, "too_large");
+    assert!(error.message.contains("256 MB"));
+}
+
+#[tokio::test]
+async fn cloud_upload_and_download_keep_one_authenticated_file_across_parts() {
+    use axum::{
+        body::Bytes,
+        extract::{DefaultBodyLimit, State},
+        http::HeaderMap,
+    };
+    use suprowire::attachment::{self, BINARY, HEADER, MAX_BYTES, PART_BYTES};
+
+    const SIZE: usize = MAX_BYTES + 7;
+    const ID: &str = "3260be89-aabc-4e51-8ea4-adb3ec29ae49";
+    const TEAM: &str = "/t/ca9830fa904546429e822647bfad37a1";
+    #[derive(Default)]
+    struct Transfer {
+        info: Value,
+        parts: Vec<Bytes>,
+        bad_step: bool,
+        change_header: bool,
+    }
+    type Shared = Arc<Mutex<Transfer>>;
+    async fn upload(State(state): State<Shared>, headers: HeaderMap, data: Bytes) -> Json<Value> {
+        let mut stored = state.lock().unwrap();
+        let meta: Value = attachment::decode(headers[HEADER].to_str().unwrap()).unwrap();
+        assert_eq!(meta["filename"], "sw1.bin");
+        assert_eq!(meta["idempotency_key"], "large-file");
+        assert_eq!(meta["size_bytes"], SIZE);
+        if stored.bad_step {
+            assert_eq!(meta["part"], 0);
+            return Json(json!({"next_part":2}));
+        }
+        let replayed = stored.parts.len() == 3;
+        if replayed {
+            assert_eq!(meta["part"], 0);
+            assert_eq!(data, stored.parts[0]);
+        } else {
+            let part = stored.parts.len();
+            assert_eq!(meta["part"], part);
+            assert_eq!(data.len(), PART_BYTES.min(SIZE - part * PART_BYTES));
+            if part == 0 {
+                stored.info = json!({"id":ID,"filename":"sw1.bin","mime_type":BINARY,
+                    "size_bytes":SIZE,"sha256":meta["sha256"],"created_at":"2026-01-01T00:00:00Z"});
+            }
+            assert_eq!(stored.info["sha256"], meta["sha256"]);
+            stored.parts.push(data);
+            if stored.parts.len() < 3 {
+                return Json(json!({"next_part":part + 1}));
+            }
+        }
+        Json(json!({"attachment":stored.info,"replayed":replayed}))
+    }
+    async fn download(
+        State(state): State<Shared>,
+        Json(args): Json<Value>,
+    ) -> impl axum::response::IntoResponse {
+        let stored = state.lock().unwrap();
+        assert_eq!(args["attachment_id"], ID);
+        let part = args["part"].as_u64().unwrap() as usize;
+        let mut info = stored.info.clone();
+        if stored.change_header && part == 1 {
+            info["created_at"] = json!("2026-01-02T00:00:00Z");
+        }
+        (
+            [
+                (HEADER, attachment::encode(&info).unwrap()),
+                ("content-type", BINARY.to_string()),
+            ],
+            stored.parts[part].clone(),
+        )
+    }
+    let state = Shared::default();
+    let routes = Router::new()
+        .route(
+            "/v1/suprowire_keys",
+            post(|Json(args): Json<Value>| async move {
+                Json(
+                    json!({"public_key":args["public_key"],"agent":"alice/team/code","agent_id":1}),
+                )
+            }),
+        )
+        .route("/v1/suprowire_upload_file", post(upload))
+        .route("/v1/suprowire_get_file", post(download))
+        .layer(DefaultBodyLimit::max(PART_BYTES))
+        .with_state(state.clone());
+    let base = server(Router::new().nest(TEAM, routes)).await;
+    let client = Client::new(&format!("{base}{TEAM}"), new_token().unwrap()).unwrap();
+    let meta = attachment::Upload {
+        filename: "test.zip".into(),
+        idempotency_key: "large-file".into(),
+    };
+    let send = || client.upload_file(&meta, vec![17; SIZE]);
+    state.lock().unwrap().bad_step = true;
+    assert_eq!(send().await.unwrap_err().code, "bad_response");
+    state.lock().unwrap().bad_step = false;
+    let result = send().await.unwrap();
+    assert_eq!(result["replayed"], false);
+    assert_eq!(send().await.unwrap()["replayed"], true);
+    let (info, bytes) = client.get_file(ID).await.unwrap();
+    assert_eq!(info, result["attachment"]);
+    assert_eq!(info["filename"], "test.zip");
+    assert_eq!(bytes.len(), SIZE);
+    assert!(bytes.iter().all(|b| *b == 17));
+    assert_ne!(info["sha256"], state.lock().unwrap().info["sha256"]);
+    state.lock().unwrap().change_header = true;
+    // Image-only requests must reject the descriptor before any large transfer.
+    assert_eq!(
+        client
+            .call("suprowire_get_image", json!({"attachment_id":ID}))
+            .await
+            .unwrap_err()
+            .code,
+        "invalid_arguments",
+    );
+    assert_eq!(client.get_file(ID).await.unwrap_err().code, "bad_response");
+    state.lock().unwrap().change_header = false;
+    let root = tempdir().unwrap();
+    let path = root.path().join("corrupt");
+    for len in [6, 8, 7] {
+        state.lock().unwrap().parts[2] = Bytes::from(vec![0; len]);
+        let dest = attachments::Destination::Path(path.clone());
+        assert_eq!(
+            attachments::download(&client, ID.into(), dest)
+                .await
+                .unwrap_err()
+                .code,
+            "bad_response"
+        );
+        assert!(!path.exists());
     }
 }

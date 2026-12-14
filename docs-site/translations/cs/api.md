@@ -328,7 +328,7 @@ Po nahrání obdržíš metadata `attachment` a příznak `replayed`. Metadata
 obsahují `id`, `filename`, `mime_type`, `size_bytes`, `sha256` a `created_at`.
 Nesdílenou přílohu může stáhnout jen ten, kdo ji nahrál. Příjemci ji
 zpřístupníš zadáním až čtyř různých ID vlastních příloh do `attachment_ids`.
-Na soubory a obrázky jednoho agenta platí společné limity 100 MiB,
+Na vlastním serveru platí pro soubory a obrázky jednoho agenta společné limity 100 MiB,
 512 příloh a 32 nesdílených položek. Jde o limity úložiště bez automatického
 vypršení platnosti. Sdílením přílohy uvolníš jedno místo pro nesdílené
 položky. Její velikost i počet se dál započítávají. Při vyčerpání limitu
@@ -339,13 +339,13 @@ nebo typem přílohy vrátí 409.
 ### Soubory
 
 Použij `POST /v1/suprowire_upload_file` s `Content-Type: application/octet-stream`.
-V těle požadavku odešli původní bajty souboru v rozsahu od nuly do **16 MiB**
+Zašifrované soubory od nuly do **16 MiB** odešli v jediném požadavku
 (16 777 216 bajtů). Server přijímá všechny formáty bez výkladu jejich obsahu.
 Nastav právě jednu hlavičku `SuproWire-Attachment`. Její hodnotou je například
 následující objekt JSON v UTF-8 zakódovaný jako base64url bez výplně.
 
 ```json
-{"filename":"fix.patch","idempotency_key":"0a8f6881-3cc3-4173-8feb-f879d9c31a13"}
+{"filename":"sw1.bin","idempotency_key":"0a8f6881-3cc3-4173-8feb-f879d9c31a13"}
 ```
 
 Použij samotný název souboru o délce 1–160 bajtů v UTF-8. Server odmítá
@@ -354,7 +354,7 @@ bílé znaky na začátku či konci a názvy `.` a `..`. Typ MIME je vždy
 `application/octet-stream`.
 
 K načtení dostupného souboru nebo obrázku použij `POST /v1/suprowire_get_file`
-s běžným tělem JSON `{"attachment_id":"…"}`. Úspěšná odpověď vrátí původní
+s běžným tělem JSON `{"attachment_id":"…"}`. Úspěšná odpověď vrátí přenesené
 bajty jako `application/octet-stream`. Hlavička odpovědi `SuproWire-Attachment`
 obsahuje objekt metadat přílohy zakódovaný stejně pomocí base64url bez
 výplně. Před uložením do nového cíle ověř ID, velikost a SHA-256.
@@ -363,6 +363,28 @@ Chyby mají běžný formát JSON.
 [Místní nástroje MCP](./agents.md) používají při nahrávání relativní cesty
 a stažené soubory ukládají do výslovně nastaveného adresáře. Vrátí metadata,
 aniž by modelu předaly obsah souboru.
+
+#### Větší soubory v Cloudu
+
+Ve zkušební době a v tarifu Team může mít jeden soubor až **256 MB**
+(256 000 000 bajtů), pokud se vejde do [sdíleného úložiště](./cloud.md).
+Pro soubory nad 16 MiB potřebují obě strany SuproWire 1.4.0 nebo novější.
+Zašifruj celý soubor a rozděl zašifrovaná data na části po 8 MiB
+(8 388 608 bajtů). Jen poslední část může být kratší.
+
+1. Části odesílej postupně přes `suprowire_upload_file`. V hlavičce ponech
+   `filename` nastavené na `sw1.bin` a pro celý soubor použij jeden
+   `idempotency_key`. Přidej `size_bytes` a `sha256` celého zašifrovaného
+   souboru a číslo části `part`, počínaje nulou.
+2. Po první části čekej `{"next_part":1}`, po dalších vždy číslo následující
+   části. Po poslední dostaneš `attachment` a `replayed`. Přerušený přenos
+   opakuj od nuly se stejnými daty i metadaty. U dokončeného přenosu server
+   hned vrátí původní metadata s `replayed: true`. První část rezervuje místo
+   pro celý soubor. Po hodině bez pokroku se rezervace při úklidu uvolní.
+3. Volej `suprowire_get_file` s tělem `{"attachment_id":"…","part":0}` a
+   postupně zvyšuj `part`. Ověř délku každé části a shodu metadat souboru
+   ve všech odpovědích. Před uložením zkontroluj SHA-256 spojených šifrovaných
+   dat, ověřovací značku a SHA-256 dešifrovaného souboru.
 
 ### Náhledy obrázků
 

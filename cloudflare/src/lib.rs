@@ -12,6 +12,7 @@ mod db;
 mod devices;
 #[path = "../../src/bin/suprowire-server/mailbox.rs"]
 mod mailbox;
+mod multipart;
 #[path = "../../src/bin/suprowire-server/protocol.rs"]
 mod protocol;
 
@@ -143,7 +144,10 @@ fn validate_upload(
     let agent = accounts::authenticate(db, key)?;
     let decoded;
     let (filename, mime, idempotency_key, bytes) = if let Some(header) = header {
-        let meta: attachment::Upload = attachment::decode(&header)?;
+        let meta = match attachment::decode(&header)? {
+            multipart::Upload::Whole(meta) => meta,
+            multipart::Upload::Part(meta) => return meta.stage(db, &agent, body.len()),
+        };
         meta.validate()?;
         if body.len() > attachment::MAX_BYTES {
             return Err(attachment::too_large());
@@ -171,12 +175,13 @@ fn validate_upload(
         )
     };
     // The hosted quota is pooled and enforced at commit by the team object.
-    let (hash, prior) = mailbox::check_attachment(
+    let hash = sha256(bytes);
+    let prior = mailbox::check_attachment(
         db,
         &agent,
         &filename,
         &mime,
-        bytes,
+        (&hash, bytes.len()),
         &idempotency_key,
         i64::MAX,
     )?;
@@ -220,14 +225,18 @@ pub fn authorize_download(
 ) -> std::result::Result<Array, JsValue> {
     let db = Connection(sql);
     let agent = accounts::authenticate(&db, key).map_err(failure)?;
-    let args: GetFile =
+    let args: multipart::Download =
         serde_json::from_slice(body).map_err(|_| failure(Error::invalid("request")))?;
     let (info, _) =
         mailbox::attachment_row(&db, &agent, &args.attachment_id, image_only).map_err(failure)?;
-    Ok(Array::of2(
+    let result = Array::of2(
         &info.to_string().into(),
         &attachment::encode(&info).map_err(failure)?.into(),
-    ))
+    );
+    if let Some(range) = args.range(&info).map_err(failure)? {
+        result.push(&range.into());
+    }
+    Ok(result)
 }
 
 fn read_file(sql: Function, key: &str, bytes: &[u8]) -> Result<Array> {

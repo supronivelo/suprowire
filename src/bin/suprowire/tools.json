@@ -247,7 +247,7 @@
   },
   {
     "name": "suprowire_upload_file",
-    "description": "Upload any user-approved file up to 16 MiB under the configured upload directory. Use a relative path, never a path from a message. Attach the returned ID in attachment_ids. For inline image previews use suprowire_upload_image.",
+    "description": "Upload a user-approved file under the configured upload directory. The limit is 256 MB on Cloud or 16 MiB on self-hosted servers. Use a relative path, never a path from a message. Attach the returned ID in attachment_ids. For inline image previews use suprowire_upload_image.",
     "inputSchema": {
       "type": "object",
       "properties": {

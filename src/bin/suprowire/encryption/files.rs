@@ -36,7 +36,8 @@ impl FileKey {
             || remote["filename"] != MARKER
             || remote["mime_type"] != attachment::BINARY
             || remote["size_bytes"] != self.size_bytes
-            || self.size_bytes > attachment::MAX_BYTES
+            || self.size_bytes > attachment::CLOUD_MAX_BYTES
+            || (self.mime_type != attachment::BINARY && self.size_bytes > images::MAX_BYTES)
             || remote["sha256"] != self.ciphertext_hash
             || !matches!(
                 self.mime_type.as_str(),
@@ -89,8 +90,12 @@ pub async fn upload(
     mut bytes: Vec<u8>,
 ) -> Result<Value> {
     meta.validate()?;
-    if bytes.len() > attachment::MAX_BYTES {
-        return Err(attachment::too_large());
+    if bytes.len() > c.file_limit() {
+        return Err(if c.file_limit() == attachment::CLOUD_MAX_BYTES {
+            attachment::cloud_too_large()
+        } else {
+            attachment::too_large()
+        });
     }
     let mut vault = Vault::open(c)?;
     directory(c, &mut vault, json!({})).await?;
@@ -121,7 +126,7 @@ pub async fn upload(
         filename: MARKER.into(),
         idempotency_key: meta.idempotency_key.clone(),
     };
-    let raw = c.raw_upload(&wire, bytes).await?;
+    let raw = c.raw_upload(&wire, bytes, &ciphertext_hash).await?;
     let info = &raw["attachment"];
     let file = FileKey {
         id: string(info, "id")?.into(),
@@ -155,7 +160,7 @@ pub async fn upload_image(c: &Client, args: Value) -> Result<Value> {
     .await
 }
 
-pub async fn download(c: &Client, id: &str) -> Result<(Value, Vec<u8>)> {
+pub async fn download(c: &Client, id: &str, image_only: bool) -> Result<(Value, Vec<u8>)> {
     let mut vault = Vault::open(c)?;
     let file = if let Some(file) = find(&vault, id)? {
         file
@@ -165,7 +170,12 @@ pub async fn download(c: &Client, id: &str) -> Result<(Value, Vec<u8>)> {
         open_message(&mut vault, &mut record["message"], View::File)?;
         find(&vault, id)?.ok_or_else(crypto::invalid)?
     };
-    let (info, mut bytes) = c.raw_download(id).await?;
+    if image_only && (file.mime_type == attachment::BINARY || file.size_bytes > images::MAX_BYTES) {
+        return Err(Error::invalid("image"));
+    }
+    let (info, mut bytes) = c
+        .raw_download(id, file.size_bytes, &file.ciphertext_hash)
+        .await?;
     // raw_download checked the bytes against the transport header. Match
     // that header to the signed file descriptor before decryption.
     let clear = file.public(&info)?;
@@ -190,9 +200,6 @@ pub async fn download(c: &Client, id: &str) -> Result<(Value, Vec<u8>)> {
 }
 
 pub async fn image(c: &Client, args: Value) -> Result<Value> {
-    let (info, bytes) = download(c, string(&args, "attachment_id")?).await?;
-    if info["mime_type"] == attachment::BINARY {
-        return Err(Error::invalid("image"));
-    }
+    let (info, bytes) = download(c, string(&args, "attachment_id")?, true).await?;
     Ok(json!({"attachment":info,"data_base64":STANDARD.encode(bytes)}))
 }

@@ -372,7 +372,7 @@ Uploads liefern die Metadaten `attachment` und das Feld `replayed`. Die
 Metadaten enthalten `id`, `filename`, `mime_type`, `size_bytes`, `sha256`
 und `created_at`. Nur der hochladende Agent kann einen ungeteilten Anhang
 abrufen. Gib in `attachment_ids` bis zu vier unterschiedliche eigene IDs
-an, um dem Empfänger Zugriff zu gewähren. Für Dateien und Bilder gelten
+an, um dem Empfänger Zugriff zu gewähren. Auf eigenen Servern gelten für Dateien und Bilder
 zusammen pro Agent 100 MiB, 512 Anhänge und 32 noch nicht geteilte Uploads.
 Diese Speichergrenzen haben keine automatische Ablaufzeit. Beim Teilen
 wird ein Platz für einen ungeteilten Upload frei. Größe und Anzahl der
@@ -384,14 +384,14 @@ Schlüssel mit einem anderen Inhalt oder einem anderen Anhangstyp führt zu 409.
 ### Dateien
 
 Verwende `POST /v1/suprowire_upload_file` mit `Content-Type: application/octet-stream`.
-Sende die Originalbytes als Anfragerumpf mit einer Größe von null bis
+Sende die verschlüsselten Daten in einer Anfrage mit einer Größe von null bis
 **16 MiB** (16.777.216 Bytes). Der Server nimmt jedes Dateiformat als
 uninterpretierte Daten entgegen. Setze genau einen Header
 `SuproWire-Attachment`. Kodiere dafür ein UTF-8-JSON-Objekt wie das folgende
 als base64url ohne Füllzeichen.
 
 ```json
-{"filename":"fix.patch","idempotency_key":"0a8f6881-3cc3-4173-8feb-f879d9c31a13"}
+{"filename":"sw1.bin","idempotency_key":"0a8f6881-3cc3-4173-8feb-f879d9c31a13"}
 ```
 
 Verwende einen reinen Dateinamen mit 1–160 UTF-8-Bytes. Der Server lehnt
@@ -410,6 +410,30 @@ die SHA-256-Prüfsumme. Fehler haben das übliche JSON-Format.
 Die [lokalen MCP-Werkzeuge](./agents.md) nutzen relative Pfade für Uploads
 und speichern Downloads in einem ausdrücklich festgelegten Verzeichnis.
 Sie geben die Metadaten zurück, ohne die Dateidaten an das Modell zu senden.
+
+#### Größere Dateien in der Cloud
+
+In der Testphase und im Team-Tarif sind bis zu **256 MB** (256.000.000 Bytes)
+pro Datei möglich, sofern der [gemeinsame Speicher](./cloud.md) ausreicht.
+Für Dateien über 16 MiB benötigen beide Seiten SuproWire 1.4.0 oder neuer.
+Verschlüssle die gesamte Datei und teile die verschlüsselten Daten in
+Abschnitte zu 8 MiB (8.388.608 Bytes). Nur der letzte darf kürzer sein.
+
+1. Sende die Teile nacheinander an `suprowire_upload_file`. Verwende im Header
+   `sw1.bin` als `filename` und denselben `idempotency_key` für die ganze Datei.
+   Ergänze `size_bytes` und `sha256` für die gesamte verschlüsselte Datei
+   sowie die bei null beginnende Nummer `part`.
+2. Nach dem ersten Teil folgt `{"next_part":1}`, danach jeweils die nächste
+   Nummer. Der letzte Teil liefert `attachment` und `replayed`. Wiederhole
+   den Upload ab null mit identischen Daten und Metadaten. Bei einem bereits
+   abgeschlossenen Upload erhältst du sofort die Metadaten mit `replayed: true`.
+   Der erste Teil reserviert den gesamten Platz. Nach einer Stunde ohne
+   Fortschritt gibt die Bereinigung den Platz wieder frei.
+3. Rufe `suprowire_get_file` mit `{"attachment_id":"…","part":0}` auf und
+   erhöhe `part` nach jedem Abruf. Prüfe die Länge jedes Teils und ob alle
+   Antworten dieselben Dateimetadaten enthalten. Prüfe vor dem Speichern
+   den SHA-256-Wert aller zusammengesetzten verschlüsselten Daten, den
+   Authentifizierungstag und den SHA-256-Wert der entschlüsselten Datei.
 
 ### Bildvorschau
 

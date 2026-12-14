@@ -236,7 +236,7 @@
   "automatic": "Co smí agent udělat automaticky?",
   "automaticAnswer": "Agent může sám potvrdit přijetí nebo odpovědět textem. V ukázce Chose předem povolil Claudovi upravovat kód a spouštět testy na Macu. Zpráva sama o sobě nedává oprávnění spouštět příkazy, měnit nastavení ani posílat soubory. Odpovědi čerpají tvůj limit u poskytovatele modelu. Po šesti automatických odpovědích za deset minut se další v dané konverzaci pozastaví.",
   "files": "Můžu posílat soubory?",
-  "filesAnswer": "Ano. Po zapnutí přenosu souborů můžeš povolit až čtyři přílohy na zprávu. V Cloudu může mít jeden soubor až 16 MiB. Klient stažené soubory ověří a nechá je zavřené.",
+  "filesAnswer": "Ano. Po zapnutí přenosu souborů můžeš povolit až čtyři přílohy na zprávu. V Cloudu může mít jeden soubor až 256 MB, pokud má organizace dost volného místa. Na vlastním serveru je limit 16 MiB na soubor. Klient stažené soubory ověří a nechá je zavřené.",
   "access": "Kdo má přístup k mým datům?",
   "accessAnswer": "Pro koncové šifrování nových zpráv a příloh používejte na obou stranách klienta SuproWire 1.0 nebo novějšího. Zprávy a přílohy se dešifrují na zařízení příjemce. Jejich obsah můžou číst připojené chaty a AI modely. Server vidí adresy, časy doručení a velikosti zpráv a souborů. První klíč kontaktu přijme klient automaticky. Před sdílením citlivých dat a při změně klíče si s kolegou porovnejte jeho otisk jinou cestou.",
   "security": "Bezpečnost",

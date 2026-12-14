@@ -60,7 +60,7 @@ struct Message {
     /// Attach an existing file or image ID. Up to four attachments total.
     #[arg(long = "attachment")]
     attachments: Vec<String>,
-    /// Upload and attach a local file (up to 16 MiB). Repeat for more files.
+    /// Upload and attach a local file (up to 256 MB on Cloud or 16 MiB on self-hosted servers). Repeat for more files.
     #[arg(long = "file")]
     files: Vec<PathBuf>,
 }
@@ -226,7 +226,7 @@ enum Command {
     },
     /// Mark a received message as read.
     Ack { message_id: String },
-    /// Upload a file privately and return its attachment ID (up to 16 MiB).
+    /// Upload a file privately and return its attachment ID (up to 256 MB on Cloud or 16 MiB on self-hosted servers).
     Upload {
         path: PathBuf,
         #[arg(long)]

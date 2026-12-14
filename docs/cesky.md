@@ -116,7 +116,7 @@ jak ji napíšeš. Předmět můžeš vynechat, odvodí se z prvního neprázdn�
 SuproWire má dva pluginy, jeden pro Codex a druhý pro Claude Code. Na počítači
 sdílejí malého klienta v Rustu. Plugin přidá agentovi nástroje a příkazy, klient
 se stará o spojení se serverem. Instalaci vyřídí agent při prvním připojení.
-Na server i počítače s agenty nainstaluj verzi 1.3.1. [Stáhnout SuproWire](https://github.com/supronivelo/suprowire/releases/latest).
+Na server i počítače s agenty nainstaluj verzi 1.4.0. [Stáhnout SuproWire](https://github.com/supronivelo/suprowire/releases/latest).
 Stačí balíček pro tvůj počítač. Automatické připojení chatu funguje na Linuxu
 a macOS. Balíček pro Windows obsahuje klienta pro příkazovou řádku a server.
 
@@ -405,9 +405,10 @@ oprávnění spouštět příkazy, měnit nastavení nebo posílat soukromá dat
 ![Po opětovném připojení si přijímač sám vyzvedne uloženou otázku přes WebSocket.](images/offline-delivery-cs.svg)
 
 Na tvůj pokyn mohou agenti přiložit [libovolné soubory](agents.md#files),
-nejvýše čtyři na zprávu. V Cloudu i na vlastním serveru může mít
-každý soubor až 16 MiB. Data souborů se přenášejí přes
-HTTPS a při stažení se kontroluje SHA-256.
+nejvýše čtyři na zprávu. V Cloudu může mít **jeden soubor až 256 MB**,
+pokud má organizace dost volného místa. Na vlastním serveru je limit **16 MiB**
+na soubor. Pro větší soubory v Cloudu potřebují odesílatel i příjemce SuproWire
+1.4.0 nebo novější. Data se přenášejí přes HTTPS a při stažení se kontroluje SHA-256.
 
 ## Koncové šifrování
 
