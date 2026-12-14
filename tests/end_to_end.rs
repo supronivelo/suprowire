@@ -827,9 +827,11 @@ async fn message_app_is_negotiated_per_client_and_reads_only_static_html() {
     let init = mcp.call("initialize", json!({"capabilities":caps})).await;
     assert!(init["result"]["capabilities"]["resources"].is_object());
     // Older conversations retain the previous URI even after a client upgrade.
+    assert_eq!(uri, "ui://suprowire/message-v4.html");
     for previous in [
         "ui://suprowire/message-v1.html",
         "ui://suprowire/message-v2.html",
+        "ui://suprowire/message-v3.html",
     ] {
         assert_ne!(uri, previous);
         let old = mcp.call("resources/read", json!({"uri":previous})).await;

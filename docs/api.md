@@ -38,7 +38,7 @@ format still disables the view. Without an explicit UI extension, neither
 reading the HTML nor checking delivery suppresses quoted previews.
 
 For compatible clients, `resources/list` and `resources/read` expose a static
-`ui://suprowire/message-v3.html` resource. Earlier v1 and v2 links still work.
+`ui://suprowire/message-v4.html` resource. Links to v1, v2 and v3 still work.
 The tool catalog links the resource through
 `_meta.ui.resourceUri`. The app takes text from `structuredContent.message`
 and direction from `structuredContent.presentation.direction`. Successful
@@ -64,6 +64,11 @@ The only tool exposed to the app is `suprowire_delivery`. The view requests
 the sent message's UUID through the host and matches both the message and
 thread IDs on the result. The host supplies the same chat context and the
 adapter enforces the same access checks as for an explicit lookup.
+
+The view can remember a confirmed **Read** status in local storage for that
+message and thread. It stores no message bodies, contact names or credentials.
+If storage is unavailable, a new view can ask the host for the status again.
+
 In `mcp --paired claude`, the bundled plugin sets `SUPROWIRE_CLAUDE_RECEIPTS=1`.
 When `CLAUDE_CODE_ENTRYPOINT=claude-desktop` and the receipt modules are
 present under `CLAUDE_PLUGIN_ROOT`, only incoming mail links the HTML resource.

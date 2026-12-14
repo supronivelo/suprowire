@@ -12,14 +12,19 @@
   let language = words.en;
   let ready = false;
   let canRefresh = false;
+  let intersecting = false;
   let visible = false;
+  let retryAfter = 0;
+  let lastCheck = 0;
   let status;
   let sequence = 1;
   let pending, timer;
   // Use the original send time so replaying a transcript cannot start a
-  // fresh two-minute polling period. No cross-chat browser storage needed.
+  // fresh two-minute polling period.
   const offsets = [1000, 3000, 7000, 15000, 30000, 60000, 120000];
   let checks = [];
+  const readHistory = 'suprowire:read:v1';
+  const readLimit = 1024;
 
   function post(method, params, id) {
     parent.postMessage({ jsonrpc: '2.0', method, params, ...(id ? { id } : {}) }, '*');
@@ -108,10 +113,45 @@
     return new Date(value).toLocaleTimeString(document.documentElement.lang, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   }
 
-  function update(report) {
+  // The host may recreate this frame from the original Sent result. Keep
+  // only bounded, opaque markers for terminal reads, never mail or addresses.
+  async function readMarker(item, save) {
+    try {
+      const store = window.localStorage;
+      if (!store) return;
+      const bytes = new TextEncoder().encode(JSON.stringify([item.thread_id, item.id]));
+      const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+      const key = Array.from(hash, b => b.toString(16).padStart(2, '0')).join('');
+      let keys = [];
+      // Other frames may share the origin. Bound the input before parsing.
+      const raw = store.getItem(readHistory);
+      // Each JSON entry takes 64 hex digits, two quotes and a separator.
+      if (raw && raw.length <= 1 + 67 * readLimit) {
+        try {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length <= readLimit) {
+            keys = parsed.filter(k => typeof k === 'string' && /^[a-f0-9]{64}$/.test(k));
+          }
+        } catch { /* Ignore malformed local data. */ }
+      }
+      if (save) {
+        if (!keys.includes(key)) store.setItem(readHistory, JSON.stringify([...keys.slice(1 - readLimit), key]));
+      } else if (ready && keys.includes(key) && item.id === outgoing.item?.id && item.thread_id === outgoing.item.thread_id) {
+        update({}, true);
+      }
+    } catch {
+      // Sandboxed frames can deny storage. A visible view still asks the host.
+    }
+  }
+
+  function update(report, restored = false) {
     // A reply is not a read receipt. A read may arrive without a host handoff.
-    if (time(report.read_at)) status = 'read';
-    else if (time(report.delivered_at) && status !== 'read') status = 'delivered';
+    if (status !== 'read' && (restored || time(report.read_at))) {
+      status = 'read';
+      clearTimeout(timer);
+      pending = null;
+      if (!restored) void readMarker(outgoing.item, true);
+    } else if (time(report.delivered_at) && status !== 'read') status = 'delivered';
     receipt.dataset.status = status;
     receipt.textContent = language[status];
     receipt.disabled = !canRefresh || status === 'read' || !!pending;
@@ -119,45 +159,60 @@
     receipt.setAttribute('aria-label', receipt.disabled ? language[status] : language[status] + '. ' + language.refresh);
   }
 
-  function schedule() {
+  function schedule(appeared = false) {
     clearTimeout(timer);
-    if (ready && outgoing.item && !receipt.disabled && visible && !document.hidden) {
+    if (ready && outgoing.item && !receipt.disabled && visible) {
       const now = Date.now();
+      if (now < retryAfter) return;
       while (checks[0] <= now) checks.shift();
-      if (checks.length) timer = setTimeout(refresh, checks[0] - now);
+      // Skip fast scrolls. A regular check due within a second also covers
+      // this appearance. Otherwise check once, even for an old transcript.
+      let delay = checks.length ? checks[0] - now : Infinity;
+      if (appeared && delay > 1000) {
+        // Stagger a screenful of frames sharing one MCP connection.
+        const wait = Math.max(250, lastCheck + 1000 - now);
+        delay = Math.min(delay, wait + Math.floor(Math.random() * 500));
+      }
+      if (Number.isFinite(delay)) timer = setTimeout(refresh, delay);
     }
   }
 
-  function refresh(manual = false) {
+  function refresh() {
     if (!ready || !outgoing.item || receipt.disabled || document.hidden || !visible) return;
     clearTimeout(timer);
-    if (!manual) checks.shift();
     pending = ++sequence;
     receipt.disabled = true;
     post('tools/call', { name: 'suprowire_delivery', arguments: { message_id: outgoing.item.id } }, pending);
-    timer = setTimeout(() => finish(null), 15000);
+    timer = setTimeout(() => finish(null, true), 15000);
   }
 
-  function finish(report) {
+  function finish(report, temporary = false) {
     clearTimeout(timer);
     pending = null;
     if (report?.message_id === outgoing.item.id && report.thread_id === outgoing.item.thread_id) {
+      retryAfter = 0;
+      lastCheck = Date.now();
       update(report);
       schedule();
     } else {
-      // Do not repeatedly prompt after a denial, timeout, or invalid response.
+      // No automatic retry in place. Only a later appearance may retry a
+      // transient failure. Denials and mismatches require a manual refresh.
+      retryAfter = temporary ? Date.now() + 30000 : Infinity;
       checks.length = 0;
       update({});
     }
   }
 
-  receipt.onclick = () => refresh(true);
-  const onVisibility = new IntersectionObserver(([entry]) => {
-    visible = entry.isIntersecting;
-    if (!pending) schedule();
+  receipt.onclick = refresh;
+  const onVisibility = new IntersectionObserver(entries => {
+    intersecting = entries.at(-1).isIntersecting;
+    visibility();
   });
   function visibility() {
-    if (!pending) schedule();
+    const next = intersecting && !document.hidden && !!outgoing.item;
+    if (next === visible) return;
+    visible = next;
+    if (!pending) schedule(visible);
   }
 
   function valid(item) {
@@ -183,15 +238,14 @@
     // Hosts can replay the original result. Never downgrade a newer receipt.
     if (sent && previous && sent.id === previous.id && sent.thread_id === previous.thread_id) {
       update(sent);
-      if (status === 'read') {
-        clearTimeout(timer);
-        pending = null;
-      }
       size();
       return;
     }
     clearTimeout(timer);
     pending = null;
+    visible = false;
+    retryAfter = 0;
+    lastCheck = 0;
     if (!incoming.item && !sent) {
       post('ui/notifications/size-changed', { height: 0 });
       return;
@@ -201,11 +255,12 @@
       const start = Math.min(Date.parse(sent.created_at), Date.now());
       checks = Number.isFinite(start) ? offsets.map(offset => start + offset) : [];
       update(sent);
+      if (status !== 'read') void readMarker(sent, false);
       onVisibility.observe(outgoing.root);
     }
     resize.observe(document.body);
     size();
-    schedule();
+    visibility();
   }
 
   function receive(event) {
@@ -220,7 +275,11 @@
       return;
     }
     if (pending && rpc.id === pending && !rpc.method) {
-      finish(rpc.result?.isError ? null : rpc.result?.structuredContent);
+      const result = rpc.result;
+      const busy = rpc.error?.code === -32000 && rpc.error.message === 'Too many pending calls';
+      const code = result?.isError && result.structuredContent?.error?.code;
+      finish(rpc.error || result?.isError ? null : result?.structuredContent,
+        busy || code === 'network_error' || code === 'storage_unavailable');
     } else if (rpc.method === 'ui/notifications/tool-result') {
       show(rpc.params);
     } else if (rpc.method === 'ui/notifications/host-context-changed') {
