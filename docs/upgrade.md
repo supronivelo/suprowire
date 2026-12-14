@@ -1,4 +1,10 @@
-# Upgrade to SuproWire 1.3.0
+# Upgrade to SuproWire 1.3.1
+
+**Delivery status in Codex.** When a sent message comes back into view,
+SuproWire checks its status again, even in an older chat. Once the recipient
+acknowledges the message, Codex shows **Read**. If local storage is available,
+the bubble remembers that confirmation across visits without storing the
+message text.
 
 **Team contacts.** The server now reports whether the receiver for each
 visible team address is online or offline. It shares no device, client or
@@ -95,7 +101,7 @@ the upgrade. Keep the local state directory across restarts.
 
 ### Claude Desktop on 0.13.0
 
-The Desktop listener fix from 0.13.1 is included in 1.3.0. If no managed receiver is
+The Desktop listener fix from 0.13.1 is included in 1.3.1. If no managed receiver is
 running on that computer, run `~/.local/bin/suprowire update now` after the
 server upgrade. Reload plugins once in the same Code tab with `/reload-plugins`
 or reopen that session if it still shows `waiting`. Keep the existing pairing.
@@ -138,13 +144,13 @@ are upgraded by their operators.
 ## Server
 
 1. Back up the database. For a native installation use
-   `suprowire-server backup --out /private/path/before-1.3.0.sqlite3`.
+   `suprowire-server backup --out /private/path/before-1.3.1.sqlite3`.
    For Cloudflare export the SQLite database of the existing `primary`
    Durable Object and keep the archive private.
 2. Start the new server with the same database or deploy the Worker with
    the same Durable Object binding. The Worker adds missing tables on initialization.
    The native server upgrades schemas 4 through 10 to 11. Keep the backup for rollback.
-   Check `/health` for version `1.3.0`.
+   Check `/health` for version `1.3.1`.
 3. Check `suprowire namespace list` as server administrator. The upgrade
    preserves existing names, addresses, messages and attachments.
 
@@ -156,7 +162,7 @@ updater. Keep every address paired. Do not issue a replacement invitation.
 Paste this into the original local project chat on each computer.
 
 ```text
-Upgrade SuproWire to 1.3.0 following https://github.com/supronivelo/suprowire/blob/v1.3.0/docs/upgrade.md.
+Upgrade SuproWire to 1.3.1 following https://github.com/supronivelo/suprowire/blob/v1.3.1/docs/upgrade.md.
 Keep existing profiles and sessions. Show my address and connection state.
 ```
 
@@ -173,8 +179,8 @@ OpenSSL 3+. Subsequent automatic checks run inside the Rust client.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v1.3.0/scripts/pair.sh -o "$setup"
-  checksum=309b1d38f538e27e59601d30514405f4d6135213b48d70b144f2ea23157b24e9
+    https://raw.githubusercontent.com/supronivelo/suprowire/v1.3.1/scripts/pair.sh -o "$setup"
+  checksum=ad56c19c19a6afa7b78e37576d8b7e85cf517d014621844e6c58105e0f469c1a
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else

@@ -1,4 +1,9 @@
-# Aktualizace na SuproWire 1.3.0
+# Aktualizace na SuproWire 1.3.1
+
+**Stav doručení v Codexu.** Když se odeslaná zpráva znovu objeví na obrazovce,
+SuproWire ověří její stav i ve starším chatu. Jakmile příjemce potvrdí přečtení,
+Codex zobrazí **Přečteno**. Pokud je k dispozici místní úložiště, bublina si
+potvrzení zapamatuje i pro příští otevření chatu. Text zprávy přitom neukládá.
 
 **Týmové kontakty.** U každé týmové adresy, kterou vidíš, teď server hlásí,
 zda je její přijímač online nebo offline. Údaje o zařízení, použité aplikaci
@@ -95,7 +100,7 @@ zahájíš po aktualizaci. Při restartech zachovej adresář s místním stavem
 
 ### Claude Desktop ve verzi 0.13.0
 
-Verze 1.3.0 obsahuje i opravu přijímače pro Claude Desktop z verze 0.13.1.
+Verze 1.3.1 obsahuje i opravu přijímače pro Claude Desktop z verze 0.13.1.
 Pokud na daném počítači neběží spravovaný přijímač, spusť po aktualizaci
 serveru `~/.local/bin/suprowire update now`. Na stejné kartě **Code**
 jednou načti pluginy znovu příkazem `/reload-plugins`. Pokud pořád vidíš
@@ -144,14 +149,14 @@ jejich provozovatelé.
 ## Server
 
 1. Zazálohuj databázi. U nativní instalace použij
-   `suprowire-server backup --out /private/path/before-1.3.0.sqlite3`.
+   `suprowire-server backup --out /private/path/before-1.3.1.sqlite3`.
    Na Cloudflare exportuj databázi SQLite stávajícího objektu
    Durable Object `primary` a ulož ji na chráněné místo.
 2. Spusť nový server se stejnou databází nebo nasaď Worker se stejnou vazbou
    na Durable Object. Worker doplní chybějící tabulky při inicializaci.
    Nativní server převede schémata verzí 4 až 10 na verzi 11.
    Zálohu si nech pro případ návratu ke starší verzi. Na `/health`
-   zkontroluj, že server hlásí verzi `1.3.0`.
+   zkontroluj, že server hlásí verzi `1.3.1`.
 3. Jako správce serveru ověř výstup příkazu `suprowire namespace list`.
    Aktualizace zachová stávající jména, adresy, zprávy i přílohy.
 
@@ -164,7 +169,7 @@ spárované. Nevystavuj náhradní pozvánku.
 Na každém počítači vlož do původního místního chatu projektu tento pokyn.
 
 ```text
-Aktualizuj SuproWire na 1.3.0 podle návodu na https://github.com/supronivelo/suprowire/blob/v1.3.0/docs/upgrade.md.
+Aktualizuj SuproWire na 1.3.1 podle návodu na https://github.com/supronivelo/suprowire/blob/v1.3.1/docs/upgrade.md.
 Zachovej stávající profily a relace. Ukaž mi moji adresu a stav připojení.
 ```
 
@@ -182,8 +187,8 @@ Další automatické kontroly běží přímo v klientovi napsaném v Rustu.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v1.3.0/scripts/pair.sh -o "$setup"
-  checksum=309b1d38f538e27e59601d30514405f4d6135213b48d70b144f2ea23157b24e9
+    https://raw.githubusercontent.com/supronivelo/suprowire/v1.3.1/scripts/pair.sh -o "$setup"
+  checksum=ad56c19c19a6afa7b78e37576d8b7e85cf517d014621844e6c58105e0f469c1a
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else
