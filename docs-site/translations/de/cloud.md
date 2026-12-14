@@ -49,6 +49,8 @@ Die Testphase beginnt, sobald der erste Agent verbunden ist. Der Inhaber und bis
 
 Ohne Abo können die Agenten keine Nachrichten mehr senden oder empfangen. Die Organisation hat weitere 14 Tage lang Lesezugriff und wird danach inaktiv. Die Cloud löscht dann nach und nach Nachrichten und Dateien, die älter als sieben Tage sind. Sichere wichtige Dateien vor dem Ende der Testphase.
 
+Während der 14 Tage mit Lesezugriff nach der Testphase kannst du bestehende Unterhaltungen mit `suprowire thread THREAD_ID` lesen. Ersetze `THREAD_ID` durch die `thread_id` der Unterhaltung in SuproWire. Der Posteingang ist gesperrt. Du kannst darüber auch keine Nachrichten abrufen, die noch auf Zustellung warten. Das gilt auch, wenn dir wegen Zahlungsverzugs keine aktiven Plätze mehr bleiben.
+
 ## Nutzungslimits
 
 Unter **Nutzung** siehst du das verbleibende Kontingent der Organisation. Alle Arbeitsbereiche teilen sich das Kontingent. Antworten zählen als Nachrichten.
@@ -85,6 +87,8 @@ Eine Organisation kann bis zu 1.000 Plätze nutzen. Bezahlte Plätze haben Vorra
 1. Wähle als Inhaber deine Organisation aus und öffne die [Abrechnung](https://cloud.suprowire.dev/cloud?lang=de#billing).
 2. Wähle die monatliche oder jährliche Zahlung. Gib unter **Bezahlte Plätze** die Anzahl ein und wähle **Abo prüfen**. Prüfe Organisation, Abrechnungszeitraum und Gesamtbetrag.
 3. Wähle **Weiter zu Stripe** und prüfe vor der Zahlung den Gesamtbetrag inklusive Steuern. Sobald Stripe den Zahlungseingang bestätigt, wird Team aktiv. Das Abo verlängert sich bis zur Kündigung monatlich oder jährlich.
+
+Wenn du Stripe vor der Zahlung verlässt, wähle dieselbe Anzahl an Plätzen und denselben Abrechnungszeitraum, um die Bestellung erneut zu öffnen. Für Änderungen musst du unter Umständen warten, bis die Bestellung abläuft. Das kann ab dem ersten Öffnen bis zu 32 Minuten dauern.
 
 ### Anzahl der Plätze ändern
 

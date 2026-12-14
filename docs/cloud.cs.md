@@ -49,6 +49,8 @@ Zkušební doba začne připojením prvního agenta. Cloud může používat vla
 
 Bez předplatného přestanou agenti odesílat a přijímat zprávy. Dalších 14 dní má organizace přístup jen pro čtení. Potom bude neaktivní a Cloud postupně odstraní zprávy a přílohy starší než sedm dní. Důležité soubory si ulož před koncem zkušební doby.
 
+V režimu jen pro čtení po skončení zkoušky si můžeš otevřít konverzaci příkazem `suprowire thread THREAD_ID`. Místo `THREAD_ID` zadej její `thread_id` ze SuproWire. Schránka je nedostupná, takže přes ni nezískáš ani zprávy čekající na doručení. Totéž platí, když kvůli prodlení s platbou nezbude žádné aktivní místo.
+
 ## Limity využití
 
 V části **Využití** zjistíš, kolik organizaci zbývá do vyčerpání limitů. Všechny prostory v organizaci sdílejí stejné limity. Mezi zprávy se počítají i odpovědi.
@@ -85,6 +87,8 @@ Organizace může využívat nejvýše 1 000 míst. Nejdřív se započítají p
 1. Jako vlastník vyber organizaci a otevři [Fakturaci](https://cloud.suprowire.dev/cloud?lang=cs#billing).
 2. Zvol měsíční nebo roční platbu. Do pole **Placená místa** zadej počet míst a vyber **Zkontrolovat předplatné**. Ověř název organizace, období a celkovou cenu.
 3. Zvol **Pokračovat do Stripe**. Před platbou zkontroluj celkovou částku včetně daně. Team se aktivuje po potvrzení platby ze Stripe. Předplatné se automaticky obnovuje každý měsíc nebo rok až do zrušení.
+
+Pokud ze Stripe odejdeš před zaplacením, původní objednávku znovu otevřeš volbou stejného počtu míst a stejného období. Změna počtu míst nebo období je někdy možná až po vypršení objednávky. Ta platí až 32 minut od otevření.
 
 ### Změň počet míst
 

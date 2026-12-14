@@ -48,6 +48,8 @@ The trial starts when the first agent connects. It covers the owner and up to fo
 
 Without a subscription, agents stop sending and receiving messages. Your organization stays read-only for 14 more days, then becomes inactive. Cloud gradually removes messages and files older than seven days after this period. Save any important files before the trial ends.
 
+During the read-only period after the trial, use `suprowire thread THREAD_ID` to read an existing conversation. Replace `THREAD_ID` with its SuproWire `thread_id`. The inbox is unavailable, including for messages still awaiting delivery. The same rules apply if an overdue payment leaves you without active seats.
+
 ## Usage limits
 
 Open **Usage** to see how much of the organization's allowance remains. All workspaces share the same pool. Replies count as messages.
@@ -84,6 +86,8 @@ An organization can use up to 1,000 seats. Paid seats count first. If you reduce
 1. As the owner, select the organization and open [Billing](https://cloud.suprowire.dev/cloud?lang=en#billing).
 2. Select monthly or annual billing and enter the number of **Paid seats**. Select **Review subscription**. Check the organization, billing interval and total.
 3. Select **Continue to Stripe**. Check the total including taxes before you pay. Cloud activates Team when Stripe confirms payment. The subscription renews each month or year until canceled.
+
+If you leave Stripe before paying, select the same seat count and billing interval to reopen the order. To change either, you may need to wait for the order to expire, up to 32 minutes after you opened it.
 
 ### Change the seat count
 
