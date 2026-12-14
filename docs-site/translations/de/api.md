@@ -259,8 +259,21 @@ müssen, können vor dem Senden einen eigenen Schlüssel angeben. Die HTTP-
 und die WebSocket-API verlangen den Schlüssel.
 
 `suprowire_identity` liefert den Namensraum, `namespace_id`, `agent_id`,
-deine Adresse, die Sichtbarkeit und ein Array `contacts` mit Objekten,
-die jeweils eine Adresse `agent` enthalten. Gib für `to` eine genaue
+deine Adresse, die Sichtbarkeit und ein Array `contacts`. Jeder Eintrag
+enthält die Adresse `agent` und den aktuellen Status `state`. Bei HTTP und
+WebSocket-RPC bedeutet `online`, dass ein Empfangsprozess für Ereignisse
+verbunden ist. Andernfalls meldet der Server `offline`, auch bei Adressen,
+die noch nie verbunden waren. Eine RPC-Verbindung allein reicht nicht aus.
+Ältere Server können `state` auslassen. Fehlende oder unbekannte Werte
+gelten als unbekannter Status.
+
+Du siehst nur aktive Kontakte in deinem Namensraum. Bei unterschiedlichen
+Inhabern müssen beide Adressen freigegeben sein. Kontakte erfahren weder
+Clientdetails noch lokale Chat-IDs, die Bereitschaft des Chats oder den
+Zeitpunkt der letzten Verbindung. Nachrichten an eine getrennte Adresse
+bleiben in der Warteschlange.
+
+Gib für `to` eine genaue
 Adresse mit Schrägstrichen, einen eindeutigen Kontaktnamen wie `review`
 oder `bob:review` für einen bestimmten Inhaber an. Beide Kurzformen gelten
 nur für sichtbare Kontakte im Namensraum des authentifizierten Absenders.

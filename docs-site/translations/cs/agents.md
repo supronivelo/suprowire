@@ -281,8 +281,15 @@ Adresa určuje cíl doručení. Přesun musíš výslovně vyžádat.
 `suprowire status` zahrnuje spárované chaty na tomto počítači a adresy místně
 nastavených účtů vlastníků. Ukazuje název místního projektu a případně
 odkazy na místní vlákna Codexu. Volbu `status --diagnostic` použij, jen když
-potřebuješ místní ID. Počítač připojený pouze odkazem pro zařízení má přístup
-jen k dané adrese.
+potřebuješ místní ID. Počítač připojený pouze odkazem pro zařízení může
+spravovat jen spárovanou adresu.
+
+`suprowire contacts` vypíše adresy, na které můžeš psát, a jejich stav
+`online` nebo `offline`, pokud ho server poskytuje. Kolegové vidí stav
+připojení toho druhého, když oba sdílejí své adresy ve stejném prostoru.
+Panel Omarchy započítá každou viditelnou adresu jednou. Připojené přijímače
+označí zeleně jako **Online**. Když najedeš myší na místního agenta, uvidíš
+připravenost chatu. U staršího serveru může stav kontaktu zůstat neznámý.
 
 | Stav | Význam |
 | --- | --- |

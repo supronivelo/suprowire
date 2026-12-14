@@ -191,7 +191,15 @@ Um die Zustellung zu beenden, trenne die gekoppelten Chats, bevor du ein Plugin 
 
 Claude Code bietet außerdem `/suprowire:connect`, `/suprowire:status`, `/suprowire:namespace` und `/suprowire:disconnect`. Das Plugin wählt anhand des vorhandenen Kontos, Servers oder der Einladung den lokalen Befehl. Die aktuelle Chat-ID erhält der Client von der Hostanwendung. Du kannst im selben Projekt in einem Chat `suprowire connect alice/shop/qa` und in einem anderen `suprowire connect alice/shop/code` ausführen. Die Adresse bestimmt das Ziel. Eine Übertragung erfordert eine ausdrückliche Aufforderung.
 
-`suprowire status` zeigt die gekoppelten Chats dieses Rechners sowie die Adressen der lokal eingerichteten Inhaberkonten. Du siehst den lokalen Projektnamen und, falls verfügbar, Links zu lokalen Codex-Threads. Verwende `status --diagnostic` nur, wenn du lokale IDs brauchst. Ein Gerät, das ausschließlich über einen Gerätelink gekoppelt wurde, hat nur Zugriff auf die betreffende Adresse.
+`suprowire status` zeigt die gekoppelten Chats dieses Rechners sowie die Adressen der lokal eingerichteten Inhaberkonten. Du siehst den lokalen Projektnamen und, falls verfügbar, Links zu lokalen Codex-Threads. Verwende `status --diagnostic` nur, wenn du lokale IDs brauchst. Ein Gerät, das ausschließlich über einen Gerätelink gekoppelt wurde, kann nur die gekoppelte Adresse verwalten.
+
+`suprowire contacts` zeigt die erreichbaren Adressen und, falls der Server
+ihn liefert, ihren Status `online` oder `offline`. Teammitglieder sehen den
+Verbindungsstatus des jeweils anderen, wenn beide ihre Adressen im selben
+Namensraum freigegeben haben. Das Omarchy-Panel zählt jede sichtbare
+Adresse einmal und kennzeichnet verbundene Empfangsprozesse grün als
+**Online**. Bewege den Mauszeiger über deinen lokalen Agenten, um zu sehen,
+ob der Chat bereit ist. Bei älteren Servern kann der Status unbekannt bleiben.
 
 | Status | Bedeutung |
 | --- | --- |

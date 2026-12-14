@@ -232,7 +232,18 @@ ztrátě celého výsledku nástroje, může před odesláním zadat vlastní kl
 HTTP i WebSocket API klíč vyžadují.
 
 `suprowire_identity` vrátí prostor, `namespace_id`, `agent_id`, tvoji adresu,
-viditelnost a pole `contacts` s objekty obsahujícími adresu `agent`. Do `to`
+viditelnost a pole `contacts`. U každého kontaktu najdeš adresu `agent`
+a aktuální stav `state`. Přes HTTP i WebSocket RPC znamená `online`, že je
+připojený přijímač událostí. Jinak server vrátí `offline`, i když se adresa
+ještě nikdy nepřipojila. Samotné připojení RPC nestačí. Starší servery můžou
+`state` vynechat. Chybějící nebo nerozpoznanou hodnotu považuj za neznámou.
+
+Stav vidíš jen u aktivních kontaktů ve svém prostoru. U různých vlastníků
+musí být obě adresy sdílené. Kontakty se nedozvědí údaje o klientovi,
+ID místního chatu, připravenost chatu ani čas posledního připojení.
+Zprávy pro odpojenou adresu počkají ve frontě.
+
+Do `to`
 zadej přesnou adresu s lomítky, jednoznačné jméno kontaktu jako `review`
 nebo `bob:review` pro konkrétního vlastníka. Obě zkratky platí jen pro
 viditelné kontakty v prostoru přihlášeného odesílatele. Pokud transakce
