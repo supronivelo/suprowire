@@ -1788,13 +1788,18 @@ pub async fn handle(binding: &Binding, mid: &str, action: Action<'_>) -> Result<
     Ok(handle_with_reply(binding, mid, action).await?.0)
 }
 
-// Keep the acknowledgement and any outgoing send receipt distinct. They
-// refer to different message IDs and have independent read timestamps.
+// Only a fresh, successful acknowledgement has an original to display.
+// Its optional reply has a different message ID and read timestamp.
+pub struct Answer {
+    pub incoming: Value,
+    pub sent: Option<Value>,
+}
+
 pub async fn handle_with_reply(
     binding: &Binding,
     mid: &str,
     action: Action<'_>,
-) -> Result<(Value, Option<Value>)> {
+) -> Result<(Value, Option<Answer>)> {
     if !canonical_id(mid) {
         return Err(Error::invalid("message ID"));
     }
@@ -1826,13 +1831,16 @@ pub async fn handle_with_reply(
         None
     };
     let client = binding.client()?;
-    let result = client
+    let mut result = client
         .call(
             "suprowire_inbox",
             json!({"after":(seq-1).to_string(),"limit":1}),
         )
         .await?;
-    let message = &result["messages"][0];
+    let message = result
+        .get_mut("messages")
+        .and_then(|items| items.get_mut(0))
+        .ok_or_else(wrong_identity)?;
     if message["id"] != mid || message["thread_id"] != tid || message["recipient"] != binding.agent
     {
         return Err(wrong_identity());
@@ -1856,13 +1864,12 @@ pub async fn handle_with_reply(
     {
         return Err(not_paired());
     }
+    message
+        .as_object_mut()
+        .ok_or_else(bad_response)?
+        .remove("return_id");
     let Action::Answer(body) = action else {
-        let mut visible = message.clone();
-        visible
-            .as_object_mut()
-            .ok_or_else(bad_response)?
-            .remove("return_id");
-        return Ok((json!({"message":visible}), None));
+        return Ok((json!({"message":message}), None));
     };
     if body.is_some_and(|s| s.trim().is_empty() || s.contains('\0') || s.chars().count() > 16000) {
         return Err(Error::invalid("body"));
@@ -1889,7 +1896,10 @@ pub async fn handle_with_reply(
         .await?;
     Ok((
         json!({"message_id":mid,"read_at":ack["read_at"],"replied":body.is_some()}),
-        reply,
+        Some(Answer {
+            incoming: message.take(),
+            sent: reply,
+        }),
     ))
 }
 

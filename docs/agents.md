@@ -341,6 +341,11 @@ sender and routing code. The bubble shows plain text and the number of
 attachments. Expand long messages with **Show more**. Turning previews off
 also hides incoming bubbles.
 
+With previews enabled, Codex keeps the incoming message visible after the
+agent marks it read. If the agent replies, the original appears above the
+reply even when Codex folds the earlier steps. Delivery checks apply to
+the reply.
+
 When a message wakes Codex before Desktop connects, Codex may omit the UI
 extension. In this case a quoted preview can appear alongside the bubble
 so the message stays visible in a text terminal.

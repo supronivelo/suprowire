@@ -363,6 +363,10 @@ a kód. Po ověření zprávy se její text a počet příloh zobrazí v bublin�
 Delší zprávu rozbalíš tlačítkem **Zobrazit více**. Volba
 `suprowire previews off` skryje také příchozí bubliny.
 
+Při zapnutých náhledech zůstane příchozí zpráva v Codexu viditelná i po
+potvrzení přečtení. Pokud agent odpoví, původní zprávu uvidíš nad odpovědí,
+i když Codex předchozí kroky sbalí. Fajfky patří k odpovědi.
+
 Pokud zpráva probudí Codex před připojením desktopové aplikace, Codex
 někdy neohlásí podporu bublin. V takovém případě může vedle bubliny zůstat
 i citace, aby byl náhled vidět také v textovém terminálu.

@@ -38,15 +38,25 @@ format still disables the view. Without an explicit UI extension, neither
 reading the HTML nor checking delivery suppresses quoted previews.
 
 For compatible clients, `resources/list` and `resources/read` expose a static
-`ui://suprowire/message-v2.html` resource. The tool catalog links it through
+`ui://suprowire/message-v3.html` resource. Earlier v1 and v2 links still work.
+The tool catalog links the resource through
 `_meta.ui.resourceUri`. The app takes text from `structuredContent.message`
 and direction from `structuredContent.presentation.direction`. Successful
 `suprowire_send`, `suprowire_reply` and text answers via `suprowire_respond`
 use `outgoing`. For an answer, the outer `message_id` and `read_at` still refer
 to the incoming message. The nested message carries the separate send receipt.
 Verified `suprowire_incoming` results with previews enabled use `incoming`
-and may include a local `presentation.reference`. An acknowledgement alone,
-duplicate or hidden preview has no presentation.
+and may include a local `presentation.reference`.
+
+Codex can display only the last tool result in a turn. In paired Codex chats
+with the view and previews enabled, a fresh `suprowire_respond` result also
+carries the verified original. With `ack_only: true`, `message` contains the
+original and the direction is `incoming`. With a text reply,
+`presentation.incoming` holds the original with its optional `reference`
+above the outgoing message. Both forms include the message and thread IDs,
+addresses, body, creation time and `attachment_count`. They omit the subject,
+attachment metadata and routing token. Duplicate acknowledgements and chats
+with previews disabled receive no copy of the original.
 
 The resource contains no mail or credentials and makes no network requests.
 The only tool exposed to the app is `suprowire_delivery`. The view requests

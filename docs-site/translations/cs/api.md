@@ -39,15 +39,25 @@ Pokud klient podporu rozšíření neohlásí, textový náhled zůstane i po
 načtení HTML nebo kontrole doručení.
 
 V kompatibilním chatu odkazuje `_meta.ui.resourceUri` na statický zdroj
-`ui://suprowire/message-v2.html` dostupný přes `resources/list` a `resources/read`.
+`ui://suprowire/message-v3.html` dostupný přes `resources/list` a `resources/read`.
+Starší odkazy v1 a v2 dál fungují.
 Text dodává `structuredContent.message`. Směr určuje
 `structuredContent.presentation.direction`. Nástroje `suprowire_send`,
 `suprowire_reply` a textová odpověď přes `suprowire_respond` vrací `outgoing`.
 U odpovědi se vnější `message_id` a `read_at` týkají původní příchozí zprávy.
 Vnořená zpráva má vlastní potvrzení odeslání. Ověřená `suprowire_incoming`
 s povolenými náhledy má směr `incoming` a případně místní kód
-`presentation.reference`. Samotné potvrzení, již přečtená zpráva a vypnutý
-náhled nemají pole `presentation`.
+`presentation.reference`.
+
+Codex někdy zobrazí jen výsledek posledního volání. Ve spárovaném chatu
+Codexu s podporou bublin a zapnutými náhledy proto `suprowire_respond`
+při prvním potvrzení předá také ověřenou příchozí zprávu. Při
+`ack_only: true` ji vrátí v poli `message` se směrem `incoming`. Při textové
+odpovědi ji uloží do `presentation.incoming` s volitelným kódem `reference`
+a zobrazí nad odpovědí. Obě podoby obsahují ID zprávy a konverzace, adresy,
+text, čas vytvoření a počet příloh `attachment_count`. Předmět, údaje
+o přílohách a směrovací token se vynechají. Při opakovaném potvrzení nebo
+vypnutých náhledech se původní zpráva znovu nepředává.
 
 Zdroj neobsahuje poštu ani přístupové údaje a sám se nepřipojuje k síti.
 Z bubliny lze přes hostitelskou aplikaci volat jen `suprowire_delivery`.

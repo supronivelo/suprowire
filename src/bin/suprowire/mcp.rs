@@ -230,7 +230,7 @@ impl Call {
             Source::Paired(_) => binding.unwrap().client(),
         };
         let mut content = Vec::new();
-        let mut reply = None;
+        let mut original = None;
         let mut result = if matches!(
             self.name.as_str(),
             "suprowire_incoming" | "suprowire_respond"
@@ -250,13 +250,21 @@ impl Call {
                 };
                 pairing::Action::Answer(body)
             };
-            let (result, sent) = pairing::handle_with_reply(
-                binding.as_ref().ok_or_else(|| Error::invalid("binding"))?,
-                id,
-                action,
-            )
-            .await?;
-            reply = sent;
+            let sender = sender.as_ref().ok_or_else(|| Error::invalid("binding"))?;
+            let (mut result, answer) =
+                pairing::handle_with_reply(&sender.binding, id, action).await?;
+            if self.widget
+                && let Some(answer) = answer
+            {
+                // A text answer has its own receipt. Keep the normal acknowledgement
+                // even if its local reply route was retired.
+                if let Some(mut sent) = answer.sent
+                    && sender.sent(None, &sent).is_ok()
+                {
+                    result["message"] = sent["message"].take();
+                }
+                original = Some(answer.incoming);
+            }
             result
         } else if matches!(self.name.as_str(), "suprowire_send" | "suprowire_reply") {
             send_message(&client()?, sender.as_ref(), &self.name, args).await?
@@ -305,30 +313,20 @@ impl Call {
             }
             result
         };
-        // A text answer sent through respond has its own receipt. Keep the
-        // normal acknowledgement even if its local reply route was retired.
-        if self.widget
-            && let Some(mut sent) = reply
-            && let Some(sender) = sender.as_ref()
-            && sender.sent(None, &sent).is_ok()
-        {
-            result["message"] = sent["message"].take();
-        }
-        if self.widget && result["message"].is_object() {
-            match self.name.as_str() {
-                name if widget::outgoing(name) => {
-                    result["presentation"] = json!({"direction":"outgoing"});
+        if self.widget {
+            if widget::outgoing(&self.name) && result["message"].is_object() {
+                result["presentation"] = json!({"direction":"outgoing"});
+            }
+            if let Source::Paired(host) = source
+                && (self.name == "suprowire_incoming"
+                    || (host == Host::Codex && original.is_some()))
+                && pairing::notice::show_preview(host, self.thread.as_deref()).unwrap_or(false)
+            {
+                if let Some(message) = original {
+                    widget::include_original(&mut result, &message, reference.as_deref());
+                } else if result["message"].is_object() {
+                    result["presentation"] = json!({"direction":"incoming","reference":reference});
                 }
-                "suprowire_incoming" => {
-                    if let Source::Paired(host) = source
-                        && pairing::notice::show_preview(host, self.thread.as_deref())
-                            .unwrap_or(false)
-                    {
-                        result["presentation"] =
-                            json!({"direction":"incoming","reference":reference});
-                    }
-                }
-                _ => {}
             }
         }
         // Text-only consumers also need the outgoing reply ID for correlation.
@@ -531,7 +529,9 @@ impl Session {
             "resources/list" if ui => widget::list(),
             "resources/templates/list" if ui => json!({"resourceTemplates":[]}),
             "resources/read" if ui => {
-                let Some(uri @ (widget::URI | widget::PREVIOUS_URI)) = params["uri"].as_str()
+                let Some(uri) = params["uri"]
+                    .as_str()
+                    .filter(|uri| widget::supports_uri(uri))
                 else {
                     return Response(error(id, -32002, "Resource not found"));
                 };

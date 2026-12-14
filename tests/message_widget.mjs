@@ -10,6 +10,11 @@ const message = {
   created_at: at, body: '<b>literal</b>\u202e', attachments: [{ filename: 'private' }],
 };
 
+const original = {
+  id: 'q', thread_id: message.thread_id, sender: message.recipient, recipient: message.sender,
+  body: '<em>Question?</em>\u202e', created_at: at, attachment_count: 2, reference: '#123abc',
+};
+
 // Run the embedded script with a sandbox parent, controllable visibility and clock.
 function mount(serverTools = true, age = 0) {
   let now = Date.parse(at) + age;
@@ -60,6 +65,13 @@ function mount(serverTools = true, age = 0) {
       const presentation = direction && { direction, reference: direction === 'incoming' ? '#123abc' : null };
       receive({ method: 'ui/notifications/tool-result', params: { structuredContent: { message: data, presentation } } });
     },
+    reply(incoming) {
+      const structuredContent = {
+        message_id: original.id, read_at: at, replied: true, message,
+        presentation: { direction: 'outgoing', incoming },
+      };
+      receive({ method: 'ui/notifications/tool-result', params: { structuredContent } });
+    },
     visible(on) { intersection([{ isIntersecting: on }]); },
     hidden(on) { document.hidden = on; events.visibilitychange(); },
     elapse(ms) { now += ms; },
@@ -92,14 +104,14 @@ test('host theme covers the entire frame and follows changes without replacing t
     app.receive({ method: 'ui/notifications/host-context-changed', params: { theme } });
     assert.equal(app.root.style.colorScheme, expected);
     assert.equal(app.root.style.backgroundColor, '');
-    assert.equal(app.select('.sw-bubble').hidden, false);
+    assert.equal(app.select('#incoming').hidden, false);
   }
 });
 
 test('only visible outgoing mail can refresh and only explicit timestamps advance the checks', () => {
   const app = mount();
   app.show('outgoing');
-  assert.equal(app.select('#body').textContent, '<b>literal</b>');
+  assert.equal(app.select('#outgoing .sw-words').textContent, '<b>literal</b>');
   assert.equal(app.receipt.textContent, 'Odesláno');
   assert.equal(app.timers.size, 0);
   app.visible(true);
@@ -128,13 +140,13 @@ test('only visible outgoing mail can refresh and only explicit timestamps advanc
 test('hidden previews, incoming mail and hosts without server tools never request receipts', () => {
   const app = mount();
   app.show();
-  assert.ok(app.select('.sw-bubble').hidden);
+  assert.ok(app.select('#incoming').hidden);
   assert.equal(app.sent.at(-1).params.height, 0);
   app.show('incoming');
   app.visible(true);
-  assert.equal(app.select('.sw-bubble').hidden, false);
-  assert.equal(app.select('.sw-ref').textContent, 'SuproWire · #123abc · 📎 1');
-  assert.ok(app.receipt.hidden);
+  assert.equal(app.select('#incoming').hidden, false);
+  assert.equal(app.select('#incoming .sw-ref').textContent, 'SuproWire · #123abc · 📎 1');
+  assert.ok(app.select('#outgoing').hidden);
   assert.equal(app.timers.size, 0);
   const offline = mount(false);
   offline.show('outgoing', { ...message, delivered_at: at });
@@ -142,6 +154,88 @@ test('hidden previews, incoming mail and hosts without server tools never reques
   assert.equal(offline.receipt.dataset.status, 'delivered');
   assert.ok(offline.receipt.disabled);
   assert.equal(offline.timers.size, 0);
+});
+
+test('Codex can show incoming mail from the final ack_only result alone', () => {
+  const app = mount();
+  const { reference, ...incoming } = original;
+  const structuredContent = {
+    message_id: original.id, read_at: at, replied: false, message: incoming,
+    presentation: { direction: 'incoming', reference },
+  };
+  app.receive({ method: 'ui/notifications/tool-result', params: { structuredContent } });
+  app.visible(true);
+  assert.equal(app.select('#incoming').hidden, false);
+  assert.equal(app.select('#incoming .sw-address').textContent, original.sender);
+  assert.equal(app.select('#incoming .sw-words').textContent, '<em>Question?</em>');
+  assert.equal(app.select('#incoming .sw-ref').textContent, 'SuproWire · #123abc · 📎 2');
+  assert.ok(app.sent.at(-1).params.height > 0);
+  assert.ok(app.select('#outgoing').hidden);
+  assert.equal(app.timers.size, 0);
+});
+
+test('a reply shows the question above the answer and refreshes only the answer receipt', () => {
+  const app = mount();
+  app.reply(original);
+  app.visible(true);
+  assert.equal(app.select('#incoming').hidden, false);
+  assert.equal(app.select('#incoming .sw-address').textContent, original.sender);
+  assert.equal(app.select('#incoming .sw-words').textContent, '<em>Question?</em>');
+  assert.equal(app.select('#incoming .sw-ref').textContent, 'SuproWire · #123abc · 📎 2');
+  assert.equal(app.select('#outgoing').hidden, false);
+  assert.equal(app.select('#outgoing .sw-words').textContent, '<b>literal</b>');
+  assert.equal(app.select('#outgoing .sw-ref').textContent, '📎 1');
+  assert.equal(app.receipt.textContent, 'Odesláno');
+  app.tick(1000);
+  app.report({ read_at: at });
+  assert.equal(app.receipt.textContent, 'Přečteno');
+  assert.equal(app.timers.size, 0);
+});
+
+test('both bubbles expand independently and keep their state across locale changes', () => {
+  const app = mount();
+  const question = app.select('#incoming .sw-more');
+  const answer = app.select('#outgoing .sw-more');
+  app.select('#incoming .sw-words').scrollHeight = 100;
+  app.select('#outgoing .sw-words').scrollHeight = 100;
+  app.reply(original);
+  assert.equal(question.hidden, false);
+  assert.equal(answer.hidden, false);
+  question.onclick();
+  assert.equal(question.textContent, 'Skrýt');
+  assert.equal(answer.textContent, 'Zobrazit více');
+  app.receive({ method: 'ui/notifications/host-context-changed', params: { locale: 'en-US' } });
+  assert.equal(question.textContent, 'Show less');
+  assert.equal(answer.textContent, 'Show more');
+  assert.equal(app.select('#outgoing strong').textContent, 'You');
+  answer.onclick();
+  question.onclick();
+  assert.equal(question['aria-expanded'], 'false');
+  assert.equal(answer['aria-expanded'], 'true');
+  answer.onclick();
+  assert.equal(answer.textContent, 'Show more');
+});
+
+test('replays clear unrelated or omitted questions without losing newer receipts', () => {
+  const app = mount();
+  app.reply(original);
+  app.visible(true);
+  app.tick(1000);
+  app.report({ delivered_at: at });
+  for (const mismatch of [
+    { id: 'other' }, { thread_id: 'other' }, { sender: 'other' }, { recipient: 'other' }, { body: '' }, null,
+  ]) {
+    app.reply(original);
+    assert.equal(app.select('#incoming').hidden, false);
+    app.reply(mismatch ? { ...original, ...mismatch } : undefined);
+    assert.ok(app.select('#incoming').hidden);
+    assert.equal(app.select('#incoming .sw-words').textContent, '');
+    assert.equal(app.select('#outgoing').hidden, false);
+    assert.equal(app.receipt.textContent, 'Doručeno');
+  }
+  app.tick(2000);
+  app.report({ read_at: at });
+  assert.equal(app.receipt.textContent, 'Přečteno');
 });
 
 test('stop on rejection, timeout or unrelated receipts and allow a deliberate retry', () => {
@@ -207,11 +301,12 @@ test('non-message results and cancelled calls leave the view collapsed', () => {
   for (const result of [{ isError: true }, { structuredContent: { already_read: true } },
     { structuredContent: { replied: false } }, null]) {
     const app = mount();
-    app.show('outgoing');
+    app.reply(original);
     app.visible(true);
     app.receive(result ? { method: 'ui/notifications/tool-result', params: result }
       : { method: 'ui/notifications/tool-cancelled' });
-    assert.ok(app.select('.sw-bubble').hidden);
+    assert.ok(app.select('#incoming').hidden);
+    assert.ok(app.select('#outgoing').hidden);
     assert.equal(app.sent.at(-1).params.height, 0);
     assert.equal(app.timers.size, 0);
   }

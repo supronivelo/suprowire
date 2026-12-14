@@ -18,22 +18,36 @@
     button { color: inherit; background: none; border: 0; padding: 0; font: inherit }
     button:enabled { cursor: pointer }
     button:enabled:hover { text-decoration: underline }
-    #body.collapsed { display: -webkit-box; -webkit-line-clamp: 7; -webkit-box-orient: vertical; overflow: hidden }
-    #more { color: var(--sw-name); font-size: 13px; font-weight: 600 }
+    #incoming:not([hidden]) + #outgoing { margin-top: 12px }
+    .sw-words.collapsed { display: -webkit-box; -webkit-line-clamp: 7; -webkit-box-orient: vertical; overflow: hidden }
+    .sw-more { color: var(--sw-name); font-size: 13px; font-weight: 600 }
     @media (pointer:coarse) { button:enabled { min-height: 40px } }
     @media (max-width: 430px) { .sw-out .sw-address:first-of-type { display: none } }
   </style>
 </head>
 <body>
-  <article class="sw-bubble" hidden>
+  <article id="incoming" class="sw-bubble" hidden>
     <div class="sw-author">
       <span class="sw-robot" aria-hidden="true"></span>
-      <strong id="name"></strong>
-      <bdi class="sw-address" id="from"></bdi>
+      <strong></strong>
+      <bdi class="sw-address"></bdi>
+    </div>
+    <div id="incoming-body" class="sw-words collapsed" dir="auto"></div>
+    <button class="sw-more" hidden aria-controls="incoming-body" aria-expanded="false"></button>
+    <div class="sw-meta">
+      <span class="sw-ref"></span>
+      <time></time>
+    </div>
+  </article>
+  <article id="outgoing" class="sw-bubble sw-out" hidden>
+    <div class="sw-author">
+      <span class="sw-robot" aria-hidden="true"></span>
+      <strong></strong>
+      <bdi class="sw-address"></bdi>
       <bdi class="sw-address" id="to"></bdi>
     </div>
-    <div id="body" class="sw-words collapsed" dir="auto"></div>
-    <button id="more" hidden aria-controls="body" aria-expanded="false"></button>
+    <div id="outgoing-body" class="sw-words collapsed" dir="auto"></div>
+    <button class="sw-more" hidden aria-controls="outgoing-body" aria-expanded="false"></button>
     <div class="sw-meta">
       <span class="sw-ref"></span>
       <time></time>

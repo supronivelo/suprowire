@@ -772,11 +772,15 @@ async fn message_app_is_negotiated_per_client_and_reads_only_static_html() {
     let init = mcp.call("initialize", json!({"capabilities":caps})).await;
     assert!(init["result"]["capabilities"]["resources"].is_object());
     // Older conversations retain the previous URI even after a client upgrade.
-    let previous = "ui://suprowire/message-v1.html";
-    assert_ne!(uri, previous);
-    let old = mcp.call("resources/read", json!({"uri":previous})).await;
-    assert_eq!(old["result"]["contents"][0]["uri"], previous);
-    assert_eq!(old["result"]["contents"][0]["text"], html);
+    for previous in [
+        "ui://suprowire/message-v1.html",
+        "ui://suprowire/message-v2.html",
+    ] {
+        assert_ne!(uri, previous);
+        let old = mcp.call("resources/read", json!({"uri":previous})).await;
+        assert_eq!(old["result"]["contents"][0]["uri"], previous);
+        assert_eq!(old["result"]["contents"][0]["text"], html);
+    }
     assert_eq!(
         mcp.call("resources/read", json!({"uri":"file:///not-allowed"}))
             .await["error"]["code"],
@@ -1908,6 +1912,7 @@ async fn codex_queue_wake_preserves_incoming_and_reply_views_for_desktop() {
     let data = &sent["result"]["structuredContent"];
     assert_eq!(data["presentation"]["direction"], "outgoing");
     assert_eq!(data["message"]["body"], "Awake");
+    assert!(data["presentation"].get("incoming").is_none());
     let resource = mcp
         .call("resources/read", json!({"_meta":meta,"uri":uri}))
         .await;
@@ -1923,6 +1928,46 @@ async fn codex_queue_wake_preserves_incoming_and_reply_views_for_desktop() {
         delivered(root, &id, next["id"].as_str().unwrap())
             .await
             .contains("„After resource read“")
+    );
+    // Codex can show only the last tool in a turn, even after a queue wake.
+    let mid = next["id"].as_str().unwrap();
+    let code = notice_code(root, mid);
+    let read = json!({"_meta":scoped,"name":"suprowire_incoming","arguments":{"message_id":code}});
+    let incoming = mcp.call("tools/call", read).await;
+    let original = &incoming["result"]["structuredContent"];
+    let ack = json!({"_meta":scoped,"name":"suprowire_respond",
+        "arguments":{"message_id":code,"ack_only":true}});
+    let mut other = ack.clone();
+    other["_meta"]["threadId"] = json!(Uuid::new_v4().to_string());
+    let denied = mcp.call("tools/call", other).await;
+    assert_eq!(denied["result"]["isError"], true);
+    assert!(!denied.to_string().contains("After resource read"));
+    let result = mcp.call("tools/call", ack.clone()).await;
+    let data = &result["result"]["structuredContent"];
+    assert_eq!(data["message_id"], mid);
+    assert!(data["read_at"].is_string());
+    assert_eq!(data["replied"], false);
+    assert_eq!(
+        data["presentation"],
+        json!({"direction":"incoming","reference":code})
+    );
+    assert_eq!(data["presentation"], original["presentation"]);
+    for key in [
+        "id",
+        "thread_id",
+        "sender",
+        "recipient",
+        "body",
+        "created_at",
+    ] {
+        assert_eq!(data["message"][key], original["message"][key]);
+    }
+    assert_eq!(data["message"]["attachment_count"], 0);
+    assert!(data["message"].get("subject").is_none());
+    let duplicate = mcp.call("tools/call", ack).await;
+    assert_eq!(
+        duplicate["result"]["structuredContent"],
+        json!({"already_read":true,"message_id":mid})
     );
     mcp.close().await;
 }
@@ -2009,11 +2054,11 @@ async fn widget_receives_verified_mail_only_in_the_right_chat_with_previews_enab
             json!({"name":"suprowire_respond","arguments":{"message_id":code,"ack_only":true}}),
         )
         .await;
-    assert!(
-        ack["result"]["structuredContent"]
-            .get("presentation")
-            .is_none()
-    );
+    let data = &ack["result"]["structuredContent"];
+    assert_eq!(data["replied"], false);
+    assert!(data.get("presentation").is_none());
+    assert!(data.get("message").is_none());
+    assert!(!ack.to_string().contains("Hello <agent>"));
     let duplicate = mcp.call("tools/call", read).await;
     assert_eq!(
         duplicate["result"]["structuredContent"]["already_read"],
@@ -2120,12 +2165,20 @@ async fn work_chat_widget_tracks_the_sent_answer_separately_from_the_incoming_ac
             notice_code(root, mid)
         )
     );
+    // The original belongs to the work chat, even if the main chat hides previews.
+    value(&mut session_cmd(root, "codex", &main, &["previews", "off"])).await;
     let answer = json!({"_meta":{"threadId":work},"name":"suprowire_respond","arguments":{"message_id":mid,"body":"Main"}});
     let result = mcp.call("tools/call", answer).await;
     let data = &result["result"]["structuredContent"];
     assert_eq!(data["message_id"], mid);
     assert!(data["read_at"].is_string());
     assert_eq!(data["presentation"]["direction"], "outgoing");
+    let question = &data["presentation"]["incoming"];
+    assert_eq!(question["id"], mid);
+    assert_eq!(question["thread_id"], tid);
+    assert_eq!(question["body"], "Which branch?");
+    assert!(question.get("return_id").is_none());
+    assert!(question["reference"].is_null());
     assert_eq!(
         serde_json::from_str::<Value>(result["result"]["content"][0]["text"].as_str().unwrap())
             .unwrap(),
@@ -5703,6 +5756,13 @@ async fn work_chats_route_each_conversation_and_retries_to_the_origin() {
     let result = mcp.call("tools/call", ack).await;
     assert_eq!(result["result"]["structuredContent"]["message_id"], ida);
     assert_eq!(result["result"]["structuredContent"]["replied"], false);
+    // Text-only clients still receive just the acknowledgement.
+    assert!(
+        result["result"]["structuredContent"]
+            .get("message")
+            .is_none()
+    );
+    assert!(!result.to_string().contains("A ready"));
     assert_eq!(
         value(&mut chat(&left, &["thread", ta])).await["messages"]
             .as_array()

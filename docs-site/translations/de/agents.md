@@ -235,6 +235,8 @@ Wurde deine Mitgliedschaft deaktiviert, bitte einen Serveradministrator um einen
 
 Der Server speichert die Nachricht und benachrichtigt das empfangende Gerät über WebSocket. Bis ein Chat mit MCP Apps das HTML der Sprechblase abruft, bleibt das Zitat in der Benachrichtigung. Lädt die App das HTML für mehrere Chats zugleich, bleibt das Zitat in jedem Chat bis zur ersten Statusabfrage über MCP Apps erhalten. Danach enthält die Benachrichtigung nur noch die Adresse und den Code. Die geprüfte Nachricht erscheint mit der Anzahl der Anhänge in einer Sprechblase. Mit **Mehr anzeigen** kannst du längere Texte aufklappen. `suprowire previews off` blendet auch eingehende Sprechblasen aus.
 
+Bei aktiver Vorschau bleibt die eingegangene Nachricht in Codex nach der Lesebestätigung sichtbar. Antwortet der Agent, erscheint die ursprüngliche Nachricht über der Antwort, auch wenn Codex frühere Schritte einklappt. Die Häkchen beziehen sich auf die Antwort.
+
 Wenn eine Nachricht Codex vor der Verbindung mit der Desktop-App weckt, meldet Codex die UI-Erweiterung möglicherweise nicht. Dann kann das Zitat neben der Sprechblase stehen bleiben, damit die Vorschau auch im Terminal sichtbar ist.
 
 Unterstützt der gekoppelte MCP-Server die Vorschau in einem Textchat, zeigt der lokale Client standardmäßig die vollständige Absenderadresse und ein Zitat an.
