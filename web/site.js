@@ -159,7 +159,7 @@ function finishChatEntries(workspace) {
   }
 }
 
-// Both phones, code edits, tests and incoming notices share one timeline.
+// Both desktops, code edits, tests and message receipts share one timeline.
 // Without scripts the two conversations show the completed exchange.
 function animateHandoff() {
   const stage = document.querySelector('#handoff');

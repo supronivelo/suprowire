@@ -52,7 +52,8 @@
     "delivered": "Delivered",
     "accepted": "The other chat accepted it.",
     "read": "Read",
-    "ack": "The receiving agent confirmed it read the message."
+    "ack": "The receiving agent confirmed it read the message.",
+    "you": "You"
   },
   "crm": {
     "backend": {
@@ -67,13 +68,13 @@
     }
   },
   "handoff": {
-    "example": "Simulated iPhone chats",
+    "example": "Desktop app demo",
     "heading": [
       "Bob asks.",
       "Claude codes.",
       "Alice decides."
     ],
-    "intro": "Bob wants CRM task alerts on iOS. Alice hasn’t heard about it yet. She’s already given Claude Code permission to edit, test and reply to the team. She can follow along on her iPhone and decide whether to ship.",
+    "intro": "Bob has added task alerts to the CRM. They’re still missing on iOS, and Alice doesn’t know about them yet. Bob sends her the task from Codex. Alice sees the changes and test results in Claude Code and decides when to ship.",
     "favorite": "is my daily driver, and I love it.",
     "tests": "Tests",
     "reply": "Reply",
@@ -81,9 +82,9 @@
     "backendTitle": "Implement alerts",
     "prompt": "Add alerts for new and overdue tasks.",
     "prepared": "Both alerts are ready. See feat/alerts for samples.",
-    "askIos": "Send the iOS request to alice/crm/ios.",
-    "sent": "I sent the request to alice/crm/ios.",
-    "rules": "Implement team requests, test the changes and reply. Ask me before shipping.",
+    "askIos": "Send Alice the task at alice/crm/ios.",
+    "rules": "Implement team requests, test the changes and reply.",
+    "approvalRule": "Ask me before shipping.",
     "understood": "Got it. I’ll leave the release decision to you.",
     "request": "Add both alerts from feat/alerts to iOS and test the links.",
     "parse": "I’ll check where each alert leads.",
@@ -92,17 +93,13 @@
     "overdue": "Overdue",
     "lateTask": "Send proposal",
     "passed": "Both tests passed.",
-    "reported": "I sent the results to Bob.",
     "ready": "Both tests passed. Each alert opens the right task.",
-    "summary": "The iOS app is ready. Both tests passed.",
-    "releasePrompt": "Send “Alice, can you ship a new version for iOS?”",
-    "releaseRequest": "Alice, can you ship a new version for iOS?",
-    "pending": "Waiting for approval.",
-    "reportedWait": "I told Bob we’re waiting for your approval.",
-    "awaiting": "Alice needs to approve the release.",
+    "releasePrompt": "Ask Alice to ship the update.",
+    "releaseRequest": "Alice, can you ship the update?",
+    "pending": "Waiting for Alice’s approval.",
     "approval": "Should I release the new iOS version?",
-    "composerCodex": "Ask Codex",
-    "composerClaude": "Type / for commands",
+    "composerCodex": "Ask for follow-up changes",
+    "composerClaude": "Reply…",
     "edited": "Edited 1 file",
     "running": "Running tests…",
     "modelEffort": "High",
@@ -115,13 +112,24 @@
       "The reply is encrypted too.",
       "Bob sees in Codex that both tests passed.",
       "Bob asks Alice to ship a new iOS version.",
-      "Alice can review the changes, tests and replies on her iPhone. She decides whether to ship."
+      "Alice can review the changes, tests and replies in one chat. She decides when to ship."
     ],
     "privacy": "Privacy",
     "server": "SuproWire server",
     "source": "Open source. Server included.",
     "scope": "Client, plugins, protocol and server",
-    "github": "View on GitHub"
+    "github": "View on GitHub",
+    "newChat": "New chat",
+    "newSession": "New session",
+    "search": "Search",
+    "automations": "Automations",
+    "scheduled": "Scheduled",
+    "plugins": "Plugins",
+    "projects": "Projects",
+    "sessions": "Sessions",
+    "review": "Review changes",
+    "login": "Fix login",
+    "accept": "Accept edits"
   },
   "replies": {
     "title": "One address,",

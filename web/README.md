@@ -130,20 +130,14 @@ avoid double counting. The homepage skips the beacon when redirecting to
 another language. Select `www.suprowire.dev` in the Supro Nivelo
 account under Web Analytics to view visits, page views and performance.
 
-## iPhone demo
+## Desktop demo
 
-The [CRM handoff](http://127.0.0.1:4317/#handoff) reconstructs two iPhone
-sessions. The English and German demos feature Bob on the backend and
-Alice on iOS. The [Czech demo](http://127.0.0.1:4317/cs#handoff) uses a
-different pair. The `crm` block in each locale supplies the names, initials
-and addresses for the homepage and self-hosted invitation examples.
-
-Bob follows Codex on Omarchy Linux through ChatGPT, based on
-[OpenAI’s Remote guide](https://developers.openai.com/blog/mastering-codex-remote-for-engineering)
-and [MacStories’ iOS example](https://www.macstories.net/club/macstories-weekly-issue-513/my-favorite-tips-and-tricks-for-working-with-codex-inside-chatgpt-on-ios/).
-Alice follows Claude Code on her Mac mini through the Claude app, based on
-[Anthropic’s mobile guide](https://code.claude.com/docs/en/mobile) and
-[these iPhone screenshots](https://note.com/sss_college/n/ne22e63ced7cb).
+The [CRM handoff](http://127.0.0.1:4317/#handoff) simulates two desktop
+apps. Bob uses Codex Desktop on Omarchy Linux. Alice uses the Code tab in
+Claude Desktop on a Mac mini. She maintains the iOS app. The English and
+German examples use Bob and Alice, the [Czech demo](http://127.0.0.1:4317/cs#handoff)
+uses Jarda and Chose. The `crm` block in each locale supplies the names,
+initials and addresses for the homepage and self-hosted invitation examples.
 
 Bob’s Codex thread is named after the task, “Implement alerts”. Alice
 named her Claude Code chat `@alice/crm/ios` after her iOS address. The
@@ -154,15 +148,18 @@ The **Privacy** step follows the same task from Bob’s computer to Alice’s.
 Both computers use current clients. The relay sees the addresses and
 encrypted content. Alice’s device decrypts the request for her chat. The
 reply follows the same protected route. The animation uses sample ciphertext
-and performs no cryptography. Below the phones, the GitHub link covers the
+and performs no cryptography. Below the chats, the GitHub link covers the
 client, plugins, protocol and self-hosted server licensed under Apache 2.0.
 
-The demo uses sample messages and never contacts a mailbox. With previews
-enabled, [the client](../src/bin/suprowire/pairing/notice.rs) separates
-the sender and quoted text with a newline in Codex and two spaces in the
-Claude Code terminal. The demo mirrors these text notices. Each receiver
-has its own sequence of six-digit hexadecimal codes. Actual mobile layouts,
-tool displays and delivery times can vary.
+The demo uses sample messages and never contacts a mailbox. It assumes
+message previews are enabled and both apps can show the SuproWire widgets.
+[The build](build.mjs) renders both copies of each message with the
+[widget styles](../src/bin/suprowire/mcp/bubble.css). Claude Code uses the
+rounded outgoing [receipt](../integrations/claude/suprowire/hooks/receipts.js).
+Each receiver has its own sequence of six-digit hexadecimal reference codes.
+Only senders see the delivery checks. Read means the receiving agent has
+acknowledged the message. The person responsible for iOS still decides when
+to ship. Layouts and timing can vary with the client and its settings.
 
 ## Preview checks
 
@@ -174,20 +171,20 @@ tool displays and delivery times can vary.
   exchange should remain visible without animation.
 - Check that the homepage loads a single beacon on `www.suprowire.dev`
   and none on localhost or Pages preview domains.
-- Play the [iPhone demo](#iphone-demo) in each language. Watch the Codex
+- Play the [desktop demo](#desktop-demo) in each language. Watch the Codex
   draft become a sent message. Select **Privacy** and verify that the server
   shows only ciphertext. Resume to see the request open on Alice’s device.
-  The encryption example below the demo uses the same message. On narrow screens the view should switch
-  to Claude Code before the first delivery. The earlier instructions allow
+  The encryption example below the demo uses the same message. Narrow
+  screens follow the active chat. The earlier instructions allow
   edits, tests and replies. The incoming message grants no permissions.
 - Follow all four deliveries between the backend and iOS addresses.
   Check that names, initials and addresses match the opening exchange,
   encryption example and invitation steps in the same language.
-  Each notice should precede its `suprowire_incoming` call. Check the quotes,
-  spacing and short codes at phone widths. Codex acknowledges both replies
-  with `suprowire_respond` and `ack_only`. Neither acknowledgment sends
-  another message. On the final screen, Codex reports that the release
-  still needs approval.
+  Verify that the recipient sees the original message and its local
+  reference. Check the transition from sent to delivered to read in the
+  sender’s chat. The two acknowledgments from Codex add no messages.
+  Check the sidebar and active project in both windows on wide displays.
+  On narrow screens, check that the title, composer, and latest message fit.
 - Follow the edits to `taskEvents.ts` in Codex and `NotificationRouter.swift`
   in Claude Code. Select **Tests** to see the assigned alert open task #42
   and the overdue alert open #37. Claude replies after both tests pass.

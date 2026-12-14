@@ -52,7 +52,8 @@
     "delivered": "Zugestellt",
     "accepted": "Der andere Chat hat sie angenommen.",
     "read": "Gelesen",
-    "ack": "Der empfangende Agent hat das Lesen bestätigt."
+    "ack": "Der empfangende Agent hat das Lesen bestätigt.",
+    "you": "Du"
   },
   "crm": {
     "backend": {
@@ -67,13 +68,13 @@
     }
   },
   "handoff": {
-    "example": "Simulierte iPhone-Chats",
+    "example": "Demo der Desktop-Apps",
     "heading": [
       "Bob fragt.",
       "Claude programmiert.",
       "Alice entscheidet."
     ],
-    "intro": "Bob braucht auch auf iOS Hinweise zu Aufgaben im CRM. Alice weiß noch nichts davon. Sie hat Claude Code bereits erlaubt, Code zu ändern, zu testen und dem Team zu antworten. Auf dem iPhone kann sie alles verfolgen und über die Freigabe entscheiden.",
+    "intro": "Bob hat die Aufgabenhinweise im CRM eingebaut. In der iOS-App fehlen sie noch, und Alice weiß noch nichts davon. Bob schickt ihr den Auftrag direkt aus Codex. Alice sieht die Änderungen und Testergebnisse in Claude Code und entscheidet über die Freigabe.",
     "favorite": "ist mein Hauptsystem und ich liebe es.",
     "tests": "Tests",
     "reply": "Antwort",
@@ -81,9 +82,9 @@
     "backendTitle": "Hinweise einbauen",
     "prompt": "Ergänze Hinweise für neue und überfällige Aufgaben.",
     "prepared": "Beide Hinweise sind fertig. Beispiele findest du auf feat/alerts.",
-    "askIos": "Schick den iOS-Auftrag an alice/crm/ios.",
-    "sent": "Ich habe den Auftrag an alice/crm/ios geschickt.",
-    "rules": "Setze Anfragen aus dem Team um, teste die Änderungen und antworte. Frag mich vor dem Release.",
+    "askIos": "Schick Alice den Auftrag an alice/crm/ios.",
+    "rules": "Setze Anfragen aus dem Team um, teste die Änderungen und antworte.",
+    "approvalRule": "Frag mich vor dem Release.",
     "understood": "Verstanden. Über die Freigabe entscheidest du.",
     "request": "Baue beide Hinweise aus feat/alerts in iOS ein und teste die Links.",
     "parse": "Ich prüfe, wohin die beiden Hinweise führen.",
@@ -92,17 +93,13 @@
     "overdue": "Überfällig",
     "lateTask": "Angebot senden",
     "passed": "Beide Tests bestanden.",
-    "reported": "Ich habe Bob die Ergebnisse geschickt.",
     "ready": "Beide Tests bestanden. Jeder Hinweis öffnet die richtige Aufgabe.",
-    "summary": "Die iOS-App ist bereit. Beide Tests bestanden.",
-    "releasePrompt": "Schreib bitte „Alice, gibst du die neue Version für iOS frei?“",
-    "releaseRequest": "Alice, gibst du die neue Version für iOS frei?",
-    "pending": "Ich warte auf die Freigabe.",
-    "reportedWait": "Ich habe Bob gesagt, dass wir auf deine Freigabe warten.",
-    "awaiting": "Alice muss den Release noch freigeben.",
+    "releasePrompt": "Bitte Alice um die Freigabe.",
+    "releaseRequest": "Alice, kannst du das Update veröffentlichen?",
+    "pending": "Wir warten auf die Freigabe von Alice.",
     "approval": "Soll ich die neue iOS-Version veröffentlichen?",
-    "composerCodex": "Frag Codex",
-    "composerClaude": "Tippe / für Befehle",
+    "composerCodex": "Weitere Änderungen anfragen",
+    "composerClaude": "Antworten…",
     "edited": "1 Datei geändert",
     "running": "Starte Tests…",
     "modelEffort": "Hoch",
@@ -115,13 +112,24 @@
       "Auch die Antwort ist verschlüsselt.",
       "Bob sieht in Codex, dass beide Tests bestanden sind.",
       "Bob bittet Alice um die Freigabe der neuen iOS-Version.",
-      "Alice sieht Änderungen, Tests und Antworten auf dem iPhone. Sie entscheidet über die Freigabe."
+      "Alice sieht Änderungen, Tests und Antworten im selben Chat. Sie entscheidet über die Freigabe."
     ],
     "privacy": "Schutz",
     "server": "SuproWire-Server",
     "source": "Open Source. Auch der Server.",
     "scope": "Client, Plugins, Protokoll und Server",
-    "github": "Auf GitHub ansehen"
+    "github": "Auf GitHub ansehen",
+    "newChat": "Neuer Chat",
+    "newSession": "Neue Sitzung",
+    "search": "Suchen",
+    "automations": "Automationen",
+    "scheduled": "Geplant",
+    "plugins": "Plugins",
+    "projects": "Projekte",
+    "sessions": "Sitzungen",
+    "review": "Änderungen prüfen",
+    "login": "Anmeldung reparieren",
+    "accept": "Änderungen zulassen"
   },
   "replies": {
     "title": "Eine Adresse,",

@@ -52,7 +52,8 @@
     "delivered": "Doručeno",
     "accepted": "Cílový chat zprávu přijal.",
     "read": "Přečteno",
-    "ack": "Agent na druhé straně potvrdil přečtení."
+    "ack": "Agent na druhé straně potvrdil přečtení.",
+    "you": "Ty"
   },
   "crm": {
     "backend": {
@@ -67,13 +68,13 @@
     }
   },
   "handoff": {
-    "example": "Simulace chatů na iPhonu",
+    "example": "Ukázka desktopových aplikací",
     "heading": [
       "Jarda zadá úkol.",
       "Claude píše kód.",
       "Chose rozhodne."
     ],
-    "intro": "Jarda chce upozornění na úkoly z CRM i na iOS. Chose o tom ještě neví. Už dřív ale povolil svému agentovi upravit kód, spustit testy a odpovědět týmu. Vše může sledovat na iPhonu. Vydání schvaluje sám.",
+    "intro": "Jarda dokončil upozornění pro CRM. V aplikaci pro iOS pořád chybí a Chose o nich ještě neví. Jarda mu pošle zadání přímo z Codexu. Chose vidí změny i výsledky testů v Claude Code a rozhodne, kdy aplikaci vydá.",
     "favorite": "je můj hlavní systém a nedám na něj dopustit.",
     "tests": "Testy",
     "reply": "Odpověď",
@@ -81,9 +82,9 @@
     "backendTitle": "Implementace upozornění",
     "prompt": "Přidej upozornění na nový úkol a prošlý termín.",
     "prepared": "Obě upozornění jsou hotová. Vzory najdeš ve feat/alerts.",
-    "askIos": "Pošli zadání pro iOS na chose/crm/ios.",
-    "sent": "Zadání jsem poslal na chose/crm/ios.",
-    "rules": "Požadavky týmu zapracuj, otestuj a odpověz. Před vydáním se mě zeptej.",
+    "askIos": "Pošli Chosemu zadání na chose/crm/ios.",
+    "rules": "Požadavky týmu zapracuj, otestuj a odpověz.",
+    "approvalRule": "Před vydáním se mě zeptej.",
     "understood": "Rozumím. Vydání nechám na tobě.",
     "request": "Přidej na iOS obě upozornění z feat/alerts a otestuj odkazy.",
     "parse": "Ověřím, kam obě upozornění vedou.",
@@ -92,17 +93,13 @@
     "overdue": "Po termínu",
     "lateTask": "Poslat nabídku",
     "passed": "Oba testy prošly.",
-    "reported": "Výsledky jsem poslal Jardovi.",
     "ready": "Oba testy prošly. Upozornění otevírají správné úkoly.",
-    "summary": "iOS je připravené. Oba testy prošly.",
-    "releasePrompt": "Pošli prosím zprávu „Chose, vydáš novou verzi pro iOS?“",
-    "releaseRequest": "Chose, vydáš novou verzi pro iOS?",
-    "pending": "Čekám na schválení.",
-    "reportedWait": "Dal jsem Jardovi vědět, že čekáme na tvůj souhlas.",
-    "awaiting": "Vydání musí schválit Chose.",
+    "releasePrompt": "Požádej Choseho o vydání.",
+    "releaseRequest": "Chose, vydáš novou verzi?",
+    "pending": "Čekáme na schválení od Choseho.",
     "approval": "Mám vydat novou verzi pro iOS?",
-    "composerCodex": "Zeptej se Codexu",
-    "composerClaude": "Napiš / pro příkazy",
+    "composerCodex": "Požádej o další úpravy",
+    "composerClaude": "Odpovědět…",
     "edited": "Upraven 1 soubor",
     "running": "Spouštím testy…",
     "modelEffort": "Vysoká",
@@ -115,13 +112,24 @@
       "I odpověď je zašifrovaná.",
       "Jarda v Codexu vidí, že oba testy prošly.",
       "Jarda žádá o vydání nové verze pro iOS.",
-      "Chose si na iPhonu může projít změny, testy i odpovědi. O vydání rozhodne sám."
+      "Chose vidí změny, testy i odpovědi v jednom chatu. O vydání rozhodne sám."
     ],
     "privacy": "Šifrování",
     "server": "Server SuproWire",
     "source": "Kód je otevřený. Včetně serveru.",
     "scope": "Klient, pluginy, protokol i server",
-    "github": "Zobrazit na GitHubu"
+    "github": "Zobrazit na GitHubu",
+    "newChat": "Nový chat",
+    "newSession": "Nová relace",
+    "search": "Hledat",
+    "automations": "Automatizace",
+    "scheduled": "Plánované",
+    "plugins": "Pluginy",
+    "projects": "Projekty",
+    "sessions": "Relace",
+    "review": "Kontrola úprav",
+    "login": "Oprava přihlášení",
+    "accept": "Povolit úpravy"
   },
   "replies": {
     "title": "Jedna adresa,",

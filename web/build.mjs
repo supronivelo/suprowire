@@ -87,6 +87,45 @@ const homepage = versioned(read('index.html'));
 const generator = versioned(read('setup.html'));
 const bubbleStyles = read('../src/bin/suprowire/mcp/bubble.css');
 const languageScript = read('language.js').trim();
+
+// Generate both views of each message together. Only the receiver has a
+// local reference, and only the sender tracks delivery and acknowledgment.
+function desktopMessages({ crm, handoff, receipts }) {
+  const bubbles = {};
+  function pair(key, from, ref, clock, sent, delivered, read) {
+    const to = from === crm.backend ? crm.ios : crm.backend;
+    const sender = escape(from.address);
+    const slug = from.address.split('/').at(-1);
+    const label = escape(slug[0].toUpperCase() + slug.slice(1));
+    const robot = '<span class="sw-robot" aria-hidden="true"></span>';
+    const words = `<div class="sw-words" dir="auto">${escape(handoff[key])}</div>`;
+    bubbles['out_' + key] = `<div class="sw-bubble sw-out" data-at="${sent}">
+                  <div class="sw-author">
+                    ${from === crm.backend ? robot : ''}<strong>${escape(receipts.you)}</strong>
+                    <bdi class="sw-address">${sender}</bdi>
+                    <bdi class="sw-address">→ ${escape(to.address)}</bdi>
+                  </div>
+                  ${words}
+                  <div class="sw-meta">
+                    <time>${clock}</time>
+                    <span class="sw-receipt" data-status="sent" data-until="${delivered}" hidden>${escape(receipts.sent)}</span>
+                    <span class="sw-receipt" data-status="delivered" data-at="${delivered}" data-until="${read}" hidden>${escape(receipts.delivered)}</span>
+                    <span class="sw-receipt" data-status="read" data-at="${read}" title="${escape(receipts.ack)}">${escape(receipts.read)}</span>
+                  </div>
+                </div>`;
+    bubbles['in_' + key] = `<div class="sw-bubble" data-at="${delivered}">
+                  <div class="sw-author">${robot}<strong>${label}</strong> <bdi class="sw-address">${sender}</bdi></div>
+                  ${words}
+                  <div class="sw-meta"><span class="sw-ref">SuproWire · #${ref}</span><time>${clock}</time></div>
+                </div>`;
+  }
+  pair('request', crm.backend, '00002a', '09:40', 6, 14, 28.25);
+  pair('ready', crm.ios, '000017', '09:41', 28.25, 30.25, 32);
+  pair('releaseRequest', crm.backend, '00002b', '09:42', 38, 40, 42);
+  pair('pending', crm.ios, '000018', '09:42', 42, 44, 45.75);
+  return bubbles;
+}
+
 function render(lang, template, path, messages) {
   const text = translations[lang];
   const route = path(lang);
@@ -101,6 +140,7 @@ function render(lang, template, path, messages) {
   };
   const markup = {
     languageScript, bubbleStyles,
+    ...desktopMessages(text),
     alternates: [...languages, 'x-default'].map(code =>
       `<link rel="alternate" hreflang="${code}" href="${site}${path(code === 'x-default' ? 'en' : code)}">`
     ).join('\n  '),

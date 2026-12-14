@@ -116,21 +116,38 @@ function handoffDemo(lang) {
   return { html, handoff, receipts, ui, section, header, linux, mac };
 }
 
-// Keep preview line breaks and spacing while ignoring icons and inline code styling.
+// Check the statically rendered widgets, including which receipt is visible
+// without JavaScript. The same fields appear in the live MCP App.
+function bubbles(chat) {
+  const rows = chat.matchAll(/class="sw-bubble( sw-out)?"([^>]*)>([\s\S]*?)class="sw-meta">([\s\S]*?)<\/div>/g);
+  return Array.from(rows, ([, outgoing, attrs, body, meta]) => ({
+    outgoing: Boolean(outgoing),
+    at: Number(attrs.match(/data-at="([\d.]+)"/)[1]),
+    author: body.match(/<strong>([^<]+)<\/strong>/)[1],
+    addresses: [...body.matchAll(/class="sw-address"[^>]*>([^<]+)</g)].map(row => row[1]),
+    text: body.match(/class="sw-words"[^>]*>([^<]+)</)[1],
+    ref: meta.match(/class="sw-ref">([^<]*)</)?.[1] ?? '',
+    time: meta.match(/<time[^>]*>([^<]+)</)[1],
+    checks: [...meta.matchAll(/data-status="(\w+)"([^>]*)>([^<]+)</g)].map(([, status, data, label]) => ({
+      status, label, hidden: /\bhidden\b/.test(data),
+      at: Number(data.match(/data-at="([\d.]+)"/)?.[1] ?? 0),
+      until: Number(data.match(/data-until="([\d.]+)"/)?.[1] ?? Infinity)
+    }))
+  }));
+}
+
 function transcript(chat) {
-  const plain = chat.split('class="composer"')[0].replaceAll('<br>', '\n')
-    .replace(/<svg\b[\s\S]*?<\/svg>|<\/?(?:span|code)\b[^>]*>/g, '');
+  const plain = chat.split('class="composer"')[0]
+    .replace(/<svg\b[\s\S]*?<\/svg>|<\/?(?:span|code|mark)\b[^>]*>/g, '');
   const rows = [...plain.matchAll(/<(p|div)\b([^>]*)>([^<]+)<\/\1>/g)].map(([, , attrs, text]) => ({
     text, at: Number(attrs.match(/data-at="([\d.]+)"/)?.[1] ?? 0)
   }));
-  const notices = rows.filter(row => row.text.includes(' · SuproWire'));
-  const calls = rows.filter(row => row.text.startsWith('suprowire_'));
   const time = text => {
     const row = rows.find(row => row.text === text);
     assert.ok(row, text);
     return row.at;
   };
-  return { notices, calls, time };
+  return { messages: bubbles(chat), time };
 }
 
 for (const [lang, path] of Object.entries(routes)) {
@@ -142,7 +159,8 @@ for (const [lang, path] of Object.entries(routes)) {
 
   test(path + ' uses only the local CRM names and addresses', () => {
     // The independent Omarchy screenshots and shop example use Alice and Bob in every language.
-    const html = page(lang).replace(/<section id="omarchy"[\s\S]*?<\/section>/, '');
+    const html = page(lang).replace(/<section id="omarchy"[\s\S]*?<\/section>/, '')
+      .replace(/src="\/assets\/(?:alice|bob)\.svg"/g, '');
     if (lang === 'cs') {
       assert.doesNotMatch(html, /(?:alice|bob)\/crm\//i);
       assert.doesNotMatch(html.split('id="faq"')[0] + setupPage(lang), /\b(?:Alice|Bob)/i);
@@ -274,16 +292,17 @@ for (const [lang, path] of Object.entries(routes)) {
     }
   });
 
-  test(`${path} shows ${backend}’s Codex and ${ios}’s Claude Code sessions on iPhone`, () => {
+  test(`${path} shows ${backend}’s Codex and ${ios}’s Claude Code desktop sessions`, () => {
     const { html, handoff, receipts, ui, section, header, linux, mac } = handoffDemo(lang);
     const speakers = html.split('class="speakers"')[1].split('class="computers"')[0];
     const [ask, answer] = speakers.split('class="bubble answer"');
-    for (const [bubble, badge, name, role, app] of [
-      [ask, backendBadge, backend, 'Backend', 'ChatGPT · Codex'],
-      [answer, iosBadge, ios, 'iOS', 'Claude Code'],
+    const [, apiPerson, iosPerson] = header.split('class="person"');
+    for (const [bubble, person, badge, name, role, app] of [
+      [ask, apiPerson, backendBadge, backend, 'Backend', 'Codex Desktop'],
+      [answer, iosPerson, iosBadge, ios, 'iOS', 'Claude Code'],
     ]) {
       assert.ok(bubble.includes(badge) && bubble.includes(`${name} <small>${role}</small>`) && bubble.includes(app));
-      assert.ok(header.includes(`<strong>${name} <span>${role}</span></strong>${app}`));
+      assert.ok(person.includes(`<strong>${name} <span>${role}</span></strong>`) && person.includes(app));
     }
     const { automaticAnswer } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
     assert.ok(automaticAnswer.includes(ios) && html.includes(automaticAnswer));
@@ -293,7 +312,9 @@ for (const [lang, path] of Object.entries(routes)) {
     for (const line of ui.exchanges[0]) assert.ok(html.includes(`<span>${line}</span>`));
     assert.doesNotMatch(html.split('id="faq"')[0], /\/orders|class="scenarios"|class="team-example"/);
     for (const label of ['play', 'resume', 'pause', 'replay', 'watchSteps']) assert.ok(ui[label]);
-    assert.match(handoff.example, /Simul.*iPhon[eu]/);
+    assert.match(header, /class="desktops"/);
+    assert.doesNotMatch(section, /iPhone|class="(?:phones|status-bar|notice)"|suprowire_(?:send|incoming|respond|reply)/i);
+    assert.match(handoff.example, /desktop/i);
     assert.ok(header.includes(handoff.example));
     const [request, work, decision] = handoff.heading;
     assert.ok(header.includes(`<span>${request}</span> <em>${work}</em> <span>${decision}</span>`));
@@ -303,53 +324,66 @@ for (const [lang, path] of Object.entries(routes)) {
     assert.ok(header.includes(handoff.intro));
     assert.ok(handoff.intro.includes(backend) && handoff.intro.includes(ios));
     assert.match(handoff.intro, /CRM/);
-    assert.match(handoff.intro, /iPhon[eu]/);
 
     const backendTitle = { en: 'Implement alerts', de: 'Hinweise einbauen', cs: 'Implementace upozornění' }[lang];
-    for (const [chat, label, title, device, placeholder] of [
-      [linux, `${backend} · ChatGPT · Codex`, backendTitle, 'crm-api · <a href="#omarchy">Omarchy Linux</a>', handoff.composerCodex],
-      [mac, `${ios} · Claude Code`, '@' + iosAddress, 'Mac mini · crm-ios', handoff.composerClaude],
+    for (const [chat, label, title, folder, model, placeholder] of [
+      [linux, `${backend} · Codex Desktop`, backendTitle, 'crm-api', 'Astra 6.3', handoff.composerCodex],
+      [mac, `${ios} · Claude Code`, '@' + iosAddress, 'crm-ios', 'Fable 5.2', handoff.composerClaude],
     ]) {
       assert.ok(chat.includes(`role="region" aria-label="${label}"`));
-      const heading = chat.split('<h3>')[1].split('</h3>')[0];
-      assert.ok(heading.includes(`<span class="topic">${title}<small>${device}</small></span>`));
+      assert.ok(chat.match(/<h3\b[^>]*>([\s\S]*?)<\/h3>/)[1].includes(title));
+      const sidebar = chat.split('class="sidebar"')[1].split('<h3>')[0];
+      assert.ok(sidebar.includes(title) && sidebar.includes(folder) && sidebar.includes(handoff.search));
       const composer = chat.split('class="composer" aria-hidden="true"')[1];
-      assert.ok(composer.includes(placeholder));
-      for (const icon of ['compose', 'mic', 'send']) assert.ok(composer.includes(`href="#${icon}"`));
+      assert.ok(composer.includes(placeholder) && composer.includes(model));
     }
+    assert.ok(linux.includes('href="#omarchy">Omarchy Linux') && mac.includes('Mac mini'));
     assert.ok(linux.includes(handoff.modelEffort));
-    assert.match(linux, /Astra 6\.3/);
-    assert.match(mac, /Fable 5\.2/);
-    assert.doesNotMatch(section, /sw-bubble|sw-receipt/);
-    // The rich receipts are still illustrated in the FAQ.
     assert.ok(html.includes(readFileSync('src/bin/suprowire/mcp/bubble.css', 'utf8')));
     assert.match(html, /id="receipts"/);
     assert.ok(html.includes(`<summary>${receipts.title}</summary>`));
     for (const label of Object.values(receipts)) assert.ok(html.includes(`>${label}<`), label);
   });
 
-  test(path + ' formats each incoming preview with the receiver’s own sequence of short codes', () => {
-    const { handoff, linux, mac } = handoffDemo(lang);
-    for (const key of ['askIos', 'sent']) assert.ok(handoff[key].includes(iosAddress), key);
-    const recipient = lang === 'cs' ? 'Jardovi' : backend;
-    for (const key of ['reported', 'reportedWait']) assert.ok(handoff[key].includes(recipient), key);
-    assert.ok(handoff.releaseRequest.includes(ios) && handoff.releasePrompt.includes(handoff.releaseRequest));
-    assert.ok(handoff.awaiting.includes(ios));
-    assert.ok(handoff.request.length <= 76 && handoff.ready.length <= 74);
-    // Match format_notice in src/bin/suprowire/pairing/notice.rs, including its separators.
-    for (const [chat, sender, separator, bodies] of [
-      [mac, apiAddress, '  ', [handoff.request, handoff.releaseRequest]],
-      [linux, iosAddress, '\n', [handoff.ready, handoff.pending]],
-    ]) {
-      const { notices } = transcript(chat);
-      assert.equal(notices.length, 2);
-      const codes = notices.map(({ text }, i) => {
-        assert.match(text, /#[0-9a-f]{6}$/);
-        const code = text.slice(-6);
-        assert.equal(text, `${sender} · SuproWire${separator}„${bodies[i]}“  #${code}`);
-        return parseInt(code, 16);
+  test(path + ' pairs four desktop messages and shows delivery checks only to the sender', () => {
+    const { handoff, receipts, linux, mac } = handoffDemo(lang);
+    assert.ok(handoff.askIos.includes(iosAddress));
+    for (const key of ['releasePrompt', 'releaseRequest', 'pending']) assert.ok(handoff[key].includes(ios), key);
+    const codex = bubbles(linux);
+    const claude = bubbles(mac);
+    const texts = [handoff.request, handoff.ready, handoff.releaseRequest, handoff.pending];
+    for (const messages of [codex, claude]) {
+      assert.deepEqual(messages.map(row => row.text), texts);
+      // Short references are local to the receiving chat.
+      const codes = messages.filter(row => !row.outgoing).map(({ ref }) => {
+        assert.match(ref, /^SuproWire · #[0-9a-f]{6}$/);
+        return parseInt(ref.slice(-6), 16);
       });
       assert.equal(codes[1], codes[0] + 1);
+    }
+    for (let i = 0; i < texts.length; i++) {
+      const [from, to, sender, receiver] = i % 2 === 0
+        ? [apiAddress, iosAddress, codex[i], claude[i]]
+        : [iosAddress, apiAddress, claude[i], codex[i]];
+      assert.ok(sender.outgoing && !receiver.outgoing);
+      assert.equal(sender.author, receipts.you);
+      assert.equal(receiver.author, from === apiAddress ? 'Api' : 'Ios');
+      assert.deepEqual(sender.addresses, [from, '→ ' + to]);
+      assert.deepEqual(receiver.addresses, [from]);
+      assert.match(sender.time, /^\d{2}:\d{2}$/);
+      assert.equal(sender.time, receiver.time);
+      assert.equal(sender.ref, '');
+      assert.deepEqual(receiver.checks, []);
+      const [sent, delivered, read] = sender.checks;
+      assert.deepEqual(sender.checks.map(check => check.status), ['sent', 'delivered', 'read']);
+      assert.deepEqual(sender.checks.map(check => check.label), [receipts.sent, receipts.delivered, receipts.read]);
+      assert.deepEqual(sender.checks.map(check => check.hidden), [true, true, false]);
+      assert.ok(sent.at <= sender.at && sender.at < receiver.at);
+      assert.equal(sent.until, receiver.at);
+      assert.equal(delivered.at, receiver.at);
+      assert.ok(delivered.at < read.at);
+      assert.equal(delivered.until, read.at);
+      assert.equal(read.until, Infinity);
     }
     assert.ok(!linux.includes(handoff.rules) && !linux.includes(handoff.approval));
     assert.ok(!mac.includes(handoff.prompt) && !mac.includes(handoff.releasePrompt));
@@ -362,10 +396,10 @@ for (const [lang, path] of Object.entries(routes)) {
     assert.match(section, /class="chapters" role="group" aria-labelledby="workflow-title"/);
     assert.doesNotMatch(section, /class="simulator"|class="narration" aria-live/);
     assert.match(section, /class="announcement" aria-live="polite" aria-atomic="true"><\/span>/);
-    for (const key of ['prompt', 'edited', 'prepared', 'askIos', 'sent', 'summary', 'releasePrompt', 'awaiting']) {
+    for (const key of ['prompt', 'edited', 'prepared', 'askIos', 'releasePrompt']) {
       assert.ok(linux.includes(handoff[key]), key);
     }
-    for (const key of ['rules', 'understood', 'parse', 'running', 'passed', 'reported', 'reportedWait', 'approval']) {
+    for (const key of ['rules', 'approvalRule', 'understood', 'parse', 'running', 'passed', 'approval']) {
       assert.ok(mac.includes(handoff[key]), key);
     }
     assert.match(linux, /taskEvents\.ts[\s\S]*task\.assigned[\s\S]*task\.overdue/);
@@ -512,17 +546,8 @@ test('Bob sends the release request only after the results and Alice retains the
 
   const codex = transcript(linux);
   const claude = transcript(mac);
-  assert.deepEqual(codex.calls.map(row => row.text), [
-    'suprowire_send', 'suprowire_incoming', 'suprowire_respond ack_only',
-    'suprowire_reply', 'suprowire_incoming', 'suprowire_respond ack_only'
-  ]);
-  assert.deepEqual(claude.calls.map(row => row.text), [
-    'suprowire_incoming', 'suprowire_respond', 'suprowire_incoming', 'suprowire_respond'
-  ]);
-  const [send, resultsRead, resultsAck, ask, pendingRead, pendingAck] = codex.calls.map(row => row.at);
-  const [requestRead, respond, releaseRead, wait] = claude.calls.map(row => row.at);
-  const [result, pending] = codex.notices.map(row => row.at);
-  const [request, decision] = claude.notices.map(row => row.at);
+  const [send, result, ask, pending] = codex.messages.map(row => row.at);
+  const [request, respond, decision, wait] = claude.messages.map(row => row.at);
 
   // A draft disappears from the composer at the same moment it enters the transcript.
   const drafts = [...linux.matchAll(/<span class="draft" data-at="([\d.]+)" data-until="([\d.]+)" hidden>([^<]+)<\/span>/g)];
@@ -533,24 +558,24 @@ test('Bob sends the release request only after the results and Alice retains the
     assert.equal(active(Number(start)), 'linux');
   }
   assert.ok(codex.time(handoff.prepared) < Number(drafts[0][1]));
-  assert.ok(codex.time(handoff.askIos) < send && send <= codex.time(handoff.sent));
+  assert.ok(codex.time(handoff.askIos) < send);
   assert.equal(Number(drafts[1][1]), Number(steps.at(-1)[1]));
 
-  // The animation delivers each send to the other chat before it fetches the message.
+  // The lock travels only while the matching message is in transit.
   const packets = [...section.matchAll(/class="packet( back)?"[^>]*data-at="([\d.]+)" data-until="([\d.]+)"/g)];
   const deliveries = [
-    ['linux', send, request, requestRead],
-    ['mac', respond, result, resultsRead],
-    ['linux', ask, decision, releaseRead],
-    ['mac', wait, pending, pendingRead]
+    ['linux', send, request],
+    ['mac', respond, result],
+    ['linux', ask, decision],
+    ['mac', wait, pending]
   ];
   assert.equal(packets.length, deliveries.length);
-  for (const [i, [sender, start, arrival, fetched]] of deliveries.entries()) {
+  for (const [i, [sender, start, arrival]] of deliveries.entries()) {
     const [, back, from, until] = packets[i];
     assert.equal(back ? 'mac' : 'linux', sender);
     assert.equal(Number(from), start);
     assert.equal(Number(until), arrival);
-    assert.ok(start < arrival && arrival < fetched);
+    assert.ok(start < arrival);
     assert.equal(active(start), sender);
   }
 
@@ -560,7 +585,7 @@ test('Bob sends the release request only after the results and Alice retains the
   assert.equal(active(decision), 'mac');
 
   // Alice’s earlier instructions are visible before Bob’s first request.
-  assert.equal(claude.time(handoff.rules), 0);
+  assert.equal(claude.time(handoff.rules + ' ' + handoff.approvalRule), 0);
   assert.equal(claude.time(handoff.understood), 0);
   assert.ok(mac.indexOf(handoff.rules) < mac.indexOf(handoff.understood));
   assert.ok(mac.indexOf(handoff.understood) < mac.indexOf(handoff.request));
@@ -571,17 +596,18 @@ test('Bob sends the release request only after the results and Alice retains the
   const run = claude.time('xcodebuild test');
   const first = Number(mac.match(/class="test-run" data-at="([\d.]+)"/)[1]);
   const second = claude.time(handoff.overdue + ' → #37 · ' + handoff.lateTask);
-  assert.ok(requestRead < parse && parse <= edit && edit < run);
+  assert.ok(request < parse && parse <= edit && edit < run);
   assert.ok(run < first && first < second && second <= claude.time(handoff.passed));
   assert.ok(claude.time(handoff.passed) <= tests && tests < respond);
-  assert.ok(respond <= claude.time(handoff.reported) && claude.time(handoff.reported) <= result);
-  assert.ok(resultsRead < resultsAck && resultsAck < codex.time(handoff.summary));
-  assert.ok(codex.time(handoff.summary) <= reply);
+  // A reply acknowledges the original request. Bob acknowledges both
+  // responses without sending extra messages into the conversation.
+  const readAt = message => message.checks.find(check => check.status === 'read').at;
+  assert.equal(readAt(codex.messages[0]), respond);
+  assert.ok(result < readAt(claude.messages[1]) && readAt(claude.messages[1]) <= reply);
   assert.ok(reply < Number(drafts[1][1]) && codex.time(handoff.releasePrompt) < ask);
-  assert.ok(releaseRead < wait && wait <= claude.time(handoff.reportedWait));
-  assert.ok(claude.time(handoff.reportedWait) <= pending);
-  assert.ok(pendingRead < pendingAck && pendingAck < codex.time(handoff.awaiting));
-  assert.ok(codex.time(handoff.awaiting) <= release);
+  assert.ok(decision < wait);
+  assert.equal(readAt(codex.messages[2]), wait);
+  assert.ok(pending < readAt(claude.messages[3]) && readAt(claude.messages[3]) <= release);
   const approval = claude.time(handoff.approval);
   assert.ok(pending <= approval && approval <= release);
   assert.equal(active(approval), 'mac');
