@@ -132,22 +132,7 @@ export class Mailbox extends DurableObject {
         }
         const result = tx(() => this.checkResult(JSON.parse(request(this.query, key, route, body)), route));
         if (route === "disable_member") this.closeRevoked();
-        if (route === "agents") {
-          // The authenticated directory contains only this owner's agents.
-          for (const agent of result.data.agents) {
-            if (!agent.active) continue;
-            const tag = result.data.namespace + "/" + agent.agent;
-            const connected = this.ctx.getWebSockets(tag).find(ws => {
-              if (ws.readyState !== WebSocket.OPEN) return false;
-              try { return subscriber(this.query, ws.deserializeAttachment()) === tag; }
-              catch { return false; }
-            });
-            if (!connected) continue;
-            agent.state = "online";
-            if (this.managed && this.ctx.getTags(connected).includes(receiverTag))
-              agent.receiver_version = receiverVersion;
-          }
-        }
+        this.addPresence(result.data);
         this.hints(result);
         return Response.json(result.data, { headers });
       } finally {
@@ -168,6 +153,30 @@ export class Mailbox extends DurableObject {
 
   // Both transports must apply the same policy before the transaction commits.
   checkResult(result) { return result; }
+
+  // Only look up addresses returned by the authenticated Rust directories.
+  // A stale event socket can still have the right tag after a key rotation.
+  addPresence({ namespace, agents, contacts }) {
+    const receiver = address => {
+      const tag = namespace + "/" + address;
+      return this.ctx.getWebSockets(tag).find(ws => {
+        if (ws.readyState !== WebSocket.OPEN) return false;
+        try { return subscriber(this.query, ws.deserializeAttachment()) === tag; }
+        catch { return false; }
+      });
+    };
+    for (const contact of contacts ?? []) {
+      contact.state = receiver(contact.agent) ? "online" : "offline";
+    }
+    for (const agent of agents ?? []) {
+      if (!agent.active) continue;
+      const connected = receiver(agent.agent);
+      if (!connected) continue;
+      agent.state = "online";
+      if (this.managed && this.ctx.getTags(connected).includes(receiverTag))
+        agent.receiver_version = receiverVersion;
+    }
+  }
 
   closeRevoked() {
     // Hibernating event sockets and RPC sockets have different attachments.
@@ -253,6 +262,7 @@ export class Mailbox extends DurableObject {
     try {
       const result = this.ctx.storage.transactionSync(() =>
         this.checkResult(JSON.parse(rpc(this.query, key, bytes)), "rpc"));
+      this.addPresence(result.data);
       this.hints(result);
       ws.send(JSON.stringify({ data: result.data }));
     } catch (error) {

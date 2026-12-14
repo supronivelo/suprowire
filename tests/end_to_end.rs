@@ -206,8 +206,7 @@ impl Lab {
     }
 }
 
-#[tokio::test]
-async fn two_people_four_agents_and_credentials_on_disk() {
+async fn team_with_private_and_shared_contacts() -> Lab {
     let lab = Lab::new().await;
     let invite = lab.cli("owner", &["namespace", "invite", "bob"], b"").await;
     lab.cli(
@@ -224,10 +223,62 @@ async fn two_people_four_agents_and_credentials_on_disk() {
     .await;
     lab.cli("bob", &["register", "private", "--out", "other"], b"")
         .await;
+    lab
+}
+
+#[tokio::test]
+async fn presence_tracks_visible_receivers_on_http_and_rpc() {
+    let lab = team_with_private_and_shared_contacts().await;
+    let key = lab.key("code");
+    let http = || async { lab.post("suprowire_identity", &key, "{}", &[], 200).await };
+    let rpc = || async { lab.cli("code", &["contacts"], b"").await };
+    let mut receivers = Vec::new();
+    for profile in ["qa", "other"] {
+        let mut req = lab.ws(profile);
+        req.headers_mut()
+            .insert("suprowire-client", "claude".parse().unwrap());
+        let (mut socket, _) = connect_async(req).await.unwrap();
+        let ready = timeout(WAIT, socket.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        assert_eq!(ready.to_text().unwrap(), r#"{"type":"ready"}"#);
+        receivers.push(socket);
+    }
+    // The other owner's private receiver and client details stay hidden.
+    let online = json!([
+        {"agent":"alice/team/review","state":"offline"},
+        {"agent":"bob/team/qa","state":"online"}
+    ]);
+    assert_eq!(http().await["contacts"], online);
+    assert_eq!(rpc().await["contacts"], online);
+    lab.cli("bob", &["namespace", "visibility", "qa", "private"], b"")
+        .await;
+    let own = json!([{"agent":"alice/team/review","state":"offline"}]);
+    assert_eq!(http().await["contacts"], own);
+    assert_eq!(rpc().await["contacts"], own);
+    lab.cli("bob", &["namespace", "visibility", "qa", "namespace"], b"")
+        .await;
+    assert_eq!(rpc().await["contacts"], online);
+    receivers[0].close(None).await.unwrap();
+    timeout(WAIT, async {
+        while http().await["contacts"][1]["state"] != "offline" {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(rpc().await["contacts"][1]["state"], "offline");
+}
+
+#[tokio::test]
+async fn two_people_four_agents_and_credentials_on_disk() {
+    let lab = team_with_private_and_shared_contacts().await;
     let contacts = lab.cli("code", &["contacts"], b"").await;
     assert_eq!(
         contacts["contacts"],
-        json!([{"agent":"alice/team/review"},{"agent":"bob/team/qa"}])
+        json!([{"agent":"alice/team/review","state":"offline"},{"agent":"bob/team/qa","state":"offline"}])
     );
     let result = execute(
         &mut lab.cmd("code", &["send", "bob/team/qa", "--subject", "Otázka"]),
@@ -3837,7 +3888,7 @@ async fn empty_server_claim_roles_invitation_and_multiple_namespaces() {
     assert_eq!(joined["visibility"], "namespace");
     assert_eq!(
         value(&mut alice(&["contacts"])).await["contacts"],
-        json!([{"agent":"bob/shop/review"}])
+        json!([{"agent":"bob/shop/review","state":"offline"}])
     );
     let sent = value(&mut alice(&["send", "review", "--body", "Ready?"])).await;
     assert_eq!(

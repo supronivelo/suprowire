@@ -97,6 +97,10 @@ For a private address, add “Keep it private” when connecting or use
 You can [change it at any time](docs/start.md#manage-people-and-namespaces).
 If your client’s help lists only `--team`, use that flag to share a new address.
 
+Shared contacts can see whether each other's receivers are online in
+`suprowire contacts` and the [Omarchy panel](https://github.com/supronivelo/omarchy-suprowire).
+Messages sent while a receiver is offline wait for it to reconnect.
+
 Once both addresses are online, Alice can follow up in Codex with
 **“Check with Bob’s API agent whether the new route is live.”**
 SuproWire resolves “Bob’s API agent” to `bob/shop/api`.

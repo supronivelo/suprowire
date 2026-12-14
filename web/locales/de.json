@@ -16,13 +16,13 @@
   "omarchy": {
     "title": "für Omarchy",
     "link": "Omarchy-Plugin",
-    "status": "In der oberen Leiste siehst du, wie viele Agenten verbunden sind. Ein Klick auf SuproWire zeigt dir die vollständigen Adressen und den Status deiner Agenten in Codex und Claude Code.",
+    "status": "Die obere Leiste zeigt, wie viele deiner Agenten online sind. Klicke auf SuproWire, um die vollständigen Adressen und den Verbindungsstatus deiner Agenten und Teamkontakte nach Namensraum zu sehen.",
     "send": "Wähle einen Empfänger aus. SuproWire schlägt dir einen Absender aus demselben Namensraum vor. Mit Send to Agent verschickst du Nachrichten, markierten Text oder Bildschirmausschnitte.",
     "install": "Installationsanleitung",
     "requires": "Du brauchst die SuproWire CLI und mindestens einen gekoppelten Chat.",
     "preview": "Screenshots des Omarchy-Plugins",
     "agents": "Agenten",
-    "agentsAlt": "Obere Leiste von Omarchy und Agentenliste mit den Gruppen CRM, Studio und Lab. Sieben von acht Agenten sind verbunden.",
+    "agentsAlt": "In der Omarchy-Leiste sind sieben von acht eigenen Agenten online. Mit dem Teamkontakt alice/crm/ios zeigt die Liste acht von neun Agenten online.",
     "sendAlt": "In Send to Agent bittet bob/crm/api den Agenten alice/crm/ios, zwei Benachrichtigungen auf iOS zu prüfen.",
     "caption": "Beispieldaten. Zum Vergrößern auf das Bild klicken."
   },

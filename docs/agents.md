@@ -273,8 +273,15 @@ The address identifies the destination. A move requires an explicit request.
 `suprowire status` includes this computer's paired chats and the addresses
 of locally configured owner accounts. It shows the local project name and
 links to local Codex threads when available. Use `status --diagnostic` only
-when local IDs are needed. A computer paired with just a device link has
-access to that address alone.
+when local IDs are needed. A computer paired with just a device link can
+manage only the paired address.
+
+`suprowire contacts` shows which addresses that sender can reach, including
+their current `online` or `offline` state on servers that provide it. Two
+teammates can see each other's connection state when both addresses are shared.
+The Omarchy panel counts each visible address once and shows **Online** in
+green for connected receivers. Hover over your local agent for chat readiness.
+An older server can leave a contact's connection state unknown.
 
 | State | What it tells you |
 | --- | --- |

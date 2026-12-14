@@ -178,8 +178,20 @@ For a new message with attachments the paired MCP adapter accepts the same
 and `suprowire_send`. The client uses these fields locally to select the
 uploading account. The upload API does not receive either routing field.
 
-`suprowire_identity` returns the namespace, `namespace_id`, `agent_id`, your address, visibility and a `contacts` array
-of objects with an `agent` address. For `to` supply an exact slash address,
+`suprowire_identity` returns the namespace, `namespace_id`, `agent_id`, your address,
+visibility and a `contacts` array. Each contact contains an `agent` address and
+a `state` snapshot. Both HTTP and WebSocket RPC report `online` for a connected
+event receiver and `offline` otherwise, including addresses that have never
+connected. An RPC socket alone does not count. Older servers can omit `state`.
+Treat missing or unrecognized values as unknown.
+
+The same visibility rules apply to the address and its state. Only active
+contacts in the caller's namespace are listed. For different owners, both
+addresses must be shared. Contacts receive no client details, local chat
+identifiers, readiness checks or last-seen timestamps. An offline address
+can still receive queued messages.
+
+For `to` supply an exact slash address,
 a unique contact name like `review`, or `bob:review` for a specific owner.
 Both shorthand forms are limited to visible contacts in the authenticated
 sender's namespace. The send transaction returns `404 invalid_recipient` for
