@@ -99,6 +99,7 @@
     "ready": "Both tests passed. Each alert opens the right task.",
     "releasePrompt": "Ask Alice to ship the update.",
     "releaseRequest": "Alice, can you ship the update?",
+    "heroPending": "Release pending approval.",
     "pending": "Waiting for Alice’s approval.",
     "approval": "Should I release the new iOS version?",
     "composerCodex": "Ask for follow-up changes",

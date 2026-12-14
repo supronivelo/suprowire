@@ -294,17 +294,19 @@ for (const [lang, path] of Object.entries(routes)) {
   test(path + ' introduces the two iOS alerts and leaves the release with ' + ios, () => {
     const { html, handoff, linux } = handoffDemo(lang);
     const speakers = html.split('class="speakers"')[1].split('class="computers"')[0];
-    const [, ready, release, pending] = bubbles(linux).map(row => row.text);
+    const [, ready, release] = bubbles(linux).map(row => row.text);
     const request = {
       cs: /iOS.*nový úkol.*prošlý termín/,
       en: /iOS.*new and overdue tasks/,
       de: /iOS.*neue und überfällige Aufgaben/,
     }[lang];
     assert.match(handoff.heroRequest, request);
+    assert.match(handoff.heroPending, { cs: /čeká na schválení/, en: /pending approval/, de: /Freigabe steht noch aus/ }[lang]);
+    assert.ok(!handoff.heroPending.includes(ios), 'The reply under the developer’s portrait should not name them as a third party');
     assert.doesNotMatch(speakers, /#42|#37|feat\/alerts/);
     for (const [step, question, reply, status] of [
       ['task-message', handoff.heroRequest, ready, 'check'],
-      ['release-message', release, pending, 'clock'],
+      ['release-message', release, handoff.heroPending, 'clock'],
     ]) {
       const messages = speakers.split(`class="${step}">`).slice(1).map(row => row.split('</span>')[0]);
       assert.equal(messages.length, 2);

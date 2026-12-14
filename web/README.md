@@ -166,10 +166,12 @@ to ship. Layouts and timing can vary with the client and its settings.
 
 ## Preview checks
 
-- Watch the two opening exchanges in each language. The request names both
-  iOS alerts. The test result, release request and pending approval come
-  from the desktop demo. Check that the green tick for passing tests becomes
-  a clock while the release awaits approval. On the first release request
+- Watch a full loop in each language. The two exchanges play twice, making
+  four rounds in all. The opening request names both iOS alerts. The test
+  result and release request match the desktop demo. The reply under the
+  iOS developer’s portrait shows that approval is pending without repeating
+  their name. Check that the green tick for passing tests becomes a clock
+  while the release awaits approval. On the first release request
   Claude Code sleeps, the envelope waits on the server, then delivery
   resumes when Claude Code comes online. Check that the lights follow both
   cables into their sockets. Pause and resume, then scroll away and back.

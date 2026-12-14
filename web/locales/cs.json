@@ -99,6 +99,7 @@
     "ready": "Oba testy prošly. Upozornění otevírají správné úkoly.",
     "releasePrompt": "Požádej Choseho o vydání.",
     "releaseRequest": "Chose, vydáš novou verzi?",
+    "heroPending": "Vydání čeká na schválení.",
     "pending": "Čekáme na schválení od Choseho.",
     "approval": "Mám vydat novou verzi pro iOS?",
     "composerCodex": "Požádej o další úpravy",

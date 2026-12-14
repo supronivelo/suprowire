@@ -99,6 +99,7 @@
     "ready": "Beide Tests bestanden. Jeder Hinweis öffnet die richtige Aufgabe.",
     "releasePrompt": "Bitte Alice um die Freigabe.",
     "releaseRequest": "Alice, kannst du das Update veröffentlichen?",
+    "heroPending": "Die Freigabe steht noch aus.",
     "pending": "Wir warten auf die Freigabe von Alice.",
     "approval": "Soll ich die neue iOS-Version veröffentlichen?",
     "composerCodex": "Weitere Änderungen anfragen",
