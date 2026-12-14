@@ -50,7 +50,8 @@ and may include a local `presentation.reference`.
 
 Codex can display only the last tool result in a turn. In paired Codex chats
 with the view and previews enabled, a fresh `suprowire_respond` result also
-carries the verified original. With `ack_only: true`, `message` contains the
+carries the verified original in `structuredContent`. The text block keeps the
+receipt without repeating the original. With `ack_only: true`, `message` contains the
 original and the direction is `incoming`. With a text reply,
 `presentation.incoming` holds the original with its optional `reference`
 above the outgoing message. Both forms include the message and thread IDs,

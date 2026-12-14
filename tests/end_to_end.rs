@@ -1913,6 +1913,7 @@ async fn codex_queue_wake_preserves_incoming_and_reply_views_for_desktop() {
     assert_eq!(data["presentation"]["direction"], "outgoing");
     assert_eq!(data["message"]["body"], "Awake");
     assert!(data["presentation"].get("incoming").is_none());
+    assert!(!sent.to_string().contains("Wake up"));
     let resource = mcp
         .call("resources/read", json!({"_meta":meta,"uri":uri}))
         .await;
@@ -1923,6 +1924,18 @@ async fn codex_queue_wake_preserves_incoming_and_reply_views_for_desktop() {
         .await;
     assert_eq!(scoped_read["result"]["contents"][0]["uri"], *uri);
     value(&mut chat(&["previews", "on"])).await;
+    let code = notice_code(root, next["id"].as_str().unwrap());
+    let reply = json!({"_meta":scoped,"name":"suprowire_respond",
+        "arguments":{"message_id":code,"body":"Got it"}});
+    let sent = mcp.call("tools/call", reply).await;
+    let question = &sent["result"]["structuredContent"]["presentation"]["incoming"];
+    assert_eq!(question["reference"], code);
+    assert_eq!(question["body"], "Keep preview");
+    assert!(
+        !sent["result"]["content"]
+            .to_string()
+            .contains("Keep preview")
+    );
     let next = lab.send("After resource read").await;
     assert!(
         delivered(root, &id, next["id"].as_str().unwrap())
@@ -1964,6 +1977,12 @@ async fn codex_queue_wake_preserves_incoming_and_reply_views_for_desktop() {
     }
     assert_eq!(data["message"]["attachment_count"], 0);
     assert!(data["message"].get("subject").is_none());
+    let text: Value =
+        serde_json::from_str(result["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        text,
+        json!({"message_id":mid,"replied":false,"read_at":data["read_at"]})
+    );
     let duplicate = mcp.call("tools/call", ack).await;
     assert_eq!(
         duplicate["result"]["structuredContent"],
@@ -2179,11 +2198,12 @@ async fn work_chat_widget_tracks_the_sent_answer_separately_from_the_incoming_ac
     assert_eq!(question["body"], "Which branch?");
     assert!(question.get("return_id").is_none());
     assert!(question["reference"].is_null());
-    assert_eq!(
-        serde_json::from_str::<Value>(result["result"]["content"][0]["text"].as_str().unwrap())
-            .unwrap(),
-        *data
-    );
+    let text: Value =
+        serde_json::from_str(result["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(text["message"], data["message"]);
+    assert_eq!(text["message_id"], mid);
+    assert_eq!(text["presentation"], json!({"direction":"outgoing"}));
+    assert!(!text.to_string().contains("Which branch?"));
     let sent = &data["message"];
     assert_eq!(sent["body"], "Main");
     assert!(sent["read_at"].is_null());

@@ -317,20 +317,23 @@ impl Call {
             if widget::outgoing(&self.name) && result["message"].is_object() {
                 result["presentation"] = json!({"direction":"outgoing"});
             }
-            if let Source::Paired(host) = source
-                && (self.name == "suprowire_incoming"
-                    || (host == Host::Codex && original.is_some()))
+            if self.name == "suprowire_incoming"
+                && result["message"].is_object()
+                && let Source::Paired(host) = source
                 && pairing::notice::show_preview(host, self.thread.as_deref()).unwrap_or(false)
             {
-                if let Some(message) = original {
-                    widget::include_original(&mut result, &message, reference.as_deref());
-                } else if result["message"].is_object() {
-                    result["presentation"] = json!({"direction":"incoming","reference":reference});
-                }
+                result["presentation"] = json!({"direction":"incoming","reference":reference});
             }
         }
-        // Text-only consumers also need the outgoing reply ID for correlation.
+        // Keep the receipt and reply ID in the text block. Only the view
+        // needs another copy of mail the model already read via incoming.
         content.push(json!({"type":"text","text":result.to_string()}));
+        if let Some(message) = original
+            && matches!(source, Source::Paired(Host::Codex))
+            && pairing::notice::show_preview(Host::Codex, self.thread.as_deref()).unwrap_or(false)
+        {
+            widget::include_original(&mut result, &message, reference.as_deref());
+        }
         Ok(Value::Object(
             [
                 ("content".into(), Value::Array(content)),

@@ -55,7 +55,8 @@ enthalten `incoming` und gegebenenfalls den lokalen Code `presentation.reference
 
 Codex zeigt manchmal nur das letzte Werkzeugergebnis an. In gekoppelten
 Codex-Chats mit Sprechblasen und aktiver Vorschau liefert `suprowire_respond`
-bei der ersten Bestätigung auch die geprüfte Originalnachricht. Bei
+bei der ersten Bestätigung die geprüfte Originalnachricht in `structuredContent`.
+Der Textblock enthält die Bestätigung ohne Kopie der Originalnachricht. Bei
 `ack_only: true` steht sie in `message` mit der Richtung `incoming`. Bei einer
 Textantwort steht sie mit dem optionalen Code `reference` in
 `presentation.incoming` und erscheint über der Antwort. Beide Varianten

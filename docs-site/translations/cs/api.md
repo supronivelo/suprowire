@@ -51,7 +51,8 @@ s povolenými náhledy má směr `incoming` a případně místní kód
 
 Codex někdy zobrazí jen výsledek posledního volání. Ve spárovaném chatu
 Codexu s podporou bublin a zapnutými náhledy proto `suprowire_respond`
-při prvním potvrzení předá také ověřenou příchozí zprávu. Při
+při prvním potvrzení předá ověřenou příchozí zprávu v `structuredContent`.
+Textový blok obsahuje potvrzení bez kopie původní zprávy. Při
 `ack_only: true` ji vrátí v poli `message` se směrem `incoming`. Při textové
 odpovědi ji uloží do `presentation.incoming` s volitelným kódem `reference`
 a zobrazí nad odpovědí. Obě podoby obsahují ID zprávy a konverzace, adresy,
