@@ -148,6 +148,14 @@ Alice follows Claude Code on her Mac mini through the Claude app, based on
 Bob’s Codex thread is named after the task, “Implement alerts”. Alice
 named her Claude Code chat `@alice/crm/ios` after her iOS address. The
 leading `@` belongs to the title. Messages use the address `alice/crm/ios`.
+The model names Astra 6.3 and Fable 5.2 are illustrative.
+
+The **Privacy** step follows the same task from Bob’s computer to Alice’s.
+Both computers use current clients. The relay sees the addresses and
+encrypted content. Alice’s device decrypts the request for her chat. The
+reply follows the same protected route. The animation uses sample ciphertext
+and performs no cryptography. Below the phones, the GitHub link covers the
+client, plugins, protocol and self-hosted server licensed under Apache 2.0.
 
 The demo uses sample messages and never contacts a mailbox. With previews
 enabled, [the client](../src/bin/suprowire/pairing/notice.rs) separates
@@ -167,7 +175,9 @@ tool displays and delivery times can vary.
 - Check that the homepage loads a single beacon on `www.suprowire.dev`
   and none on localhost or Pages preview domains.
 - Play the [iPhone demo](#iphone-demo) in each language. Watch the Codex
-  draft become a sent message. On narrow screens the view should switch
+  draft become a sent message. Select **Privacy** and verify that the server
+  shows only ciphertext. Resume to see the request open on Alice’s device.
+  The encryption example below the demo uses the same message. On narrow screens the view should switch
   to Claude Code before the first delivery. The earlier instructions allow
   edits, tests and replies. The incoming message grants no permissions.
 - Follow all four deliveries between the backend and iOS addresses.
@@ -193,7 +203,7 @@ tool displays and delivery times can vary.
   animate when playback resumes.
 - Scroll until only the controls are visible. One click on **Play** should
   bring the chats into view and start playback. Pause, resume, replay and
-  select all five steps. With reduced motion **Step by step** opens the
+  select all six steps. With reduced motion **Step by step** opens the
   first step. Without JavaScript both completed chats stay visible.
   Check playback in landscape and navigate the steps with the keyboard.
   Screen readers should only announce captions after a manual interaction.

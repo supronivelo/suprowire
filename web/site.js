@@ -97,6 +97,23 @@ function handoffState(time, end, paused, canPlay) {
   return { running: false, action: time ? 'resume' : 'play' };
 }
 
+// Seal the request before it reaches the relay and open it only at the
+// recipient. Drive the wipe and the labels from the same clock, including
+// when jumping to a chapter or pausing partway through the animation.
+function showTransfer(card) {
+  const { at, until } = card.dataset;
+  const server = card.querySelector('.relay-name').dataset;
+  const ramp = value => Math.max(0, Math.min(1, value));
+  return time => {
+    if (time < at || time >= until) return;
+    const sealed = ramp(Math.min(time - server.at + 1.4, server.until - time + 1.1));
+    const visible = ramp(Math.min(time - at, until - time) * 3);
+    card.style.setProperty('--sealed', sealed);
+    card.style.setProperty('--visible', visible);
+    card.style.setProperty('--shift', ramp(time - server.until + .4) - ramp(server.at - time + .4));
+  };
+}
+
 // Keep each reader's place across new messages and viewport resizes. An
 // explicit chapter selection or replay always shows the latest message.
 function followConversation(chat) {
@@ -147,6 +164,7 @@ function finishChatEntries(workspace) {
 function animateHandoff() {
   const stage = document.querySelector('#handoff');
   const workspace = stage.querySelector('.workspace');
+  const transfer = showTransfer(workspace.querySelector('.transfer'));
   const conversations = [...workspace.querySelectorAll('.conversation')].map(followConversation);
   const controls = stage.querySelector('.chapters');
   const toggle = stage.querySelector('#run-handoff');
@@ -163,6 +181,7 @@ function animateHandoff() {
   }));
   const drafts = cues.filter(cue => cue.element.classList.contains('draft'))
     .map(cue => ({ ...cue, text: cue.element.textContent }));
+  const packets = cues.filter(cue => cue.element.classList.contains('packet'));
   let time = reduced.matches ? end : 0;
   let visible = false;
   let paused = false;
@@ -180,6 +199,10 @@ function animateHandoff() {
       active.setAttribute('aria-current', 'step');
     }
     active.style.setProperty('--progress', (time - start) / (stop - start) * 100 + '%');
+    transfer(time);
+    for (const { element, start, stop } of packets) {
+      if (time >= start && time < stop) element.style.animationDelay = (start - time) / (stop - start) + 's';
+    }
 
     // Keep the typing effect on the playback clock so a pause freezes it.
     for (const draft of drafts) {

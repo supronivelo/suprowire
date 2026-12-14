@@ -108,13 +108,20 @@
     "modelEffort": "Vysoká",
     "captions": [
       "Jarda potřebuje nová upozornění i na iOS. Chose o tom ještě neví.",
+      "SuproWire zašifruje zadání už u Jardy.",
+      "Server zprávu doručí, ale nepřečte.",
       "Chose vidí v chatu zadání od Jardy. Claude Code pracuje podle pokynů, které mu Chose dal už dřív.",
       "Claude ověří, že každé upozornění otevře správný úkol.",
-      "Claude odpovídá Jardovi.",
+      "I odpověď je zašifrovaná.",
       "Jarda v Codexu vidí, že oba testy prošly.",
       "Jarda žádá o vydání nové verze pro iOS.",
       "Chose si na iPhonu může projít změny, testy i odpovědi. O vydání rozhodne sám."
-    ]
+    ],
+    "privacy": "Šifrování",
+    "server": "Server SuproWire",
+    "source": "Kód je otevřený. Včetně serveru.",
+    "scope": "Klient, pluginy, protokol i server",
+    "github": "Zobrazit na GitHubu"
   },
   "replies": {
     "title": "Jedna adresa,",

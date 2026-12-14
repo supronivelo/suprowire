@@ -173,7 +173,7 @@ for (const [lang, path] of Object.entries(routes)) {
 
   test(path + ' links to the encryption example from the introduction and pricing without scripts', () => {
     const html = page(lang);
-    const { encryption, ui, accessAnswer } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
+    const { encryption, handoff, accessAnswer } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
     const hero = html.split('class="intro"')[1].split('class="buttons"')[0];
     const plans = html.split('id="pricing"')[1].split('class="plans"')[0];
     for (const [area, label] of [[hero, encryption.link], [plans, encryption.included]]) {
@@ -194,9 +194,9 @@ for (const [lang, path] of Object.entries(routes)) {
     const [chat, server] = example.split('class="chat-view"')[1].split('class="server-view"');
     assert.ok(chat.includes(`<strong>${encryption.chat}</strong>`));
     assert.ok(server.includes(`<strong>${encryption.server}</strong>`));
-    assert.ok(chat.includes(ui.exchanges[0][0]) && chat.includes('taskEvents.ts'));
+    assert.ok(chat.includes(handoff.request) && chat.includes('taskEvents.ts'));
     assert.ok(server.includes(encryption.sealed) && server.includes('sw1.bin'));
-    assert.ok(!server.includes(ui.exchanges[0][0]) && !server.includes('taskEvents.ts'));
+    assert.ok(!server.includes(handoff.request) && !server.includes('taskEvents.ts'));
     assert.ok(html.includes(accessAnswer));
     assert.match(accessAnswer, /both devices|na obou stranách|beiden Geräten/);
     assert.match(accessAnswer, /1\.0/);
@@ -318,7 +318,8 @@ for (const [lang, path] of Object.entries(routes)) {
       for (const icon of ['compose', 'mic', 'send']) assert.ok(composer.includes(`href="#${icon}"`));
     }
     assert.ok(linux.includes(handoff.modelEffort));
-    assert.match(mac, /Opus/);
+    assert.match(linux, /Astra 6\.3/);
+    assert.match(mac, /Fable 5\.2/);
     assert.doesNotMatch(section, /sw-bubble|sw-receipt/);
     // The rich receipts are still illustrated in the FAQ.
     assert.ok(html.includes(readFileSync('src/bin/suprowire/mcp/bubble.css', 'utf8')));
@@ -357,7 +358,7 @@ for (const [lang, path] of Object.entries(routes)) {
   test(path + ' shows both edits, notification targets and readable captions in the active chat', () => {
     const { handoff, section, linux, mac } = handoffDemo(lang);
     const steps = [...section.matchAll(/data-start="([\d.]+)" data-seek="([\d.]+)">([^<]+)<\/button>/g)];
-    assert.deepEqual(steps.map(step => step[3]), ['Backend', 'iOS', handoff.tests, handoff.reply, handoff.release]);
+    assert.deepEqual(steps.map(step => step[3]), ['Backend', handoff.privacy, 'iOS', handoff.tests, handoff.reply, handoff.release]);
     assert.match(section, /class="chapters" role="group" aria-labelledby="workflow-title"/);
     assert.doesNotMatch(section, /class="simulator"|class="narration" aria-live/);
     assert.match(section, /class="announcement" aria-live="polite" aria-atomic="true"><\/span>/);
@@ -377,7 +378,7 @@ for (const [lang, path] of Object.entries(routes)) {
     const timings = [...section.matchAll(/<p data-view="(\w+)"(?: data-at="([\d.]+)")?(?: data-until="([\d.]+)")?[^>]*>([^<]+)<\/p>/g)];
     const end = Number(steps.at(-1)[2]);
     assert.deepEqual(timings.map(row => row[4]), handoff.captions);
-    assert.deepEqual(timings.map(row => row[1]), ['linux', 'mac', 'mac', 'mac', 'linux', 'linux', 'mac']);
+    assert.deepEqual(timings.map(row => row[1]), ['linux', 'linux', 'linux', 'mac', 'mac', 'mac', 'linux', 'linux', 'mac']);
     assert.equal(timings[0][2], undefined);
     assert.equal(timings.at(-1)[3], undefined);
     for (const [i, [, , start, stop, caption]] of timings.entries()) {
@@ -385,6 +386,20 @@ for (const [lang, path] of Object.entries(routes)) {
       assert.ok(Number(stop ?? end) - Number(start ?? 0) >= 2.5, caption);
       assert.ok(caption.length <= 16 * (Number(stop ?? end) - Number(start ?? 0)), caption);
     }
+  });
+
+  test(path + ' follows the same encrypted task through delivery and links to the full project', () => {
+    const { handoff, section, header } = handoffDemo(lang);
+    const { encryption } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
+    const transfer = header.split('class="transfer"')[1];
+    assert.ok(transfer.includes(handoff.request) && transfer.includes(handoff.server));
+    assert.ok(transfer.includes(encryption.label));
+    assert.equal((header.match(/class="packet(?: back)?"[^>]*><svg [^>]+><use href="#lock"/g) || []).length, 4);
+    const source = section.split('class="source-link"')[1].split('</a>')[0];
+    assert.match(source, /href="https:\/\/github.com\/supronivelo\/suprowire"/);
+    assert.ok(source.includes(handoff.source) && source.includes(handoff.github));
+    assert.ok(source.includes(handoff.scope) && /server/i.test(handoff.scope));
+    assert.match(source, /Apache 2\.0/);
   });
 
   test(path + ' shows both replies and a new conversation without JavaScript', () => {
@@ -490,10 +505,10 @@ test('the standalone prompt generator rejects unsafe server URLs', () => {
 test('Bob sends the release request only after the results and Alice retains the decision', () => {
   const { handoff, section, linux, mac } = handoffDemo('en');
   const steps = [...section.matchAll(/data-start="([\d.]+)" data-seek="([\d.]+)"/g)];
-  const [, , tests, reply, release] = steps.map(row => Number(row[2]));
+  const [, , , tests, reply, release] = steps.map(row => Number(row[2]));
   const views = [...section.matchAll(/<p data-view="(\w+)"(?: data-at="([\d.]+)")?/g)];
   const active = time => views.findLast(row => Number(row[2] ?? 0) <= time)[1];
-  assert.deepEqual(steps.map(row => active(Number(row[2]))), ['linux', 'mac', 'mac', 'linux', 'mac']);
+  assert.deepEqual(steps.map(row => active(Number(row[2]))), ['linux', 'linux', 'mac', 'mac', 'linux', 'mac']);
 
   const codex = transcript(linux);
   const claude = transcript(mac);
@@ -549,7 +564,8 @@ test('Bob sends the release request only after the results and Alice retains the
   assert.equal(claude.time(handoff.understood), 0);
   assert.ok(mac.indexOf(handoff.rules) < mac.indexOf(handoff.understood));
   assert.ok(mac.indexOf(handoff.understood) < mac.indexOf(handoff.request));
-  assert.ok(send < Number(views[1][2]) && Number(views[1][2]) < request);
+  const firstIosView = Number(views.find(row => row[1] === 'mac')[2]);
+  assert.ok(send < firstIosView && firstIosView < request);
   const parse = claude.time(handoff.parse);
   const edit = claude.time('NotificationRouter.swift');
   const run = claude.time('xcodebuild test');
@@ -616,6 +632,32 @@ test('reading earlier messages survives new cues and resizing until the reader r
   chat.scroll();
   update(true);
   assert.equal(chat.scrollTop, chat.scrollHeight - chat.clientHeight);
+});
+
+test('the relay only displays ciphertext, including when seeking directly to the privacy chapter', () => {
+  const { header } = handoffDemo('en');
+  const [, at, until] = header.match(/class="transfer" data-at="([\d.]+)" data-until="([\d.]+)"/);
+  const [, start, stop] = header.match(/class="relay-name" data-at="([\d.]+)" data-until="([\d.]+)"/);
+  const steps = [...header.matchAll(/data-start="([\d.]+)" data-seek="([\d.]+)"/g)];
+  const seek = Number(steps[1][2]);
+  assert.ok(Number(start) <= seek && seek < Number(stop));
+  const helper = readFileSync('web/site.js', 'utf8').match(/function showTransfer\([\s\S]*?\n}/)[0];
+  const values = {};
+  const draw = runInNewContext('(' + helper + ')')({
+    dataset: { at, until },
+    querySelector: () => ({ dataset: { at: start, until: stop } }),
+    style: { setProperty: (key, value) => { values[key] = value; } }
+  });
+  for (const time of [seek, Number(start), Number(stop) - .01]) {
+    draw(time);
+    assert.equal(values['--sealed'], 1);
+    assert.equal(values['--visible'], 1);
+  }
+  for (const time of [Number(until) - .35, Number(at) + .35]) {
+    draw(time);
+    assert.equal(values['--sealed'], 0);
+    assert.equal(values['--visible'], 1);
+  }
 });
 
 test('autoplay can start in a landscape viewport shorter than the chats', () => {

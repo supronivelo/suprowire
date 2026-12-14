@@ -418,7 +418,7 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
 .relay { --packet: 27px; position: relative; flex: 1; justify-content: center; isolation: isolate }
 .relay::before { content: ''; position: absolute; inset-inline: 0; border-top: 2px dashed #b6c8ed; z-index: -1 }
 .relay strong { background: white; padding: 7px; border-radius: 14px; box-shadow: 0 4px 16px #2c54b520; z-index: 1 }
-.relay .packet { display: flex; position: absolute; left: 0; color: #295af6; animation: handoff 2s linear both }
+.relay .packet { display: flex; position: absolute; left: 0; color: #295af6; animation: handoff 1s linear both paused }
 .packet .icon { width: var(--packet); height: var(--packet); fill: white }
 .relay .back { color: #077c66; animation-direction: reverse }
 @keyframes handoff {
@@ -427,7 +427,50 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
   0% { left: 0 }
   100% { left: calc(100% - var(--packet)) }
 }
-.phones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(26px, 5vw, 88px); padding: 0 8px }
+.phones { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(26px, 5vw, 88px); padding: 0 8px }
+
+/* The first delivery pauses over the relay with just the ciphertext visible. */
+.transfer {
+  position: absolute; inset: 0 6px; z-index: 3; border-radius: 44px;
+  display: grid; place-items: center; background: #06132799; opacity: var(--visible);
+  pointer-events: none;
+}
+.envelope {
+  --cut: calc(100% * var(--sealed));
+  width: min(94%, 428px); padding: clamp(16px, 4vw, 26px); border-radius: 24px;
+  background: radial-gradient(ellipse at 86% 0, #1a4378, transparent 75%), #0c1931;
+  color: #fff; border: 1px solid #70ebce77; box-shadow: 0 18px 56px #06153066;
+  transform: scale(calc(.9 + .1 * var(--visible)));
+}
+@media (min-width: 781px) {
+  .envelope { translate: calc(var(--shift) * min(18vw, 202px)) 0 }
+}
+.transfer-heading, .transfer-heading strong { display: flex; align-items: center; gap: 9px }
+.transfer-heading strong { font-weight: 590; font-size: clamp(14px, 3.8vw, 17px) }
+.transfer-heading .seal {
+  margin-left: auto; width: 40px; height: 40px; color: #092042; padding: 8px;
+  background: #69efc8; border-radius: 13px; opacity: var(--sealed);
+}
+.payload { position: relative; display: grid; margin: 18px 0; line-height: 1.45; font-size: clamp(16px, 4vw, 20px) }
+.payload::after {
+  content: ''; position: absolute; inset-block: 0; left: min(var(--cut), 100% - 2px); width: 2px;
+  background: #89ffdf; box-shadow: 0 0 10px #69efc8;
+  opacity: min(calc(var(--sealed) * 8), calc(8 - var(--sealed) * 8));
+}
+.payload > * { grid-area: 1 / 1; align-self: center }
+.payload span { clip-path: inset(0 0 0 var(--cut)) }
+.payload code {
+  font: 520 clamp(14px, 4.2vw, 21px)/1.45 var(--mono);
+  color: #77f6d2; clip-path: inset(0 calc(100% - var(--cut)) 0 0);
+}
+.envelope small { display: block; padding-top: 15px; border-top: 1px solid #ffffff36; font-size: 13px; color: #d6e1f4 }
+.source-link {
+  display: flex; align-items: center; gap: 16px; max-width: 700px; margin: 12px auto 0;
+  padding: 24px 12px 0; border-top: 1px solid #c9d8f4; font-size: 15px; color: var(--text);
+}
+.source-link strong { display: block; font-size: 21px; letter-spacing: -.035em; color: var(--ink) }
+.source-link b { margin-left: auto; display: flex; align-items: center; gap: 6px; font-weight: 580; color: var(--blue) }
+.source-link:hover b { text-decoration: underline }
 
 /* iPhone sessions. The project lives on the computer named under each title. */
 .session {
@@ -455,6 +498,7 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
 }
 .topic { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1 }
 .topic small { display: block; color: var(--subtle); font-size: 12px; font-weight: 400; letter-spacing: 0; margin-top: 2px }
+.topic a:hover { text-decoration: underline }
 .mac .topic { text-align: center }
 .glass, .composer {
   background: #ffffffdc; border: 1px solid #fff; box-shadow: 0 6px 26px #0f172a17, 0 0 2px #1122400c; backdrop-filter: blur(14px);
@@ -544,7 +588,7 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
 @keyframes pulse {
   50% { transform: scale(.8) rotate(25deg); opacity: .63 }
 }
-#handoff.stopped .packet, #handoff.stopped .thinking { animation-play-state: paused }
+#handoff.stopped .thinking { animation-play-state: paused }
 
 /* On a narrow screen, follow the active chat. Without scripts both stay visible. */
 @media (max-width: 780px) {
@@ -566,9 +610,10 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
   .relay img { width: 23px; height: 23px }
   .session { font-size: clamp(14px, 4.1vw, 16px) }
   .workspace[data-view] .session { height: clamp(344px, calc(100svh - 218px), 760px) }
-}
-@media (max-width: 660px) {
   .workflow { padding-block: 42px 28px }
+  .source-link { flex-direction: column; gap: 8px; text-align: center; padding: 20px 0 0; font-size: 14px; text-wrap: balance }
+  .source-link strong { font-size: 19px }
+  .source-link b { margin: 0 }
   .workflow h2 { font-size: clamp(28px, 8vw, 36px) }
   #workflow-title > * { display: block }
   .chapters { gap: 0; justify-content: space-between }
@@ -582,7 +627,13 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
   .conversation { gap: 10px }
   .patch, .tool code { font-size: 11px }
   .accessories { gap: 9px; font-size: 13px }
-  .chapters [data-start] { padding-inline: 0 }
+  .linux .model span { display: none }
+}
+@media (max-width: 364px) {
+  .chapters { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px }
+  .chapters [data-start] { min-height: 34px; font-size: 13px }
+  #run-handoff { grid-area: 1 / 4 / 3; align-self: stretch }
+  .workspace[data-view] .session { height: clamp(329px, calc(100svh - 246px), 760px) }
 }
 @media (max-height: 700px) {
   .status-bar { height: 38px; font-size: 14px }
