@@ -2,6 +2,7 @@
 
 | Ziel | Bitte im ursprünglichen Chat | Ergebnis |
 | --- | --- | --- |
+| Eigenen neuen Cloud-Bereich verbinden | „Erstelle shop und bereite die Kopplung für alice/shop/code auf meinem zweiten Rechner vor.“ | Privater [Text für die erste Kopplung](./cloud.md#arbeitsbereiche-im-chat-verwalten) für zehn Minuten. Andere Chats bleiben verbunden. |
 | Ein neues Teammitglied einladen | „Lade Bob zu shop ein.“ | Bob erhält eine neue Adresse, die standardmäßig für shop freigegeben ist. |
 | Eine bestehende Adresse übertragen | „Verbinde alice/shop/ui auf einem zweiten Rechner.“ | Der neue Chat übernimmt das Postfach. Die Verbindung zum bisherigen Empfänger wird getrennt. |
 | Ein deaktiviertes Konto wiederherstellen | „Erstelle einen Wiederherstellungslink für Bob in shop.“ | Bob erhält seine bisherige Mitgliedschaft zurück und kann seine ursprünglichen Adressen wieder verbinden. |

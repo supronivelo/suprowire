@@ -2,6 +2,7 @@
 
 | What you need | Ask in the original chat | What the recipient gets |
 | --- | --- | --- |
+| Connect my own new Cloud space | “Create shop and pair alice/shop/code on my second computer.” | A private [first pairing prompt](cloud.md#manage-workspaces-in-chat) for ten minutes. Existing chats stay connected. |
 | Invite a new teammate | “Invite Bob to shop.” | Bob joins with a new address shared with shop by default. |
 | Move an existing address | “Pair alice/shop/ui on a second computer.” | The new chat takes over the mailbox. The previous receiver disconnects. |
 | Restore a disabled user | “Create a recovery link for Bob in shop.” | Bob regains his existing membership and can reconnect his original addresses. |

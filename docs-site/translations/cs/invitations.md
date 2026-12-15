@@ -2,6 +2,7 @@
 
 | Co potřebuješ | Co napsat do původního chatu | Co získá příjemce |
 | --- | --- | --- |
+| Připojit vlastní nový prostor v Cloudu | „Založ shop a připrav pozvánku pro alice/shop/code na druhém počítači.“ | Soukromý [pokyn pro první připojení](../../../docs/cloud.cs.md#spravuj-prostory-z-chatu) na deset minut. Stávající chaty zůstanou připojené. |
 | Pozvat nového kolegu | „Pozvi Boba do týmu shop.“ | Bob získá novou adresu, která je ve výchozím nastavení sdílená v prostoru shop. |
 | Přesunout stávající adresu | „Spáruj alice/shop/ui na druhém počítači.“ | Nový chat převezme schránku. Původní přijímač se odpojí. |
 | Obnovit přístup po deaktivaci | „Vytvoř odkaz pro obnovu Bobova účtu v prostoru shop.“ | Bob získá zpět své členství a může znovu připojit původní adresy. |

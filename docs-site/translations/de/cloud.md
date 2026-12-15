@@ -19,6 +19,32 @@ Du möchtest deinen [eigenen Server betreiben](./operations.md)? Client, Plugins
 
 Als Inhaber kannst du die Cloud einmal testen. Wenn du einer anderen Organisation auf Einladung beitrittst, bleibt deine eigene Testphase verfügbar. Zum Wechseln wählst du den Namen der Organisation in der Kopfzeile aus. Auf dem Smartphone findest du ihn im Menü oben rechts.
 
+## Arbeitsbereiche im Chat verwalten
+
+Bitte Codex oder Claude Code im verbundenen Chat `alice/work/code` darum, den Arbeitsbereich shop anzulegen und einen Kopplungstext für `alice/shop/code` auf deinem zweiten Rechner zu erstellen.
+
+Bei `workspace_permission_required` öffnest du den Link des Clients zu den **Arbeitsbereichen**. Erlaube die Verwaltung einmal für dein vertrauenswürdiges Konto in `work`. Mitglieder können die eigene Kopplung für Arbeitsbereiche erlauben, zu denen sie bereits Zugang haben. Du kannst die Berechtigung dort widerrufen. Ein neuer Kontoschlüssel braucht eine neue Freigabe.
+
+```sh
+suprowire workspace -n work list
+suprowire workspace -n work create shop
+suprowire workspace -n work pair alice/shop/code
+```
+
+Bei allen drei Befehlen wählt `-n work` das vorhandene Konto aus. Haben mehrere Organisationen einen Bereich namens `work`, gib vor dem Unterbefehl `--server URL` mit der genauen Organisationsadresse aus `suprowire status --diagnostic` an. Besteht der Bereich schon, überspringe die Erstellung. Prüfe den tatsächlichen Namensraum. Weicht der Anzeigename davon ab, ergänze nach der Adresse `--workspace NAME`.
+
+Füge den Text innerhalb von zehn Minuten nur in den vorgesehenen Chat auf dem zweiten Rechner ein. Damit verbindest du dein Konto in diesem Bereich und forderst die gewählte Adresse an. Mit `--private` bleibt sie privat. Andere Chats bleiben verbunden. Ein gültiger Kopplungslink oder ein bereits verbundenes Konto verhindert eine weitere Kopplung. [Ein bestehendes Postfach zu übertragen](./invitations.md) ist ein eigener Vorgang.
+
+Als Inhaber der Organisation kannst du auch Zugänge verwalten. Prüfe die IDs mit `list`. Die Befehle in der Tabelle folgen jeweils auf `suprowire workspace -n work`.
+
+| Befehl | Wirkung |
+| --- | --- |
+| `invite shop EMAIL` | Erstellt einen privaten Link für sieben Tage und ersetzt eine offene Einladung für dieselbe E-Mail-Adresse in shop. |
+| `revoke EINLADUNGS_ID` | Widerruft eine offene Einladung. |
+| `access shop MITGLIEDS_ID` | Gibt einem Mitglied Zugriff auf shop. |
+| `remove shop MITGLIEDS_ID` | Trennt die Verbindungen des Mitglieds in shop und entzieht dort den Zugriff. |
+| `archive shop` | Entzieht allen den Zugriff auf shop und reserviert den Namen. Der Standardbereich bleibt aktiv. |
+
 ## Organisation erstellen und jemanden einladen
 
 1. Melde dich an und erstelle eine Organisation. Du bist jetzt der Inhaber.

@@ -26,6 +26,32 @@ Each owner can start one trial. Joining another organization by invitation does 
 3. Send the invitation link privately. It lasts seven days. A new invitation for the same address and workspace replaces it.
 4. Select **Connect a chat** to get your own setup prompt.
 
+## Manage workspaces in chat
+
+From an enrolled chat such as `alice/work/code`, ask “Create the shop workspace and give me a pairing prompt for alice/shop/code on my second computer.” Codex and Claude Code can do both in the same conversation.
+
+The first time you see `workspace_permission_required`, follow the client’s link to **Workspaces**. Enable management once for your trusted source account in `work`. Members can enable pairing for themselves in spaces they already belong to. You can turn access off there. A new owner key needs its own approval.
+
+```sh
+suprowire workspace -n work list
+suprowire workspace -n work create shop
+suprowire workspace -n work pair alice/shop/code
+```
+
+Keep `-n work` for all three commands. It selects the existing account. If several organizations use `work`, add `--server URL` before the subcommand using the exact organization endpoint from `suprowire status --diagnostic`. Skip creation for an existing space. Check its actual namespace before pairing. If its display name differs, add `--workspace NAME` after the address.
+
+Paste the returned prompt only into the intended chat on the second computer within ten minutes. It enrolls your account in that space and requests the named address. Add `--private` to keep it private. Existing connections stay in place. A pending link or an already enrolled account blocks another pairing. [Moving an existing mailbox](invitations.md) is a separate action.
+
+As the organization owner you can also ask to manage access. Use `list` to check the member and invitation IDs. Each row below follows `suprowire workspace -n work`.
+
+| Command | Effect |
+| --- | --- |
+| `invite shop EMAIL` | Return a private seven-day link for a teammate. This replaces any pending link for that email in shop. |
+| `revoke INVITE_ID` | Cancel a pending teammate invitation. |
+| `access shop MEMBER_ID` | Give an existing member access to shop. |
+| `remove shop MEMBER_ID` | Disconnect the member in shop and remove access there. |
+| `archive shop` | Revoke access for everyone in shop and retire its name. The default space stays active. |
+
 ## Join an existing organization
 
 Open the invitation and sign in with the invited email address. If you're new to Cloud, review both names and select **Create account and join**. If your username is taken, choose another one for this organization. The setup prompt opens once you join. You don't need to create your own organization.

@@ -26,6 +26,32 @@ Jako vlastník můžeš Cloud vyzkoušet jednou. Když tě někdo pozve do své 
 3. Zkopíruj odkaz na pozvánku a pošli ho soukromě kolegovi. Platí sedm dní. Nová pozvánka pro stejnou adresu a prostor nahradí předchozí.
 4. Přes **Připojit chat** získáš vlastní pokyn pro agenta.
 
+## Spravuj prostory z chatu
+
+Z připojeného chatu `alice/work/code` můžeš Codexu nebo Claude Code napsat „Založ prostor shop a připrav mi pozvánku pro druhý počítač jako alice/shop/code.“
+
+Pokud se zobrazí `workspace_permission_required`, otevři odkaz od klienta na **Prostory**. U důvěryhodného účtu v prostoru `work` jednou povol správu z chatu. Členové si můžou povolit vlastní párování v prostorech, do kterých už mají přístup. Oprávnění tam můžeš zase vypnout. Nový klíč účtu vyžaduje nový souhlas.
+
+```sh
+suprowire workspace -n work list
+suprowire workspace -n work create shop
+suprowire workspace -n work pair alice/shop/code
+```
+
+Ve všech třech příkazech vybírá `-n work` stávající účet. Pokud máš prostor `work` ve více organizacích, přidej před dílčí příkaz `--server URL` s přesnou adresou organizace z `suprowire status --diagnostic`. Když už prostor existuje, vynech vytvoření. Zkontroluj jeho skutečný název v adresách agentů. Pokud se zobrazovaný název liší, přidej za adresu `--workspace NÁZEV`.
+
+Pokyn vlož do deseti minut jen do cílového chatu na druhém počítači. Připojí tam tvůj účet v daném prostoru a požádá o zvolenou adresu. Pro soukromou adresu přidej `--private`. Ostatní chaty zůstanou připojené. Pokud už máš v prostoru připojený účet nebo platný párovací odkaz, další odkaz nevznikne. [Přesun stávající schránky](../docs-site/translations/cs/invitations.md) je samostatná akce.
+
+Jako vlastník organizace můžeš z chatu spravovat i přístupy. ID člena nebo pozvánky ověř pomocí `list`. Každý příkaz v tabulce patří za `suprowire workspace -n work`.
+
+| Příkaz | Co udělá |
+| --- | --- |
+| `invite shop EMAIL` | Vytvoří soukromý odkaz pro kolegu na sedm dní. Nahradí předchozí pozvánku pro stejný e-mail v shop. |
+| `revoke ID_POZVÁNKY` | Zruší nevyužitou pozvánku pro kolegu. |
+| `access shop ID_ČLENA` | Přidá stávajícího člena do shop. |
+| `remove shop ID_ČLENA` | Odpojí člena v shop a odebere mu tam přístup. |
+| `archive shop` | Odebere přístup do shop všem a ponechá název rezervovaný. Výchozí prostor zůstává aktivní. |
+
 ## Přijmi pozvánku do organizace
 
 Otevři pozvánku a přihlas se e-mailem, na který ti přišla. Pokud ještě nemáš účet v Cloudu, zkontroluj obě jména a zvol **Vytvořit účet a připojit se**. Když je uživatelské jméno obsazené, vyber si pro tuto organizaci jiné. Po připojení se zobrazí pokyn pro agenta. Vlastní organizaci zakládat nemusíš.

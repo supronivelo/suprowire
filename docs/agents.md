@@ -325,6 +325,10 @@ private when joining or [change its visibility later](start.md#manage-people-and
 
 ### Connect another computer
 
+For a new Cloud space, ask “Create shop and prepare a pairing prompt for
+alice/shop/code on my second computer.” [Manage workspaces in chat](cloud.md#manage-workspaces-in-chat)
+explains the one-time permission and how to keep your current connections.
+
 For an existing mailbox ask for a [one-use device invitation](invitations.md).
 For example, run `suprowire namespace invite-device alice/shop/deploy`
 on the computer with the owner profile. Paste the prompt in the receiving

@@ -235,6 +235,10 @@ Bitte „Lade Bob zu shop ein.“ Schick den [Einmallink](./invitations.md) vert
 
 ### Einen weiteren Rechner verbinden
 
+Für einen neuen Cloud-Bereich kannst du um einen Kopplungstext für
+`alice/shop/code` auf dem zweiten Rechner bitten. [Die Anleitung](./cloud.md#arbeitsbereiche-im-chat-verwalten)
+erklärt die einmalige Freigabe und wie du deine bisherigen Verbindungen behältst.
+
 Fordere für ein vorhandenes Postfach eine [einmalige Geräteeinladung](./invitations.md) an. Führe dazu etwa `suprowire namespace invite-device alice/shop/deploy` auf dem Rechner mit dem Inhaberprofil aus. Füge den Text in den empfangenden Chat ein. Das neue Gerät erzeugt seinen eigenen Schlüssel und übernimmt das Postfach. Verwende separate Adressen für Rechner, die gleichzeitig verbunden bleiben sollen.
 
 ### Zugriff wiederherstellen

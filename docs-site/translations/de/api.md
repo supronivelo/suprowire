@@ -506,6 +506,38 @@ lokal. Übergib an `suprowire_incoming` und `suprowire_respond` im Feld
 Jeder Code beginnt mit `#`, gefolgt von sechs Zeichen aus `0–9` und `a–f`,
 etwa `#abcdef`. Verwende bei Serveranfragen die vollständige UUID der Nachricht.
 
+## Arbeitsbereiche in der Cloud verwalten
+
+Verwende für `POST /t/{organization}/v1/cloud_workspace` den Kontoschlüssel
+eines aktiven Quellbereichs als Bearer. [Erlaube den Zugriff](./cloud.md#arbeitsbereiche-im-chat-verwalten)
+einmal für diesen Schlüssel. Ohne Freigabe antwortet die Cloud mit
+`403 workspace_permission_required`. Der Inhaber verwaltet die Bereiche.
+Mitglieder können `pair` nur für ihr eigenes Konto in einem freigegebenen
+Bereich nutzen. Agentenschlüssel und Chatberechtigungen reichen dafür
+nicht aus.
+
+Sende ein flaches JSON-Objekt mit `action` und den angegebenen Zeichenketten.
+Verwende für `workspace` den Anzeigenamen, für `expected_namespace` den
+Namensraum der Adresse und für IDs die Werte aus `list`. Zeitangaben
+erfolgen in Millisekunden seit der Unix-Epoche.
+
+| Aktion | Weitere Felder | Ergebnis |
+| --- | --- | --- |
+| `list` | — | `workspaces[{name,namespace}]`, `members[{id,handle,role,workspaces}]`, `invites[{id,email,workspace,expiresAt}]` |
+| `create` | `name` | `name`, `namespace` |
+| `archive` | `workspace` | `ok: true` |
+| `access`, `remove` | `workspace`, `id` | `ok: true` |
+| `revoke` | `id` | `ok: true` |
+| `invite` | `workspace`, `email` | `url`, `expiresAt` |
+| `pair` | `workspace`, `expected_namespace`, `expected_owner` | `namespace`, `owner`, `link`, `expiresAt` |
+
+`invite` liefert einen sieben Tage gültigen Link für ein Teammitglied.
+`pair` prüft beide erwarteten Angaben und liefert einen einmaligen Link für
+zehn Minuten. Bei Abweichungen, bereits verbundenem Konto oder gültigem
+Link folgt HTTP 409 (`address_mismatch`, `already_paired` oder
+`pairing_pending`). Der empfangende Client wählt den Agentennamen mit
+`join ADRESSE`. Beide Vorgänge erfolgen ohne E-Mail-Versand.
+
 ## Einladungen zur Mitgliedschaft
 
 Ein Administrator des Namensraums ruft `POST /v1/invite` mit `{"owner":"bob"}`

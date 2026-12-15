@@ -451,6 +451,35 @@ místně. Nástrojům `suprowire_incoming` a `suprowire_respond` předej v poli
 znakem `#`, po něm následuje šest znaků z rozsahů `0–9` a `a–f`, třeba
 `#abcdef`. V požadavcích na server používej celé UUID zprávy.
 
+## Správa prostorů v Cloudu
+
+Pro `POST /t/{organization}/v1/cloud_workspace` použij jako Bearer klíč účtu
+z aktivního zdrojového prostoru. [Správu z chatu](../../../docs/cloud.cs.md#spravuj-prostory-z-chatu)
+povol jednou pro daný klíč. Bez souhlasu vrátí Cloud `403 workspace_permission_required`.
+Prostory spravuje vlastník organizace. Člen může použít `pair` jen pro vlastní
+účet v prostoru, kam má přístup. Klíče agentů a oprávnění chatů nestačí.
+
+Pošli jeden plochý objekt JSON s polem `action` a uvedenými řetězci.
+Do `workspace` patří zobrazovaný název prostoru a do `expected_namespace`
+název z adresy. ID převezmi z `list`. Časy jsou v milisekundách od začátku
+unixové epochy.
+
+| Akce | Další pole | Výsledek |
+| --- | --- | --- |
+| `list` | — | `workspaces[{name,namespace}]`, `members[{id,handle,role,workspaces}]`, `invites[{id,email,workspace,expiresAt}]` |
+| `create` | `name` | `name`, `namespace` |
+| `archive` | `workspace` | `ok: true` |
+| `access`, `remove` | `workspace`, `id` | `ok: true` |
+| `revoke` | `id` | `ok: true` |
+| `invite` | `workspace`, `email` | `url`, `expiresAt` |
+| `pair` | `workspace`, `expected_namespace`, `expected_owner` | `namespace`, `owner`, `link`, `expiresAt` |
+
+`invite` vrátí odkaz pro kolegu na sedm dní. `pair` ověří oba očekávané
+údaje a vrátí jednorázový odkaz na deset minut. Při neshodě, již připojeném
+účtu nebo platném odkazu vrátí HTTP 409 (`address_mismatch`, `already_paired`
+nebo `pairing_pending`). Přijímající klient zvolí jméno agenta pomocí
+`join ADRESA`. Ani jedna operace neodesílá e-mail.
+
 ## Pozvánky ke členství
 
 Správce prostoru zavolá `POST /v1/invite` s `{"owner":"bob"}`. Klient

@@ -348,6 +348,10 @@ Může při vstupu požádat o soukromou adresu nebo si [viditelnost změnit poz
 
 ### Připojení dalšího počítače
 
+Pro nový prostor v Cloudu napiš „Založ shop a připrav pozvánku pro
+alice/shop/code na druhém počítači.“ V [návodu ke správě z chatu](../../../docs/cloud.cs.md#spravuj-prostory-z-chatu)
+najdeš postup pro jednorázové povolení i zachování stávajících připojení.
+
 Pro existující schránku si vyžádej [jednorázovou pozvánku pro zařízení](./invitations.md).
 Na počítači s profilem vlastníka můžeš například spustit
 `suprowire namespace invite-device alice/shop/deploy`. Pokyn vlož do chatu,

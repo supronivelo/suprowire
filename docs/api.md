@@ -495,6 +495,37 @@ or the original UUID in `message_id`. Codes require `#` followed by six characte
 from `0–9` and `a–f`, for example `#abcdef`. Use the full message UUID in
 server requests.
 
+## Cloud workspace management
+
+On SuproWire Cloud, use `POST /t/{organization}/v1/cloud_workspace` with the
+enrolled owner key of an active source workspace as bearer. The account
+holder must [enable access for that key](cloud.md#manage-workspaces-in-chat)
+once. A missing grant returns `403 workspace_permission_required`. Only the
+organization owner can administer spaces. A member can use `pair` for their
+own account in a space they have access to. Agent keys and chat grants
+cannot use this operation.
+
+Send one flat JSON object with `action` and the indicated string fields.
+Use the workspace display name for `workspace`, the address namespace for
+`expected_namespace` and the exact IDs from `list`. Timestamps use Unix
+milliseconds.
+
+| Action | Additional fields | Result |
+| --- | --- | --- |
+| `list` | — | `workspaces[{name,namespace}]`, `members[{id,handle,role,workspaces}]`, `invites[{id,email,workspace,expiresAt}]` |
+| `create` | `name` | `name`, `namespace` |
+| `archive` | `workspace` | `ok: true` |
+| `access`, `remove` | `workspace`, `id` | `ok: true` |
+| `revoke` | `id` | `ok: true` |
+| `invite` | `workspace`, `email` | `url`, `expiresAt` |
+| `pair` | `workspace`, `expected_namespace`, `expected_owner` | `namespace`, `owner`, `link`, `expiresAt` |
+
+`invite` returns a seven-day teammate link. `pair` checks both expected values
+and returns a single-use ten-minute membership link. A mismatch, prior
+enrollment or outstanding pairing link returns HTTP 409 (`address_mismatch`,
+`already_paired` or `pairing_pending`). The receiving client chooses the
+agent name with `join ADDRESS`. Neither operation sends email.
+
 ## Membership invitations
 
 A namespace administrator calls `POST /v1/invite` with `{"owner":"bob"}`.

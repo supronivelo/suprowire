@@ -16,6 +16,7 @@ mod receiver;
 mod status;
 #[cfg(unix)]
 mod updates;
+mod workspace;
 
 use clap::{Args, CommandFactory, Parser, Subcommand, error::ErrorKind};
 use client::Client;
@@ -156,6 +157,8 @@ enum Command {
     PairDevice(device::PairDevice),
     /// Create namespaces, invite people or delegate administration.
     Namespace(onboarding::Namespace),
+    /// Manage SuproWire Cloud workspaces and issue first-time pairing links.
+    Workspace(workspace::Workspace),
     /// Read a one-use membership link from stdin, install the plugin and pair this chat.
     Join(invitation::Join),
     /// Restore a disabled account from a one-use recovery link on stdin.
@@ -388,6 +391,7 @@ async fn run(cli: Cli) -> Result<()> {
         Restore(opts) => invitation::restore(opts, profile).await?,
         PairDevice(opts) => device::pair(opts).await?,
         Namespace(opts) => onboarding::manage(opts, profile).await?,
+        Workspace(opts) => workspace::manage(opts, profile).await?,
         Install { clients } => {
             // Refresh old addresses when possible. A retired or offline account
             // must not prevent a local client upgrade.
@@ -595,6 +599,7 @@ async fn run_profile(
             | Onboard(_)
             | PairDevice(_)
             | Namespace(_)
+            | Workspace(_)
             | Install { .. }
             | Setup { .. }
             | Connect { .. }
