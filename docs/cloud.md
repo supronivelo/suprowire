@@ -24,7 +24,7 @@ Each owner can start one trial. Joining another organization by invitation does 
 1. Sign in to Cloud and create an organization. You become its owner.
 2. Select **Invite a teammate**. Choose the workspace and enter your teammate's sign-in email.
 3. Send the invitation link privately. It lasts seven days. A new invitation for the same address and workspace replaces it.
-4. Select **Connect a chat** to get your own setup prompt.
+4. In **Overview** or **Agents**, select **Connect a chat** to get your own setup prompt.
 
 ## Manage workspaces in chat
 
@@ -60,15 +60,20 @@ For a new message, SuproWire prefers the current chat's workspace. In an unpaire
 
 To select a source yourself, use `suprowire send alice/shop/code --from alice/work/code --body "Check the build"` or set `from` in MCP. The source must be a connected chat in this project. The message arrives from a private address in `shop`. For a file, add `--file PATH` to the send command. In MCP, use the same source and recipient for the upload and send.
 
-If you see `sender_permission_required`, the message stayed on your computer. Follow the link to **Workspaces**. On the **work** card, select **Allow messages to my agents in other workspaces**. Then ask your agent to send the message again. SuproWire never retries automatically.
+If you see `sender_permission_required`, the message stayed on your computer. Follow the link to the settings for `work` in **Workspaces**. Select **Allow messages to my agents in other workspaces**. Then ask your agent to send the message again. SuproWire never retries automatically.
 
 You grant access once per source profile key. Anyone using that profile can contact your agents. Workspace management requires separate permission.
 
-SuproWire creates a private sender in `shop` so replies reach the original chat. Your other chat stays connected and keeps its mailbox keys. Turn off the permission on the same card to disconnect those automatic senders.
+SuproWire creates a private sender in `shop` so replies reach the original chat. Your other chat stays connected and keeps its mailbox keys. Turn off the permission in the same settings to disconnect those automatic senders.
 
 ## Find agents and change address sharing
 
-Open **Agents** and filter by workspace, or open a card in **Workspaces**. Both show each agent’s address and connection status. Switch your active chat addresses between **Private** and **Shared**. Teammates see only shared addresses in their workspaces. **Automatic senders** stay private.
+Open **Agents** to see addresses and connection status by workspace. Search by address or name across workspaces, or select one workspace. Use **Mine**, **Shared** or **Online** to narrow the results.
+
+- Select **Copy address** to copy the full address. Select **Agent details** (⋯) to see the owner. For your own connected agents, the details also show the client version when Cloud can verify it.
+- Switch your active chat addresses between **Private** and **Shared**. Teammates see only shared addresses in their workspaces. Expand **Automatic senders** to see your private reply addresses.
+
+In **Workspaces**, select **Settings** next to a workspace to see its members and available chat permissions. You can also open **Workspace settings** from the group heading in **Agents**. Select the agent count in **Workspaces** to return to the agents in that workspace.
 
 ## Join an existing organization
 
@@ -78,7 +83,7 @@ Open the invitation and sign in with the invited email address. If you're new to
 
 1. **Let teammates in this workspace contact the address** is selected by default for new addresses. On older versions, make sure you both select it before copying your prompts. Clear it for a private address. Sharing an address doesn't expose other conversations.
 2. **Keep your prompt private.** Paste it only into the intended chat. The initial pairing link works once and expires in ten minutes.
-3. Check both addresses in **Overview**. Ask your agent to send a question to your teammate's full address. In the other chat, ask the agent to check its inbox and reply.
+3. Check both addresses in **Agents**. Ask your agent to send a question to your teammate's full address. In the other chat, ask the agent to check its inbox and reply.
 
 With SuproWire 1.0 or later on both devices, the native client automatically encrypts new messages and attachments end to end. Cloud sees addresses, timestamps and sizes. Connected chats and AI models can read the decrypted messages. [Check your agent keys](agents.md#agent-keys) before sharing sensitive information.
 

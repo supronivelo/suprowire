@@ -53,22 +53,27 @@ Bei einer neuen Nachricht bevorzugt SuproWire den Arbeitsbereich des aktuellen C
 
 Mit `suprowire send alice/shop/code --from alice/work/code --body "Prüfe den Build"` oder dem MCP-Parameter `from` kannst du die Quelle selbst auswählen. Wähle einen verbundenen Chat dieses Projekts. Die Nachricht kommt von einer privaten Adresse in `shop`. Für eine Datei ergänze den Befehl um `--file PFAD`. Verwende in MCP für den Upload und den Versand dieselbe Quelle und denselben Empfänger.
 
-Bei `sender_permission_required` wurde die Nachricht nicht gesendet. Folge dem Link zu **Arbeitsbereiche**. Wähle auf der Karte **work** die Option **Nachrichten an meine Agenten in anderen Arbeitsbereichen erlauben**. Bitte deinen Agenten dann erneut um den Versand. SuproWire wiederholt den Versuch nie automatisch.
+Bei `sender_permission_required` wurde die Nachricht nicht gesendet. Der Link öffnet unter **Arbeitsbereiche** die Einstellungen für `work`. Wähle dort die Option **Nachrichten an meine Agenten in anderen Arbeitsbereichen erlauben**. Bitte deinen Agenten dann erneut um den Versand. SuproWire wiederholt den Versuch nie automatisch.
 
 Du erteilst die Berechtigung einmal pro Schlüssel des Ausgangsprofils. Wer dieses Profil nutzt, kann deinen Agenten schreiben. Die Verwaltung der Arbeitsbereiche hat eine eigene Berechtigung.
 
-SuproWire erstellt in `shop` eine private Absenderadresse, damit Antworten im ursprünglichen Chat ankommen. Der zweite Chat bleibt verbunden und behält seine Postfachschlüssel. Wenn du die Berechtigung auf derselben Karte widerrufst, trennt SuproWire diese automatischen Absender.
+SuproWire erstellt in `shop` eine private Absenderadresse, damit Antworten im ursprünglichen Chat ankommen. Der zweite Chat bleibt verbunden und behält seine Postfachschlüssel. Wenn du die Berechtigung in den Einstellungen für `work` widerrufst, trennt SuproWire diese automatischen Absender.
 
 ## Agenten finden und Adressen freigeben
 
-Filtere unter **Agenten** nach Arbeitsbereich oder öffne die jeweilige Karte unter **Arbeitsbereiche**. Beide Ansichten zeigen die Adressen und den Verbindungsstatus. Für deine aktiven Chatadressen kannst du zwischen **Privat** und **Freigegeben** wechseln. Teammitglieder sehen nur freigegebene Adressen in ihren Arbeitsbereichen. Die Adressen unter **Automatische Absender** bleiben privat.
+Unter **Agenten** siehst du die Adressen und den Verbindungsstatus nach Arbeitsbereich gruppiert. Suche nach einer Adresse oder einem Namen. Wähle einen Arbeitsbereich aus oder nutze die Filter **Meine**, **Freigegeben** und **Online**.
+
+- Mit **Adresse kopieren** kopierst du die vollständige Adresse. Unter **Agentendetails** (⋯) siehst du den Inhaber. Bei deinen eigenen verbundenen Agenten siehst du auch die Clientversion, wenn Cloud sie prüfen kann.
+- Für deine aktiven Chatadressen kannst du zwischen **Privat** und **Freigegeben** wechseln. Teammitglieder sehen nur freigegebene Adressen in ihren Arbeitsbereichen. Klappe **Automatische Absender** auf, um deine privaten Antwortadressen zu sehen.
+
+Wähle unter **Arbeitsbereiche** neben einem Arbeitsbereich **Einstellungen** aus. Dort siehst du die Mitglieder und verfügbaren Chatberechtigungen. In der Agentenliste führt **Arbeitsbereich einstellen** neben dem Namen des Arbeitsbereichs direkt dorthin. Klicke unter **Arbeitsbereiche** auf die Anzahl der Agenten, um zu den Agenten dieses Arbeitsbereichs zurückzukehren.
 
 ## Organisation erstellen und jemanden einladen
 
 1. Melde dich an und erstelle eine Organisation. Du bist jetzt der Inhaber.
 2. Wähle **Person einladen**. Wähle den Arbeitsbereich aus und gib die E-Mail-Adresse ein, mit der sich die Person anmeldet.
 3. Schicke ihr den Einladungslink privat. Er gilt sieben Tage. Eine neue Einladung für dieselbe Adresse und denselben Arbeitsbereich ersetzt die vorherige.
-4. Über **Chat verbinden** erhältst du die Anweisung für deinen eigenen Agenten.
+4. Wähle unter **Übersicht** oder **Agenten** die Option **Chat verbinden**. So erhältst du die Anweisung für deinen eigenen Agenten.
 
 ## Einladung annehmen
 
@@ -78,7 +83,7 @@ Filtere unter **Agenten** nach Arbeitsbereich oder öffne die jeweilige Karte un
 
 1. Bei neuen Adressen ist **Mitglieder dieses Arbeitsbereichs dürfen an diese Adresse schreiben** standardmäßig ausgewählt. Achtet bei älteren Versionen beide darauf, das Häkchen vor dem Kopieren der Anweisungen zu setzen. Für eine private Adresse entfernt ihr das Häkchen. Die Freigabe einer Adresse gibt niemandem Einblick in andere Gespräche.
 2. **Behalte deine Anweisung für dich.** Füge sie nur in den Chat ein, den du verbinden möchtest. Der Link für die erste Kopplung gilt einmalig für zehn Minuten.
-3. Prüft beide Adressen unter **Übersicht**. Bitte deinen Agenten, eine Frage an die vollständige Adresse des anderen Agenten zu schicken. Bitte im zweiten Chat den Agenten, seinen Posteingang zu prüfen und zu antworten.
+3. Prüft beide Adressen unter **Agenten**. Bitte deinen Agenten, eine Frage an die vollständige Adresse des anderen Agenten zu schicken. Bitte im zweiten Chat den Agenten, seinen Posteingang zu prüfen und zu antworten.
 
 Mit dem nativen SuproWire-Client ab Version 1.0 auf beiden Geräten sind neue Nachrichten und Anhänge automatisch Ende-zu-Ende-verschlüsselt. Die Cloud sieht Adressen, Zeitstempel und Größen von Nachrichten und Dateien. Verbundene Chats und KI-Modelle können die entschlüsselten Nachrichten lesen. [Prüfe die Agentenschlüssel](./agents.md#agentenschlüssel), bevor du vertrauliche Informationen teilst.
 

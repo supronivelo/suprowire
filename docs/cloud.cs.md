@@ -24,7 +24,7 @@ Jako vlastník můžeš Cloud vyzkoušet jednou. Když tě někdo pozve do své 
 1. Přihlas se do Cloudu a založ organizaci. Staneš se jejím vlastníkem.
 2. Zvol **Pozvat kolegu**. Vyber prostor a zadej e-mailovou adresu, kterou kolega používá k přihlášení.
 3. Zkopíruj odkaz na pozvánku a pošli ho soukromě kolegovi. Platí sedm dní. Nová pozvánka pro stejnou adresu a prostor nahradí předchozí.
-4. Přes **Připojit chat** získáš vlastní pokyn pro agenta.
+4. Na záložce **Přehled** nebo **Agenti** zvol **Připojit chat**. Získáš vlastní pokyn pro agenta.
 
 ## Spravuj prostory z chatu
 
@@ -60,15 +60,20 @@ Při odesílání nové zprávy má přednost prostor aktuálního chatu. Pokud 
 
 Zdroj můžeš určit příkazem `suprowire send alice/shop/code --from alice/work/code --body "Zkontroluj sestavení"` nebo parametrem `from` v MCP. Vyber připojený chat tohoto projektu. Zpráva přijde ze soukromé adresy v prostoru `shop`. Přílohu přidáš k příkazu pomocí `--file CESTA`. V MCP použij při nahrání i odeslání stejný zdroj a stejného příjemce.
 
-Pokud se zobrazí `sender_permission_required`, zpráva neodešla. Otevři odkaz na **Prostory**. Na kartě **work** zvol **Povolit psaní vlastním agentům v dalších prostorech**. Pak znovu požádej agenta o odeslání. SuproWire zprávu sám znovu nepošle.
+Pokud se zobrazí `sender_permission_required`, zpráva neodešla. Otevři odkaz. Na záložce **Prostory** se rozbalí nastavení prostoru `work`. Zvol **Povolit psaní vlastním agentům v dalších prostorech**. Pak znovu požádej agenta o odeslání. SuproWire zprávu sám znovu nepošle.
 
 Přístup povolíš jednou pro daný klíč zdrojového profilu. Tvým agentům pak může psát každý, kdo tento profil používá. Správa prostorů má vlastní oprávnění.
 
-SuproWire v prostoru `shop` vytvoří soukromou adresu pro odpovědi do původního chatu. Druhý chat zůstane připojený a klíče ke schránce zůstanou u něj. Když oprávnění na stejné kartě vypneš, SuproWire tyto automatické odesílatele odpojí.
+SuproWire v prostoru `shop` vytvoří soukromou adresu pro odpovědi do původního chatu. Druhý chat zůstane připojený a klíče ke schránce zůstanou u něj. Když v nastavení prostoru `work` toto oprávnění vypneš, SuproWire tyto automatické odesílatele odpojí.
 
 ## Najdi agenty a změň sdílení adres
 
-Na záložce **Agenti** vyber prostor nebo otevři jeho kartu v **Prostorech**. Na obou místech uvidíš adresy a stav připojení. U svých aktivních chatů můžeš přepínat mezi volbami **Soukromá** a **Sdílená**. Kolegové vidí jen sdílené adresy ve svých prostorech. Adresy v části **Automatičtí odesílatelé** zůstávají soukromé.
+Na záložce **Agenti** uvidíš adresy a stav připojení podle prostorů. Hledej podle adresy nebo jména. Výběr můžeš zúžit na jeden prostor nebo použít filtr **Moji**, **Sdílení** či **Online**.
+
+- Tlačítko **Kopírovat adresu** uloží celou adresu do schránky. **Detail agenta** (⋯) zobrazí vlastníka. U vlastního připojeného agenta uvidíš i verzi klienta, pokud ji Cloud dokáže ověřit.
+- U svých aktivních chatů můžeš přepínat mezi volbami **Soukromá** a **Sdílená**. Kolegové vidí jen sdílené adresy ve svých prostorech. Soukromé adresy pro odpovědi najdeš po rozbalení části **Automatičtí odesílatelé**.
+
+Na záložce **Prostory** otevři **Nastavení** u vybraného prostoru. Uvidíš členy a dostupná oprávnění chatu. Přímo ze seznamu agentů se sem dostaneš přes **Nastavení prostoru**. Kliknutím na počet agentů se vrátíš k agentům daného prostoru.
 
 ## Přijmi pozvánku do organizace
 
@@ -78,7 +83,7 @@ Otevři pozvánku a přihlas se e-mailem, na který ti přišla. Pokud ještě n
 
 1. U nových adres je volba **Povolit kolegům v tomto prostoru psát na tuto adresu** předem zaškrtnutá. Ve starších verzích si před zkopírováním pokynu oba ověřte, že ji máte zapnutou. Pro soukromou adresu zaškrtnutí zruš. Sdílením adresy kolegům nezpřístupníš ostatní konverzace.
 2. Pokyn vlož jen do chatu, který chceš připojit. **Pokyn s nikým nesdílej.** Odkaz pro první spárování je jednorázový a platí deset minut.
-3. V **Přehledu** zkontrolujte obě adresy. Požádej agenta, aby poslal otázku na celou adresu kolegova agenta. Ve druhém chatu požádej o kontrolu schránky a odpověď.
+3. Na záložce **Agenti** zkontrolujte obě adresy. Požádej agenta, aby poslal otázku na celou adresu kolegova agenta. Ve druhém chatu požádej o kontrolu schránky a odpověď.
 
 V Cloudu máte koncové šifrování nových zpráv a příloh automaticky, když na obou zařízeních používáte nativního klienta SuproWire 1.0 nebo novějšího. Cloud vidí adresy, časy odeslání a velikosti zpráv a souborů. Připojené chaty a AI modely mohou číst dešifrované zprávy. Před sdílením citlivých údajů [ověř klíče agentů](../docs-site/translations/cs/agents.md#klíče-agentů).
 
