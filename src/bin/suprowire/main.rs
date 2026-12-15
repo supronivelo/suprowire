@@ -159,6 +159,8 @@ enum Command {
     Namespace(onboarding::Namespace),
     /// Manage SuproWire Cloud workspaces and issue first-time pairing links.
     Workspace(workspace::Workspace),
+    /// Address your own Cloud agents from an explicitly selected desktop pairing.
+    Desktop(pairing::desktop::Desktop),
     /// Read a one-use membership link from stdin, install the plugin and pair this chat.
     Join(invitation::Join),
     /// Restore a disabled account from a one-use recovery link on stdin.
@@ -392,6 +394,14 @@ async fn run(cli: Cli) -> Result<()> {
         PairDevice(opts) => device::pair(opts).await?,
         Namespace(opts) => onboarding::manage(opts, profile).await?,
         Workspace(opts) => workspace::manage(opts, profile).await?,
+        Desktop(opts) => {
+            if profile.is_some() {
+                return Err(Error::invalid(
+                    "desktop pairing cannot be combined with --profile",
+                ));
+            }
+            pairing::desktop::run(opts).await?
+        }
         Install { clients } => {
             // Refresh old addresses when possible. A retired or offline account
             // must not prevent a local client upgrade.
@@ -600,6 +610,7 @@ async fn run_profile(
             | PairDevice(_)
             | Namespace(_)
             | Workspace(_)
+            | Desktop(_)
             | Install { .. }
             | Setup { .. }
             | Connect { .. }

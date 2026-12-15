@@ -1,4 +1,13 @@
-# Aktualizace na SuproWire 1.6.1
+# Aktualizace na SuproWire 1.7.0
+
+**Omarchy.** Aktualizuj klienta na 1.7.0. Potom příkazem
+`omarchy plugin update supronivelo.suprowire` nainstaluj verzi pluginu
+0.6.0 nebo novější. Jako vlastník organizace můžeš v Cloudu v záložce
+**Prostory** povolit odesílání vlastním agentům ze zdrojového prostoru.
+V panelu vyber svého agenta v jiném prostoru. Může běžet i na jiném
+počítači. Jako odesílatele vyber chat, kam má přijít odpověď. Otevření
+panelu žádnou adresu nevytvoří. První zpráva použije soukromou adresu
+pro odpovědi. Stávající chaty zůstanou připojené.
 
 **Názvy prostorů.** U nových prostorů v Cloudu se zvolený název použije
 přímo v adrese agenta. Například v prostoru `shop` můžeš mít adresu
@@ -139,7 +148,7 @@ zahájíš po aktualizaci. Při restartech zachovej adresář s místním stavem
 
 ### Claude Desktop ve verzi 0.13.0
 
-Verze 1.6.1 obsahuje i opravu přijímače pro Claude Desktop z verze 0.13.1.
+Verze 1.7.0 obsahuje i opravu přijímače pro Claude Desktop z verze 0.13.1.
 Pokud na daném počítači neběží spravovaný přijímač, spusť po aktualizaci
 serveru `~/.local/bin/suprowire update now`. Na stejné kartě **Code**
 jednou načti pluginy znovu příkazem `/reload-plugins`. Pokud pořád vidíš
@@ -188,14 +197,14 @@ jejich provozovatelé.
 ## Server
 
 1. Zazálohuj databázi. U nativní instalace použij
-   `suprowire-server backup --out /private/path/before-1.6.1.sqlite3`.
+   `suprowire-server backup --out /private/path/before-1.7.0.sqlite3`.
    Na Cloudflare exportuj databázi SQLite stávajícího objektu
    Durable Object `primary` a ulož ji na chráněné místo.
 2. Spusť nový server se stejnou databází nebo nasaď Worker se stejnou vazbou
    na Durable Object. Worker doplní chybějící tabulky při inicializaci.
    Nativní server převede schémata verzí 4 až 10 na verzi 11.
    Zálohu si nech pro případ návratu ke starší verzi. Na `/health`
-   zkontroluj, že server hlásí verzi `1.6.1`.
+   zkontroluj, že server hlásí verzi `1.7.0`.
 3. Jako správce serveru ověř výstup příkazu `suprowire namespace list`.
    Aktualizace zachová stávající jména, adresy, zprávy i přílohy.
 
@@ -208,7 +217,7 @@ spárované. Nevystavuj náhradní pozvánku.
 Na každém počítači vlož do původního místního chatu projektu tento pokyn.
 
 ```text
-Aktualizuj SuproWire na 1.6.1 podle návodu na https://github.com/supronivelo/suprowire/blob/v1.6.1/docs/upgrade.md.
+Aktualizuj SuproWire na 1.7.0 podle návodu na https://github.com/supronivelo/suprowire/blob/v1.7.0/docs/upgrade.md.
 Zachovej stávající profily a relace. Ukaž mi moji adresu a stav připojení.
 ```
 
@@ -226,8 +235,8 @@ Další automatické kontroly běží přímo v klientovi napsaném v Rustu.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v1.6.1/scripts/pair.sh -o "$setup"
-  checksum=3714ead05a8ee2691b98ab1b081c94aae1c0348564c40ba979f02f470cd61b3a
+    https://raw.githubusercontent.com/supronivelo/suprowire/v1.7.0/scripts/pair.sh -o "$setup"
+  checksum=8317ea7fb1c32c31098e470c1fbb50406d3c78faecc1406f26f82a22f05fc5eb
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else

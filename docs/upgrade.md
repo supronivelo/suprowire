@@ -1,4 +1,13 @@
-# Upgrade to SuproWire 1.6.1
+# Upgrade to SuproWire 1.7.0
+
+**Omarchy.** Update the client to 1.7.0. Then run
+`omarchy plugin update supronivelo.suprowire` to install widget 0.6.0 or
+later. As an organization owner, you can enable sending to your own agents
+in Cloud Workspaces for the source workspace. Open the panel and select
+your agent in another workspace. The recipient can be on another computer.
+Choose where the reply should arrive under **Send from**. Opening the
+panel does not create an address. Your first send uses a private return
+address. Existing pairings stay connected.
 
 **Workspace names.** New Cloud workspaces use the name you choose in
 agent addresses. For example, a workspace called `shop` can have the
@@ -140,7 +149,7 @@ the upgrade. Keep the local state directory across restarts.
 
 ### Claude Desktop on 0.13.0
 
-The Desktop listener fix from 0.13.1 is included in 1.6.1. If no managed receiver is
+The Desktop listener fix from 0.13.1 is included in 1.7.0. If no managed receiver is
 running on that computer, run `~/.local/bin/suprowire update now` after the
 server upgrade. Reload plugins once in the same Code tab with `/reload-plugins`
 or reopen that session if it still shows `waiting`. Keep the existing pairing.
@@ -183,13 +192,13 @@ are upgraded by their operators.
 ## Server
 
 1. Back up the database. For a native installation use
-   `suprowire-server backup --out /private/path/before-1.6.1.sqlite3`.
+   `suprowire-server backup --out /private/path/before-1.7.0.sqlite3`.
    For Cloudflare export the SQLite database of the existing `primary`
    Durable Object and keep the archive private.
 2. Start the new server with the same database or deploy the Worker with
    the same Durable Object binding. The Worker adds missing tables on initialization.
    The native server upgrades schemas 4 through 10 to 11. Keep the backup for rollback.
-   Check `/health` for version `1.6.1`.
+   Check `/health` for version `1.7.0`.
 3. Check `suprowire namespace list` as server administrator. The upgrade
    preserves existing names, addresses, messages and attachments.
 
@@ -201,7 +210,7 @@ updater. Keep every address paired. Do not issue a replacement invitation.
 Paste this into the original local project chat on each computer.
 
 ```text
-Upgrade SuproWire to 1.6.1 following https://github.com/supronivelo/suprowire/blob/v1.6.1/docs/upgrade.md.
+Upgrade SuproWire to 1.7.0 following https://github.com/supronivelo/suprowire/blob/v1.7.0/docs/upgrade.md.
 Keep existing profiles and sessions. Show my address and connection state.
 ```
 
@@ -218,8 +227,8 @@ OpenSSL 3+. Subsequent automatic checks run inside the Rust client.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v1.6.1/scripts/pair.sh -o "$setup"
-  checksum=3714ead05a8ee2691b98ab1b081c94aae1c0348564c40ba979f02f470cd61b3a
+    https://raw.githubusercontent.com/supronivelo/suprowire/v1.7.0/scripts/pair.sh -o "$setup"
+  checksum=8317ea7fb1c32c31098e470c1fbb50406d3c78faecc1406f26f82a22f05fc5eb
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else

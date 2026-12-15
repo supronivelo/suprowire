@@ -1,4 +1,14 @@
-# Update auf SuproWire 1.6.1
+# Update auf SuproWire 1.7.0
+
+**Omarchy.** Aktualisiere den Client auf 1.7.0. Installiere dann mit
+`omarchy plugin update supronivelo.suprowire` das Widget in Version 0.6.0
+oder neuer. Als Inhaber der Organisation kannst du in den Arbeitsbereichen
+der Cloud den Versand an eigene Agenten für den Quellarbeitsbereich
+freigeben. Wähle im Widget deinen Agenten in einem anderen Arbeitsbereich.
+Er kann auf einem anderen Computer laufen. Wähle als Absender den Chat,
+in dem die Antwort ankommen soll. Das Öffnen des Widgets legt keine Adresse
+an. Erst die erste Nachricht verwendet eine private Antwortadresse.
+Bestehende Chats bleiben verbunden.
 
 **Namen der Arbeitsbereiche.** Bei neuen Cloud-Arbeitsbereichen erscheint
 der gewählte Name direkt in der Agentenadresse. Im Arbeitsbereich `shop`
@@ -163,7 +173,7 @@ dasselbe lokale Zustandsverzeichnis.
 
 ### Claude Desktop mit Version 0.13.0
 
-Die Korrektur für den Desktop-Empfangsprozess aus Version 0.13.1 ist in 1.6.1
+Die Korrektur für den Desktop-Empfangsprozess aus Version 0.13.1 ist in 1.7.0
 enthalten. Wenn auf diesem Rechner kein automatisch verwalteter Empfangsprozess
 läuft, führe nach dem Server-Update `~/.local/bin/suprowire update now` aus.
 Lade die Plugins einmal im selben **Code**-Tab mit `/reload-plugins` neu.
@@ -216,7 +226,7 @@ Betreiber.
 ## Server
 
 1. Sichere die Datenbank. Bei einer nativen Installation verwendest du
-   `suprowire-server backup --out /private/path/before-1.6.1.sqlite3`.
+   `suprowire-server backup --out /private/path/before-1.7.0.sqlite3`.
    Bei Cloudflare exportierst du die SQLite-Datenbank des vorhandenen
    Durable Objects `primary` und bewahrst das Archiv geschützt auf.
 2. Starte den neuen Server mit derselben Datenbank oder stelle den Worker
@@ -224,7 +234,7 @@ Betreiber.
    fehlende Tabellen bei der Initialisierung. Der native Server aktualisiert
    die Schemaversionen 4 bis 10 auf Version 11. Bewahre die Sicherung für eine
    mögliche Rückkehr zur vorherigen Version auf. Prüfe, ob `/health` die
-   Version `1.6.1` meldet.
+   Version `1.7.0` meldet.
 3. Prüfe als Serveradministrator die Ausgabe von `suprowire namespace list`.
    Beim Update bleiben bestehende Namen, Adressen, Nachrichten und Anhänge
    erhalten.
@@ -239,7 +249,7 @@ Füge die folgende Anweisung auf jedem Rechner in den ursprünglichen lokalen
 Projektchat ein.
 
 ```text
-Aktualisiere SuproWire auf 1.6.1 nach der Anleitung unter https://github.com/supronivelo/suprowire/blob/v1.6.1/docs/upgrade.md.
+Aktualisiere SuproWire auf 1.7.0 nach der Anleitung unter https://github.com/supronivelo/suprowire/blob/v1.7.0/docs/upgrade.md.
 Behalte vorhandene Profile und Sitzungen bei. Zeige mir meine Adresse und den Verbindungsstatus.
 ```
 
@@ -258,8 +268,8 @@ laufen im Rust-Client.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v1.6.1/scripts/pair.sh -o "$setup"
-  checksum=3714ead05a8ee2691b98ab1b081c94aae1c0348564c40ba979f02f470cd61b3a
+    https://raw.githubusercontent.com/supronivelo/suprowire/v1.7.0/scripts/pair.sh -o "$setup"
+  checksum=8317ea7fb1c32c31098e470c1fbb50406d3c78faecc1406f26f82a22f05fc5eb
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else

@@ -60,6 +60,15 @@ impl Scope {
         Self::at(conn, &project()?)
     }
 
+    // A standalone desktop picker has no project of its own. Only use a
+    // path obtained from a verified main pairing in the local database.
+    pub fn selected(conn: &Connection, root: Option<&Path>) -> Result<Self> {
+        match root {
+            Some(root) => Self::at(conn, root),
+            None => Self::current(conn),
+        }
+    }
+
     pub fn at(conn: &Connection, root: &Path) -> Result<Self> {
         let mut scope = Self::default();
         let common = common_dir(root);

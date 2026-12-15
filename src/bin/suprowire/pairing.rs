@@ -1,6 +1,7 @@
 //! The network routes to an agent. Only this machine knows the local destination.
 //! Store profile paths and opaque message IDs here, never keys or message bodies.
 mod automatic;
+pub mod desktop;
 pub mod notice;
 mod projects;
 #[cfg(test)]

@@ -526,6 +526,7 @@ fn account(
             None,
             origin,
             work::Source::Project,
+            Some(Path::new(root)),
         )?;
         if current.generation != source.generation
             || current.session.is_empty()
@@ -591,16 +592,20 @@ pub(super) async fn sender(
     to: &str,
     origin: Option<&str>,
     source: work::Source<'_>,
+    root: Option<&Path>,
 ) -> Result<Binding> {
     // Only first sends compete during network I/O. Connecting and disconnecting
     // must not wait for an unrelated directory or registration request.
     let _provision = super::change_lock("automatic.lock").await?;
     let mut conn = db()?;
-    match work::project_sender(&conn, host, None, Some(to), origin, source) {
+    match work::project_sender(&conn, host, None, Some(to), origin, source, root) {
         Err(e) if e.code == "no_project_sender" => {}
         other => return other,
     }
-    let project = project()?;
+    let project = match root {
+        Some(path) => path.to_owned(),
+        None => project()?,
+    };
     let root = path_str(&project)?;
     let selected = account(&conn, host, to, root, origin, source)?;
     let (path, credential, info) = selected.sender(host, root, to).await?;

@@ -744,3 +744,126 @@ async fn management_requires_a_unique_origin_even_if_one_account_is_preferred() 
         }
     }
 }
+
+const PAIRING: &str = "9806f083-ac12-426f-a415-aedcb4ab8670";
+
+async fn desktop_source() -> (Cloud, rusqlite::Connection) {
+    let (c, db) = project_sources().await;
+    let profile = c.dir.path().join("agent");
+    let agent: Value = serde_json::from_slice(&std::fs::read(&profile).unwrap()).unwrap();
+    db.execute(
+        "UPDATE bindings SET generation=?,profile=?,credential=?,agent_id=8,creation_type='manual' WHERE generation='work'",
+        rusqlite::params![PAIRING,profile.to_str(),suprowire::fingerprint(&agent["token"])],
+    ).unwrap();
+    (c, db)
+}
+
+#[tokio::test]
+async fn desktop_contacts_only_list_authorized_remote_targets_of_the_pinned_owner() {
+    let (c, db) = desktop_source().await;
+    let args = ["desktop", PAIRING, "contacts"];
+    let command = json!({"action":"sender_contacts"});
+    assert_eq!(c.run(&args).await["contacts"], json!([]));
+    c.check(command.clone());
+    let contact = json!({"agent":"alice/shop/code","state":"offline"});
+    let valid = json!({"namespace":"work","owner":"alice","contacts":[contact],"truncated":false});
+    c.respond(valid.clone());
+    assert_eq!(
+        c.run(&args).await,
+        json!({
+            "agent":"alice/work/code","namespace":"work","namespace_id":1,"agent_id":8,
+            "contacts":[contact],"truncated":false
+        })
+    );
+    c.check(command.clone());
+    for (field, value) in [
+        ("owner", json!("bob")),
+        ("namespace", json!("other")),
+        ("truncated", json!(0)),
+        (
+            "contacts",
+            json!([{"agent":"bob/shop/code","state":"online"}]),
+        ),
+        (
+            "contacts",
+            json!([{"agent":"alice/work/other","state":"online"}]),
+        ),
+        (
+            "contacts",
+            json!([{"agent":"alice/shop/code","state":"active"}]),
+        ),
+        ("contacts", json!(vec![contact.clone(); 513])),
+    ] {
+        let mut bad = valid.clone();
+        bad[field] = value;
+        c.respond(bad);
+        assert!(!c.execute(&args).await.status.success());
+        c.check(command.clone());
+    }
+    c.respond(valid);
+    db.execute("INSERT INTO accounts(namespace,origin,username,preferred) VALUES('shop','https://other.invalid','alice',0)",[]).unwrap();
+    assert_eq!(c.run(&args).await["contacts"], json!([]));
+    c.check(command.clone());
+    db.execute(
+        "UPDATE accounts SET origin=?, username='bob' WHERE namespace='shop'",
+        [&c.endpoint],
+    )
+    .unwrap();
+    assert_eq!(c.run(&args).await["contacts"], json!([]));
+    c.check(command);
+    db.execute("UPDATE accounts SET owner=NULL WHERE namespace='work'", [])
+        .unwrap();
+    assert_eq!(c.run(&args).await["contacts"], json!([]));
+    assert!(c.calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn desktop_rejects_replaced_pairings_and_stale_or_unauthorized_drafts() {
+    let (c, db) = desktop_source().await;
+    let args = ["desktop", PAIRING, "contacts"];
+    let send = [
+        "desktop",
+        PAIRING,
+        "send",
+        "alice/shop/code",
+        "--from",
+        "alice/work/code",
+        "--body",
+        "test",
+        "--idempotency-key",
+        THREAD,
+    ];
+    c.fail(&send, "remote contact").await;
+    c.check(json!({"action":"sender_contacts"}));
+    let mut stale = send;
+    stale[5] = "alice/work/renamed";
+    c.fail(&stale, "source").await;
+    c.fail(
+        &["desktop", PAIRING, "contacts", "--profile", "owner"],
+        "profile",
+    )
+    .await;
+    c.fail(&["desktop", PAIRING, "delivery", THREAD], "profile")
+        .await;
+    db.execute(
+        "UPDATE bindings SET state='off' WHERE generation=?",
+        [PAIRING],
+    )
+    .unwrap();
+    c.fail(&args, "profile").await;
+    db.execute(
+        "UPDATE bindings SET state='online',session=NULL WHERE generation=?",
+        [PAIRING],
+    )
+    .unwrap();
+    db.execute("INSERT INTO work_senders VALUES(?)", [PAIRING])
+        .unwrap();
+    c.fail(&args, "profile").await;
+    assert!(c.calls.lock().unwrap().is_empty());
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM work_routes", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+}

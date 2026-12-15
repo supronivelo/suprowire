@@ -3,6 +3,7 @@
 use super::{Binding, Host, SELECT_ALL, bad_response, current, db, not_paired, projects::Scope};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
+use std::path::Path;
 use suprowire::{Address, Error, Result, canonical_id, sha256};
 use uuid::Uuid;
 
@@ -71,6 +72,7 @@ pub(super) fn project_sender(
     to: Option<&str>,
     origin: Option<&str>,
     source: Source<'_>,
+    root: Option<&Path>,
 ) -> Result<Binding> {
     let target = to.and_then(Address::parse);
     let namespace = target.map(|a| a.namespace);
@@ -80,7 +82,7 @@ pub(super) fn project_sender(
     if from.is_some_and(|s| Address::parse(s).is_none()) {
         return Err(Error::invalid("full sender address"));
     }
-    let scope = Scope::current(conn)?;
+    let scope = Scope::selected(conn, root)?;
     let mut candidates = conn
         .prepare(&format!(
             "{SELECT_ALL}
@@ -174,7 +176,7 @@ pub(super) fn project_sender(
 
 // A from address in a different workspace identifies the owner profile
 // authorizing a private return route. It is never the on-wire sender.
-fn uses_source(binding: &Binding, source: &Binding, to: Option<&str>) -> Result<bool> {
+pub(super) fn uses_source(binding: &Binding, source: &Binding, to: Option<&str>) -> Result<bool> {
     Ok(binding.session.is_empty()
         && binding.origin == source.origin
         && to.and_then(Address::parse).is_some_and(|target| {
@@ -230,6 +232,7 @@ fn retry_sender(
     from: Option<&str>,
     to: Option<&str>,
     key: &Value,
+    root: Option<&Path>,
 ) -> Result<Option<Sender>> {
     let key = key
         .as_str()
@@ -247,7 +250,7 @@ fn retry_sender(
     };
     let binding = by_generation(conn, &generation)?;
     let direct = binding.host == host && binding.session == session;
-    if !direct && !Scope::current(conn)?.contains(&generation) {
+    if !direct && !Scope::selected(conn, root)?.contains(&generation) {
         return Err(denied());
     }
     if let Some(from) = from.filter(|s| *s != binding.agent) {
@@ -276,6 +279,16 @@ pub async fn resolve(
     meta: Option<&str>,
     tool: &str,
     args: &mut Value,
+) -> Result<Sender> {
+    resolve_at(host, meta, tool, args, None).await
+}
+
+pub(super) async fn resolve_at(
+    host: Host,
+    meta: Option<&str>,
+    tool: &str,
+    args: &mut Value,
+    root: Option<&Path>,
 ) -> Result<Sender> {
     if tool == "resolve"
         && let Some(id) = args["message_id"].as_str()
@@ -369,7 +382,7 @@ pub async fn resolve(
                 params![
                     host.key(),
                     session,
-                    Scope::current(&conn)?.generations(),
+                    Scope::selected(&conn, root)?.generations(),
                     tid,
                     mid,
                     file
@@ -396,7 +409,7 @@ pub async fn resolve(
     }
     if sending
         && let Some(key) = args.get("idempotency_key")
-        && let Some(sender) = retry_sender(&conn, host, &session, from, to, key)?
+        && let Some(sender) = retry_sender(&conn, host, &session, from, to, key, root)?
     {
         if origin.is_some_and(|o| o != sender.binding.origin) {
             return Err(denied());
@@ -414,7 +427,15 @@ pub async fn resolve(
             ));
         }
         let source_origin = origin.or_else(|| paired.as_ref().map(|b| b.origin.as_str()));
-        let source = project_sender(&conn, host, from, None, source_origin, Source::Project)?;
+        let source = project_sender(
+            &conn,
+            host,
+            from,
+            None,
+            source_origin,
+            Source::Project,
+            root,
+        )?;
         if source.session.is_empty() {
             return Err(missing_sender(
                 "Use a paired project chat as the source, not a reply-only address.",
@@ -489,7 +510,7 @@ pub async fn resolve(
     let attached = args
         .get("attachment_ids")
         .is_some_and(|ids| ids.as_array().is_none_or(|a| !a.is_empty()));
-    let mut selected = project_sender(&conn, host, from, to, origin, source);
+    let mut selected = project_sender(&conn, host, from, to, origin, source, root);
     if automatic
         && !attached
         && let Ok(binding) = &selected
@@ -508,6 +529,7 @@ pub async fn resolve(
                 to.ok_or_else(|| Error::invalid("recipient"))?,
                 origin,
                 source,
+                root,
             )
             .await?
         }
