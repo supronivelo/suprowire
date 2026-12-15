@@ -19,6 +19,7 @@ const ORG: &str = "0123456789abcdef0123456789abcdef";
 const MEMBER: &str = "0e214917-06ce-4bfc-aa48-bbaa5cfa5b20";
 const INVITE: &str = "fedcba9876543210fedcba9876543210";
 const EMAIL: &str = "bob@example.org";
+const THREAD: &str = "ab30e682-12a6-454c-9fbe-39d29415a6cd";
 
 struct Cloud {
     dir: TempDir,
@@ -52,11 +53,13 @@ impl Cloud {
                     async move |headers: HeaderMap| {
                         let role = if headers["authorization"] == format!("Bearer {owner}") {
                             "member"
-                        } else {
+                        } else if headers["authorization"] == format!("Bearer {agent}") {
                             "agent"
+                        } else {
+                            return (StatusCode::UNAUTHORIZED, Json(json!({"error":{"code":"unauthorized"}})));
                         };
                         let name = *namespace.lock().unwrap();
-                        Json(json!({"owner":"alice","namespace":name,"role":role,"namespace_id":1}))
+                        (StatusCode::OK, Json(json!({"owner":"alice","namespace":name,"role":role,"namespace_id":1})))
                     }
                 }),
             )
@@ -92,6 +95,7 @@ impl Cloud {
         cmd.current_dir(path)
             .env_clear()
             .env("HOME", path)
+            .env("CODEX_THREAD_ID", THREAD)
             .env("SUPROWIRE_STATE_DIR", path.join("state"))
             .args(args)
             .kill_on_drop(true);
@@ -137,6 +141,188 @@ impl Cloud {
 
 fn expires() -> i64 {
     (time::OffsetDateTime::now_utc().unix_timestamp() + 600) * 1000
+}
+
+// Two sources in this checkout, no local account for shop. The earlier,
+// preferred account has only a private route for replies. Its owner file
+// deliberately does not exist: the client must never open it for this send.
+async fn project_sources() -> (Cloud, rusqlite::Connection) {
+    let c = Cloud::new().await;
+    let root = c.dir.path().canonicalize().unwrap();
+    let db = rusqlite::Connection::open(root.join("state/bindings.db")).unwrap();
+    db.execute_batch(
+        "UPDATE accounts SET preferred=0;
+         INSERT INTO accounts(namespace,origin,username,owner,preferred,namespace_id)
+         SELECT 'alpha',origin,username,'unused',1,2 FROM accounts WHERE namespace='work';",
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO bindings(project,host,session,profile,origin,namespace,agent,generation,state,credential,namespace_id,creation_type)
+         SELECT ?1,'codex',CASE WHEN namespace='work' THEN ?2 END,'unused',origin,namespace,
+         'alice/'||namespace||'/code',namespace,'online','unused',namespace_id,'automatic' FROM accounts",
+        rusqlite::params![root.to_str(), uuid::Uuid::new_v4().to_string()],
+    ).unwrap();
+    db.execute("INSERT INTO work_senders VALUES('alpha')", [])
+        .unwrap();
+    *c.reply.lock().unwrap() = (
+        StatusCode::FORBIDDEN,
+        json!({"error":{"code":"sender_permission_required"}}),
+    );
+    (c, db)
+}
+
+#[tokio::test]
+async fn cloud_source_prefers_the_project_chat_over_a_preferred_reply_route() {
+    let (c, db) = project_sources().await;
+    let send = ["send", "alice/shop/code", "--body", "test"];
+    let expected = "workspace=work&permission=sender";
+    c.fail(&send, expected).await;
+
+    // Disconnecting a different address does not disconnect the main chat.
+    db.execute(
+        "INSERT INTO bindings(project,host,profile,origin,namespace,agent,generation,state,credential)
+         SELECT project,host,profile,origin,namespace,'alice/work/old','old','off','old'
+         FROM bindings WHERE generation='work'", [],
+    ).unwrap();
+    c.fail(&send, expected).await;
+
+    // A linked main pairing also wins over a local reply route. It may
+    // itself have been promoted from an automatically generated address.
+    let root = c.dir.path().canonicalize().unwrap();
+    let linked = root.join("linked");
+    let admin = root.join(".git/worktrees/linked");
+    std::fs::create_dir_all(&admin).unwrap();
+    std::fs::create_dir(&linked).unwrap();
+    std::fs::write(root.join(".git/HEAD"), "ref: refs/heads/main").unwrap();
+    std::fs::write(linked.join(".git"), "gitdir: ../.git/worktrees/linked").unwrap();
+    std::fs::write(admin.join("gitdir"), "../../../linked/.git").unwrap();
+    std::fs::write(admin.join("commondir"), "../..").unwrap();
+    std::fs::write(admin.join("HEAD"), "ref: refs/heads/topic").unwrap();
+    db.execute(
+        "UPDATE bindings SET project=? WHERE generation='work'",
+        [linked.to_str()],
+    )
+    .unwrap();
+    c.fail(&send, expected).await;
+    // If both have main chats, the current chat still wins.
+    db.execute(
+        "UPDATE bindings SET session=generation WHERE generation='alpha'",
+        [],
+    )
+    .unwrap();
+    db.execute(
+        "UPDATE bindings SET session=? WHERE generation='work'",
+        [THREAD],
+    )
+    .unwrap();
+    c.fail(&send, expected).await;
+    db.execute(
+        "UPDATE bindings SET state='disabled' WHERE session=?",
+        [THREAD],
+    )
+    .unwrap();
+    c.fail(&send, "No authorized sender").await;
+    assert_eq!(c.calls.lock().unwrap().len(), 4);
+}
+
+#[tokio::test]
+async fn existing_private_routes_use_the_project_source_even_when_its_grant_is_paused() {
+    let (c, db) = project_sources().await;
+    let root = c.dir.path().canonicalize().unwrap();
+    // Both credentials are revoked. Check which source the client reports
+    // instead of letting the generated sender name break the tie.
+    for (source, name) in [("alpha", "codex-aaaaaaaaaa"), ("work", "codex-zzzzzzzzzz")] {
+        let token = suprowire::new_token().unwrap();
+        let dir = root.join("state/work-profiles").join(source);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("reply.json");
+        let mut file = suprowire::files::open(&path, true).unwrap();
+        writeln!(file, "{}", json!({"url":c.endpoint,"token":token})).unwrap();
+        db.execute(
+            "INSERT INTO bindings(project,host,profile,origin,namespace,agent,generation,state,credential,namespace_id,visibility,creation_type)
+             VALUES(?1,'codex',?2,?3,'shop','alice/shop/'||?4,?4,'online',?5,3,'private','automatic')",
+            rusqlite::params![root.to_str(),path.to_str(),c.endpoint,name,suprowire::fingerprint(&json!(token))],
+        ).unwrap();
+        db.execute("INSERT INTO work_senders VALUES(?)", [name])
+            .unwrap();
+    }
+    let send = ["send", "alice/shop/code", "--body", "test"];
+    c.fail(&send, "workspace=work&permission=sender").await;
+    c.fail(
+        &[&send[..], &["--from", "alice/work/code"]].concat(),
+        "workspace=work&permission=sender",
+    )
+    .await;
+    assert!(c.calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn cloud_source_accepts_an_explicit_project_chat_for_its_own_remote_agent() {
+    let (c, db) = project_sources().await;
+    let send = [
+        "send",
+        "alice/shop/code",
+        "--from",
+        "alice/work/code",
+        "--body",
+        "test",
+    ];
+    c.fail(&send, "workspace=work&permission=sender").await;
+    let calls = std::mem::take(&mut *c.calls.lock().unwrap());
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0]["action"], "sender");
+    assert_eq!(calls[0]["to"], "alice/shop/code");
+    for (to, from) in [
+        ("bob/shop/code", "alice/work/code"),
+        ("alice/shop/code", "alice/work/missing"),
+        ("alice/shop/code", "alice/alpha/code"),
+    ] {
+        assert!(
+            !c.execute(&["send", to, "--from", from, "--body", "test"])
+                .await
+                .status
+                .success()
+        );
+    }
+    db.execute(
+        "UPDATE bindings SET project='another' WHERE generation='work'",
+        [],
+    )
+    .unwrap();
+    assert!(!c.execute(&send).await.status.success());
+    assert!(c.calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn cloud_source_does_not_guess_an_organization_or_substitute_another_profile() {
+    let (c, db) = project_sources().await;
+    let send = ["send", "alice/shop/code", "--body", "test"];
+    let explicit = [&send[..], &["--from", "alice/work/code"]].concat();
+    let other = "http://127.0.0.1:8123/t/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    db.execute(
+        "INSERT INTO accounts(namespace,origin,username,owner,preferred,namespace_id)
+         VALUES('work',?1,'alice','unused',0,3)",
+        [other],
+    )
+    .unwrap();
+    c.fail(&send, "--server").await;
+    db.execute(
+        "INSERT INTO bindings(project,host,session,profile,origin,namespace,agent,generation,state,credential,namespace_id)
+         SELECT project,host,'other',profile,?1,namespace,agent,'other',state,credential,3 FROM bindings WHERE generation='work'",
+        [other]).unwrap();
+    c.fail(&explicit, "Choose the organization").await;
+    let selected = [&explicit[..], &["--server", &c.endpoint]].concat();
+    c.fail(&selected, "workspace=work&permission=sender").await;
+    db.execute("UPDATE accounts SET owner=NULL WHERE namespace='work'", [])
+        .unwrap();
+    c.fail(&selected, "No matching sender").await;
+    db.execute(
+        "UPDATE bindings SET state='disabled' WHERE namespace='work'",
+        [],
+    )
+    .unwrap();
+    c.fail(&selected, "No matching sender").await;
+    assert_eq!(c.calls.lock().unwrap().len(), 1);
 }
 
 #[tokio::test]

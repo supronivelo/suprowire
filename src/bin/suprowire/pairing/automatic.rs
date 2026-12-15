@@ -23,18 +23,22 @@ fn matches_contact(address: &str, to: &str) -> bool {
     })
 }
 
+// Only the client provisions a cross-workspace sender under this directory.
+pub(super) fn source_workspace(binding: &Binding) -> Result<Option<&str>> {
+    let dir = crate::receiver::state_dir(None)?.join("work-profiles");
+    let Ok(relative) = binding.profile.strip_prefix(dir) else {
+        return Ok(None);
+    };
+    Ok(relative
+        .parent()
+        .and_then(Path::to_str)
+        .filter(|s| suprowire::name(s)))
+}
+
 // Never switch a retry to a different address. This preflight is only for
 // a new send through a private, client-created cross-workspace profile.
 pub(super) async fn check_project(binding: &Binding) -> Result<()> {
-    let dir = crate::receiver::state_dir(None)?.join("work-profiles");
-    let Ok(relative) = binding.profile.strip_prefix(dir) else {
-        return Ok(());
-    };
-    let Some(source) = relative
-        .parent()
-        .and_then(Path::to_str)
-        .filter(|s| suprowire::name(s))
-    else {
+    let Some(source) = source_workspace(binding)? else {
         return Ok(());
     };
     let client = binding.client()?;
@@ -290,33 +294,49 @@ impl Account {
 
 // Do not probe a list of servers to discover a recipient. Only a pinned
 // Cloud account of the addressed owner can request a private reply route.
-// Prefer the source chat, then a profile already used in this project.
+// Prefer the current chat, then a main pairing in this repository. A route
+// created only to receive replies is not evidence of a main pairing.
 fn cloud_account(
     conn: &Connection,
+    host: Host,
     to: &str,
     root: &str,
     origin: Option<&str>,
-    context: Option<&(String, String)>,
+    context: Option<&Binding>,
 ) -> Result<Option<Account>> {
     let Some(address) = Address::parse(to) else {
         return Ok(None);
     };
+    let context = context.filter(|b| origin.is_none_or(|o| o == b.origin));
+    if let Some(chat) = context
+        && !conn
+            .prepare("SELECT 1 FROM active_receivers WHERE generation=?")?
+            .exists([&chat.generation])?
+    {
+        return Err(unavailable());
+    }
     let scope = projects::Scope::at(conn, Path::new(root))?.generations();
+    // Disconnecting one address must not hide another active main chat in
+    // that workspace. Without such a chat, keep respecting the disconnect.
     let mut statement = conn.prepare(
-        "SELECT a.origin,a.owner,a.namespace,a.namespace_id,s.device FROM accounts a CROSS JOIN setup s
+        "WITH project AS (SELECT * FROM bindings WHERE generation IN (SELECT value FROM json_each(?5)))
+         SELECT a.origin,a.owner,a.namespace,a.namespace_id,s.device FROM accounts a CROSS JOIN setup s
+         LEFT JOIN project b ON b.origin=a.origin AND b.namespace=a.namespace
+           AND b.generation IN active_receivers AND b.agent GLOB a.username||'/*'
          WHERE a.username=?1 AND a.namespace<>?2 AND a.owner IS NOT NULL AND (?3 IS NULL OR a.origin=?3)
-           AND NOT EXISTS (SELECT 1 FROM bindings b WHERE b.origin=a.origin AND b.namespace=a.namespace
-              AND b.generation IN (SELECT value FROM json_each(?5)) AND b.state IN ('off','disabled'))
-         ORDER BY a.namespace=?4 DESC, EXISTS(SELECT 1 FROM bindings b WHERE b.origin=a.origin
-              AND b.namespace=a.namespace AND b.generation IN (SELECT value FROM json_each(?5))) DESC,
-              a.preferred DESC, a.namespace")?;
+           AND (b.session IS NOT NULL OR NOT EXISTS (SELECT 1 FROM project blocked WHERE blocked.origin=a.origin
+              AND blocked.namespace=a.namespace AND blocked.state IN ('off','disabled')))
+         ORDER BY a.namespace=?4 DESC, b.session IS NOT NULL DESC, b.host=?6 DESC,
+              b.project=?7 DESC, a.preferred DESC, a.namespace")?;
     let rows = statement.query_map(
         params![
             address.owner,
             address.namespace,
-            origin.or_else(|| context.map(|c| c.0.as_str())),
-            context.map(|c| &c.1),
-            scope
+            origin.or_else(|| context.map(|b| b.origin.as_str())),
+            context.map(|b| &b.namespace),
+            scope,
+            host.key(),
+            root
         ],
         |r| {
             Ok(Account {
@@ -351,14 +371,64 @@ fn cloud_account(
     Ok(selected)
 }
 
+// Two private routes can reach the same destination through different
+// grants. Apply the same preference as for provisioning, before sorting
+// by checkout or generated address. Ordinary local senders are unaffected.
+pub(super) fn prefer_route(
+    conn: &Connection,
+    host: Host,
+    to: &str,
+    context: Option<&Binding>,
+    candidates: &mut Vec<Binding>,
+) -> Result<()> {
+    let Some(first) = candidates.first() else {
+        return Ok(());
+    };
+    let mut different = false;
+    for candidate in candidates.iter() {
+        if source_workspace(candidate)?.is_none() {
+            return Ok(());
+        }
+        different |= candidate.profile.parent() != first.profile.parent();
+    }
+    if !different {
+        return Ok(());
+    }
+    // project_sender has already rejected conflicting origins.
+    let account = cloud_account(
+        conn,
+        host,
+        to,
+        path_str(&project()?)?,
+        Some(&first.origin),
+        context,
+    )?;
+    if let Some((name, _)) = account.and_then(|a| a.cloud_source) {
+        let dir = crate::receiver::state_dir(None)?
+            .join("work-profiles")
+            .join(name);
+        candidates.retain(|b| b.profile.parent() == Some(&dir));
+    } else {
+        candidates.clear();
+    }
+    if candidates.is_empty() {
+        return Err(Error::local(
+            "ambiguous_sender",
+            "Choose a paired source address with from.",
+        ));
+    }
+    Ok(())
+}
+
 fn account(
     conn: &Connection,
     host: Host,
     to: &str,
     root: &str,
     origin: Option<&str>,
-    context: Option<&(String, String)>,
+    source: work::Source<'_>,
 ) -> Result<Account> {
+    let context = source.chat();
     let namespace = Address::parse(to).map(|a| a.namespace);
     let resolved = match (namespace, origin) {
         (Some(ns), None) => super::unique_origin(conn, ns)?,
@@ -395,13 +465,46 @@ fn account(
             && a.first.is_none()
             && Address::parse(to).is_some_and(|target| target.owner == a.username)
     });
-    let account = if owner_missing
+    let account = if let work::Source::Explicit(source) = source {
+        // An explicit cross-workspace source is a constraint, not a hint.
+        // Check the exact pairing again under the lock after provisioning.
+        let current = work::project_sender(
+            conn,
+            host,
+            Some(&source.agent),
+            None,
+            origin,
+            work::Source::Project,
+        )?;
+        if current.generation != source.generation
+            || current.session.is_empty()
+            || account
+                .as_ref()
+                .is_some_and(|a| Address::parse(to).is_none_or(|t| t.owner != a.username))
+        {
+            return Err(unavailable());
+        }
+        cloud_account(conn, host, to, root, origin, Some(source))?.filter(|a| {
+            a.origin == source.origin
+                && a.cloud_source.as_ref().is_some_and(|(name, id)| {
+                    name == &source.namespace && *id == source.namespace_id
+                })
+        })
+    } else if owner_missing
         && !resolved
             .as_ref()
             .zip(context)
-            .is_some_and(|(url, source)| url != &source.0)
+            .is_some_and(|(url, source)| url != &source.origin)
     {
-        cloud_account(conn, to, root, origin.or(resolved.as_deref()), context)?.or(account)
+        cloud_account(
+            conn,
+            host,
+            to,
+            root,
+            origin.or(resolved.as_deref()),
+            context,
+        )?
+        .or(account)
     } else {
         account
     };
@@ -440,19 +543,19 @@ pub(super) async fn sender(
     host: Host,
     to: &str,
     origin: Option<&str>,
-    context: Option<&(String, String)>,
+    source: work::Source<'_>,
 ) -> Result<Binding> {
     // Only first sends compete during network I/O. Connecting and disconnecting
     // must not wait for an unrelated directory or registration request.
     let _provision = super::change_lock("automatic.lock").await?;
     let mut conn = db()?;
-    match work::project_sender(&conn, host, None, Some(to), origin) {
+    match work::project_sender(&conn, host, None, Some(to), origin, source) {
         Err(e) if e.code == "no_project_sender" => {}
         other => return other,
     }
     let project = project()?;
     let root = path_str(&project)?;
-    let selected = account(&conn, host, to, root, origin, context)?;
+    let selected = account(&conn, host, to, root, origin, source)?;
     let (path, credential, info) = selected.sender(host, root, to).await?;
     let agent = info["agent"].as_str().ok_or_else(bad_response)?;
     let namespace_id = positive_id(&info, "namespace_id")?;
@@ -463,7 +566,7 @@ pub(super) async fn sender(
     // calls. A simultaneous disconnect, recovery or account change wins.
     let _guard = super::pairing_lock().await?;
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    if account(&tx, host, to, root, origin, context)? != selected {
+    if account(&tx, host, to, root, origin, source)? != selected {
         return Err(unavailable());
     }
     let generation = Uuid::new_v4().to_string();

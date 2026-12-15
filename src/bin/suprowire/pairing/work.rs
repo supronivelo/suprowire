@@ -47,12 +47,30 @@ pub(super) fn missing_sender(reason: &str) -> Error {
     )
 }
 
+#[derive(Clone, Copy, Default)]
+pub(super) enum Source<'a> {
+    #[default]
+    Project,
+    Paired(&'a Binding),
+    Explicit(&'a Binding),
+}
+
+impl<'a> Source<'a> {
+    pub(super) fn chat(self) -> Option<&'a Binding> {
+        match self {
+            Self::Project => None,
+            Self::Paired(chat) | Self::Explicit(chat) => Some(chat),
+        }
+    }
+}
+
 pub(super) fn project_sender(
     conn: &Connection,
     host: Host,
     from: Option<&str>,
     to: Option<&str>,
     origin: Option<&str>,
+    source: Source<'_>,
 ) -> Result<Binding> {
     let target = to.and_then(Address::parse);
     let namespace = target.map(|a| a.namespace);
@@ -76,6 +94,15 @@ pub(super) fn project_sender(
             Binding::row,
         )?
         .collect::<rusqlite::Result<Vec<_>>>()?;
+    if let Source::Explicit(source) = source {
+        let mut matching = Vec::new();
+        for binding in candidates {
+            if uses_source(&binding, source, to)? {
+                matching.push(binding);
+            }
+        }
+        candidates = matching;
+    }
     // Host, reply-only and checkout preferences must never break a tie
     // between different organizations with an identical workspace name.
     if candidates.iter().enumerate().any(|(i, a)| {
@@ -100,6 +127,11 @@ pub(super) fn project_sender(
     }
     if candidates.iter().any(|b| !b.session.is_empty()) {
         candidates.retain(|b| !b.session.is_empty());
+    } else if candidates.len() > 1
+        && target.is_some()
+        && let Some(to) = to
+    {
+        super::automatic::prefer_route(conn, host, to, source.chat(), &mut candidates)?;
     }
     // Break ties in favor of a sender from the current checkout.
     if candidates.iter().any(|b| scope.local(&b.generation)) {
@@ -134,6 +166,18 @@ pub(super) fn project_sender(
             ),
         )),
     }
+}
+
+// A from address in a different workspace identifies the owner profile
+// authorizing a private return route. It is never the on-wire sender.
+fn uses_source(binding: &Binding, source: &Binding, to: Option<&str>) -> Result<bool> {
+    Ok(binding.session.is_empty()
+        && binding.origin == source.origin
+        && to.and_then(Address::parse).is_some_and(|target| {
+            target.namespace == binding.namespace
+                && Address::parse(&binding.agent).is_some_and(|a| a.owner == target.owner)
+        })
+        && super::automatic::source_workspace(binding)? == Some(&source.namespace))
 }
 
 fn sent_to(conn: &Connection, host: Host, session: &str, to: &str) -> Result<String> {
@@ -331,11 +375,36 @@ pub async fn resolve(
     if (sending || targeted_upload) && !to.is_some_and(suprowire::recipient) {
         return Err(Error::invalid("recipient"));
     }
+    let via = if (sending || targeted_upload)
+        && let Some(src) = from.and_then(Address::parse)
+        && let Some(dest) = to.and_then(Address::parse)
+        && src.namespace != dest.namespace
+    {
+        let source = project_sender(&conn, host, from, None, origin, Source::Project)?;
+        if src.owner != dest.owner
+            || source.session.is_empty()
+            || paired
+                .as_ref()
+                .is_some_and(|p| p.generation != source.generation)
+            || crate::workspace::tenant(&crate::cutover::endpoint(&source.origin)).is_err()
+        {
+            return Err(denied());
+        }
+        Some(source)
+    } else {
+        None
+    };
+    let from = from.filter(|_| via.is_none());
     if sending
         && let Some(key) = args.get("idempotency_key")
         && let Some(sender) = retry_sender(&conn, host, &session, from, key)?
     {
         if origin.is_some_and(|o| o != sender.binding.origin) {
+            return Err(denied());
+        }
+        if let Some(source) = &via
+            && !uses_source(&sender.binding, source, to)?
+        {
             return Err(denied());
         }
         return Ok(sender);
@@ -350,17 +419,14 @@ pub async fn resolve(
     let requested = to
         .and_then(Address::parse)
         .or_else(|| from.and_then(Address::parse));
-    let context = paired
-        .as_ref()
-        .map(|b| (b.origin.clone(), b.namespace.clone()));
-    if let Some(binding) = paired
+    if let Some(binding) = &paired
         && !(project_tool && requested.is_some_and(|a| a.namespace != binding.namespace))
     {
         if from.is_some_and(|s| s != binding.agent) || origin.is_some_and(|o| o != binding.origin) {
             return Err(denied());
         }
         return Ok(Sender {
-            binding,
+            binding: binding.clone(),
             work: None,
         });
     }
@@ -370,8 +436,13 @@ pub async fn resolve(
     // A Cloud chat can reach its other workspaces without a local account
     // there. A matching account or project binding on another server cannot
     // disambiguate that request. Pin both lookups, even across a racing setup.
+    let source = match (&via, &paired) {
+        (Some(chat), _) => Source::Explicit(chat),
+        (None, Some(chat)) => Source::Paired(chat),
+        (None, None) => Source::Project,
+    };
     let origin = if origin.is_none()
-        && let Some((source, _)) = &context
+        && let Some(source) = source.chat().map(|b| &b.origin)
         && let Some(target) = requested
         && crate::workspace::tenant(&crate::cutover::endpoint(source)).is_ok()
     {
@@ -389,7 +460,7 @@ pub async fn resolve(
     let attached = args
         .get("attachment_ids")
         .is_some_and(|ids| ids.as_array().is_none_or(|a| !a.is_empty()));
-    let mut selected = project_sender(&conn, host, from, to, origin);
+    let mut selected = project_sender(&conn, host, from, to, origin, source);
     if automatic
         && !attached
         && let Ok(binding) = &selected
@@ -407,7 +478,7 @@ pub async fn resolve(
                 host,
                 to.ok_or_else(|| Error::invalid("recipient"))?,
                 origin,
-                context.as_ref(),
+                source,
             )
             .await?
         }

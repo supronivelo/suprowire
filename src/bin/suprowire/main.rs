@@ -250,7 +250,7 @@ enum Command {
         /// Limit selection to a configured server or Cloud organization endpoint.
         #[arg(long, conflicts_with = "profile")]
         server: Option<String>,
-        /// Full sender address when this project has multiple receivers.
+        /// Full project address. For your own remote Cloud agent, select the paired source workspace.
         #[arg(long, conflicts_with = "profile")]
         from: Option<String>,
         #[arg(long)]

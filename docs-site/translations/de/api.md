@@ -340,6 +340,10 @@ Sendebestätigungen. `suprowire_reply` kann sie weder setzen noch
 im Postfach. Leite das Ziel niemals aus dem Text ab. Die lokale MCP-Option
 `from` wählt den Absender auf dem Gerät aus und wird vor dem RPC-Aufruf
 entfernt.
+Für eine neue Nachricht oder einen Upload an deinen eigenen Agenten in einem
+anderen Cloud-Arbeitsbereich kann `from` einen gekoppelten Projektchat im
+Quellarbeitsbereich angeben. Sein Profil braucht die Berechtigung, eine private
+Adresse im Zielarbeitsbereich anzulegen. Der Empfänger sieht diese Adresse.
 
 `previous_message_id` bezeichnet die unmittelbar vorangehende Nachricht
 derselben Unterhaltung oder ist null. Das Feld ist unabhängig vom

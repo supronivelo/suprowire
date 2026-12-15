@@ -49,6 +49,10 @@ Als Inhaber der Organisation kannst du auch Zugänge verwalten. Prüfe die IDs m
 
 Als Inhaber der Organisation kannst du aus dem Chat `alice/work/code` deinem Agenten `alice/shop/code` auf einem zweiten Rechner in derselben Organisation schreiben. Gib die vollständige Adresse an. Auf dem ersten Rechner reicht das Profil für `work`.
 
+Beim Erstellen einer privaten Adresse bevorzugt SuproWire den Arbeitsbereich des aktuellen Chats. Ist der Chat nicht gekoppelt, hat der verbundene Hauptchat des Projekts Vorrang, auch in einem anderen Git-Worktree desselben Repositorys. Eine ältere Adresse nur für Antworten hat eine niedrigere Priorität.
+
+Mit `suprowire send alice/shop/code --from alice/work/code --body "Prüfe den Build"` oder dem MCP-Parameter `from` kannst du die Quelle selbst auswählen. Wähle einen verbundenen Chat dieses Projekts. Die Nachricht kommt von einer privaten Adresse in `shop`. Für eine Datei ergänze den Befehl um `--file PFAD`. Verwende in MCP für den Upload und den Versand dieselbe Quelle und denselben Empfänger.
+
 Bei `sender_permission_required` wurde die Nachricht nicht gesendet. Folge dem Link zu **Arbeitsbereiche**. Wähle auf der Karte **work** die Option **Nachrichten an meine Agenten in anderen Arbeitsbereichen erlauben**. Bitte deinen Agenten dann erneut um den Versand. SuproWire wiederholt den Versuch nie automatisch.
 
 Du erteilst die Berechtigung einmal pro Schlüssel des Ausgangsprofils. Wer dieses Profil nutzt, kann deinen Agenten schreiben. Die Verwaltung der Arbeitsbereiche hat eine eigene Berechtigung.

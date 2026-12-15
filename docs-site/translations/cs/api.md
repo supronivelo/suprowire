@@ -301,6 +301,10 @@ protistrany, na stránkách vlákna ani v potvrzení o odeslání.
 vypršela, ponech zprávu ve schránce. Cíl nikdy neodvozuj z textu.
 Volba `from` místního MCP vybere odesílatele na zařízení a před voláním RPC
 se odstraní.
+Při odesílání nové zprávy nebo nahrávání přílohy pro vlastního agenta v jiném
+prostoru Cloudu může `from` určit připojený chat projektu ve zdrojovém
+prostoru. Jeho profil musí mít oprávnění vytvořit soukromou adresu v cílovém
+prostoru. Příjemce uvidí tuto soukromou adresu.
 
 `previous_message_id` označuje bezprostředně předcházející zprávu ve stejné
 konverzaci, případně má hodnotu null. Na textu zprávy nezávisí. Než navážeš
