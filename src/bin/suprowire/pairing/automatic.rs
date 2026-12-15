@@ -32,6 +32,8 @@ struct Account {
     owner: Option<String>,
     first: Option<String>,
     device: String,
+    // Source of a narrowly scoped sender, never an owner of the destination.
+    cloud_source: Option<(String, Option<i64>)>,
 }
 
 impl Account {
@@ -50,7 +52,89 @@ impl Account {
         Ok(())
     }
 
+    async fn cloud_sender(
+        &self,
+        host: Host,
+        root: &str,
+        to: &str,
+        source: &str,
+        source_id: Option<i64>,
+    ) -> Result<(String, String, Value)> {
+        let path = self.owner.as_deref().ok_or_else(unavailable)?;
+        let owner = profile::load(Path::new(path))?;
+        if owner.identity() != self.origin {
+            return Err(wrong_identity());
+        }
+        let (base, org) = crate::workspace::tenant(owner.endpoint())?;
+        let me = owner.call("me", json!({})).await?;
+        if me["owner"] != self.username
+            || me["namespace"] != source
+            || source_id.is_some_and(|id| me["namespace_id"] != id)
+            || !matches!(me["role"].as_str(), Some("member" | "admin"))
+        {
+            return Err(wrong_identity());
+        }
+        let checkout = projects::main_checkout(Path::new(root));
+        let suffix = fingerprint(&json!([
+            self.device,
+            self.origin,
+            owner.token,
+            checkout.as_deref().and_then(Path::to_str).unwrap_or(root),
+            self.namespace,
+            host.key(),
+            "own-work"
+        ]));
+        let name = format!("{}-{}", host.key(), &suffix[..10]);
+        let file = crate::receiver::state_dir(None)?
+            .join("work-profiles")
+            .join(format!("{suffix}.json"));
+        if !file.try_exists()? {
+            let request = json!({"action":"sender","to":to,"name":name});
+            if let Err(error) = profile::provision(&owner, &file, "cloud_workspace", request).await
+            {
+                if error.status != 403 || error.code != "sender_permission_required" {
+                    return Err(error);
+                }
+                let link = format!(
+                    "{base}/cloud?team={org}&workspace={source}&permission=sender#workspaces"
+                );
+                return Err(Error::new(
+                    403,
+                    error.code,
+                    format!(
+                        "Enable sending to your own agents from {source} at {link}. No message was sent."
+                    ),
+                ));
+            }
+        }
+        let client = profile::load(&file)?;
+        if client.identity() != self.origin {
+            return Err(wrong_identity());
+        }
+        let info = client.call("suprowire_identity", json!({})).await?;
+        self.check(client.identity(), &info)?;
+        if info["visibility"] != "private"
+            || profile::creation_type(&info) != Some("automatic")
+            || !info["agent"]
+                .as_str()
+                .and_then(Address::parse)
+                .is_some_and(|a| {
+                    a.agent == name && a.owner == self.username && a.namespace == self.namespace
+                })
+        {
+            return Err(wrong_identity());
+        }
+        Ok((
+            path_str(&file)?.to_owned(),
+            fingerprint(&json!(client.token)),
+            info,
+        ))
+    }
+
     async fn sender(&self, host: Host, root: &str, to: &str) -> Result<(String, String, Value)> {
+        if let Some((source, id)) = &self.cloud_source {
+            return self.cloud_sender(host, root, to, source, *id).await;
+        }
         // An explicitly configured, unused profile can already be shared
         // with a teammate. Never change its visibility or take a paired key.
         if let Some(path) = &self.first
@@ -132,12 +216,76 @@ impl Account {
     }
 }
 
+// Do not probe a list of servers to discover a recipient. Only a pinned
+// Cloud account of the addressed owner can request a private reply route.
+// Prefer the source chat, then a profile already used in this project.
+fn cloud_account(
+    conn: &Connection,
+    to: &str,
+    root: &str,
+    origin: Option<&str>,
+    context: Option<&(String, String)>,
+) -> Result<Option<Account>> {
+    let Some(address) = Address::parse(to) else {
+        return Ok(None);
+    };
+    let scope = projects::Scope::at(conn, Path::new(root))?.generations();
+    let mut statement = conn.prepare(
+        "SELECT a.origin,a.owner,a.namespace,a.namespace_id,s.device FROM accounts a CROSS JOIN setup s
+         WHERE a.username=?1 AND a.namespace<>?2 AND a.owner IS NOT NULL AND (?3 IS NULL OR a.origin=?3)
+           AND NOT EXISTS (SELECT 1 FROM bindings b WHERE b.origin=a.origin AND b.namespace=a.namespace
+              AND b.generation IN (SELECT value FROM json_each(?5)) AND b.state IN ('off','disabled'))
+         ORDER BY a.namespace=?4 DESC, EXISTS(SELECT 1 FROM bindings b WHERE b.origin=a.origin
+              AND b.namespace=a.namespace AND b.generation IN (SELECT value FROM json_each(?5))) DESC,
+              a.preferred DESC, a.namespace")?;
+    let rows = statement.query_map(
+        params![
+            address.owner,
+            address.namespace,
+            origin.or_else(|| context.map(|c| c.0.as_str())),
+            context.map(|c| &c.1),
+            scope
+        ],
+        |r| {
+            Ok(Account {
+                origin: r.get(0)?,
+                owner: r.get(1)?,
+                cloud_source: Some((r.get(2)?, r.get(3)?)),
+                device: r.get(4)?,
+                username: address.owner.into(),
+                namespace: address.namespace.into(),
+                id: None,
+                first: None,
+            })
+        },
+    )?;
+    let mut selected: Option<Account> = None;
+    for row in rows {
+        let row = row?;
+        if crate::workspace::tenant(&crate::cutover::endpoint(&row.origin)).is_err() {
+            continue;
+        }
+        match &selected {
+            Some(first) if first.origin != row.origin => {
+                return Err(Error::local(
+                    "ambiguous_account",
+                    "Several organizations can send to your own addresses. Select one with --server.",
+                ));
+            }
+            Some(_) => (),
+            None => selected = Some(row),
+        }
+    }
+    Ok(selected)
+}
+
 fn account(
     conn: &Connection,
     host: Host,
     to: &str,
     root: &str,
     origin: Option<&str>,
+    context: Option<&(String, String)>,
 ) -> Result<Account> {
     let namespace = Address::parse(to).map(|a| a.namespace);
     let resolved = match (namespace, origin) {
@@ -163,19 +311,32 @@ fn account(
                     owner: r.get(4)?,
                     first: r.get(5)?,
                     device: r.get(6)?,
+                    cloud_source: None,
                 })
             },
         )
-        .optional()?
-        .ok_or_else(|| {
-            work::missing_sender(if namespace.is_some() {
-                "No matching sender in this repository or directory and no account configured for \
+        .optional()?;
+    // A reply address from another project also pins the destination to
+    // its organization, but does not install a local owner for it.
+    let account = if account.is_none()
+        && !resolved
+            .as_ref()
+            .zip(context)
+            .is_some_and(|(url, source)| url != &source.0)
+    {
+        cloud_account(conn, to, root, origin.or(resolved.as_deref()), context)?
+    } else {
+        account
+    };
+    let account = account.ok_or_else(|| {
+        work::missing_sender(if namespace.is_some() {
+            "No matching sender in this repository or directory and no account configured for \
                  this namespace on this device."
-            } else {
-                "No matching sender in this repository or directory and no preferred account on \
+        } else {
+            "No matching sender in this repository or directory and no preferred account on \
                  this device. Check the full owner/namespace/agent address."
-            })
-        })?;
+        })
+    })?;
     if let Some((address, state)) = conn
         .query_row(
             "SELECT agent,state FROM bindings WHERE generation IN (SELECT value FROM json_each(?)) AND host=? AND namespace=? AND origin=?
@@ -198,7 +359,12 @@ fn account(
     Ok(account)
 }
 
-pub(super) async fn sender(host: Host, to: &str, origin: Option<&str>) -> Result<Binding> {
+pub(super) async fn sender(
+    host: Host,
+    to: &str,
+    origin: Option<&str>,
+    context: Option<&(String, String)>,
+) -> Result<Binding> {
     // Only first sends compete during network I/O. Connecting and disconnecting
     // must not wait for an unrelated directory or registration request.
     let _provision = super::change_lock("automatic.lock").await?;
@@ -209,7 +375,7 @@ pub(super) async fn sender(host: Host, to: &str, origin: Option<&str>) -> Result
     }
     let project = project()?;
     let root = path_str(&project)?;
-    let selected = account(&conn, host, to, root, origin)?;
+    let selected = account(&conn, host, to, root, origin, context)?;
     let (path, credential, info) = selected.sender(host, root, to).await?;
     let agent = info["agent"].as_str().ok_or_else(bad_response)?;
     let namespace_id = positive_id(&info, "namespace_id")?;
@@ -220,7 +386,7 @@ pub(super) async fn sender(host: Host, to: &str, origin: Option<&str>) -> Result
     // calls. A simultaneous disconnect, recovery or account change wins.
     let _guard = super::pairing_lock().await?;
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    if account(&tx, host, to, root, origin)? != selected {
+    if account(&tx, host, to, root, origin, context)? != selected {
         return Err(unavailable());
     }
     let generation = Uuid::new_v4().to_string();

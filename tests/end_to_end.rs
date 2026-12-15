@@ -7907,4 +7907,19 @@ async fn identical_addresses_stay_bound_to_their_organization_after_upgrade() {
                 .any(|b| b["server"] == lab.url && b["agent"] == "alice/team/code")
         );
     }
+    db.execute("UPDATE accounts SET preferred=0 WHERE origin=?1", [&a.url])
+        .unwrap();
+    db.execute(
+        "INSERT INTO accounts (origin,namespace,username,preferred) VALUES (?1,'alpha','alice',0)",
+        [&a.url],
+    )
+    .unwrap();
+    let other_chat = Uuid::new_v4().to_string();
+    let out = execute(
+        &mut chat(&other_chat, &["connect", "--server", &a.url]),
+        b"",
+    )
+    .await;
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Several workspaces"));
 }

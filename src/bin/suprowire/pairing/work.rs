@@ -350,6 +350,9 @@ pub async fn resolve(
     let requested = to
         .and_then(Address::parse)
         .or_else(|| from.and_then(Address::parse));
+    let context = paired
+        .as_ref()
+        .map(|b| (b.origin.clone(), b.namespace.clone()));
     if let Some(binding) = paired
         && !(project_tool && requested.is_some_and(|a| a.namespace != binding.namespace))
     {
@@ -375,8 +378,13 @@ pub async fn resolve(
                 // A new sender cannot own a previously uploaded attachment.
                 return Err(denied());
             }
-            super::automatic::sender(host, to.ok_or_else(|| Error::invalid("recipient"))?, origin)
-                .await?
+            super::automatic::sender(
+                host,
+                to.ok_or_else(|| Error::invalid("recipient"))?,
+                origin,
+                context.as_ref(),
+            )
+            .await?
         }
         result => result?,
     };

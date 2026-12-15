@@ -127,6 +127,23 @@ fn confirmed(action: &str, args: &Value, result: &Value) -> Result<Value> {
         if action == "register" && (kind.is_none() || kind != creation_type(args)) {
             return Err(bad_response());
         }
+        if action == "cloud_workspace"
+            && (args["action"] != "sender"
+                || result["visibility"] != "private"
+                || kind != Some("automatic")
+                || !args["to"]
+                    .as_str()
+                    .and_then(Address::parse)
+                    .is_some_and(|target| {
+                        target.namespace == ws
+                            && result["agent"]
+                                .as_str()
+                                .and_then(Address::parse)
+                                .is_some_and(|agent| agent.owner == target.owner)
+                    }))
+        {
+            return Err(bad_response());
+        }
         // Rotation can already have replaced the old credential. An absent
         // creation type must not prevent recovery of the new key.
         let mut info =
@@ -331,7 +348,10 @@ async fn provision_inner(
     )
     .map_err(|e| retry(e.into()))?;
     fs::remove_file(pending)?;
-    if matches!(action, "register" | "rotate" | "redeem_device") {
+    if matches!(
+        action,
+        "register" | "rotate" | "redeem_device" | "cloud_workspace"
+    ) {
         // The credential has already committed. A failed key announcement
         // must not repeat enrollment. The receiver announces it again.
         if crate::encryption::publish(&load(&path)?).await.is_err() {

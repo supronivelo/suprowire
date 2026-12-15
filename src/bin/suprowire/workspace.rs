@@ -58,7 +58,7 @@ enum Action {
 
 // A profile URL is already canonical. Only use its pinned Cloud tenant
 // endpoint (or an HTTP loopback tenant for local development).
-fn tenant(endpoint: &str) -> Result<(&str, &str)> {
+pub(crate) fn tenant(endpoint: &str) -> Result<(&str, &str)> {
     let invalid = || Error::local("not_cloud", "Select an enrolled SuproWire Cloud account.");
     let (base, org) = endpoint.split_once("/t/").ok_or_else(invalid)?;
     if !endpoint.starts_with(cutover::CLOUD) && !base.starts_with("http://") {

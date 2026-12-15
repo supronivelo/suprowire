@@ -101,7 +101,7 @@ fn db() -> Result<Connection> {
             _ => {
                 return Err(Error::local(
                     "incompatible_database",
-                    "Unsupported pairing database.",
+                    "Unsupported pairing database. Update all clients and reload the plugins.",
                 ));
             }
         }
@@ -496,14 +496,33 @@ pub(crate) fn owner_path_for(ws: Option<&str>, server: Option<&str>) -> Result<P
 }
 
 pub fn namespace_for(url: &str, requested: Option<&str>) -> Result<Option<String>> {
-    Ok(db()?
-        .query_row(
-            "SELECT namespace FROM accounts WHERE origin=?1 AND (namespace=?2 OR ?2 IS NULL)
-        ORDER BY preferred DESC,namespace LIMIT 1",
-            params![url, requested],
-            |r| r.get(0),
-        )
-        .optional()?)
+    server_namespace(&db()?, url, requested)
+}
+
+fn server_namespace(
+    conn: &Connection,
+    url: &str,
+    requested: Option<&str>,
+) -> Result<Option<String>> {
+    let mut statement = conn.prepare(
+        "SELECT namespace,preferred FROM accounts WHERE origin=?1 AND (namespace=?2 OR ?2 IS NULL)
+         ORDER BY preferred DESC LIMIT 2",
+    )?;
+    let mut choices = statement.query_map(params![url, requested], |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, bool>(1)?))
+    })?;
+    let Some((namespace, preferred)) = choices.next().transpose()? else {
+        return Ok(None);
+    };
+    if let Some((_, second_preferred)) = choices.next().transpose()?
+        && (!preferred || second_preferred)
+    {
+        return Err(Error::local(
+            "ambiguous_account",
+            "Several workspaces are configured on this server. Select one with --namespace.",
+        ));
+    }
+    Ok(Some(namespace))
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -1352,13 +1371,18 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
         target = Some(agent);
     }
     if selected.is_none() {
-        if let Some((url,ns)) = conn.query_row(
-            "SELECT origin,namespace FROM accounts WHERE (?1 IS NULL AND preferred=1) OR origin=?1
-             ORDER BY preferred DESC,namespace LIMIT 1", [&origin],
-            |r| Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?)),
-        ).optional()? {
-            selected=Some(ns);
-            origin=Some(url);
+        if let Some(url) = origin.as_deref() {
+            selected = server_namespace(&conn, url, None)?;
+        } else if let Some((url, ns)) = conn
+            .query_row(
+                "SELECT origin,namespace FROM accounts WHERE preferred=1",
+                [],
+                |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+            )
+            .optional()?
+        {
+            selected = Some(ns);
+            origin = Some(url);
         }
     } else if origin.is_none()
         && let Some(ns) = &selected
