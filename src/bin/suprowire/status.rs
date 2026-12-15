@@ -106,7 +106,10 @@ async fn directory(account: &Value) -> Result<Value> {
     let ns = account["namespace"]
         .as_str()
         .ok_or_else(|| Error::invalid("namespace"))?;
-    let owner = profile::load(&pairing::owner_path(Some(ns))?)?;
+    let owner = profile::load(&pairing::owner_path_for(
+        Some(ns),
+        account["server"].as_str(),
+    )?)?;
     if owner.identity() != account["server"] {
         return Err(Error::invalid("server"));
     }
@@ -209,7 +212,7 @@ pub async fn overview() -> Result<Value> {
                     row["state"] = json!("unknown");
                 }
             } else {
-                let mut row = json!({"agent":agent["agent"],"namespace":address.namespace,
+                let mut row = json!({"server":account["server"],"agent":agent["agent"],"namespace":address.namespace,
                     "client":client,"state":state,"visibility":visibility});
                 if let Some(creation) = profile::creation_type(agent) {
                     row["creation_type"] = json!(creation);
@@ -218,7 +221,26 @@ pub async fn overview() -> Result<Value> {
             }
         }
     }
-    let mut result = json!({"bindings":rows.into_iter().map(present).collect::<Vec<_>>()});
+    // Keep the normal display compact. Expose an endpoint only where
+    // the same namespace is present on more than one organization.
+    let mut origins = std::collections::BTreeMap::<_, std::collections::BTreeSet<_>>::new();
+    for row in rows.iter().chain(local["accounts"].as_array().unwrap()) {
+        origins
+            .entry(row["namespace"].as_str().unwrap())
+            .or_default()
+            .insert(row["server"].as_str().unwrap());
+    }
+    let visible = rows
+        .iter()
+        .map(|r| {
+            let mut item = present(r.clone());
+            if origins[r["namespace"].as_str().unwrap()].len() > 1 {
+                item["server"] = json!(crate::cutover::endpoint(r["server"].as_str().unwrap()));
+            }
+            item
+        })
+        .collect::<Vec<_>>();
+    let mut result = json!({"bindings":visible});
     #[cfg(unix)]
     if let Some(update) = crate::updates::notice() {
         result["update"] = update;

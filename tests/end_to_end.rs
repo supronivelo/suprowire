@@ -7772,3 +7772,129 @@ async fn withheld_history_can_be_inspected_with_the_restored_key_without_replay(
     let report = lab.cli("code", &["delivery", mid], b"").await;
     assert!(report["delivered_at"].is_null() && report["read_at"].is_null());
 }
+
+#[tokio::test]
+async fn identical_addresses_stay_bound_to_their_organization_after_upgrade() {
+    let a = Lab::new().await;
+    let b = Lab::new().await;
+    let root = a.root.path();
+    let [first, second, work] = std::array::from_fn(|_| Uuid::new_v4().to_string());
+    let chat = |session: &str, args: &[&str]| session_cmd(root, "codex", session, args);
+    a.cli("owner", &["setup"], b"").await;
+    value(&mut chat(&first, &["connect", "--profile", "code"])).await;
+    // Simulate the original namespace-only PK of the last release on a live
+    // pairing, with an existing chat and an owner profile.
+    let db = rusqlite::Connection::open(root.join("state/bindings.db")).unwrap();
+    db.execute_batch(
+        "ALTER TABLE accounts RENAME TO new_accounts;
+      CREATE TABLE accounts(namespace TEXT PRIMARY KEY,origin TEXT NOT NULL,username TEXT NOT NULL,
+        owner TEXT,codex TEXT,claude TEXT,preferred INTEGER NOT NULL,namespace_id INTEGER);
+      INSERT INTO accounts SELECT * FROM new_accounts;
+      DROP TABLE new_accounts; PRAGMA user_version=6;",
+    )
+    .unwrap();
+    let generation: String = db
+        .query_row("SELECT generation FROM bindings", [], |r| r.get(0))
+        .unwrap();
+    let other = b.root.path().join("owner");
+    value(command(CLI, root).args(["setup", "--profile", other.to_str().unwrap()])).await;
+    assert_eq!(
+        db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
+            .unwrap(),
+        7
+    );
+    assert_eq!(
+        db.query_row("SELECT generation FROM bindings", [], |r| r
+            .get::<_, String>(0))
+            .unwrap(),
+        generation
+    );
+    for args in [
+        &["connect", "alice/team/code"][..],
+        &["namespace", "-n", "team", "me"],
+    ] {
+        let out = execute(&mut chat(&work, args), b"").await;
+        assert!(!out.status.success());
+        assert!(String::from_utf8_lossy(&out.stderr).contains("ambiguous_account"));
+    }
+    value(&mut chat(
+        &second,
+        &[
+            "connect",
+            "--profile",
+            b.root.path().join("code").to_str().unwrap(),
+        ],
+    ))
+    .await;
+    let dest = "alice/team/review";
+    for (session, lab, body) in [(&first, &a, "first"), (&second, &b, "second")] {
+        value(&mut chat(
+            session,
+            &["onboard", &lab.url, "alice/team/code", "--installed"],
+        ))
+        .await;
+        value(&mut chat(
+            session,
+            &["namespace", "--server", &lab.url, "-n", "team", "me"],
+        ))
+        .await;
+        value(&mut chat(session, &["send", dest, "--body", body])).await;
+        let inbox = lab.cli("review", &["inbox"], b"").await;
+        assert_eq!(inbox["messages"].as_array().unwrap().len(), 1);
+        assert_eq!(inbox["messages"][0]["body"], body);
+    }
+    let reject = execute(
+        &mut chat(&work, &["send", dest, "--body", "unresolved"]),
+        b"",
+    )
+    .await;
+    assert!(!reject.status.success());
+    assert!(String::from_utf8_lossy(&reject.stderr).contains("ambiguous_sender"));
+    let mismatch = execute(
+        &mut chat(
+            &first,
+            &["send", dest, "--server", &b.url, "--body", "wrong"],
+        ),
+        b"",
+    )
+    .await;
+    assert!(!mismatch.status.success());
+    let key = Uuid::new_v4().to_string();
+    let send = |url: &str| {
+        chat(
+            &work,
+            &[
+                "send",
+                dest,
+                "--server",
+                url,
+                "--body",
+                "pinned",
+                "--idempotency-key",
+                &key,
+            ],
+        )
+    };
+    value(&mut send(&b.url)).await;
+    assert!(!execute(&mut send(&a.url), b"").await.status.success());
+    for (lab, len) in [(&a, 1), (&b, 2)] {
+        assert_eq!(
+            lab.cli("review", &["inbox"], b"").await["messages"]
+                .as_array()
+                .unwrap()
+                .len(),
+            len
+        );
+    }
+    let status = value(&mut chat(&work, &["status"])).await;
+    assert!(status.get("unavailable_accounts").is_none());
+    for lab in [&a, &b] {
+        assert!(
+            status["bindings"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|b| b["server"] == lab.url && b["agent"] == "alice/team/code")
+        );
+    }
+}

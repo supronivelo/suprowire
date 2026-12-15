@@ -52,6 +52,7 @@ pub(super) fn project_sender(
     host: Host,
     from: Option<&str>,
     to: Option<&str>,
+    origin: Option<&str>,
 ) -> Result<Binding> {
     let target = to.and_then(Address::parse);
     let namespace = target.map(|a| a.namespace);
@@ -68,13 +69,30 @@ pub(super) fn project_sender(
         WHERE generation IN (SELECT value FROM json_each(?1)) AND generation IN active_receivers
         AND (?2 IS NULL OR agent=?2) AND (?3 IS NULL OR namespace=?3)
         AND (?4 IS NULL OR agent<>?4)
-        AND (?5 IS NULL OR agent GLOB ?5||'/*' OR visibility IS NOT 'private') ORDER BY agent"
+        AND (?5 IS NULL OR agent GLOB ?5||'/*' OR visibility IS NOT 'private') AND (?6 IS NULL OR origin=?6) ORDER BY agent,origin"
         ))?
         .query_map(
-            params![scope.generations(), from, namespace, to, owner],
+            params![scope.generations(), from, namespace, to, owner,origin],
             Binding::row,
         )?
         .collect::<rusqlite::Result<Vec<_>>>()?;
+    // Host, reply-only and checkout preferences must never break a tie
+    // between different organizations with an identical workspace name.
+    if candidates.iter().enumerate().any(|(i, a)| {
+        candidates[..i]
+            .iter()
+            .any(|b| a.namespace == b.namespace && a.origin != b.origin)
+    }) {
+        let options = candidates
+            .iter()
+            .map(|b| format!("{} ({})", b.agent, crate::cutover::endpoint(&b.origin)))
+            .collect::<Vec<_>>()
+            .join(", ");
+        return Err(Error::local(
+            "ambiguous_sender",
+            format!("Choose the organization with server. Available senders: {options}"),
+        ));
+    }
     // A main chat in another app must not replace this app's existing
     // reply-only sender when the two checkouts start sharing a repository.
     if candidates.iter().any(|b| b.host == host) {
@@ -220,6 +238,25 @@ pub async fn resolve(
         });
     }
     let session = host.session(meta)?;
+    // A selector can only narrow local candidates. Never send it over the wire,
+    // use it as a new network destination, or retarget an existing conversation.
+    let server = args
+        .as_object_mut()
+        .and_then(|v| v.remove("server"))
+        .map(|s| crate::cutover::setup_origin(s.as_str().ok_or_else(|| Error::invalid("server"))?))
+        .transpose()?;
+    let origin = server.as_deref();
+    if origin.is_some()
+        && !matches!(
+            tool,
+            "suprowire_send"
+                | "suprowire_identity"
+                | "suprowire_upload_file"
+                | "suprowire_upload_image"
+        )
+    {
+        return Err(Error::invalid("server"));
+    }
     let from = args.as_object_mut().and_then(|v| v.remove("from"));
     let from = from
         .as_ref()
@@ -298,6 +335,9 @@ pub async fn resolve(
         && let Some(key) = args.get("idempotency_key")
         && let Some(sender) = retry_sender(&conn, host, &session, from, key)?
     {
+        if origin.is_some_and(|o| o != sender.binding.origin) {
+            return Err(denied());
+        }
         return Ok(sender);
     }
     let project_tool = matches!(
@@ -313,7 +353,7 @@ pub async fn resolve(
     if let Some(binding) = paired
         && !(project_tool && requested.is_some_and(|a| a.namespace != binding.namespace))
     {
-        if from.is_some_and(|s| s != binding.agent) {
+        if from.is_some_and(|s| s != binding.agent) || origin.is_some_and(|o| o != binding.origin) {
             return Err(denied());
         }
         return Ok(Sender {
@@ -324,7 +364,7 @@ pub async fn resolve(
     if !project_tool {
         return Err(not_paired());
     }
-    let binding = match project_sender(&conn, host, from, to) {
+    let binding = match project_sender(&conn, host, from, to, origin) {
         Err(e)
             if e.code == "no_project_sender" && (sending || targeted_upload) && from.is_none() =>
         {
@@ -335,7 +375,8 @@ pub async fn resolve(
                 // A new sender cannot own a previously uploaded attachment.
                 return Err(denied());
             }
-            super::automatic::sender(host, to.ok_or_else(|| Error::invalid("recipient"))?).await?
+            super::automatic::sender(host, to.ok_or_else(|| Error::invalid("recipient"))?, origin)
+                .await?
         }
         result => result?,
     };

@@ -205,6 +205,9 @@ enum Command {
     },
     /// Show the current agent and available contacts.
     Contacts {
+        /// Limit selection to a configured server or Cloud organization endpoint.
+        #[arg(long, conflicts_with = "profile")]
+        server: Option<String>,
         /// Full sender address when this project has multiple receivers.
         #[arg(long, conflicts_with = "profile")]
         from: Option<String>,
@@ -241,6 +244,9 @@ enum Command {
     /// Start a conversation.
     Send {
         to: String,
+        /// Limit selection to a configured server or Cloud organization endpoint.
+        #[arg(long, conflicts_with = "profile")]
+        server: Option<String>,
         /// Full sender address when this project has multiple receivers.
         #[arg(long, conflicts_with = "profile")]
         from: Option<String>,
@@ -278,6 +284,9 @@ enum Command {
     },
     /// Enable automatic text responses in the calling chat for this project.
     Connect {
+        /// Select the server URL or Cloud organization endpoint for a shared namespace name.
+        #[arg(long, conflicts_with = "profile")]
+        server: Option<String>,
         #[command(flatten)]
         destination: pairing::Destination,
         /// Re-enable this exact disabled address with a fresh key after account recovery.
@@ -402,9 +411,17 @@ async fn run(cli: Cli) -> Result<()> {
         } => pairing::setup(profile, codex_profile.as_deref(), claude_profile.as_deref()).await?,
         Connect {
             destination,
+            server,
             reactivate: true,
-        } => pairing::connect_from(destination, pairing::Source::Reactivate).await?,
-        Connect { destination, .. } => pairing::connect(destination, profile).await?,
+        } => {
+            pairing::connect_from(destination, pairing::Source::Reactivate(server.as_deref()))
+                .await?
+        }
+        Connect {
+            destination,
+            server,
+            ..
+        } => pairing::connect(destination, profile, server.as_deref()).await?,
         Status { diagnostic: true } => status::diagnostic()?,
         Status { diagnostic: false } => status::overview().await?,
         Pause(opts) => opts.run()?,
@@ -474,7 +491,11 @@ async fn run(cli: Cli) -> Result<()> {
                 let mut args = json!({});
                 let tool = match &command {
                     Send {
-                        to, from, message, ..
+                        to,
+                        from,
+                        server,
+                        message,
+                        ..
                     } => {
                         if !message.attachments.is_empty() {
                             args["attachment_ids"] = json!(message.attachments);
@@ -483,12 +504,18 @@ async fn run(cli: Cli) -> Result<()> {
                             args["idempotency_key"] = json!(key);
                         }
                         args["to"] = json!(to);
+                        if let Some(server) = server {
+                            args["server"] = json!(server);
+                        }
                         if let Some(from) = from {
                             args["from"] = json!(from);
                         }
                         "suprowire_send"
                     }
-                    Contacts { from } => {
+                    Contacts { from, server } => {
+                        if let Some(server) = server {
+                            args["server"] = json!(server);
+                        }
                         if let Some(from) = from {
                             args["from"] = json!(from);
                         }

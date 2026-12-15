@@ -116,6 +116,7 @@ impl Account {
             host,
             root,
             Some(&self.namespace),
+            &self.origin,
             super::Registration::Automatic(&name),
             Some("private"),
         )
@@ -131,8 +132,19 @@ impl Account {
     }
 }
 
-fn account(conn: &Connection, host: Host, to: &str, root: &str) -> Result<Account> {
+fn account(
+    conn: &Connection,
+    host: Host,
+    to: &str,
+    root: &str,
+    origin: Option<&str>,
+) -> Result<Account> {
     let namespace = Address::parse(to).map(|a| a.namespace);
+    if origin.is_none()
+        && let Some(ns) = namespace
+    {
+        super::unique_origin(conn, ns)?;
+    }
     // Upgraded databases can still have owner, codex and claude in setup.
     // Only the device identifier comes from that table.
     let account = conn
@@ -140,8 +152,8 @@ fn account(conn: &Connection, host: Host, to: &str, root: &str) -> Result<Accoun
             "SELECT a.namespace,a.namespace_id,a.origin,a.username,a.owner,
                     CASE ?1 WHEN 'codex' THEN a.codex ELSE a.claude END,s.device
              FROM accounts a CROSS JOIN setup s
-             WHERE a.namespace=?2 OR (?2 IS NULL AND a.preferred=1)",
-            params![host.key(), namespace],
+             WHERE (a.namespace=?2 OR (?2 IS NULL AND a.preferred=1)) AND (?3 IS NULL OR a.origin=?3)",
+            params![host.key(), namespace,origin],
             |r| {
                 Ok(Account {
                     namespace: r.get(0)?,
@@ -166,9 +178,9 @@ fn account(conn: &Connection, host: Host, to: &str, root: &str) -> Result<Accoun
         })?;
     if let Some((address, state)) = conn
         .query_row(
-            "SELECT agent,state FROM bindings WHERE generation IN (SELECT value FROM json_each(?)) AND host=? AND namespace=?
+            "SELECT agent,state FROM bindings WHERE generation IN (SELECT value FROM json_each(?)) AND host=? AND namespace=? AND origin=?
             AND state IN ('off','disabled') ORDER BY agent LIMIT 1",
-            params![projects::Scope::at(conn, Path::new(root))?.generations(), host.key(), account.namespace],
+            params![projects::Scope::at(conn, Path::new(root))?.generations(), host.key(), account.namespace,account.origin],
             |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
         )
         .optional()?
@@ -186,18 +198,18 @@ fn account(conn: &Connection, host: Host, to: &str, root: &str) -> Result<Accoun
     Ok(account)
 }
 
-pub(super) async fn sender(host: Host, to: &str) -> Result<Binding> {
+pub(super) async fn sender(host: Host, to: &str, origin: Option<&str>) -> Result<Binding> {
     // Only first sends compete during network I/O. Connecting and disconnecting
     // must not wait for an unrelated directory or registration request.
     let _provision = super::change_lock("automatic.lock").await?;
     let mut conn = db()?;
-    match work::project_sender(&conn, host, None, Some(to)) {
+    match work::project_sender(&conn, host, None, Some(to), origin) {
         Err(e) if e.code == "no_project_sender" => {}
         other => return other,
     }
     let project = project()?;
     let root = path_str(&project)?;
-    let selected = account(&conn, host, to, root)?;
+    let selected = account(&conn, host, to, root, origin)?;
     let (path, credential, info) = selected.sender(host, root, to).await?;
     let agent = info["agent"].as_str().ok_or_else(bad_response)?;
     let namespace_id = positive_id(&info, "namespace_id")?;
@@ -208,7 +220,7 @@ pub(super) async fn sender(host: Host, to: &str) -> Result<Binding> {
     // calls. A simultaneous disconnect, recovery or account change wins.
     let _guard = super::pairing_lock().await?;
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    if account(&tx, host, to, root)? != selected {
+    if account(&tx, host, to, root, origin)? != selected {
         return Err(unavailable());
     }
     let generation = Uuid::new_v4().to_string();

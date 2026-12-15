@@ -99,7 +99,7 @@ pub async fn onboard(mut opts: Onboard) -> Result<Value> {
     if !opts.installed {
         install::install(vec![host]).await?;
     }
-    let mut result = pairing::connect(opts.destination, None).await?;
+    let mut result = pairing::connect(opts.destination, None, Some(&url)).await?;
     if let Some(admin) = admin {
         result["server_admin"] = json!(admin)
     }
@@ -108,6 +108,9 @@ pub async fn onboard(mut opts: Onboard) -> Result<Value> {
 
 #[derive(Args)]
 pub struct Namespace {
+    /// Select the exact server URL or Cloud organization endpoint.
+    #[arg(long, requires="namespace", conflicts_with_all=["chat","profile"])]
+    server: Option<String>,
     /// Local owner account to use. Defaults to the primary namespace.
     #[arg(short, long, conflicts_with = "profile")]
     namespace: Option<String>,
@@ -208,7 +211,7 @@ pub async fn manage(options: Namespace, explicit: Option<&Path>) -> Result<Value
     } else if let Some(p) = explicit {
         profile::load(p)?
     } else {
-        match pairing::owner_path(scope) {
+        match pairing::owner_path_at(scope, options.server.as_deref()) {
             Ok(path) => profile::load(&path)?,
             // A device-link installation may have no local owner at all.
             // Never substitute a chat for an explicitly selected account.

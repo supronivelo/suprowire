@@ -72,7 +72,7 @@ pub fn account_link(client: &Client, owner: &str, info: Value, recovery: bool) -
 }
 
 pub struct Member {
-    client: Client,
+    pub(crate) client: Client,
     namespace: String,
     owner: String,
     recovery: bool,

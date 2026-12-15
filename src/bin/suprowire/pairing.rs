@@ -74,11 +74,13 @@ fn db() -> Result<Connection> {
     )?;
     conn.busy_timeout(Duration::from_secs(3))?;
     conn.execute_batch("PRAGMA trusted_schema=OFF;")?;
-    if conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? != 6 {
+    if conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? != 7 {
         let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        match tx.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? {
+        let version = tx.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))?;
+        match version {
             0 => {
                 tx.execute_batch(include_str!("pairing.sql"))?;
+                tx.execute_batch(include_str!("accounts.sql"))?;
                 tx.execute_batch(include_str!("bindings.sql"))?;
             }
             version @ (4 | 5) => {
@@ -95,7 +97,7 @@ fn db() -> Result<Connection> {
                     DROP TABLE previous_bindings;",
                 )?;
             }
-            6 => {}
+            6 | 7 => {}
             _ => {
                 return Err(Error::local(
                     "incompatible_database",
@@ -103,7 +105,15 @@ fn db() -> Result<Connection> {
                 ));
             }
         }
-        tx.execute_batch("PRAGMA user_version=6;")?;
+        if (4..=6).contains(&version) {
+            // Never let an older client select one of several organizations
+            // by namespace alone. Keep existing profile paths and device IDs.
+            tx.execute_batch("ALTER TABLE accounts RENAME TO previous_accounts")?;
+            tx.execute_batch(include_str!("accounts.sql"))?;
+            tx.execute_batch("INSERT INTO accounts SELECT namespace,origin,username,owner,codex,claude,preferred,namespace_id
+                FROM previous_accounts; DROP TABLE previous_accounts;")?;
+        }
+        tx.execute_batch("PRAGMA user_version=7;")?;
         tx.commit()?;
     }
     upgrade_creation_type(&mut conn)?;
@@ -297,7 +307,7 @@ fn remember(
         forget_namespace(&tx, origin, ws, old_id)?;
     }
     if tx
-        .prepare("SELECT 1 FROM accounts WHERE namespace=? AND (origin<>? OR username<>?)")?
+        .prepare("SELECT 1 FROM accounts WHERE namespace=? AND origin=? AND username<>?")?
         .exists([ws, origin, user])?
     {
         return Err(Error::local(
@@ -319,7 +329,7 @@ fn remember(
     // A partial setup keeps omitted profiles. Recovery invalidates all agent keys.
     let configured = tx.query_row(
         "INSERT INTO accounts(namespace,origin,username,owner,codex,claude,preferred,namespace_id)
-          VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(namespace) DO UPDATE SET
+          VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(origin,namespace) DO UPDATE SET
           owner=coalesce(excluded.owner,accounts.owner),
           codex=CASE WHEN ?9 THEN NULL ELSE coalesce(excluded.codex,accounts.codex) END,
           claude=CASE WHEN ?9 THEN NULL ELSE coalesce(excluded.claude,accounts.claude) END,
@@ -364,7 +374,7 @@ fn remember(
 pub fn check_recovery(origin: &str, namespace: &str, owner: &str, path: &Path) -> Result<()> {
     let conn = db()?;
     if conn
-        .prepare("SELECT 1 FROM accounts WHERE namespace=? AND (origin<>? OR username<>?)")?
+        .prepare("SELECT 1 FROM accounts WHERE namespace=? AND origin=? AND username<>?")?
         .exists([namespace, origin, owner])?
     {
         return Err(Error::local(
@@ -440,22 +450,50 @@ fn save_owner(path: &Path, info: &Value, restored: Option<&[Value]>) -> Result<(
     .map(|_| ())
 }
 
-pub fn owner_path(ws: Option<&str>) -> Result<PathBuf> {
-    db()?
-        .query_row(
-            "SELECT owner FROM accounts WHERE owner IS NOT NULL AND
-       (namespace=?1 OR (?1 IS NULL AND preferred=1))",
-            [ws],
-            |r| r.get::<_, String>(0),
+// Even a full wire address is only unique within one server or Cloud
+// organization. Never let SQLite choose between them by insertion order.
+fn unique_origin(conn: &Connection, ws: &str) -> Result<Option<String>> {
+    let mut stmt = conn.prepare(
+        "SELECT origin FROM accounts WHERE namespace=?1 UNION
+         SELECT origin FROM bindings WHERE namespace=?1 LIMIT 2",
+    )?;
+    let mut origins = stmt.query_map([ws], |row| row.get::<_, String>(0))?;
+    let first = origins.next().transpose()?;
+    if origins.next().transpose()?.is_some() {
+        return Err(Error::local(
+            "ambiguous_account",
+            "Several organizations use this namespace. Use a paired chat or select the endpoint from 'suprowire status --diagnostic' with --server.",
+        ));
+    }
+    Ok(first)
+}
+
+pub fn owner_path_at(ws: Option<&str>, server: Option<&str>) -> Result<PathBuf> {
+    let server = server.map(crate::cutover::setup_origin).transpose()?;
+    owner_path_for(ws, server.as_deref())
+}
+
+pub(crate) fn owner_path_for(ws: Option<&str>, server: Option<&str>) -> Result<PathBuf> {
+    let conn = db()?;
+    if server.is_none()
+        && let Some(ws) = ws
+    {
+        unique_origin(&conn, ws)?;
+    }
+    conn.query_row(
+        "SELECT owner FROM accounts WHERE owner IS NOT NULL AND
+       (namespace=?1 OR (?1 IS NULL AND preferred=1)) AND (?2 IS NULL OR origin=?2)",
+        params![ws, server],
+        |r| r.get::<_, String>(0),
+    )
+    .optional()?
+    .map(PathBuf::from)
+    .ok_or_else(|| {
+        Error::local(
+            "no_owner",
+            "Select a configured namespace or supply its owner profile.",
         )
-        .optional()?
-        .map(PathBuf::from)
-        .ok_or_else(|| {
-            Error::local(
-                "no_owner",
-                "Select a configured namespace or supply its owner profile.",
-            )
-        })
+    })
 }
 
 pub fn namespace_for(url: &str, requested: Option<&str>) -> Result<Option<String>> {
@@ -956,6 +994,7 @@ async fn allocate(
     host: Host,
     root: &str,
     namespace: Option<&str>,
+    origin: &str,
     registration: Registration<'_>,
     requested_visibility: Option<&str>,
 ) -> Result<Allocation> {
@@ -968,8 +1007,8 @@ async fn allocate(
     let (device, owner, first): (String, Option<String>, Option<String>) = conn
         .query_row(
             "SELECT device,a.owner,CASE ?1 WHEN 'codex' THEN a.codex ELSE a.claude END
-         FROM accounts a CROSS JOIN setup WHERE a.namespace=?2 OR (?2 IS NULL AND a.preferred=1)",
-            params![host.key(), namespace],
+         FROM accounts a CROSS JOIN setup WHERE a.origin=?3 AND (a.namespace=?2 OR (?2 IS NULL AND a.preferred=1))",
+            params![host.key(), namespace,origin],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .optional()?
@@ -985,6 +1024,9 @@ async fn allocate(
             .exists([&path])?
     {
         let default = profile::load(Path::new(&path))?;
+        if default.identity() != origin {
+            return Err(wrong_identity());
+        }
         match default.call("me", json!({})).await {
             Ok(info) => {
                 let first_address = info["agent"]
@@ -1017,6 +1059,9 @@ async fn allocate(
     ))?;
     let owner = Path::new(&owner);
     let account = profile::load(owner)?;
+    if account.identity() != origin {
+        return Err(wrong_identity());
+    }
     // A device-specific suffix keeps two checkouts of the same repository independent.
     // The full path, machine identifier and local session IDs never leave the device.
     let suffix = fingerprint(&json!([device, root, namespace, host.key()]));
@@ -1217,14 +1262,22 @@ impl Destination {
     }
 }
 
-pub async fn connect(opts: Destination, provided: Option<&Path>) -> Result<Value> {
-    connect_from(opts, provided.map_or(Source::Account, Source::Profile)).await
+pub async fn connect(
+    opts: Destination,
+    provided: Option<&Path>,
+    server: Option<&str>,
+) -> Result<Value> {
+    connect_from(
+        opts,
+        provided.map_or(Source::Account(server), Source::Profile),
+    )
+    .await
 }
 
 #[derive(Clone, Copy)]
 pub(crate) enum Source<'a> {
-    Account,
-    Reactivate,
+    Account(Option<&'a str>),
+    Reactivate(Option<&'a str>),
     Profile(&'a Path),
     Device(&'a crate::device::Link),
     Member(&'a crate::invitation::Member, bool),
@@ -1242,23 +1295,32 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
     let mut conn = db()?;
     let here = conn
         .query_row(
-            "SELECT project,namespace,agent FROM bindings WHERE host=? AND session=?",
+            "SELECT project,namespace,agent,origin FROM bindings WHERE host=? AND session=?",
             params![host.key(), session],
             |r| {
                 Ok((
                     r.get::<_, String>(0)?,
                     r.get::<_, String>(1)?,
                     r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
                 ))
             },
         )
         .optional()?;
+    let mut origin = match source {
+        Source::Account(server) | Source::Reactivate(server) => {
+            server.map(crate::cutover::setup_origin).transpose()?
+        }
+        Source::Device(link) => Some(link.client.identity().to_owned()),
+        Source::Member(link, _) => Some(link.client.identity().to_owned()),
+        Source::Profile(_) => None,
+    };
     let mut target = match source {
         Source::Device(link) => Some(link.agent.clone()),
         Source::Profile(path) => {
-            let id = profile::load(path)?
-                .call("suprowire_identity", json!({}))
-                .await?;
+            let client = profile::load(path)?;
+            origin = Some(client.identity().to_owned());
+            let id = client.call("suprowire_identity", json!({})).await?;
             Some(id["agent"].as_str().ok_or_else(bad_response)?.to_owned())
         }
         _ => opts.address.clone(),
@@ -1274,8 +1336,9 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
         }
         selected = Some(address.namespace.to_owned());
     }
-    if let Some((project, ns, agent)) = here {
+    if let Some((project, ns, agent, bound)) = here {
         if project != root
+            || origin.as_ref().is_some_and(|o| o != &bound)
             || selected.as_ref().is_some_and(|v| v != &ns)
             || target.as_ref().is_some_and(|v| v != &agent)
             || custom.is_some_and(|name| Address::parse(&agent).is_none_or(|a| a.agent != name))
@@ -1285,18 +1348,30 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
                 "This chat already receives a different address. Choose a separate chat.",
             ));
         }
+        origin = Some(bound);
         selected = Some(ns);
         target = Some(agent);
     }
     if selected.is_none() {
-        selected = conn
-            .query_row(
-                "SELECT namespace FROM accounts WHERE preferred=1",
-                [],
-                |r| r.get(0),
-            )
-            .optional()?;
+        if let Some((url,ns)) = conn.query_row(
+            "SELECT origin,namespace FROM accounts WHERE (?1 IS NULL AND preferred=1) OR origin=?1
+             ORDER BY preferred DESC,namespace LIMIT 1", [&origin],
+            |r| Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?)),
+        ).optional()? {
+            selected=Some(ns);
+            origin=Some(url);
+        }
+    } else if origin.is_none()
+        && let Some(ns) = &selected
+    {
+        origin = unique_origin(&conn, ns)?;
     }
+    let origin = origin.ok_or_else(|| {
+        Error::local(
+            "setup",
+            "Set up this namespace once on this machine or supply an agent --profile.",
+        )
+    })?;
     struct Prior {
         host: String,
         path: String,
@@ -1314,9 +1389,9 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
             "SELECT profile,session,agent,origin,namespace,generation,credential,host FROM bindings
          WHERE ((project=?1 AND host=?2) OR ?4 IS NOT NULL) AND namespace=?3 AND (?4 IS NULL OR agent=?4)
          AND (?4 IS NOT NULL OR ?5 IS NOT NULL OR generation NOT IN work_senders)
-         AND (?5 IS NULL OR agent GLOB '*/'||?5) LIMIT 2",
+         AND (?5 IS NULL OR agent GLOB '*/'||?5) AND origin=?6 LIMIT 2",
         )?
-        .query_map(params![root, host.key(), selected, target, custom], |r| {
+        .query_map(params![root, host.key(), selected, target, custom,origin], |r| {
             Ok(Prior {
                 host: r.get(7)?,
                 path: r.get(0)?,
@@ -1368,10 +1443,11 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
             "This address already receives messages in another chat. Move it here?",
         ));
     }
-    let check_destination = |origin: &str, namespace: &str, agent: &str| -> Result<()> {
-        if prior
-            .as_ref()
-            .is_some_and(|p| p.agent != agent || p.origin != origin || p.namespace != namespace)
+    let check_destination = |server: &str, namespace: &str, agent: &str| -> Result<()> {
+        if server != origin
+            || prior
+                .as_ref()
+                .is_some_and(|p| p.agent != agent || p.origin != origin || p.namespace != namespace)
             || selected.as_deref().is_some_and(|s| s != namespace)
             || target.as_deref().is_some_and(|v| v != agent)
             || custom.is_some_and(|s| Address::parse(agent).map(|a| a.agent) != Some(s))
@@ -1396,9 +1472,9 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
     let mut shared_by_default = false;
     let path = match (source, prior.as_ref()) {
         (Source::Profile(path), _) => private_path(path)?,
-        (Source::Reactivate, _) => {
+        (Source::Reactivate(_), _) => {
             let address = requested.ok_or_else(|| Error::invalid("full address"))?;
-            let owner = owner_path(Some(address.namespace))?;
+            let owner = owner_path_for(Some(address.namespace), Some(&origin))?;
             let client = profile::load(&owner)?;
             check_destination(client.identity(), address.namespace, &address.to_string())?;
             reactivate(&client, &owner, address, host, &session).await?
@@ -1412,13 +1488,13 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
                     .await?,
             )?
         }
-        (Source::Account, Some(p)) => p.path.clone(),
+        (Source::Account(_), Some(p)) => p.path.clone(),
         (Source::Member(_, _), Some(_)) => return Err(wrong_identity()),
-        (Source::Member(_, _) | Source::Account, None) => {
+        (Source::Member(_, _) | Source::Account(_), None) => {
             if let Source::Member(link, installed) = source {
                 if conn
-                    .prepare("SELECT 1 FROM accounts WHERE namespace=?")?
-                    .exists([selected.as_deref()])?
+                    .prepare("SELECT 1 FROM accounts WHERE namespace=? AND origin=?")?
+                    .exists(params![selected, origin])?
                 {
                     return Err(Error::local(
                         "namespace_in_use",
@@ -1429,8 +1505,10 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
             }
             if let Some(address) = requested
                 && !conn
-                    .prepare("SELECT 1 FROM accounts WHERE namespace=? AND username=?")?
-                    .exists([address.namespace, address.owner])?
+                    .prepare(
+                        "SELECT 1 FROM accounts WHERE namespace=? AND username=? AND origin=?",
+                    )?
+                    .exists([address.namespace, address.owner, &origin])?
             {
                 return Err(wrong_identity());
             }
@@ -1438,6 +1516,7 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
                 host,
                 root,
                 selected.as_deref(),
+                &origin,
                 match custom {
                     Some(name) => Registration::Manual(name),
                     None => Registration::Generated(retired_name.as_deref()),
@@ -1596,7 +1675,7 @@ fn forget_namespace(conn: &Connection, origin: &str, ws: &str, id: i64) -> Resul
     )? > 0
     {
         conn.execute("UPDATE accounts SET preferred=1 WHERE NOT EXISTS (SELECT 1 FROM accounts WHERE preferred=1)
-            AND namespace=(SELECT namespace FROM accounts ORDER BY owner IS NULL,namespace LIMIT 1)", [])?;
+            AND rowid=(SELECT rowid FROM accounts ORDER BY owner IS NULL,namespace,origin LIMIT 1)", [])?;
     }
     Ok(())
 }
@@ -1943,8 +2022,12 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
             }
         }
     });
-    let mut tasks: HashMap<String, (JoinHandle<()>, std::sync::Arc<tokio::sync::Notify>)> =
-        HashMap::new();
+    struct ReceiverTask {
+        task: JoinHandle<()>,
+        stop: std::sync::Arc<tokio::sync::Notify>,
+        address: String,
+    }
+    let mut tasks = HashMap::<String, ReceiverTask>::new();
     let mut reports: HashMap<String, JoinHandle<()>> = HashMap::new();
     let mut queues: HashMap<String, JoinHandle<()>> = HashMap::new();
     // Keep a single ordered monitor alive across receiver ticks. Fetching a
@@ -1977,11 +2060,11 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
         // A moved address must release the old ledger and socket before its
         // replacement attempts to claim them, even on a single-threaded runtime.
         let retired: Vec<_> = tasks
-            .extract_if(|generation, (task, _)| {
-                task.is_finished() || !rows.iter().any(|b| &b.generation == generation)
+            .extract_if(|generation, task| {
+                task.task.is_finished() || !rows.iter().any(|b| &b.generation == generation)
             })
             .collect();
-        for (_, (task, _)) in retired {
+        for (_, ReceiverTask { task, .. }) in retired {
             task.abort();
             let _ = task.await;
         }
@@ -2000,11 +2083,14 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
                         })
                     });
             }
-            if binding.paused {
-                // Finish any handoff already crossing the process boundary.
-                if let Some((_, stop)) = tasks.get(&binding.generation) {
-                    stop.notify_one();
+            // A rename preserves the generation but changes the WebSocket
+            // routing tag. Drain any active handoff and reopen on the new tag.
+            if let Some(running) = tasks.get(&binding.generation) {
+                if binding.paused || running.address != binding.agent {
+                    running.stop.notify_one();
                 }
+            }
+            if binding.paused {
                 continue;
             }
             // The one Codex daemon also drains replies received by a Claude
@@ -2028,6 +2114,7 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
             tasks.entry(binding.generation.clone()).or_insert_with(|| {
                 let stop = std::sync::Arc::new(tokio::sync::Notify::new());
                 let signal = stop.clone();
+                let address = binding.agent.clone();
                 let task = tokio::spawn(async move {
                     if let Err(e) = receiver::paired(&binding, desktop, spool, signal).await {
                         if e.code == "receiver_stopped" {
@@ -2049,7 +2136,11 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
                         sleep(Duration::from_secs(retry)).await;
                     }
                 });
-                (task, stop)
+                ReceiverTask {
+                    task,
+                    stop,
+                    address,
+                }
             });
         }
     }

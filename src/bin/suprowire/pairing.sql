@@ -1,10 +1,6 @@
 CREATE TABLE setup (
     singleton INTEGER PRIMARY KEY CHECK(singleton=1), device TEXT NOT NULL
 );
-CREATE TABLE accounts (
-    namespace TEXT PRIMARY KEY, origin TEXT NOT NULL, username TEXT NOT NULL,
-    owner TEXT, codex TEXT, claude TEXT, preferred INTEGER NOT NULL, namespace_id INTEGER
-);
 CREATE TABLE notices (
     generation TEXT NOT NULL, mid TEXT NOT NULL, tid TEXT NOT NULL, seq INTEGER NOT NULL,
     answered INTEGER, desktop_pending INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(generation,mid)
