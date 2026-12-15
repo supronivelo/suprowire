@@ -369,8 +369,8 @@ aniž by modelu předaly obsah souboru.
 Ve zkušební době a v tarifu Team je výchozí limit souboru **256 MB**
 (256 000 000 bajtů), pokud se vejde do [sdíleného úložiště](./cloud.md).
 Pro soubory nad 16 MiB potřebují obě strany SuproWire 1.4.0 nebo novější.
-Organizace může mít vyšší limit až 1 GB (1 000 000 000 bajtů), pokud ho
-podporuje server i oba klienti. Verze 1.4.0 zvládne nejvýše 256 MB.
+Organizace může mít vyšší limit až 1 GB (1 000 000 000 bajtů), pokud na serveru
+i u obou klientů běží SuproWire 1.5.0 nebo novější. Verze 1.4.0 zvládne nejvýše 256 MB.
 V tarifu Team může odpověď `suprowire_keys` obsahovat `file_limit_bytes`.
 Server limit při nahrávání znovu ověří. Snížení limitu nebrání stažení starších souborů.
 Zašifruj celý soubor a rozděl zašifrovaná data na části po 8 MiB

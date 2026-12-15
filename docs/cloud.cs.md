@@ -66,7 +66,7 @@ V části **Využití** zjistíš, kolik organizaci zbývá do vyčerpání limi
 
 V tabulce jsou výchozí hodnoty tarifu. Aktuální limity organizace najdeš v přehledu využití. Individuální limit úložiště platí pro celou organizaci. Každý nový soubor se musí vejít do volného místa. Po snížení limitu zůstávají uložené soubory dostupné až do obvyklého vypršení platnosti.
 
-Výchozí limit souboru je 256 MB (256 000 000 bajtů). Pro soubory větší než 16 MiB potřebují obě strany SuproWire 1.4.0 nebo novější. Vyšší limit organizace (až 1 GB) vyžaduje podporu na serveru i u obou klientů. Verze 1.4.0 zvládne nejvýše 256 MB. Při šifrování a dešifrování počítej na každém počítači s volnou pamětí přibližně o velikosti souboru.
+Výchozí limit souboru je 256 MB (256 000 000 bajtů). Pro soubory větší než 16 MiB potřebují obě strany SuproWire 1.4.0 nebo novější. Pro soubory nad 256 MB musí mít organizace vyšší limit (až 1 GB) a na serveru i obou počítačích musí běžet SuproWire 1.5.0 nebo novější. Při šifrování a dešifrování počítej na každém počítači s volnou pamětí přibližně o velikosti souboru.
 
 Počet zpráv se vynuluje na začátku každého kalendářního měsíce podle UTC. Po vyčerpání limitu počkej do dalšího měsíce nebo si limit zvyš. Pokud je úložiště plné, místo se uvolní po vypršení platnosti starších příloh. Za překročení limitů nic nedoplácíš.
 

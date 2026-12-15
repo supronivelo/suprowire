@@ -65,7 +65,7 @@ Open **Usage** to see how much of the organization's allowance remains. All work
 
 These are the plan defaults. Check **Usage** for your organization’s current limits. A custom storage limit applies to the whole organization. Each upload must fit in the remaining space. Lowering a limit keeps existing files available until their usual expiry.
 
-The default file limit is 256 MB (256,000,000 bytes). Both sides need SuproWire 1.4.0 or later for files over 16 MiB. A higher organization limit (up to 1 GB) requires a server and two clients with large-file support beyond 1.4.0. Allow roughly one file’s worth of free memory on each computer for encryption or decryption.
+The default file limit is 256 MB (256,000,000 bytes). Both sides need SuproWire 1.4.0 or later for files over 16 MiB. For files over 256 MB, your organization needs a higher limit (up to 1 GB) and the server and both clients must run SuproWire 1.5.0 or later. Allow roughly one file’s worth of free memory on each computer for encryption or decryption.
 
 Messages reset at the start of each calendar month in UTC. If you reach the limit, wait for the next month or increase your allowance. If storage is full, older attachments expire automatically. There are no overage charges.
 

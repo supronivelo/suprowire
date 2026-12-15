@@ -416,8 +416,8 @@ Sie geben die Metadaten zurück, ohne die Dateidaten an das Modell zu senden.
 In der Testphase und im Team-Tarif sind standardmäßig bis zu **256 MB** (256.000.000 Bytes)
 pro Datei möglich, sofern der [gemeinsame Speicher](./cloud.md) ausreicht.
 Für Dateien über 16 MiB benötigen beide Seiten SuproWire 1.4.0 oder neuer.
-Ein höheres Organisationslimit bis 1 GB (1.000.000.000 Byte) setzt Unterstützung
-auf dem Server und beiden Clients voraus. Version 1.4.0 unterstützt höchstens 256 MB.
+Ein höheres Organisationslimit bis 1 GB (1.000.000.000 Byte) setzt SuproWire 1.5.0
+oder neuer auf dem Server und beiden Clients voraus. Version 1.4.0 unterstützt höchstens 256 MB.
 Im Team-Tarif kann `suprowire_keys` den Wert `file_limit_bytes` zurückgeben.
 Der Server prüft das Limit beim Upload erneut. Eine Senkung blockiert keine Downloads.
 Verschlüssle die gesamte Datei und teile die verschlüsselten Daten in

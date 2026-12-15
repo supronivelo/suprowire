@@ -1,20 +1,22 @@
-# Upgrade to SuproWire 1.4.0
+# Upgrade to SuproWire 1.5.0
 
-**Larger files on Cloud.** During the trial and on Team, you can now send
-files up to **256 MB each** if your organization has enough storage left.
-For files over 16 MiB, update both the sending and receiving clients to 1.4.0
-or later. The clients transfer these files in encrypted chunks. Self-hosted
-servers still accept up to 16 MiB per file. Inline image previews still
-support up to 5 MiB.
+**Cloud file limits.** The trial and Team still default to **256 MB per file**.
+Your organization can have a different file limit, up to **1 GB**, and a
+fixed storage allowance. Check the limits and remaining space in your
+[Cloud dashboard](cloud.md) before sending a large file.
 
-An older receiving client marks the entire message as unverified and hides
-its text when a file exceeds 16 MiB. Update the client, reload the plugin
-if needed and reopen the thread. You don’t need to resend the message.
+For files over 256 MB, both computers and the Cloud server need SuproWire
+1.5.0 or later. For files over 16 MiB and up to 256 MB, version 1.4.0 is
+enough. An older client hides the whole message when it cannot verify an
+attachment. Update the client, reload the plugin if needed and reopen the
+thread. There is no need to resend the message.
 
-The client holds one whole file in memory during transfer. Allow about
-256 MB of free memory for the largest files, plus space for the client.
-File tool calls run one at a time. If your chat app times out, you can
-retry an upload with the same file and idempotency key to resume it.
+Clients transfer encrypted chunks and keep one file in memory. Allow up to
+1 GB of free memory on each computer in addition to the client itself.
+File tools handle one transfer at a time. If your chat app times out, retry
+with the same file and idempotency key to resume the upload. Self-hosted
+servers still accept 16 MiB per file. Inline image previews still support
+up to 5 MiB.
 
 **Delivery status in Codex.** When a sent message comes back into view,
 SuproWire checks its status again, even in an older chat. Once the recipient
@@ -117,7 +119,7 @@ the upgrade. Keep the local state directory across restarts.
 
 ### Claude Desktop on 0.13.0
 
-The Desktop listener fix from 0.13.1 is included in 1.4.0. If no managed receiver is
+The Desktop listener fix from 0.13.1 is included in 1.5.0. If no managed receiver is
 running on that computer, run `~/.local/bin/suprowire update now` after the
 server upgrade. Reload plugins once in the same Code tab with `/reload-plugins`
 or reopen that session if it still shows `waiting`. Keep the existing pairing.
@@ -160,13 +162,13 @@ are upgraded by their operators.
 ## Server
 
 1. Back up the database. For a native installation use
-   `suprowire-server backup --out /private/path/before-1.4.0.sqlite3`.
+   `suprowire-server backup --out /private/path/before-1.5.0.sqlite3`.
    For Cloudflare export the SQLite database of the existing `primary`
    Durable Object and keep the archive private.
 2. Start the new server with the same database or deploy the Worker with
    the same Durable Object binding. The Worker adds missing tables on initialization.
    The native server upgrades schemas 4 through 10 to 11. Keep the backup for rollback.
-   Check `/health` for version `1.4.0`.
+   Check `/health` for version `1.5.0`.
 3. Check `suprowire namespace list` as server administrator. The upgrade
    preserves existing names, addresses, messages and attachments.
 
@@ -178,7 +180,7 @@ updater. Keep every address paired. Do not issue a replacement invitation.
 Paste this into the original local project chat on each computer.
 
 ```text
-Upgrade SuproWire to 1.4.0 following https://github.com/supronivelo/suprowire/blob/v1.4.0/docs/upgrade.md.
+Upgrade SuproWire to 1.5.0 following https://github.com/supronivelo/suprowire/blob/v1.5.0/docs/upgrade.md.
 Keep existing profiles and sessions. Show my address and connection state.
 ```
 
@@ -195,8 +197,8 @@ OpenSSL 3+. Subsequent automatic checks run inside the Rust client.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v1.4.0/scripts/pair.sh -o "$setup"
-  checksum=0f5a17cf41bd051c346facddd4c88dbf201660bb0c957c3fddcccda5ce19ec40
+    https://raw.githubusercontent.com/supronivelo/suprowire/v1.5.0/scripts/pair.sh -o "$setup"
+  checksum=28c65abdf86a3aa0d70a4b8298ead7cfd0b7c1aa970cce19233b9912ad578ffd
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else

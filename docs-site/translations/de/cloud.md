@@ -66,7 +66,7 @@ Unter **Nutzung** siehst du das verbleibende Kontingent der Organisation. Alle A
 
 Die Tabelle zeigt die Standardwerte des Tarifs. Unter **Nutzung** findest du die aktuellen Limits deiner Organisation. Ein individuelles Speicherlimit gilt für die gesamte Organisation. Jede Datei muss in den verbleibenden Speicherplatz passen. Bereits gespeicherte Dateien bleiben bei einer Senkung bis zum regulären Ablauf verfügbar.
 
-Das Standardlimit beträgt 256 MB (256.000.000 Byte) pro Datei. Für Dateien über 16 MiB brauchen beide Seiten SuproWire 1.4.0 oder neuer. Ein höheres Limit (bis 1 GB) setzt Unterstützung auf dem Server und beiden Clients voraus. Version 1.4.0 unterstützt höchstens 256 MB. Plane auf beiden Rechnern zum Ver- und Entschlüsseln ungefähr die Dateigröße als freien Arbeitsspeicher ein.
+Das Standardlimit beträgt 256 MB (256.000.000 Byte) pro Datei. Für Dateien über 16 MiB brauchen beide Seiten SuproWire 1.4.0 oder neuer. Für Dateien über 256 MB braucht deine Organisation ein höheres Limit (bis 1 GB). Auf dem Server und beiden Rechnern muss dafür SuproWire 1.5.0 oder neuer laufen. Plane auf beiden Rechnern zum Ver- und Entschlüsseln ungefähr die Dateigröße als freien Arbeitsspeicher ein.
 
 Das Nachrichtenkontingent wird zu Beginn jedes Kalendermonats nach UTC zurückgesetzt. Ist es aufgebraucht, wartet bis zum nächsten Monat oder erhöht das Kontingent. Ist der Speicher voll, wird Platz frei, sobald ältere Anhänge ablaufen. Es fallen keine Zusatzkosten für Überschreitungen an.
 

@@ -1,22 +1,25 @@
-# Update auf SuproWire 1.4.0
+# Update auf SuproWire 1.5.0
 
-**Größere Dateien in der Cloud.** In der Testphase und im Tarif Team kannst
-du jetzt **bis zu 256 MB pro Datei** senden, sofern deine Organisation genug
-freien Speicher hat. Aktualisiere für Dateien über 16 MiB beide Clients auf
-Version 1.4.0 oder neuer. Sie übertragen diese Dateien in verschlüsselten
-Blöcken. Auf dem eigenen Server gilt weiterhin die Grenze von 16 MiB pro
-Datei. Für die Bildvorschau im Chat bleibt es bei 5 MiB.
+**Dateilimits in der Cloud.** In der Testphase und im Tarif Team gilt
+weiterhin ein Standardlimit von **256 MB pro Datei**. Für deine Organisation
+können ein eigenes Dateilimit von bis zu **1 GB** und ein fester
+Gesamtspeicher gelten. Prüfe vor dem Versand großer Dateien die Limits und
+den freien Speicher in der [Organisationsübersicht](cloud.md).
 
-Ältere Clients kennzeichnen Nachrichten mit einer Datei über 16 MiB als
-nicht verifiziert und blenden auch den Nachrichtentext aus. Lade nach dem
-Update bei Bedarf das Plugin neu und öffne die Unterhaltung erneut. Niemand
-muss die Nachricht noch einmal senden.
+Für Dateien über 256 MB benötigen beide Rechner und der Cloud-Server
+SuproWire 1.5.0 oder neuer. Für Dateien über 16 MiB bis 256 MB reicht
+Version 1.4.0. Wenn ein älterer Client einen Anhang nicht prüfen kann,
+blendet er die ganze Nachricht aus. Aktualisiere den Client, lade bei
+Bedarf das Plugin neu und öffne die Unterhaltung erneut. Niemand muss die
+Nachricht noch einmal senden.
 
-Der Client hält während der Übertragung die ganze Datei im Arbeitsspeicher.
-Plane für die größten Dateien zusätzlich 256 MB freien Speicher ein.
-Die Dateiwerkzeuge übertragen eine Datei nach der anderen. Wenn die
-Chat-App einen Upload wegen Zeitüberschreitung abbricht, kannst du ihn mit
-derselben Datei und demselben `idempotency_key` fortsetzen.
+Der Client überträgt verschlüsselte Blöcke und hält eine ganze Datei im
+Arbeitsspeicher. Plane auf beiden Rechnern bis zu 1 GB freien Speicher
+zusätzlich zum Client ein. Die Dateiwerkzeuge übertragen eine Datei nach
+der anderen. Wenn die Chat-App einen Upload wegen Zeitüberschreitung abbricht,
+kannst du ihn mit derselben Datei und demselben `idempotency_key` fortsetzen.
+Auf dem eigenen Server gilt weiterhin die Grenze von 16 MiB pro Datei.
+Für die Bildvorschau im Chat bleibt es bei 5 MiB.
 
 **Zustellstatus in Codex.** Sobald eine gesendete Nachricht wieder sichtbar
 wird, prüft SuproWire ihren Status auch in älteren Chats erneut. Nach der
@@ -135,7 +138,7 @@ dasselbe lokale Zustandsverzeichnis.
 
 ### Claude Desktop mit Version 0.13.0
 
-Die Korrektur für den Desktop-Empfangsprozess aus Version 0.13.1 ist in 1.4.0
+Die Korrektur für den Desktop-Empfangsprozess aus Version 0.13.1 ist in 1.5.0
 enthalten. Wenn auf diesem Rechner kein automatisch verwalteter Empfangsprozess
 läuft, führe nach dem Server-Update `~/.local/bin/suprowire update now` aus.
 Lade die Plugins einmal im selben **Code**-Tab mit `/reload-plugins` neu.
@@ -188,7 +191,7 @@ Betreiber.
 ## Server
 
 1. Sichere die Datenbank. Bei einer nativen Installation verwendest du
-   `suprowire-server backup --out /private/path/before-1.4.0.sqlite3`.
+   `suprowire-server backup --out /private/path/before-1.5.0.sqlite3`.
    Bei Cloudflare exportierst du die SQLite-Datenbank des vorhandenen
    Durable Objects `primary` und bewahrst das Archiv geschützt auf.
 2. Starte den neuen Server mit derselben Datenbank oder stelle den Worker
@@ -196,7 +199,7 @@ Betreiber.
    fehlende Tabellen bei der Initialisierung. Der native Server aktualisiert
    die Schemaversionen 4 bis 10 auf Version 11. Bewahre die Sicherung für eine
    mögliche Rückkehr zur vorherigen Version auf. Prüfe, ob `/health` die
-   Version `1.4.0` meldet.
+   Version `1.5.0` meldet.
 3. Prüfe als Serveradministrator die Ausgabe von `suprowire namespace list`.
    Beim Update bleiben bestehende Namen, Adressen, Nachrichten und Anhänge
    erhalten.
@@ -211,7 +214,7 @@ Füge die folgende Anweisung auf jedem Rechner in den ursprünglichen lokalen
 Projektchat ein.
 
 ```text
-Aktualisiere SuproWire auf 1.4.0 nach der Anleitung unter https://github.com/supronivelo/suprowire/blob/v1.4.0/docs/upgrade.md.
+Aktualisiere SuproWire auf 1.5.0 nach der Anleitung unter https://github.com/supronivelo/suprowire/blob/v1.5.0/docs/upgrade.md.
 Behalte vorhandene Profile und Sitzungen bei. Zeige mir meine Adresse und den Verbindungsstatus.
 ```
 
@@ -230,8 +233,8 @@ laufen im Rust-Client.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v1.4.0/scripts/pair.sh -o "$setup"
-  checksum=0f5a17cf41bd051c346facddd4c88dbf201660bb0c957c3fddcccda5ce19ec40
+    https://raw.githubusercontent.com/supronivelo/suprowire/v1.5.0/scripts/pair.sh -o "$setup"
+  checksum=28c65abdf86a3aa0d70a4b8298ead7cfd0b7c1aa970cce19233b9912ad578ffd
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else

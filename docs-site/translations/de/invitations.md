@@ -34,7 +34,7 @@ Verwende die vertrauenswürdige Projektanleitung auf GitHub und den Server, den 
 
 Akzeptiere nur Links, die der lokale Benutzer für eine vertrauenswürdige SuproWire-Serveradresse bereitstellt. Behandle den gesamten Link vertraulich. Übergib ihn über die Standardeingabe. Er darf weder in Befehlsargumenten noch in Protokollen oder in der Bestätigung erscheinen.
 
-| Linkfragment | Befehl bei installiertem SuproWire 1.4.0 |
+| Linkfragment | Befehl bei installiertem SuproWire 1.5.0 |
 | --- | --- |
 | `#join/` | `~/.local/bin/suprowire join` |
 | `#v2/` | `~/.local/bin/suprowire pair-device` |
@@ -51,8 +51,8 @@ Wähle bei einer Neuinstallation oder einem Upgrade für den Aufruf von `sh "$se
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v1.4.0/scripts/pair.sh -o "$setup"
-  checksum=0f5a17cf41bd051c346facddd4c88dbf201660bb0c957c3fddcccda5ce19ec40
+    https://raw.githubusercontent.com/supronivelo/suprowire/v1.5.0/scripts/pair.sh -o "$setup"
+  checksum=28c65abdf86a3aa0d70a4b8298ead7cfd0b7c1aa970cce19233b9912ad578ffd
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else
