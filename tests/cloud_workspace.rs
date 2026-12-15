@@ -788,10 +788,6 @@ async fn desktop_contacts_only_list_authorized_remote_targets_of_the_pinned_owne
             "contacts",
             json!([{"agent":"alice/work/other","state":"online"}]),
         ),
-        (
-            "contacts",
-            json!([{"agent":"alice/shop/code","state":"active"}]),
-        ),
         ("contacts", json!(vec![contact.clone(); 513])),
     ] {
         let mut bad = valid.clone();
@@ -800,7 +796,28 @@ async fn desktop_contacts_only_list_authorized_remote_targets_of_the_pinned_owne
         assert!(!c.execute(&args).await.status.success());
         c.check(command.clone());
     }
+    let mut newer = valid.clone();
+    newer["contacts"][0]["state"] = json!("active");
+    c.respond(newer);
+    assert_eq!(c.run(&args).await["contacts"][0]["state"], "unknown");
+    c.check(command.clone());
     c.respond(valid);
+    db.execute("INSERT INTO bindings(project,host,profile,origin,namespace,agent,generation,state,credential)
+         SELECT project,host,profile,origin,'shop','alice/shop/old','removed','off','old'
+         FROM bindings WHERE generation=?", [PAIRING]).unwrap();
+    let hidden = c.run(&args).await;
+    assert_eq!(hidden["contacts"], json!([]));
+    assert_eq!(hidden["hidden"], 1);
+    c.check(command.clone());
+    db.execute(
+        "UPDATE bindings SET host='claude' WHERE generation='removed'",
+        [],
+    )
+    .unwrap();
+    assert_eq!(c.run(&args).await["contacts"], json!([contact]));
+    c.check(command.clone());
+    db.execute("DELETE FROM bindings WHERE generation='removed'", [])
+        .unwrap();
     db.execute("INSERT INTO accounts(namespace,origin,username,preferred) VALUES('shop','https://other.invalid','alice',0)",[]).unwrap();
     assert_eq!(c.run(&args).await["contacts"], json!([]));
     c.check(command.clone());
@@ -833,7 +850,25 @@ async fn desktop_rejects_replaced_pairings_and_stale_or_unauthorized_drafts() {
         "--idempotency-key",
         THREAD,
     ];
-    c.fail(&send, "remote contact").await;
+    for (status, code, exit) in [
+        (403, "sender_permission_required", 23),
+        (409, "quota_exceeded", 21),
+        (409, "read_only", 22),
+        (401, "sender_inactive", 20),
+        (400, "invalid_arguments", 25),
+        (502, "bad_response", 26),
+    ] {
+        *c.reply.lock().unwrap() = (
+            StatusCode::from_u16(status).unwrap(),
+            json!({"error":{"code":code}}),
+        );
+        let out = c.execute(&send).await;
+        assert_eq!(out.status.code(), Some(exit));
+        assert!(out.stdout.is_empty());
+        c.check(json!({"action":"sender_contacts"}));
+    }
+    c.respond(json!({"namespace":"work","owner":"alice","contacts":[],"truncated":false}));
+    assert_eq!(c.execute(&send).await.status.code(), Some(24));
     c.check(json!({"action":"sender_contacts"}));
     let mut stale = send;
     stale[5] = "alice/work/renamed";

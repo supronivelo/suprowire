@@ -380,7 +380,7 @@ enum Command {
     },
 }
 
-async fn run(cli: Cli) -> Result<()> {
+async fn run(cli: Cli, failure: &mut ExitCode) -> Result<()> {
     use Command::*;
     let profile = cli.profile.as_deref();
     let connecting = matches!(
@@ -400,7 +400,7 @@ async fn run(cli: Cli) -> Result<()> {
                     "desktop pairing cannot be combined with --profile",
                 ));
             }
-            pairing::desktop::run(opts).await?
+            pairing::desktop::run(opts, failure).await?
         }
         Install { clients } => {
             // Refresh old addresses when possible. A retired or offline account
@@ -739,11 +739,12 @@ async fn run_profile(
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
-    match run(Cli::parse()).await {
+    let mut failure = ExitCode::FAILURE;
+    match run(Cli::parse(), &mut failure).await {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("suprowire: {e}");
-            ExitCode::FAILURE
+            failure
         }
     }
 }

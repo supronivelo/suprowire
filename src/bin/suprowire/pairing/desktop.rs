@@ -1,12 +1,18 @@
 //! A desktop picker explicitly selects a main pairing. Keep session IDs,
 //! project roots and owner credentials inside the client. Never inherit the
 //! terminal's current chat or make a reply-only address a selectable source.
-use super::{Binding, bad_response, db, profile, unique_origin, work, wrong_identity};
+use super::{
+    Binding, bad_response, db, profile, projects::Scope, unique_origin, work, wrong_identity,
+};
 use crate::{Message, mcp, workspace};
 use clap::{Args, Subcommand};
 use rusqlite::{OptionalExtension, params};
 use serde_json::{Value, json};
-use std::{collections::HashSet, path::PathBuf};
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+    process::ExitCode,
+};
 use suprowire::{Address, Error, Result, canonical_id};
 
 #[derive(Args)]
@@ -73,7 +79,7 @@ fn check_source(chat: &Binding) -> Result<()> {
     Ok(())
 }
 
-async fn contacts(chat: &Binding) -> Result<Value> {
+async fn contacts(chat: &Binding, root: &Path, listing: bool) -> Result<Value> {
     let mut result = json!({"agent":chat.agent, "namespace":chat.namespace,
         "agent_id":chat.agent_id, "namespace_id":chat.namespace_id,
         "contacts":[], "truncated":false});
@@ -94,7 +100,16 @@ async fn contacts(chat: &Binding) -> Result<Value> {
             |r| r.get(0),
         )
         .optional()?;
-    let Some(path) = path else { return Ok(result) };
+    let Some(path) = path else {
+        return if listing {
+            Ok(result)
+        } else {
+            Err(Error::local(
+                "no_owner",
+                "Connect the source owner on this computer.",
+            ))
+        };
+    };
     let owner = profile::load(path.as_ref())?;
     if owner.identity() != chat.origin {
         return Err(wrong_identity());
@@ -106,13 +121,14 @@ async fn contacts(chat: &Binding) -> Result<Value> {
         Ok(data) => data,
         // Missing opt-in and servers without the read-only action provide no routes.
         Err(e)
-            if matches!(
-                (e.status, e.code.as_str()),
-                (403, "sender_permission_required" | "sender_owner_required")
-                    | (400, "invalid_request")
-                    | (404, _)
-                    | (403, "hosted_management")
-            ) =>
+            if listing
+                && matches!(
+                    (e.status, e.code.as_str()),
+                    (403, "sender_permission_required" | "sender_owner_required")
+                        | (400, "invalid_request")
+                        | (404, _)
+                        | (403, "hosted_management")
+                ) =>
         {
             return Ok(result);
         }
@@ -138,37 +154,99 @@ async fn contacts(chat: &Binding) -> Result<Value> {
             r.get::<_, String>(0)
         })?
         .collect::<rusqlite::Result<HashSet<_>>>()?;
+    // A disconnected address prevents provisioning, but an existing private
+    // route through this exact source is still usable. Match the send resolver.
+    let disconnected = conn
+        .prepare(
+            "SELECT DISTINCT namespace FROM bindings WHERE origin=? AND host=?
+         AND state IN ('off','disabled') AND generation IN (SELECT value FROM json_each(?))",
+        )?
+        .query_map(
+            params![
+                chat.origin,
+                chat.host.key(),
+                Scope::at(&conn, root)?.generations()
+            ],
+            |r| r.get::<_, String>(0),
+        )?
+        .collect::<rusqlite::Result<HashSet<_>>>()?;
     let mut accepted = Vec::new();
     for row in rows {
         let address = row["agent"]
             .as_str()
             .and_then(Address::parse)
             .ok_or_else(bad_response)?;
-        if address.owner != account.owner
-            || address.namespace == chat.namespace
-            || !matches!(row["state"].as_str(), Some("online" | "offline"))
-        {
+        if address.owner != account.owner || address.namespace == chat.namespace {
             return Err(bad_response());
         }
         if blocked.contains(address.namespace) {
             continue;
         }
-        accepted.push(json!({"agent":row["agent"],"state":row["state"]}));
+        if listing
+            && disconnected.contains(address.namespace)
+            && let Err(error) = work::project_sender(
+                &conn,
+                chat.host,
+                None,
+                row["agent"].as_str(),
+                Some(&chat.origin),
+                work::Source::Explicit(chat),
+                Some(root),
+            )
+        {
+            if error.code != "no_project_sender" {
+                return Err(error);
+            }
+            continue;
+        }
+        let state = row["state"]
+            .as_str()
+            .filter(|s| matches!(*s, "online" | "offline"))
+            .unwrap_or("unknown");
+        accepted.push(json!({"agent":row["agent"],"state":state}));
     }
     check_source(chat)?;
+    if accepted.len() < rows.len() {
+        result["hidden"] = json!(rows.len() - accepted.len());
+    }
     result["contacts"] = json!(accepted);
     result["truncated"] = json!(truncated);
     Ok(result)
 }
 
-pub async fn run(options: Desktop) -> Result<Value> {
+// These exit codes apply only before a desktop message can be submitted.
+// A missing or malformed receipt must never be treated as proof of rejection.
+fn before_send(code: &str) -> ExitCode {
+    ExitCode::from(match code {
+        "no_project_sender" | "no_owner" | "sender_inactive" | "wrong_identity" | "wrong_chat" => {
+            20
+        }
+        "quota_exceeded" => 21,
+        "read_only" => 22,
+        "sender_permission_required" | "sender_owner_required" | "unauthorized" => 23,
+        "invalid_recipient" => 24,
+        "network_error" | "bad_response" | "storage_unavailable" | "io_error" => 26,
+        _ => 25,
+    })
+}
+
+pub async fn run(options: Desktop, failure: &mut ExitCode) -> Result<Value> {
+    let mut preparing = matches!(options.action, Action::Send { .. });
+    let result = execute(options, &mut preparing).await;
+    if preparing && let Err(error) = &result {
+        *failure = before_send(&error.code);
+    }
+    result
+}
+
+async fn execute(options: Desktop, preparing: &mut bool) -> Result<Value> {
     let (chat, root) = source(&options.generation)?;
     if !matches!(options.action, Action::Contacts) {
         workspace::tenant(&crate::cutover::endpoint(&chat.origin))?;
     }
     let session = Some(chat.session.as_str());
     match options.action {
-        Action::Contacts => contacts(&chat).await,
+        Action::Contacts => contacts(&chat, &root, true).await,
         Action::Send {
             from,
             to,
@@ -183,13 +261,16 @@ pub async fn run(options: Desktop) -> Result<Value> {
                 .as_deref()
                 .filter(|k| canonical_id(k))
                 .ok_or_else(|| Error::invalid("idempotency_key"))?;
-            if !contacts(&chat).await?["contacts"]
+            if !contacts(&chat, &root, false).await?["contacts"]
                 .as_array()
                 .ok_or_else(bad_response)?
                 .iter()
                 .any(|c| c["agent"] == to)
             {
-                return Err(Error::invalid("remote contact"));
+                return Err(Error::local(
+                    "invalid_recipient",
+                    "Unavailable remote contact.",
+                ));
             }
             // Prove the paired agent still exists before using its owner's grant.
             let me = chat.client()?.call("suprowire_identity", json!({})).await?;
@@ -211,6 +292,7 @@ pub async fn run(options: Desktop) -> Result<Value> {
             let mut args = message.payload(&client, Some(&sender)).await?;
             args["to"] = json!(to);
             check_source(&chat)?;
+            *preparing = false;
             let result = mcp::send_message(&client, Some(&sender), "suprowire_send", args).await?;
             if result["message"]["sender"] != sender.binding.agent
                 || result["message"]["recipient"] != to
