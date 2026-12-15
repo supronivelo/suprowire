@@ -140,11 +140,10 @@ fn account(
     origin: Option<&str>,
 ) -> Result<Account> {
     let namespace = Address::parse(to).map(|a| a.namespace);
-    if origin.is_none()
-        && let Some(ns) = namespace
-    {
-        super::unique_origin(conn, ns)?;
-    }
+    let resolved = match (namespace, origin) {
+        (Some(ns), None) => super::unique_origin(conn, ns)?,
+        _ => None,
+    };
     // Upgraded databases can still have owner, codex and claude in setup.
     // Only the device identifier comes from that table.
     let account = conn
@@ -152,8 +151,9 @@ fn account(
             "SELECT a.namespace,a.namespace_id,a.origin,a.username,a.owner,
                     CASE ?1 WHEN 'codex' THEN a.codex ELSE a.claude END,s.device
              FROM accounts a CROSS JOIN setup s
-             WHERE (a.namespace=?2 OR (?2 IS NULL AND a.preferred=1)) AND (?3 IS NULL OR a.origin=?3)",
-            params![host.key(), namespace,origin],
+             WHERE (a.namespace=?2 OR (?2 IS NULL AND a.preferred=1))
+             AND ((?2 IS NULL AND ?3 IS NULL) OR a.origin=?3)",
+            params![host.key(), namespace, origin.or(resolved.as_deref())],
             |r| {
                 Ok(Account {
                     namespace: r.get(0)?,

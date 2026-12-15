@@ -475,15 +475,14 @@ pub fn owner_path_at(ws: Option<&str>, server: Option<&str>) -> Result<PathBuf> 
 
 pub(crate) fn owner_path_for(ws: Option<&str>, server: Option<&str>) -> Result<PathBuf> {
     let conn = db()?;
-    if server.is_none()
-        && let Some(ws) = ws
-    {
-        unique_origin(&conn, ws)?;
-    }
+    let resolved = match (ws, server) {
+        (Some(ws), None) => unique_origin(&conn, ws)?,
+        _ => None,
+    };
     conn.query_row(
         "SELECT owner FROM accounts WHERE owner IS NOT NULL AND
-       (namespace=?1 OR (?1 IS NULL AND preferred=1)) AND (?2 IS NULL OR origin=?2)",
-        params![ws, server],
+       (namespace=?1 OR (?1 IS NULL AND preferred=1)) AND ((?1 IS NULL AND ?2 IS NULL) OR origin=?2)",
+        params![ws, server.or(resolved.as_deref())],
         |r| r.get::<_, String>(0),
     )
     .optional()?
@@ -2085,10 +2084,10 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
             }
             // A rename preserves the generation but changes the WebSocket
             // routing tag. Drain any active handoff and reopen on the new tag.
-            if let Some(running) = tasks.get(&binding.generation) {
-                if binding.paused || running.address != binding.agent {
-                    running.stop.notify_one();
-                }
+            if let Some(running) = tasks.get(&binding.generation)
+                && (binding.paused || running.address != binding.agent)
+            {
+                running.stop.notify_one();
             }
             if binding.paused {
                 continue;

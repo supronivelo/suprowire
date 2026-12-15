@@ -306,3 +306,36 @@ async fn discard_wrong_tenant_owner_scope_kind_and_expired_links() {
     )
     .await;
 }
+
+#[tokio::test]
+async fn management_requires_a_unique_origin_even_if_one_account_is_preferred() {
+    let a = Cloud::new().await;
+    let b = Cloud::new().await;
+    let other = b.dir.path().join("owner");
+    a.run(&["setup", "--profile", other.to_str().unwrap()])
+        .await;
+    a.fail(
+        &["workspace", "-n", "work", "create", "shop"],
+        "Several organizations use",
+    )
+    .await;
+    for selected in [&a, &b] {
+        selected.respond(json!({"name":"shop","namespace":"shop"}));
+        let created = a
+            .run(&[
+                "workspace",
+                "-n",
+                "work",
+                "--server",
+                &selected.endpoint,
+                "create",
+                "shop",
+            ])
+            .await;
+        assert_eq!(created["server"], selected.endpoint);
+        selected.check(json!({"action":"create","name":"shop"}));
+        for org in [&a, &b] {
+            assert!(org.calls.lock().unwrap().is_empty());
+        }
+    }
+}

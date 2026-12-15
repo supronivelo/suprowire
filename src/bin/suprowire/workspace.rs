@@ -69,7 +69,9 @@ pub async fn manage(options: Workspace, explicit: Option<&Path>) -> Result<Value
     // here so this never falls through to the preferred account.
     let client = match (explicit, source) {
         (Some(path), None) => profile::load(path)?,
-        (None, Some(_)) => profile::load(&pairing::owner_path(source)?)?,
+        (None, Some(_)) => {
+            profile::load(&pairing::owner_path_at(source, options.server.as_deref())?)?
+        }
         _ => {
             return Err(Error::invalid(
                 "source (use exactly one of --namespace and --profile)",

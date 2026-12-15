@@ -7815,8 +7815,18 @@ async fn identical_addresses_stay_bound_to_their_organization_after_upgrade() {
     ] {
         let out = execute(&mut chat(&work, args), b"").await;
         assert!(!out.status.success());
-        assert!(String::from_utf8_lossy(&out.stderr).contains("ambiguous_account"));
+        assert!(String::from_utf8_lossy(&out.stderr).contains("Several organizations use"));
     }
+    // Both chats run on A. B registered its mailbox on a different device,
+    // so the profile alone cannot decrypt or send from A.
+    b.cli("code", &["keys", "backup", "--out", "recovery"], b"")
+        .await;
+    let restored = value(
+        b.cmd("code", &["keys", "restore", "--from", "recovery"])
+            .env("SUPROWIRE_STATE_DIR", root.join("state")),
+    )
+    .await;
+    assert_eq!(restored["history_only"], false);
     value(&mut chat(
         &second,
         &[
@@ -7849,7 +7859,7 @@ async fn identical_addresses_stay_bound_to_their_organization_after_upgrade() {
     )
     .await;
     assert!(!reject.status.success());
-    assert!(String::from_utf8_lossy(&reject.stderr).contains("ambiguous_sender"));
+    assert!(String::from_utf8_lossy(&reject.stderr).contains("Choose the organization"));
     let mismatch = execute(
         &mut chat(
             &first,
