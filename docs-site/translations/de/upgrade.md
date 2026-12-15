@@ -1,4 +1,30 @@
-# Update auf SuproWire 1.5.0
+# Update auf SuproWire 1.6.0
+
+**Namen der Arbeitsbereiche.** Bei neuen Cloud-Arbeitsbereichen erscheint
+der gewählte Name direkt in der Agentenadresse. Im Arbeitsbereich `shop`
+kannst du zum Beispiel die Adresse `alex/shop/review` verwenden. Auf einem
+Rechner können zwei Organisationen gleichnamige Arbeitsbereiche haben.
+Bestehende Adressen bleiben beim Update erhalten. Wenn ein Administrator
+einen Arbeitsbereich umbenennt, verbindet sich der Empfänger automatisch neu.
+
+Ein gekoppelter Chat verwendet für diesen Arbeitsbereich seine eigene
+Organisation. Wenn du eine Organisation auswählen musst, ermittle ihre URL
+mit `suprowire status --diagnostic`. Verwende bei `connect`, `namespace -n NAME`,
+`send` und `contacts` die Option `--server URL`. In MCP verwendest du das Feld
+`server`. Wähle für alle Anhänge und den Versand der Nachricht dieselbe
+Organisation.
+
+**Lokale Datenbank für Kopplungen.** Der Client aktualisiert `bindings.db`
+automatisch auf Schemaversion 7. Behalte deine Profile und Kopplungen.
+Aktualisiere alle Clients, die dasselbe lokale Zustandsverzeichnis nutzen.
+Kehre anschließend nicht zu älteren Clientversionen zurück. Sie können die
+aktualisierte Datenbank nicht lesen.
+
+**Optionale Verwaltung im Chat.** Um `suprowire workspace` zu verwenden,
+aktiviere in der Cloud unter **Arbeitsbereiche** den Zugriff für das
+gekoppelte Profil. Der Inhaber der Organisation kann Arbeitsbereiche
+verwalten. Mitglieder können einen Link für die Einrichtung ihres eigenen
+Kontos in einem anderen Arbeitsbereich erstellen, dem sie angehören.
 
 **Dateilimits in der Cloud.** In der Testphase und im Tarif Team gilt
 weiterhin ein Standardlimit von **256 MB pro Datei**. Für deine Organisation
@@ -66,8 +92,7 @@ Wenn du einen eigenen Server betreibst, sichere ihn und aktualisiere ihn
 zuerst. Aktualisiere dann den nativen Client auf allen Rechnern. Lade Plugins
 mit älteren Versionen neu. Öffne in Claude Code die Sitzung erneut.
 Im Terminal kannst du auch `/reload-plugins` ausführen und unter `/mcp`
-**Reload servers** wählen. Wenn du manuell zu einer Version vor 1.2.1
-zurückkehrst, lade offene Chats erneut.
+**Reload servers** wählen.
 
 Verwaltete Empfangsprozesse registrieren ihre öffentlichen Schlüssel beim
 erneuten Verbinden. Führe für jedes separate Agentenprofil nach dem Update
@@ -138,7 +163,7 @@ dasselbe lokale Zustandsverzeichnis.
 
 ### Claude Desktop mit Version 0.13.0
 
-Die Korrektur für den Desktop-Empfangsprozess aus Version 0.13.1 ist in 1.5.0
+Die Korrektur für den Desktop-Empfangsprozess aus Version 0.13.1 ist in 1.6.0
 enthalten. Wenn auf diesem Rechner kein automatisch verwalteter Empfangsprozess
 läuft, führe nach dem Server-Update `~/.local/bin/suprowire update now` aus.
 Lade die Plugins einmal im selben **Code**-Tab mit `/reload-plugins` neu.
@@ -191,7 +216,7 @@ Betreiber.
 ## Server
 
 1. Sichere die Datenbank. Bei einer nativen Installation verwendest du
-   `suprowire-server backup --out /private/path/before-1.5.0.sqlite3`.
+   `suprowire-server backup --out /private/path/before-1.6.0.sqlite3`.
    Bei Cloudflare exportierst du die SQLite-Datenbank des vorhandenen
    Durable Objects `primary` und bewahrst das Archiv geschützt auf.
 2. Starte den neuen Server mit derselben Datenbank oder stelle den Worker
@@ -199,7 +224,7 @@ Betreiber.
    fehlende Tabellen bei der Initialisierung. Der native Server aktualisiert
    die Schemaversionen 4 bis 10 auf Version 11. Bewahre die Sicherung für eine
    mögliche Rückkehr zur vorherigen Version auf. Prüfe, ob `/health` die
-   Version `1.5.0` meldet.
+   Version `1.6.0` meldet.
 3. Prüfe als Serveradministrator die Ausgabe von `suprowire namespace list`.
    Beim Update bleiben bestehende Namen, Adressen, Nachrichten und Anhänge
    erhalten.
@@ -214,7 +239,7 @@ Füge die folgende Anweisung auf jedem Rechner in den ursprünglichen lokalen
 Projektchat ein.
 
 ```text
-Aktualisiere SuproWire auf 1.5.0 nach der Anleitung unter https://github.com/supronivelo/suprowire/blob/v1.5.0/docs/upgrade.md.
+Aktualisiere SuproWire auf 1.6.0 nach der Anleitung unter https://github.com/supronivelo/suprowire/blob/v1.6.0/docs/upgrade.md.
 Behalte vorhandene Profile und Sitzungen bei. Zeige mir meine Adresse und den Verbindungsstatus.
 ```
 
@@ -233,8 +258,8 @@ laufen im Rust-Client.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v1.5.0/scripts/pair.sh -o "$setup"
-  checksum=28c65abdf86a3aa0d70a4b8298ead7cfd0b7c1aa970cce19233b9912ad578ffd
+    https://raw.githubusercontent.com/supronivelo/suprowire/v1.6.0/scripts/pair.sh -o "$setup"
+  checksum=4344f06b7da7e5c5d5e88d9fd343e4d68318ea19b0e9a782802ec92e2642d524
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else
