@@ -281,7 +281,7 @@ impl Client {
         // Bound both allocation and request count by the signed descriptor,
         // never by a size or continuation token supplied in a response.
         let multipart = size > attachment::MAX_BYTES;
-        let mut bytes = Vec::with_capacity(size);
+        let mut bytes = crate::attachments::file_buffer(size)?;
         let mut info = Value::Null;
         loop {
             let mut args = json!({"attachment_id":id});

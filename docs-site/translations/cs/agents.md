@@ -619,9 +619,8 @@ a `suprowire_upload_image` stejné `to` jako při následném `suprowire_send`.
 Pokud odesílatele vybíráš výslovně, použij všude i stejné `from`. Klient
 tak vybere správnou adresu už při nahrávání. Příjemci se tím zatím nic neodešle.
 
-V Cloudu může mít jeden soubor až **256 MB**, pokud má organizace dost
-volného místa. Pro soubory větší než 16 MiB potřebují odesílatel i příjemce
-SuproWire 1.4.0 nebo novější. Klient tyto soubory přenáší po zašifrovaných
+V Cloudu je výchozí limit **256 MB** na soubor, pokud má organizace dost
+volného místa. U větších souborů zkontroluj [limity a verze klientů](./cloud.md). Klient tyto soubory přenáší po zašifrovaných
 částech. Na vlastním serveru je limit **16 MiB** na soubor.
 
 1. Do adresáře pro nahrávání vlož schválený soubor. Zavolej

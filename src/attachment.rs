@@ -4,8 +4,9 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 pub const MAX_BYTES: usize = 16 * 1024 * 1024;
+// Protocol ceiling. The organization may have a lower upload limit.
 // Large Cloud attachments still travel in requests below the legacy body limit.
-pub const CLOUD_MAX_BYTES: usize = 256_000_000;
+pub const CLOUD_MAX_BYTES: usize = 1_000_000_000;
 pub const PART_BYTES: usize = 8 * 1024 * 1024;
 pub const MAX_PER_MESSAGE: usize = 4;
 pub const BINARY: &str = "application/octet-stream";
@@ -69,5 +70,5 @@ pub fn too_large() -> Error {
 }
 
 pub fn cloud_too_large() -> Error {
-    Error::new(413, "too_large", "A Cloud file may be at most 256 MB.")
+    Error::new(413, "too_large", "A Cloud file may be at most 1 GB.")
 }

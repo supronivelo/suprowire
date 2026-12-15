@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { initSync, version, pair_page, schema, request, rpc, subscriber, observe, upload, download } from "./pkg/core.js";
+import { initSync, version, cloud_file_limit, pair_page, schema, request, rpc, subscriber, observe, upload, download } from "./pkg/core.js";
 import { headers, binary, failure, readBody } from "./http.mjs";
 import compiled from "./pkg/core_bg.wasm";
 
@@ -47,6 +47,8 @@ export default {
 };
 
 export class Mailbox extends DurableObject {
+  static get cloudFileLimit() { return cloud_file_limit(); }
+
   constructor(ctx, env, managed = false) {
     super(ctx, env);
     this.managed = managed === true;

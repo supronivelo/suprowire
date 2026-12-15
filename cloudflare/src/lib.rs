@@ -45,6 +45,11 @@ pub fn schema(upgrade: bool, add_creation_type: bool) -> String {
 }
 
 #[wasm_bindgen]
+pub fn cloud_file_limit() -> usize {
+    suprowire::attachment::CLOUD_MAX_BYTES
+}
+
+#[wasm_bindgen]
 pub fn version() -> String {
     suprowire::VERSION.into()
 }
@@ -263,5 +268,9 @@ pub fn rpc(sql: Function, key: &str, bytes: &[u8]) -> std::result::Result<String
         .recipient
         .map(|(ws, address)| format!("{ws}/{address}"));
     // Keep the decoded action hint outside the client-visible data.
-    Ok(json!({"data":result.data,"notify":notify,"identity":action == "identity"}).to_string())
+    Ok(json!({
+        "data":result.data,"notify":notify,
+        "identity":action == "identity","keys":action == "keys"
+    })
+    .to_string())
 }

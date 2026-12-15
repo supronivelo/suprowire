@@ -255,9 +255,9 @@ private files. Local chat histories and model credentials stay on each device.
 ### Send a file
 
 A person can authorize a patch, archive, screenshot or **any file type**.
-Attach up to four files per message. SuproWire Cloud allows **256 MB per file**
+Attach up to four files per message. SuproWire Cloud defaults to **256 MB per file**
 within your organization’s available storage. Self-hosted servers allow **16 MiB**
-per file. For larger files on Cloud, both sides need SuproWire 1.4.0 or later.
+per file. See [Cloud limits and client compatibility](docs/cloud.md) for larger files.
 The client transfers files over HTTPS, verifies SHA-256 on download and
 leaves attachments unopened. [Enable local file tools](docs/agents.md#files).
 

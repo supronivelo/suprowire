@@ -285,18 +285,18 @@ async fn cloud_limit_uses_decimal_bytes_and_the_effective_endpoint() {
     let mut client = Client::new("http://127.0.0.1:8123", new_token().unwrap()).unwrap();
     assert_eq!(client.file_limit(), 16 * 1024 * 1024);
     client.simulate_cutover("https://example.org/t/ca9830fa904546429e822647bfad37a1");
-    assert_eq!(client.file_limit(), 256_000_000);
+    assert_eq!(client.file_limit(), 1_000_000_000);
     let root = tempdir().unwrap();
     let path = root.path().join("too-large");
     fs::File::create(&path)
         .unwrap()
-        .set_len(256_000_001)
+        .set_len(1_000_000_001)
         .unwrap();
     let error = attachments::upload_file(&client, None, path, "large-file".into())
         .await
         .unwrap_err();
     assert_eq!(error.code, "too_large");
-    assert!(error.message.contains("256 MB"));
+    assert!(error.message.contains("1 GB"));
 }
 
 #[tokio::test]
@@ -316,6 +316,7 @@ async fn cloud_upload_and_download_keep_one_authenticated_file_across_parts() {
         info: Value,
         parts: Vec<Bytes>,
         bad_step: bool,
+        file_limit: Option<u64>,
         change_header: bool,
     }
     type Shared = Arc<Mutex<Transfer>>;
@@ -372,10 +373,12 @@ async fn cloud_upload_and_download_keep_one_authenticated_file_across_parts() {
     let routes = Router::new()
         .route(
             "/v1/suprowire_keys",
-            post(|Json(args): Json<Value>| async move {
-                Json(
-                    json!({"public_key":args["public_key"],"agent":"alice/team/code","agent_id":1}),
-                )
+            post(|State(state): State<Shared>, Json(args): Json<Value>| async move {
+                let mut record = json!({"public_key":args["public_key"],"agent":"alice/team/code","agent_id":1});
+                if let Some(limit) = state.lock().unwrap().file_limit {
+                    record["file_limit_bytes"] = json!(limit);
+                }
+                Json(record)
             }),
         )
         .route("/v1/suprowire_upload_file", post(upload))
@@ -389,11 +392,21 @@ async fn cloud_upload_and_download_keep_one_authenticated_file_across_parts() {
         idempotency_key: "large-file".into(),
     };
     let send = || client.upload_file(&meta, vec![17; SIZE]);
+    state.lock().unwrap().file_limit = Some(1_000_000);
+    let error = client
+        .upload_file(&meta, vec![7; 1_000_001])
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, "too_large");
+    assert!(error.message.contains("1 MB"));
+    assert!(state.lock().unwrap().parts.is_empty());
+    state.lock().unwrap().file_limit = None;
     state.lock().unwrap().bad_step = true;
     assert_eq!(send().await.unwrap_err().code, "bad_response");
     state.lock().unwrap().bad_step = false;
     let result = send().await.unwrap();
     assert_eq!(result["replayed"], false);
+    state.lock().unwrap().file_limit = Some(1_000_000);
     assert_eq!(send().await.unwrap()["replayed"], true);
     let (info, bytes) = client.get_file(ID).await.unwrap();
     assert_eq!(info, result["attachment"]);

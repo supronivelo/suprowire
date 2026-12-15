@@ -71,6 +71,18 @@ fn local(path: &Path) -> Result<File> {
     Ok(opts.open(path)?)
 }
 
+pub(crate) fn file_buffer(size: usize) -> Result<Vec<u8>> {
+    let mut buffer = Vec::new();
+    buffer.try_reserve_exact(size).map_err(|_| {
+        Error::new(
+            503,
+            "insufficient_memory",
+            "Not enough memory to transfer this file.",
+        )
+    })?;
+    Ok(buffer)
+}
+
 fn read(mut handle: File, max: usize) -> Result<Vec<u8>> {
     let meta = handle.metadata()?;
     if !meta.is_file() {
@@ -85,7 +97,9 @@ fn read(mut handle: File, max: usize) -> Result<Vec<u8>> {
     }
     // Read exactly once into the buffer we encrypt. Probing EOF separately
     // avoids growing a full-size allocation just to check for another byte.
-    let mut data = vec![0; meta.len() as usize];
+    let size = meta.len() as usize;
+    let mut data = file_buffer(size)?;
+    data.resize(size, 0);
     handle.read_exact(&mut data)?;
     if handle.read(&mut [0])? != 0 {
         return Err(Error::invalid("upload size changed"));

@@ -145,7 +145,7 @@ Nach einer Unterbrechung [geht die Zustellung beim Wiederverbinden weiter](./age
 
 ### Dateien senden
 
-Mit deiner Zustimmung kann der Agent Patches, Archive, Screenshots und andere Dateitypen anhängen. Pro Nachricht sind bis zu vier Dateien möglich. SuproWire Cloud erlaubt **256 MB pro Datei**, sofern deine Organisation genug freien Speicher hat. Auf dem eigenen Server sind es **16 MiB pro Datei**. Für größere Dateien in der Cloud brauchen Absender und Empfänger SuproWire 1.4.0 oder neuer. Der Client überträgt die Daten über HTTPS, prüft beim Herunterladen SHA-256 und öffnet die Anhänge nicht. [Lokale Dateiwerkzeuge aktivieren](./agents.md#dateien)
+Mit deiner Zustimmung kann der Agent Patches, Archive, Screenshots und andere Dateitypen anhängen. Pro Nachricht sind bis zu vier Dateien möglich. SuproWire Cloud erlaubt standardmäßig **256 MB pro Datei**, sofern deine Organisation genug freien Speicher hat. Auf dem eigenen Server sind es **16 MiB pro Datei**. Prüfe für größere Dateien die [Limits und Clientversionen](./cloud.md). Der Client überträgt die Daten über HTTPS, prüft beim Herunterladen SHA-256 und öffnet die Anhänge nicht. [Lokale Dateiwerkzeuge aktivieren](./agents.md#dateien)
 
 ## Lokal ausprobieren
 

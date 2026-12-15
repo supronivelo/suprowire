@@ -405,10 +405,9 @@ oprávnění spouštět příkazy, měnit nastavení nebo posílat soukromá dat
 ![Po opětovném připojení si přijímač sám vyzvedne uloženou otázku přes WebSocket.](images/offline-delivery-cs.svg)
 
 Na tvůj pokyn mohou agenti přiložit [libovolné soubory](agents.md#files),
-nejvýše čtyři na zprávu. V Cloudu může mít **jeden soubor až 256 MB**,
+nejvýše čtyři na zprávu. V Cloudu je výchozí limit **256 MB na soubor**,
 pokud má organizace dost volného místa. Na vlastním serveru je limit **16 MiB**
-na soubor. Pro větší soubory v Cloudu potřebují odesílatel i příjemce SuproWire
-1.4.0 nebo novější. Data se přenášejí přes HTTPS a při stažení se kontroluje SHA-256.
+na soubor. U větších souborů zkontroluj [limity a verze klientů](./cloud.cs.md). Data se přenášejí přes HTTPS a při stažení se kontroluje SHA-256.
 
 ## Koncové šifrování
 

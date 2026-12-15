@@ -123,3 +123,14 @@ impl Download {
         ))
     }
 }
+
+#[test]
+fn cloud_parts_end_at_one_decimal_gigabyte() {
+    let size = 1_000_000_000;
+    let last = (size - 1) / attachment::PART_BYTES;
+    let (offset, length) = bounds(size as u64, last).unwrap();
+    assert_eq!(offset, last * attachment::PART_BYTES);
+    assert_eq!(offset + length, size);
+    assert!(bounds(size as u64, last + 1).is_err());
+    assert_eq!(bounds(size as u64 + 1, 0).unwrap_err().code, "too_large");
+}

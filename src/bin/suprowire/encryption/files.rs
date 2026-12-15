@@ -98,9 +98,38 @@ pub async fn upload(
         });
     }
     let mut vault = Vault::open(c)?;
-    directory(c, &mut vault, json!({})).await?;
+    let record = directory(c, &mut vault, json!({})).await?;
     let hash = sha256(&bytes);
     let digest = fingerprint(&json!([meta.filename, mime, hash]));
+    if c.file_limit() == attachment::CLOUD_MAX_BYTES {
+        // Hosts predating organization limits accept at most 256 MB. Check
+        // before consuming the idempotency key, but let an identical retry
+        // recover a committed result even if the quota has since decreased.
+        let limit = match record.get("file_limit_bytes") {
+            None => 256_000_000,
+            Some(value) => value
+                .as_u64()
+                .filter(|n| {
+                    (1_000_000..=attachment::CLOUD_MAX_BYTES as u64).contains(n)
+                        && n.is_multiple_of(1_000_000)
+                })
+                .ok_or_else(bad_response)? as usize,
+        };
+        if bytes.len() > limit
+            && vault
+                .attempt("file", &meta.idempotency_key, &digest, None)?
+                .is_none()
+        {
+            return Err(Error::new(
+                413,
+                "too_large",
+                format!(
+                    "This organization's per-file limit is {} MB.",
+                    limit / 1_000_000
+                ),
+            ));
+        }
+    }
     // Reuse a nonce only for a byte-for-byte identical retry, even after a crash.
     let saved = vault
         .attempt(

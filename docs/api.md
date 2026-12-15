@@ -412,9 +412,14 @@ without sending file bytes to the model.
 
 #### Larger files on Cloud
 
-The Cloud trial and Team accept up to **256 MB** (256,000,000 bytes) per
+The Cloud trial and Team default to **256 MB** (256,000,000 bytes) per
 file within the organization's [shared storage](cloud.md). Both clients need
-SuproWire 1.4.0 or later for files over 16 MiB. Encrypt the whole file as
+SuproWire 1.4.0 or later for files over 16 MiB. Organization overrides can
+raise the ceiling to 1 GB (1,000,000,000 bytes) when the server and both
+clients support it. Version 1.4.0 stops at 256 MB. On Team, `suprowire_keys`
+can include `file_limit_bytes` for upload preflight. The server rechecks the
+current limits on upload. Downloads keep the protocol ceiling even when the
+organization lowers its limit. Encrypt the whole file as
 above. Split the ciphertext into 8 MiB parts (8,388,608 bytes). Only the
 last part may be shorter.
 
