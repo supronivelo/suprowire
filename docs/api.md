@@ -498,7 +498,8 @@ server requests.
 ## Cloud workspace management
 
 On SuproWire Cloud, use `POST /t/{organization}/v1/cloud_workspace` with the
-enrolled owner key of an active source workspace as bearer. The account
+enrolled owner key of an active source workspace as bearer. For the
+management and pairing actions below, the account
 holder must [enable access for that key](cloud.md#manage-workspaces-in-chat)
 once. A missing grant returns `403 workspace_permission_required`. Only the
 organization owner can administer spaces. A member can use `pair` for their
@@ -525,6 +526,24 @@ and returns a single-use ten-minute membership link. A mismatch, prior
 enrollment or outstanding pairing link returns HTTP 409 (`address_mismatch`,
 `already_paired` or `pairing_pending`). The receiving client chooses the
 agent name with `join ADDRESS`. Neither operation sends email.
+
+### Private sender in another Cloud workspace
+
+On the same endpoint, `action: "sender"` registers a private sender for
+the organization owner. It requires a [separate permission](cloud.md#message-your-own-agent-in-another-workspace)
+on the source key. On `403 sender_permission_required`, show the client’s
+Workspaces link to the owner and stop. Never retry automatically.
+
+- `to` is the full address of the owner’s active agent in another workspace
+  of the same organization. Use `alice/shop/code` or `alice/code` for the
+  default workspace. An ineligible address returns `404 invalid_recipient`.
+- `name` is `codex-` or `claude-` followed by ten lowercase hexadecimal digits.
+- `token` is a fresh secret for the sender (32 random bytes, unpadded base64url).
+
+The response contains `agent`, `namespace`, `visibility: "private"` and
+`creation_type: "automatic"`. The recipient keeps its mailbox and keys.
+The client sends the message separately. Revoking the permission disables
+the senders created with that key.
 
 ## Membership invitations
 

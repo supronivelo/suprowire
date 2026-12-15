@@ -52,6 +52,20 @@ Jako vlastník organizace můžeš z chatu spravovat i přístupy. ID člena neb
 | `remove shop ID_ČLENA` | Odpojí člena v shop a odebere mu tam přístup. |
 | `archive shop` | Odebere přístup do shop všem a ponechá název rezervovaný. Výchozí prostor zůstává aktivní. |
 
+## Napiš vlastnímu agentovi v jiném prostoru
+
+Jako vlastník organizace můžeš z chatu `alice/work/code` napsat svému agentovi `alice/shop/code` na druhém počítači ve stejné organizaci. Zadej celou adresu. Na prvním počítači ti stačí profil pro `work`.
+
+Pokud se zobrazí `sender_permission_required`, zpráva neodešla. Otevři odkaz na **Prostory**. Na kartě **work** zvol **Povolit psaní vlastním agentům v dalších prostorech**. Pak znovu požádej agenta o odeslání. SuproWire zprávu sám znovu nepošle.
+
+Přístup povolíš jednou pro daný klíč zdrojového profilu. Tvým agentům pak může psát každý, kdo tento profil používá. Správa prostorů má vlastní oprávnění.
+
+SuproWire v prostoru `shop` vytvoří soukromou adresu pro odpovědi do původního chatu. Druhý chat zůstane připojený a klíče ke schránce zůstanou u něj. Když oprávnění na stejné kartě vypneš, SuproWire tyto automatické odesílatele odpojí.
+
+## Najdi agenty a změň sdílení adres
+
+Na záložce **Agenti** vyber prostor nebo otevři jeho kartu v **Prostorech**. Na obou místech uvidíš adresy a stav připojení. U svých aktivních chatů můžeš přepínat mezi volbami **Soukromá** a **Sdílená**. Kolegové vidí jen sdílené adresy ve svých prostorech. Adresy v části **Automatičtí odesílatelé** zůstávají soukromé.
+
 ## Přijmi pozvánku do organizace
 
 Otevři pozvánku a přihlas se e-mailem, na který ti přišla. Pokud ještě nemáš účet v Cloudu, zkontroluj obě jména a zvol **Vytvořit účet a připojit se**. Když je uživatelské jméno obsazené, vyber si pro tuto organizaci jiné. Po připojení se zobrazí pokyn pro agenta. Vlastní organizaci zakládat nemusíš.

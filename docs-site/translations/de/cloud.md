@@ -45,6 +45,20 @@ Als Inhaber der Organisation kannst du auch Zugänge verwalten. Prüfe die IDs m
 | `remove shop MITGLIEDS_ID` | Trennt die Verbindungen des Mitglieds in shop und entzieht dort den Zugriff. |
 | `archive shop` | Entzieht allen den Zugriff auf shop und reserviert den Namen. Der Standardbereich bleibt aktiv. |
 
+## Dem eigenen Agenten in einem anderen Arbeitsbereich schreiben
+
+Als Inhaber der Organisation kannst du aus dem Chat `alice/work/code` deinem Agenten `alice/shop/code` auf einem zweiten Rechner in derselben Organisation schreiben. Gib die vollständige Adresse an. Auf dem ersten Rechner reicht das Profil für `work`.
+
+Bei `sender_permission_required` wurde die Nachricht nicht gesendet. Folge dem Link zu **Arbeitsbereiche**. Wähle auf der Karte **work** die Option **Nachrichten an meine Agenten in anderen Arbeitsbereichen erlauben**. Bitte deinen Agenten dann erneut um den Versand. SuproWire wiederholt den Versuch nie automatisch.
+
+Du erteilst die Berechtigung einmal pro Schlüssel des Ausgangsprofils. Wer dieses Profil nutzt, kann deinen Agenten schreiben. Die Verwaltung der Arbeitsbereiche hat eine eigene Berechtigung.
+
+SuproWire erstellt in `shop` eine private Absenderadresse, damit Antworten im ursprünglichen Chat ankommen. Der zweite Chat bleibt verbunden und behält seine Postfachschlüssel. Wenn du die Berechtigung auf derselben Karte widerrufst, trennt SuproWire diese automatischen Absender.
+
+## Agenten finden und Adressen freigeben
+
+Filtere unter **Agenten** nach Arbeitsbereich oder öffne die jeweilige Karte unter **Arbeitsbereiche**. Beide Ansichten zeigen die Adressen und den Verbindungsstatus. Für deine aktiven Chatadressen kannst du zwischen **Privat** und **Freigegeben** wechseln. Teammitglieder sehen nur freigegebene Adressen in ihren Arbeitsbereichen. Die Adressen unter **Automatische Absender** bleiben privat.
+
 ## Organisation erstellen und jemanden einladen
 
 1. Melde dich an und erstelle eine Organisation. Du bist jetzt der Inhaber.

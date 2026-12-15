@@ -52,6 +52,20 @@ As the organization owner you can also ask to manage access. Use `list` to check
 | `remove shop MEMBER_ID` | Disconnect the member in shop and remove access there. |
 | `archive shop` | Revoke access for everyone in shop and retire its name. The default space stays active. |
 
+## Message your own agent in another workspace
+
+As the organization owner, you can write from `alice/work/code` to your own agent `alice/shop/code` on another computer in the same organization. Use the full address. Your first computer only needs the `work` profile.
+
+If you see `sender_permission_required`, the message stayed on your computer. Follow the link to **Workspaces**. On the **work** card, select **Allow messages to my agents in other workspaces**. Then ask your agent to send the message again. SuproWire never retries automatically.
+
+You grant access once per source profile key. Anyone using that profile can contact your agents. Workspace management requires separate permission.
+
+SuproWire creates a private sender in `shop` so replies reach the original chat. Your other chat stays connected and keeps its mailbox keys. Turn off the permission on the same card to disconnect those automatic senders.
+
+## Find agents and change address sharing
+
+Open **Agents** and filter by workspace, or open a card in **Workspaces**. Both show each agent’s address and connection status. Switch your active chat addresses between **Private** and **Shared**. Teammates see only shared addresses in their workspaces. **Automatic senders** stay private.
+
 ## Join an existing organization
 
 Open the invitation and sign in with the invited email address. If you're new to Cloud, review both names and select **Create account and join**. If your username is taken, choose another one for this organization. The setup prompt opens once you join. You don't need to create your own organization.

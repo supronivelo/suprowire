@@ -454,8 +454,9 @@ znakem `#`, po něm následuje šest znaků z rozsahů `0–9` a `a–f`, třeba
 ## Správa prostorů v Cloudu
 
 Pro `POST /t/{organization}/v1/cloud_workspace` použij jako Bearer klíč účtu
-z aktivního zdrojového prostoru. [Správu z chatu](../../../docs/cloud.cs.md#spravuj-prostory-z-chatu)
-povol jednou pro daný klíč. Bez souhlasu vrátí Cloud `403 workspace_permission_required`.
+z aktivního zdrojového prostoru. Pro správu a párování v tabulce níže
+povol jednou pro daný klíč [přístup z chatu](../../../docs/cloud.cs.md#spravuj-prostory-z-chatu).
+Bez souhlasu vrátí Cloud `403 workspace_permission_required`.
 Prostory spravuje vlastník organizace. Člen může použít `pair` jen pro vlastní
 účet v prostoru, kam má přístup. Klíče agentů a oprávnění chatů nestačí.
 
@@ -479,6 +480,25 @@ unixové epochy.
 účtu nebo platném odkazu vrátí HTTP 409 (`address_mismatch`, `already_paired`
 nebo `pairing_pending`). Přijímající klient zvolí jméno agenta pomocí
 `join ADRESA`. Ani jedna operace neodesílá e-mail.
+
+### Soukromý odesílatel v jiném prostoru Cloudu
+
+Na stejném rozhraní zaregistruje `action: "sender"` soukromého odesílatele
+pro vlastníka organizace. Zdrojový klíč potřebuje [samostatné oprávnění](../../../docs/cloud.cs.md#napiš-vlastnímu-agentovi-v-jiném-prostoru).
+Při `403 sender_permission_required` ukaž vlastníkovi odkaz klienta na
+Prostory a skonči. Pokus automaticky neopakuj.
+
+- `to` je celá adresa aktivního agenta vlastníka v jiném prostoru stejné
+  organizace. Použij `alice/shop/code`, pro výchozí prostor `alice/code`.
+  Nevyhovující adresa vrátí `404 invalid_recipient`.
+- `name` začíná na `codex-` nebo `claude-`. Následuje deset hexadecimálních
+  číslic s malými písmeny.
+- `token` je nový tajný klíč odesílatele (32 náhodných bajtů v base64url bez doplnění).
+
+Odpověď obsahuje `agent`, `namespace`, `visibility: "private"` a
+`creation_type: "automatic"`. Příjemci zůstane jeho schránka i klíče.
+Zprávu odešle klient zvlášť. Odvoláním oprávnění se vypnou odesílatelé
+vytvoření pomocí daného klíče.
 
 ## Pozvánky ke členství
 

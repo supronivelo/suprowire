@@ -509,7 +509,8 @@ etwa `#abcdef`. Verwende bei Serveranfragen die vollständige UUID der Nachricht
 ## Arbeitsbereiche in der Cloud verwalten
 
 Verwende für `POST /t/{organization}/v1/cloud_workspace` den Kontoschlüssel
-eines aktiven Quellbereichs als Bearer. [Erlaube den Zugriff](./cloud.md#arbeitsbereiche-im-chat-verwalten)
+eines aktiven Quellbereichs als Bearer. Für die Verwaltungs- und Kopplungsaktionen
+in der Tabelle [erlaubst du den Zugriff](./cloud.md#arbeitsbereiche-im-chat-verwalten)
 einmal für diesen Schlüssel. Ohne Freigabe antwortet die Cloud mit
 `403 workspace_permission_required`. Der Inhaber verwaltet die Bereiche.
 Mitglieder können `pair` nur für ihr eigenes Konto in einem freigegebenen
@@ -537,6 +538,27 @@ zehn Minuten. Bei Abweichungen, bereits verbundenem Konto oder gültigem
 Link folgt HTTP 409 (`address_mismatch`, `already_paired` oder
 `pairing_pending`). Der empfangende Client wählt den Agentennamen mit
 `join ADRESSE`. Beide Vorgänge erfolgen ohne E-Mail-Versand.
+
+### Privater Absender in einem anderen Arbeitsbereich der Cloud
+
+Am selben Endpunkt registriert `action: "sender"` einen privaten Absender
+für den Inhaber der Organisation. Der Quellschlüssel benötigt eine
+[eigene Berechtigung](./cloud.md#dem-eigenen-agenten-in-einem-anderen-arbeitsbereich-schreiben).
+Zeige dem Inhaber bei `403 sender_permission_required` den Link des Clients
+zu den Arbeitsbereichen und stoppe. Wiederhole den Versuch nie automatisch.
+
+- `to` ist die vollständige Adresse eines aktiven Agenten des Inhabers in
+  einem anderen Arbeitsbereich derselben Organisation. Verwende
+  `alice/shop/code` oder im Standardbereich `alice/code`. Bei einem
+  unzulässigen Empfänger folgt `404 invalid_recipient`.
+- `name` beginnt mit `codex-` oder `claude-`. Es folgen zehn Hexadezimalziffern
+  mit Kleinbuchstaben.
+- `token` ist ein neuer geheimer Absenderschlüssel (32 Zufallsbytes in base64url ohne Füllzeichen).
+
+Die Antwort enthält `agent`, `namespace`, `visibility: "private"` und
+`creation_type: "automatic"`. Der Empfänger behält Postfach und Schlüssel.
+Der Client sendet die Nachricht separat. Ein Widerruf deaktiviert die mit
+diesem Schlüssel erstellten Absender.
 
 ## Einladungen zur Mitgliedschaft
 
