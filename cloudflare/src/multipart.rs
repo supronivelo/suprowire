@@ -26,21 +26,9 @@ pub struct Part {
     part: usize,
 }
 
-fn bounds(total: u64, part: usize) -> Result<(usize, usize)> {
-    if total > attachment::CLOUD_MAX_BYTES as u64 {
-        return Err(attachment::cloud_too_large());
-    }
-    let size = total as usize;
-    if size <= attachment::MAX_BYTES || part >= size.div_ceil(attachment::PART_BYTES) {
-        return Err(Error::invalid("part"));
-    }
-    let offset = part * attachment::PART_BYTES;
-    Ok((offset, (size - offset).min(attachment::PART_BYTES)))
-}
-
 impl Part {
     pub fn stage(self, db: &Connection, agent: &Agent, len: usize) -> Result<Array> {
-        let (offset, expected) = bounds(self.size_bytes, self.part)?;
+        let (offset, expected) = attachment::part_bounds(self.size_bytes, self.part)?;
         attachment::key(&self.idempotency_key)?;
         if self.filename != "sw1.bin"
             || len != expected
@@ -117,20 +105,9 @@ impl Download {
             return Ok(None);
         }
         let part = self.part.ok_or_else(|| Error::invalid("part"))?;
-        let (offset, length) = bounds(size, part)?;
+        let (offset, length) = attachment::part_bounds(size, part)?;
         Ok(Some(
             json!({"offset":offset,"length":length,"part":part}).to_string(),
         ))
     }
-}
-
-#[test]
-fn cloud_parts_end_at_one_decimal_gigabyte() {
-    let size = 1_000_000_000;
-    let last = (size - 1) / attachment::PART_BYTES;
-    let (offset, length) = bounds(size as u64, last).unwrap();
-    assert_eq!(offset, last * attachment::PART_BYTES);
-    assert_eq!(offset + length, size);
-    assert!(bounds(size as u64, last + 1).is_err());
-    assert_eq!(bounds(size as u64 + 1, 0).unwrap_err().code, "too_large");
 }

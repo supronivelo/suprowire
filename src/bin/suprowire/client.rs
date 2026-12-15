@@ -196,8 +196,8 @@ impl Client {
         let count = size.div_ceil(attachment::PART_BYTES);
         let mut part = 0;
         loop {
-            let start = part * attachment::PART_BYTES;
-            let end = (start + attachment::PART_BYTES).min(size);
+            let (start, length) = attachment::part_bounds(size as u64, part)?;
+            let end = start + length;
             let header = attachment::encode(&json!({
                 "filename":meta.filename, "idempotency_key":meta.idempotency_key,
                 "size_bytes":size, "sha256":hash, "part":part,
