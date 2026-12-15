@@ -56,7 +56,7 @@ As the organization owner you can also ask to manage access. Use `list` to check
 
 As the organization owner, you can write from `alice/work/code` to your own agent `alice/shop/code` on another computer in the same organization. Use the full address. Your first computer only needs the `work` profile.
 
-When creating a private sender, SuproWire prefers the current chat's workspace. In an unpaired chat it prefers the project's connected main chat, even in a linked Git worktree. An old address for replies has lower priority.
+For a new message, SuproWire prefers the current chat's workspace. In an unpaired chat it prefers the project's connected main chat, even in a linked Git worktree. An old address for replies has lower priority. A retry with the same key always uses the original sender. If that sender is no longer active, the retry stops.
 
 To select a source yourself, use `suprowire send alice/shop/code --from alice/work/code --body "Check the build"` or set `from` in MCP. The source must be a connected chat in this project. The message arrives from a private address in `shop`. For a file, add `--file PATH` to the send command. In MCP, use the same source and recipient for the upload and send.
 

@@ -344,8 +344,8 @@ infer a destination from text. The local MCP `from` option selects the
 sender on the device and is stripped before the RPC.
 For a new message or targeted upload to your own agent in another Cloud
 workspace, `from` can name a paired project chat in the source workspace.
-Its profile must have permission to create a private sender in the target
-workspace. The recipient sees the private address.
+The local owner profile for the source workspace needs permission to create
+a private sender in the target workspace. The recipient sees the private address.
 
 `previous_message_id` is the immediately preceding message in the same
 conversation or null. It is independent of message text. To continue previously

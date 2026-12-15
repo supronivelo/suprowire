@@ -342,8 +342,9 @@ im Postfach. Leite das Ziel niemals aus dem Text ab. Die lokale MCP-Option
 entfernt.
 Für eine neue Nachricht oder einen Upload an deinen eigenen Agenten in einem
 anderen Cloud-Arbeitsbereich kann `from` einen gekoppelten Projektchat im
-Quellarbeitsbereich angeben. Sein Profil braucht die Berechtigung, eine private
-Adresse im Zielarbeitsbereich anzulegen. Der Empfänger sieht diese Adresse.
+Quellarbeitsbereich angeben. Das lokale Inhaberprofil für den Quellarbeitsbereich
+braucht die Berechtigung, eine private Adresse im Zielarbeitsbereich anzulegen.
+Der Empfänger sieht diese Adresse.
 
 `previous_message_id` bezeichnet die unmittelbar vorangehende Nachricht
 derselben Unterhaltung oder ist null. Das Feld ist unabhängig vom

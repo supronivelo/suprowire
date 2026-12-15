@@ -225,9 +225,7 @@ async fn cloud_source_prefers_the_project_chat_over_a_preferred_reply_route() {
     assert_eq!(c.calls.lock().unwrap().len(), 4);
 }
 
-#[tokio::test]
-async fn existing_private_routes_use_the_project_source_even_when_its_grant_is_paused() {
-    let (c, db) = project_sources().await;
+fn private_routes(c: &Cloud, db: &rusqlite::Connection) {
     let root = c.dir.path().canonicalize().unwrap();
     // Both credentials are revoked. Check which source the client reports
     // instead of letting the generated sender name break the tie.
@@ -246,13 +244,125 @@ async fn existing_private_routes_use_the_project_source_even_when_its_grant_is_p
         db.execute("INSERT INTO work_senders VALUES(?)", [name])
             .unwrap();
     }
+}
+
+#[tokio::test]
+async fn existing_private_routes_use_the_project_source_even_when_its_grant_is_paused() {
+    let (c, db) = project_sources().await;
+    private_routes(&c, &db);
     let send = ["send", "alice/shop/code", "--body", "test"];
+    // Choose the correct grant even when the route in this app is older.
+    db.execute(
+        "UPDATE bindings SET host='claude' WHERE generation='codex-zzzzzzzzzz'",
+        [],
+    )
+    .unwrap();
     c.fail(&send, "workspace=work&permission=sender").await;
     c.fail(
         &[&send[..], &["--from", "alice/work/code"]].concat(),
         "workspace=work&permission=sender",
     )
     .await;
+    assert!(c.calls.lock().unwrap().is_empty());
+
+    // Only the wrong route remains. Both the project and its paired
+    // chat must request a sender through work, not try the alpha grant.
+    db.execute(
+        "DELETE FROM bindings WHERE generation='codex-zzzzzzzzzz'",
+        [],
+    )
+    .unwrap();
+    c.fail(&send, "workspace=work&permission=sender").await;
+    db.execute("UPDATE accounts SET owner=NULL WHERE namespace='work'", [])
+        .unwrap();
+    c.fail(&send, "owner profile for source workspace work")
+        .await;
+    db.execute(
+        "UPDATE accounts SET owner=? WHERE namespace='work'",
+        [c.dir.path().join("owner").to_str()],
+    )
+    .unwrap();
+    db.execute(
+        "UPDATE bindings SET session=? WHERE generation='work'",
+        [THREAD],
+    )
+    .unwrap();
+    c.fail(&send, "workspace=work&permission=sender").await;
+    assert_eq!(c.calls.lock().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn ambiguous_private_routes_list_the_exact_addresses_and_grants() {
+    let (c, db) = project_sources().await;
+    private_routes(&c, &db);
+    db.execute(
+        "UPDATE bindings SET session=NULL,state='off' WHERE generation='work'",
+        [],
+    )
+    .unwrap();
+    db.execute("UPDATE accounts SET owner=NULL", []).unwrap();
+    let send = ["send", "alice/shop/code", "--body", "test"];
+    c.fail(
+        &send,
+        "alice/shop/codex-aaaaaaaaaa (via alpha), alice/shop/codex-zzzzzzzzzz (via work)",
+    )
+    .await;
+    let exact = [&send[..], &["--from", "alice/shop/codex-zzzzzzzzzz"]].concat();
+    // Mark just this route so its local identity check proves which
+    // address was selected without contacting a real mailbox.
+    db.execute(
+        "UPDATE bindings SET credential='changed' WHERE generation='codex-zzzzzzzzzz'",
+        [],
+    )
+    .unwrap();
+    c.fail(&exact, "local profile no longer belongs").await;
+    assert!(c.calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn explicit_retry_requires_the_original_active_route_even_after_disconnect() {
+    let (c, db) = project_sources().await;
+    private_routes(&c, &db);
+    let key = "test-retry-after-disconnect";
+    db.execute(
+        "INSERT INTO send_sources VALUES('codex',?1,?2,'codex-zzzzzzzzzz')",
+        rusqlite::params![THREAD, suprowire::sha256(key)],
+    )
+    .unwrap();
+    db.execute(
+        "UPDATE bindings SET state='off',session=NULL WHERE generation='work'",
+        [],
+    )
+    .unwrap();
+    let send = [
+        "send",
+        "alice/shop/code",
+        "--body",
+        "test",
+        "--idempotency-key",
+        key,
+        "--from",
+    ];
+    let retry = [&send[..], &["alice/work/code"]].concat();
+    db.execute(
+        "UPDATE bindings SET credential='changed' WHERE generation='codex-zzzzzzzzzz'",
+        [],
+    )
+    .unwrap();
+    c.fail(&retry, "local profile no longer belongs").await;
+    let denied = "does not belong to this chat";
+    for wrong in ["alice/alpha/code", "alice/work/missing", "bob/work/code"] {
+        c.fail(&[&send[..], &[wrong]].concat(), denied).await;
+    }
+    let other = "http://127.0.0.1:8123/t/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    c.fail(&[&retry[..], &["--server", other]].concat(), denied)
+        .await;
+    db.execute(
+        "UPDATE bindings SET state='disabled' WHERE generation='codex-zzzzzzzzzz'",
+        [],
+    )
+    .unwrap();
+    c.fail(&retry, denied).await;
     assert!(c.calls.lock().unwrap().is_empty());
 }
 
@@ -272,18 +382,28 @@ async fn cloud_source_accepts_an_explicit_project_chat_for_its_own_remote_agent(
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0]["action"], "sender");
     assert_eq!(calls[0]["to"], "alice/shop/code");
-    for (to, from) in [
-        ("bob/shop/code", "alice/work/code"),
-        ("alice/shop/code", "alice/work/missing"),
-        ("alice/shop/code", "alice/alpha/code"),
+    for (to, from, error) in [
+        (
+            "bob/shop/code",
+            "alice/work/code",
+            "limited to your own agents",
+        ),
+        (
+            "alice/shop/code",
+            "alice/work/missing",
+            "No matching sender",
+        ),
+        ("alice/shop/code", "alice/alpha/code", "reply-only address"),
     ] {
-        assert!(
-            !c.execute(&["send", to, "--from", from, "--body", "test"])
-                .await
-                .status
-                .success()
-        );
+        c.fail(&["send", to, "--from", from, "--body", "test"], error)
+            .await;
     }
+    db.execute(
+        "UPDATE bindings SET session=? WHERE generation='alpha'",
+        [THREAD],
+    )
+    .unwrap();
+    c.fail(&send, "this chat's paired address").await;
     db.execute(
         "UPDATE bindings SET project='another' WHERE generation='work'",
         [],
@@ -313,16 +433,40 @@ async fn cloud_source_does_not_guess_an_organization_or_substitute_another_profi
     c.fail(&explicit, "Choose the organization").await;
     let selected = [&explicit[..], &["--server", &c.endpoint]].concat();
     c.fail(&selected, "workspace=work&permission=sender").await;
+    db.execute(
+        "UPDATE bindings SET session=? WHERE generation='work'",
+        [THREAD],
+    )
+    .unwrap();
+    c.fail(&explicit, "workspace=work&permission=sender").await;
+    db.execute(
+        "UPDATE bindings SET namespace_id=NULL WHERE generation='work'",
+        [],
+    )
+    .unwrap();
+    c.fail(&explicit, "workspace=work&permission=sender").await;
+    db.execute(
+        "UPDATE bindings SET namespace_id=42 WHERE generation='work'",
+        [],
+    )
+    .unwrap();
+    c.fail(&explicit, "IDs for work disagree").await;
+    db.execute(
+        "UPDATE bindings SET namespace_id=1 WHERE generation='work'",
+        [],
+    )
+    .unwrap();
     db.execute("UPDATE accounts SET owner=NULL WHERE namespace='work'", [])
         .unwrap();
-    c.fail(&selected, "No matching sender").await;
+    c.fail(&selected, "owner profile for source workspace work")
+        .await;
     db.execute(
         "UPDATE bindings SET state='disabled' WHERE namespace='work'",
         [],
     )
     .unwrap();
     c.fail(&selected, "No matching sender").await;
-    assert_eq!(c.calls.lock().unwrap().len(), 1);
+    assert_eq!(c.calls.lock().unwrap().len(), 3);
 }
 
 #[tokio::test]

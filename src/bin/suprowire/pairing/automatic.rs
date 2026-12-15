@@ -17,6 +17,12 @@ fn unavailable() -> Error {
     )
 }
 
+fn missing_owner(source: &str) -> Error {
+    work::missing_sender(&format!(
+        "Connect the owner profile for source workspace {source} on this device."
+    ))
+}
+
 fn matches_contact(address: &str, to: &str) -> bool {
     Address::parse(address).is_some_and(|a| {
         address == to || a.agent == to || to.split_once(':') == Some((a.owner, a.agent))
@@ -107,8 +113,15 @@ impl Account {
         source: &str,
         source_id: Option<i64>,
     ) -> Result<(String, String, Value)> {
-        let path = self.owner.as_deref().ok_or_else(unavailable)?;
-        let owner = profile::load(Path::new(path))?;
+        let path = self
+            .owner
+            .as_deref()
+            .map(Path::new)
+            .ok_or_else(|| missing_owner(source))?;
+        if !path.try_exists()? {
+            return Err(missing_owner(source));
+        }
+        let owner = profile::load(path)?;
         if owner.identity() != self.origin {
             return Err(wrong_identity());
         }
@@ -303,7 +316,7 @@ fn cloud_account(
     root: &str,
     origin: Option<&str>,
     context: Option<&Binding>,
-) -> Result<Option<Account>> {
+) -> Result<Option<(Account, bool)>> {
     let Some(address) = Address::parse(to) else {
         return Ok(None);
     };
@@ -318,16 +331,20 @@ fn cloud_account(
     let scope = projects::Scope::at(conn, Path::new(root))?.generations();
     // Disconnecting one address must not hide another active main chat in
     // that workspace. Without such a chat, keep respecting the disconnect.
+    // Even without a local owner key a main chat identifies the project.
+    // It can reuse its own active route, but cannot create a new one.
     let mut statement = conn.prepare(
         "WITH project AS (SELECT * FROM bindings WHERE generation IN (SELECT value FROM json_each(?5)))
-         SELECT a.origin,a.owner,a.namespace,a.namespace_id,s.device FROM accounts a CROSS JOIN setup s
+         SELECT a.origin,a.owner,a.namespace,a.namespace_id,s.device,b.session IS NOT NULL
+         FROM accounts a CROSS JOIN setup s
          LEFT JOIN project b ON b.origin=a.origin AND b.namespace=a.namespace
            AND b.generation IN active_receivers AND b.agent GLOB a.username||'/*'
-         WHERE a.username=?1 AND a.namespace<>?2 AND a.owner IS NOT NULL AND (?3 IS NULL OR a.origin=?3)
+         WHERE a.username=?1 AND a.namespace<>?2 AND (?3 IS NULL OR a.origin=?3)
+           AND (a.owner IS NOT NULL OR b.session IS NOT NULL)
            AND (b.session IS NOT NULL OR NOT EXISTS (SELECT 1 FROM project blocked WHERE blocked.origin=a.origin
               AND blocked.namespace=a.namespace AND blocked.state IN ('off','disabled')))
          ORDER BY a.namespace=?4 DESC, b.session IS NOT NULL DESC, b.host=?6 DESC,
-              b.project=?7 DESC, a.preferred DESC, a.namespace")?;
+              b.project=?7 DESC, a.owner IS NOT NULL DESC, a.preferred DESC, a.namespace")?;
     let rows = statement.query_map(
         params![
             address.owner,
@@ -339,41 +356,63 @@ fn cloud_account(
             root
         ],
         |r| {
-            Ok(Account {
-                origin: r.get(0)?,
-                owner: r.get(1)?,
-                cloud_source: Some((r.get(2)?, r.get(3)?)),
-                device: r.get(4)?,
-                username: address.owner.into(),
-                namespace: address.namespace.into(),
-                id: None,
-                first: None,
-            })
+            Ok((
+                Account {
+                    origin: r.get(0)?,
+                    owner: r.get(1)?,
+                    cloud_source: Some((r.get(2)?, r.get(3)?)),
+                    device: r.get(4)?,
+                    username: address.owner.into(),
+                    namespace: address.namespace.into(),
+                    id: None,
+                    first: None,
+                },
+                r.get(5)?,
+            ))
         },
     )?;
-    let mut selected: Option<Account> = None;
+    let mut selected: Option<(Account, bool)> = None;
     for row in rows {
-        let row = row?;
+        let (row, main) = row?;
         if crate::workspace::tenant(&crate::cutover::endpoint(&row.origin)).is_err() {
             continue;
         }
         match &selected {
-            Some(first) if first.origin != row.origin => {
+            Some((first, _)) if first.origin != row.origin => {
                 return Err(Error::local(
                     "ambiguous_account",
                     "Several organizations can send to your own addresses. Select one with --server.",
                 ));
             }
             Some(_) => (),
-            None => selected = Some(row),
+            None => selected = Some((row, main)),
         }
+    }
+    if let Some(chat) = context
+        && Address::parse(&chat.agent).is_some_and(|a| a.owner == address.owner)
+        && crate::workspace::tenant(&crate::cutover::endpoint(&chat.origin)).is_ok()
+    {
+        let Some((name, id)) = selected
+            .as_mut()
+            .and_then(|(a, _)| a.cloud_source.as_mut())
+            .filter(|(name, _)| name == &chat.namespace)
+        else {
+            return Err(missing_owner(&chat.namespace));
+        };
+        if id.zip(chat.namespace_id).is_some_and(|(a, b)| a != b) {
+            return Err(work::missing_sender(&format!(
+                "The source workspace IDs for {name} disagree. Run 'suprowire status' to sync."
+            )));
+        }
+        // A pre-sync record can lack an ID. Keep every known constraint
+        // for the owner /me check before requesting a sender.
+        *id = id.or(chat.namespace_id);
     }
     Ok(selected)
 }
 
-// Two private routes can reach the same destination through different
-// grants. Apply the same preference as for provisioning, before sorting
-// by checkout or generated address. Ordinary local senders are unaffected.
+// Apply the same grant preference as for provisioning. Only consider
+// private cross-workspace routes, never ordinary local senders.
 pub(super) fn prefer_route(
     conn: &Connection,
     host: Host,
@@ -386,16 +425,13 @@ pub(super) fn prefer_route(
     };
     let mut different = false;
     for candidate in candidates.iter() {
-        if source_workspace(candidate)?.is_none() {
+        if !candidate.session.is_empty() || source_workspace(candidate)?.is_none() {
             return Ok(());
         }
         different |= candidate.profile.parent() != first.profile.parent();
     }
-    if !different {
-        return Ok(());
-    }
     // project_sender has already rejected conflicting origins.
-    let account = cloud_account(
+    let preferred = cloud_account(
         conn,
         host,
         to,
@@ -403,18 +439,33 @@ pub(super) fn prefer_route(
         Some(&first.origin),
         context,
     )?;
-    if let Some((name, _)) = account.and_then(|a| a.cloud_source) {
+    if let Some((account, main)) = preferred
+        && let Some((name, _)) = account.cloud_source
+    {
         let dir = crate::receiver::state_dir(None)?
             .join("work-profiles")
             .join(name);
-        candidates.retain(|b| b.profile.parent() == Some(&dir));
-    } else {
-        candidates.clear();
+        let matches = |b: &Binding| b.profile.parent() == Some(&dir);
+        // A main chat with no matching route needs a new one. Do not
+        // substitute a grant from another workspace, even in the same app.
+        if main || context.is_some() || candidates.iter().any(matches) {
+            candidates.retain(matches);
+            return Ok(());
+        }
     }
-    if candidates.is_empty() {
+    if different {
+        let mut options = Vec::new();
+        for b in candidates {
+            if let Some(source) = source_workspace(b)? {
+                options.push(format!("{} (via {source})", b.agent));
+            }
+        }
         return Err(Error::local(
             "ambiguous_sender",
-            "Choose a paired source address with from.",
+            format!(
+                "Choose the sender with from. Available addresses: {}.",
+                options.join(", ")
+            ),
         ));
     }
     Ok(())
@@ -484,12 +535,7 @@ fn account(
         {
             return Err(unavailable());
         }
-        cloud_account(conn, host, to, root, origin, Some(source))?.filter(|a| {
-            a.origin == source.origin
-                && a.cloud_source.as_ref().is_some_and(|(name, id)| {
-                    name == &source.namespace && *id == source.namespace_id
-                })
-        })
+        cloud_account(conn, host, to, root, origin, Some(source))?.map(|(a, _)| a)
     } else if owner_missing
         && !resolved
             .as_ref()
@@ -504,6 +550,7 @@ fn account(
             origin.or(resolved.as_deref()),
             context,
         )?
+        .map(|(a, _)| a)
         .or(account)
     } else {
         account

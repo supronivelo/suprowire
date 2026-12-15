@@ -56,7 +56,7 @@ Jako vlastník organizace můžeš z chatu spravovat i přístupy. ID člena neb
 
 Jako vlastník organizace můžeš z chatu `alice/work/code` napsat svému agentovi `alice/shop/code` na druhém počítači ve stejné organizaci. Zadej celou adresu. Na prvním počítači ti stačí profil pro `work`.
 
-Při vytváření soukromé adresy má přednost prostor aktuálního chatu. Pokud chat nemá vlastní připojení, SuproWire upřednostní hlavní chat projektu. Najde ho i v jiném worktree stejného repozitáře. Starší adresa určená jen pro odpovědi má nižší přednost.
+Při odesílání nové zprávy má přednost prostor aktuálního chatu. Pokud chat nemá vlastní připojení, SuproWire upřednostní hlavní chat projektu. Najde ho i v jiném worktree stejného repozitáře. Starší adresa určená jen pro odpovědi má nižší přednost. Při opakování požadavku se stejným klíčem použije SuproWire původní adresu odesílatele. Pokud už není aktivní, odesílání zastaví.
 
 Zdroj můžeš určit příkazem `suprowire send alice/shop/code --from alice/work/code --body "Zkontroluj sestavení"` nebo parametrem `from` v MCP. Vyber připojený chat tohoto projektu. Zpráva přijde ze soukromé adresy v prostoru `shop`. Přílohu přidáš k příkazu pomocí `--file CESTA`. V MCP použij při nahrání i odeslání stejný zdroj a stejného příjemce.
 

@@ -120,6 +120,15 @@ pub(super) fn project_sender(
             format!("Choose the organization with server. Available senders: {options}"),
         ));
     }
+    // Choose the grant before the host. Even a single private route may
+    // belong to a different source. An exact route named by from stays pinned.
+    if from.is_none()
+        && !matches!(source, Source::Explicit(_))
+        && target.is_some()
+        && let Some(to) = to
+    {
+        super::automatic::prefer_route(conn, host, to, source.chat(), &mut candidates)?;
+    }
     // A main chat in another app must not replace this app's existing
     // reply-only sender when the two checkouts start sharing a repository.
     if candidates.iter().any(|b| b.host == host) {
@@ -127,11 +136,6 @@ pub(super) fn project_sender(
     }
     if candidates.iter().any(|b| !b.session.is_empty()) {
         candidates.retain(|b| !b.session.is_empty());
-    } else if candidates.len() > 1
-        && target.is_some()
-        && let Some(to) = to
-    {
-        super::automatic::prefer_route(conn, host, to, source.chat(), &mut candidates)?;
     }
     // Break ties in favor of a sender from the current checkout.
     if candidates.iter().any(|b| scope.local(&b.generation)) {
@@ -175,6 +179,7 @@ fn uses_source(binding: &Binding, source: &Binding, to: Option<&str>) -> Result<
         && binding.origin == source.origin
         && to.and_then(Address::parse).is_some_and(|target| {
             target.namespace == binding.namespace
+                && Address::parse(&source.agent).is_some_and(|a| a.owner == target.owner)
                 && Address::parse(&binding.agent).is_some_and(|a| a.owner == target.owner)
         })
         && super::automatic::source_workspace(binding)? == Some(&source.namespace))
@@ -223,6 +228,7 @@ fn retry_sender(
     host: Host,
     session: &str,
     from: Option<&str>,
+    to: Option<&str>,
     key: &Value,
 ) -> Result<Option<Sender>> {
     let key = key
@@ -241,10 +247,23 @@ fn retry_sender(
     };
     let binding = by_generation(conn, &generation)?;
     let direct = binding.host == host && binding.session == session;
-    if from.is_some_and(|s| s != binding.agent)
-        || (!direct && !Scope::current(conn)?.contains(&generation))
-    {
+    if !direct && !Scope::current(conn)?.contains(&generation) {
         return Err(denied());
+    }
+    if let Some(from) = from.filter(|s| *s != binding.agent) {
+        // The original private route must still be active. Its authorizing
+        // chat may have moved or disconnected since the first attempt.
+        let source = conn
+            .query_row(
+                &format!("{SELECT_ALL} WHERE origin=? AND agent=?"),
+                params![binding.origin, from],
+                Binding::row,
+            )
+            .optional()?
+            .ok_or_else(denied)?;
+        if !uses_source(&binding, &source, to)? {
+            return Err(denied());
+        }
     }
     Ok(Some(Sender {
         binding,
@@ -375,40 +394,50 @@ pub async fn resolve(
     if (sending || targeted_upload) && !to.is_some_and(suprowire::recipient) {
         return Err(Error::invalid("recipient"));
     }
+    if sending
+        && let Some(key) = args.get("idempotency_key")
+        && let Some(sender) = retry_sender(&conn, host, &session, from, to, key)?
+    {
+        if origin.is_some_and(|o| o != sender.binding.origin) {
+            return Err(denied());
+        }
+        return Ok(sender);
+    }
     let via = if (sending || targeted_upload)
         && let Some(src) = from.and_then(Address::parse)
         && let Some(dest) = to.and_then(Address::parse)
         && src.namespace != dest.namespace
     {
-        let source = project_sender(&conn, host, from, None, origin, Source::Project)?;
-        if src.owner != dest.owner
-            || source.session.is_empty()
-            || paired
-                .as_ref()
-                .is_some_and(|p| p.generation != source.generation)
-            || crate::workspace::tenant(&crate::cutover::endpoint(&source.origin)).is_err()
+        if src.owner != dest.owner {
+            return Err(missing_sender(
+                "Cross-workspace sending is limited to your own agents.",
+            ));
+        }
+        let source_origin = origin.or_else(|| paired.as_ref().map(|b| b.origin.as_str()));
+        let source = project_sender(&conn, host, from, None, source_origin, Source::Project)?;
+        if source.session.is_empty() {
+            return Err(missing_sender(
+                "Use a paired project chat as the source, not a reply-only address.",
+            ));
+        }
+        if paired
+            .as_ref()
+            .is_some_and(|p| p.generation != source.generation)
         {
-            return Err(denied());
+            return Err(missing_sender(
+                "Use this chat's paired address as the source.",
+            ));
+        }
+        if crate::workspace::tenant(&crate::cutover::endpoint(&source.origin)).is_err() {
+            return Err(missing_sender(
+                "Cross-workspace sending requires a Cloud source.",
+            ));
         }
         Some(source)
     } else {
         None
     };
     let from = from.filter(|_| via.is_none());
-    if sending
-        && let Some(key) = args.get("idempotency_key")
-        && let Some(sender) = retry_sender(&conn, host, &session, from, key)?
-    {
-        if origin.is_some_and(|o| o != sender.binding.origin) {
-            return Err(denied());
-        }
-        if let Some(source) = &via
-            && !uses_source(&sender.binding, source, to)?
-        {
-            return Err(denied());
-        }
-        return Ok(sender);
-    }
     let project_tool = matches!(
         tool,
         "suprowire_identity"
