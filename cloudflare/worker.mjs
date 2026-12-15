@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { initSync, version, cloud_file_limit, pair_page, schema, request, rpc, subscriber, observe, upload, download } from "./pkg/core.js";
-import { headers, binary, failure, readBody } from "./http.mjs";
+import { headers, binary, failure, readBody, TransferQueue } from "./http.mjs";
 import compiled from "./pkg/core_bg.wasm";
 
 initSync({ module: compiled });
@@ -52,6 +52,8 @@ export class Mailbox extends DurableObject {
   constructor(ctx, env, managed = false) {
     super(ctx, env);
     this.managed = managed === true;
+    // Allow one other Cloud transfer while a slow part is arriving.
+    this.transfers = new TransferQueue(this.managed ? 2 : 1);
     const sql = ctx.storage.sql;
     this.query = (statement, values) => {
       const cursor = sql.exec(statement, ...values);
@@ -110,17 +112,12 @@ export class Mailbox extends DurableObject {
       const isDownload = route === "suprowire_get_file";
       const isImage = /^suprowire_(get|upload)_image$/.test(route);
       const transfer = isUpload || isDownload || isImage;
-      if (transfer) {
-        subscriber(this.query, key);
-        if (this.transferring) return failure(503, "busy", "Another transfer is in progress.");
-        this.transferring = true;
-      }
-      try {
-        const limit = isUpload ? 16 * MiB : isImage && route.endsWith("upload_image") ? 7 * MiB : 256 * 1024;
-        const body = await readBody(req, isUpload ? binary : "application/json", limit);
-        // Rust rechecks authentication here, after the last asynchronous read.
+      const limit = isUpload ? 16 * MiB : isImage && route.endsWith("upload_image") ? 7 * MiB : 256 * 1024;
+      const read = () => readBody(req, isUpload ? binary : "application/json", limit);
+      const dispatch = body => {
+        // Rust rechecks authentication after the body read and any queue wait.
         if (transfer && this.transfer) {
-          return await this.transfer(route, key, req.headers.get(metadata), body);
+          return this.transfer(route, key, req.headers.get(metadata), body);
         }
         const tx = (f) => this.ctx.storage.transactionSync(f);
         if (isUpload) {
@@ -147,9 +144,10 @@ export class Mailbox extends DurableObject {
         }
         if (route === "suprowire_identity") this.#addContactStates(result.data);
         return Response.json(result.data, { headers });
-      } finally {
-        if (transfer) this.transferring = false;
-      }
+      };
+      if (!transfer) return dispatch(await read());
+      subscriber(this.query, key);
+      return await this.transfers.run(read, dispatch);
     } catch (error) {
       if (error instanceof Response) return error;
       // Only the Rust wire errors are safe to send to the caller.

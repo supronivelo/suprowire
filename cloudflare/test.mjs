@@ -1,4 +1,4 @@
-import { binary, readBody } from "./http.mjs";
+import { binary, readBody, TransferQueue } from "./http.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -14,6 +14,38 @@ const host = "mail.test";
 const url = "https://" + host;
 const base = url + "/v1/";
 const auth = key => ({ authorization: "Bearer " + key });
+
+test("a slow Cloud body leaves one slot free and ready transfers still serialize", { timeout: 2000 }, async () => {
+  const transfers = new TransferQueue(2);
+  const slowBody = Promise.withResolvers();
+  const finishing = Promise.withResolvers();
+  const processing = Promise.withResolvers();
+  const order = [];
+  const first = transfers.run(() => slowBody.promise, body => order.push(body));
+  const second = transfers.run(() => "ready", async body => {
+    order.push(body);
+    processing.resolve();
+    await finishing.promise;
+    throw new Error("storage failure");
+  });
+  await processing.promise;
+  const busy = await transfers.run(() => assert.fail("third body was buffered"), () => assert.fail());
+  assert.equal(busy.status, 503);
+  assert.equal((await busy.json()).error.code, "busy");
+  slowBody.resolve("slow");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(order, ["ready"]);
+  finishing.resolve();
+  await assert.rejects(second, /storage failure/);
+  await first;
+  assert.deepEqual(order, ["ready", "slow"]);
+  await assert.rejects(transfers.run(() => { throw new Error("bad body"); }, () => assert.fail()), /bad body/);
+  const retry = Promise.withResolvers();
+  const waiting = transfers.run(() => retry.promise, body => body);
+  assert.equal(await transfers.run(() => "other", body => body), "other");
+  retry.resolve("again");
+  assert.equal(await waiting, "again");
+});
 
 test("stalled request bodies release the reader at the deadline", { timeout: 2000 }, async () => {
   for (const type of [binary, "application/json"]) {

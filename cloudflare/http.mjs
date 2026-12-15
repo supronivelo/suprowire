@@ -44,3 +44,31 @@ export async function readBody(req, type, limit, timeoutMs = type === binary ? 1
     reader.releaseLock();
   }
 }
+
+// Bound the number of buffered bodies, including the one being processed.
+// A slow network read does not own the serialization lock. Once a body is
+// ready, process it in order, even if a previous transfer failed.
+export class TransferQueue {
+  #pending = 0;
+  #tail = null;
+
+  constructor(capacity) {
+    this.capacity = capacity;
+  }
+
+  async run(read, processBody) {
+    if (this.#pending >= this.capacity) return failure(503, "busy", "Another transfer is in progress.");
+    this.#pending++;
+    let release;
+    try {
+      const body = await read();
+      const previous = this.#tail;
+      this.#tail = new Promise(resolve => { release = resolve; });
+      if (previous) await previous;
+      return await processBody(body);
+    } finally {
+      release?.();
+      if (--this.#pending === 0) this.#tail = null;
+    }
+  }
+}

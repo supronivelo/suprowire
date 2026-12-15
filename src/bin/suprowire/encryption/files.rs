@@ -83,6 +83,16 @@ pub(super) fn find(v: &Vault, id: &str) -> Result<Option<FileKey>> {
         .transpose()
 }
 
+// This optional hint is advisory. Newer servers may use finer units or
+// support larger files. The client ceiling and server checks still apply.
+fn cloud_upload_limit(record: &Value) -> usize {
+    record["file_limit_bytes"]
+        .as_u64()
+        .filter(|&bytes| bytes > 0)
+        .unwrap_or(256_000_000)
+        .min(attachment::CLOUD_MAX_BYTES as u64) as usize
+}
+
 pub async fn upload(
     c: &Client,
     meta: &attachment::Upload,
@@ -105,28 +115,21 @@ pub async fn upload(
         // Hosts predating organization limits accept at most 256 MB. Check
         // before consuming the idempotency key, but let an identical retry
         // recover a committed result even if the quota has since decreased.
-        let limit = match record.get("file_limit_bytes") {
-            None => 256_000_000,
-            Some(value) => value
-                .as_u64()
-                .filter(|n| {
-                    (1_000_000..=attachment::CLOUD_MAX_BYTES as u64).contains(n)
-                        && n.is_multiple_of(1_000_000)
-                })
-                .ok_or_else(bad_response)? as usize,
-        };
+        let limit = cloud_upload_limit(&record);
         if bytes.len() > limit
             && vault
                 .attempt("file", &meta.idempotency_key, &digest, None)?
                 .is_none()
         {
+            let size = if limit.is_multiple_of(1_000_000) {
+                format!("{} MB", limit / 1_000_000)
+            } else {
+                format!("{limit} bytes")
+            };
             return Err(Error::new(
                 413,
                 "too_large",
-                format!(
-                    "This organization's per-file limit is {} MB.",
-                    limit / 1_000_000
-                ),
+                format!("This organization's per-file limit is {size}."),
             ));
         }
     }
@@ -231,4 +234,15 @@ pub async fn download(c: &Client, id: &str, image_only: bool) -> Result<(Value, 
 pub async fn image(c: &Client, args: Value) -> Result<Value> {
     let (info, bytes) = download(c, string(&args, "attachment_id")?, true).await?;
     Ok(json!({"attachment":info,"data_base64":STANDARD.encode(bytes)}))
+}
+
+#[test]
+fn cloud_upload_hint_is_optional_and_bounded() {
+    assert_eq!(cloud_upload_limit(&json!({})), 256_000_000);
+    let hint = |value: Value| cloud_upload_limit(&json!({"file_limit_bytes":value}));
+    for bad in [Value::Null, json!("large"), json!(0), json!(-1), json!(1.5)] {
+        assert_eq!(hint(bad), 256_000_000);
+    }
+    assert_eq!(hint(json!(1_048_576)), 1_048_576);
+    assert_eq!(hint(json!(u64::MAX)), attachment::CLOUD_MAX_BYTES);
 }
