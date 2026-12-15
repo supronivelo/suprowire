@@ -1,0 +1,135 @@
+use super::*;
+use tempfile::NamedTempFile;
+
+const TENANT: &str = "http://127.0.0.1:8123/t/0123456789abcdef0123456789abcdef";
+
+fn profile_file() -> (NamedTempFile, Client) {
+    let file = NamedTempFile::new().unwrap();
+    serde_json::to_writer(
+        file.as_file(),
+        &json!({"url":TENANT, "token":suprowire::new_token().unwrap()}),
+    )
+    .unwrap();
+    let client = profile::load(file.path()).unwrap();
+    (file, client)
+}
+
+#[test]
+fn owner_rename_keeps_the_chat_and_requires_the_original_cloud_binding() {
+    let (file, client) = profile_file();
+    let mut conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch(include_str!("../bindings.sql")).unwrap();
+    upgrade_creation_type(&mut conn).unwrap();
+    let mut binding = Binding {
+        host: Host::Codex,
+        session: "session".into(),
+        profile: file.path().into(),
+        generation: "generation".into(),
+        agent: "alice/team/review".into(),
+        origin: TENANT.into(),
+        namespace: "team".into(),
+        credential: fingerprint(&json!(client.token)),
+        namespace_id: Some(11),
+        agent_id: Some(23),
+        paused: false,
+        reporting: false,
+    };
+    conn.execute(
+        "INSERT INTO bindings VALUES('project','codex','session',?1,?2,'team',?3,
+         'generation','online',?4,11,23,'private','manual')",
+        params![
+            file.path().to_str(),
+            TENANT,
+            binding.agent,
+            binding.credential
+        ],
+    )
+    .unwrap();
+    let valid = json!({"namespace":"team","agent":"alex/team/review","namespace_id":11,
+        "agent_id":23,"visibility":"private","previous_owner":"alice"});
+    for (field, wrong) in [
+        ("previous_owner", Value::Null),
+        ("previous_owner", json!("bob")),
+        ("agent_id", json!(10)),
+        ("namespace_id", json!(10)),
+    ] {
+        let mut bad = valid.clone();
+        bad[field] = wrong;
+        assert!(binding.refresh_in(&mut conn, &bad).is_err());
+    }
+    binding.agent_id = None;
+    assert!(binding.refresh_in(&mut conn, &valid).is_err());
+    binding.agent_id = Some(23);
+    binding.namespace_id = None;
+    assert!(binding.refresh_in(&mut conn, &valid).is_err());
+    binding.namespace_id = Some(11);
+    let credential = std::mem::take(&mut binding.credential);
+    assert!(binding.refresh_in(&mut conn, &valid).is_err());
+    binding.credential = credential;
+    assert!(!confirms_owner_rename(
+        "https://example.org/t/0123456789abcdef0123456789abcdef",
+        "alice",
+        &valid
+    ));
+    binding.refresh_in(&mut conn, &valid).unwrap();
+    // A reply from a concurrent pre-move refresh cannot revert the new owner.
+    let mut stale = valid;
+    stale["agent"] = json!("alice/team/old");
+    assert!(binding.refresh_in(&mut conn, &stale).is_err());
+    assert!(
+        conn.prepare(
+            "SELECT 1 FROM bindings WHERE agent='alex/team/review'
+        AND generation='generation' AND session='session' AND credential=? AND state='online'"
+        )
+        .unwrap()
+        .exists([binding.credential])
+        .unwrap()
+    );
+}
+
+#[test]
+fn owner_rename_requires_an_enrolled_account_and_never_overwrites_a_new_setup() {
+    let (file, client) = profile_file();
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch(include_str!("../accounts.sql")).unwrap();
+    let mut account = AccountSnapshot {
+        origin: TENANT.into(),
+        namespace: "team".into(),
+        username: "alice".into(),
+        namespace_id: Some(11),
+        path: file.path().to_str().unwrap().into(),
+        owner_profile: true,
+    };
+    conn.execute(
+        "INSERT INTO accounts VALUES('team',?,'alice','replacement',NULL,NULL,1,11)",
+        [TENANT],
+    )
+    .unwrap();
+    let info = json!({"owner":"alex","previous_owner":"alice","namespace":"team","namespace_id":11,"role":"member"});
+    account.refresh(&conn, &client, &info).unwrap();
+    assert_eq!(
+        conn.execute(
+            "UPDATE accounts SET owner=? WHERE username='alice'",
+            [&account.path]
+        )
+        .unwrap(),
+        1
+    );
+    let (_, other) = profile_file();
+    assert!(account.refresh(&conn, &other, &info).is_err());
+    for prior in [None, Some(12)] {
+        account.namespace_id = prior;
+        assert!(account.refresh(&conn, &client, &info).is_err());
+    }
+    account.namespace_id = Some(11);
+    let mut bad = info.clone();
+    bad["previous_owner"] = Value::Null;
+    assert!(account.refresh(&conn, &client, &bad).is_err());
+    account.refresh(&conn, &client, &info).unwrap();
+    assert!(
+        conn.prepare("SELECT 1 FROM accounts WHERE username='alex' AND owner=? AND preferred=1")
+            .unwrap()
+            .exists([&account.path])
+            .unwrap()
+    );
+}

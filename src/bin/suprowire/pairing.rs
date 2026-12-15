@@ -3,6 +3,8 @@
 mod automatic;
 pub mod notice;
 mod projects;
+#[cfg(test)]
+mod tests;
 pub mod work;
 use crate::{
     client::{Client, bad_response},
@@ -525,6 +527,14 @@ fn server_namespace(
     Ok(Some(namespace))
 }
 
+// A Cloud owner rename is explicit and scoped to the existing, locally
+// pinned tenant. A display name, another server or a redirect is not proof.
+fn confirms_owner_rename(origin: &str, previous: &str, info: &Value) -> bool {
+    info["previous_owner"] == previous
+        && name(previous)
+        && crate::workspace::tenant(&crate::cutover::endpoint(origin)).is_ok()
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct Binding {
     pub host: Host,
@@ -573,20 +583,34 @@ impl Binding {
         let path = access_path(&self.generation)?;
         profile::pairing_key(&path, &self.origin)
     }
-    /// Only the original credential, owner and immutable IDs may follow a rename.
+    /// Only the original credential and immutable IDs may follow a rename.
     /// Keep the generation, pending handoffs and host session intact.
     pub fn refresh(&self, identity: &Value) -> Result<()> {
+        self.refresh_in(&mut db()?, identity)
+    }
+
+    fn refresh_in(&self, conn: &mut Connection, identity: &Value) -> Result<()> {
         let agent_id = positive_id(identity, "agent_id")?;
         let namespace_id = positive_id(identity, "namespace_id")?;
         let agent = identity["agent"].as_str().ok_or_else(bad_response)?;
         let address = Address::parse(agent).ok_or_else(bad_response)?;
         let prior = Address::parse(&self.agent).ok_or_else(wrong_identity)?;
-        if address.owner != prior.owner
-            || identity["namespace"] != address.namespace
+        if identity["namespace"] != address.namespace
             || self.agent_id.is_some_and(|id| id != agent_id)
             || self.namespace_id.is_some_and(|id| id != namespace_id)
         {
             return Err(wrong_identity());
+        }
+        if address.owner != prior.owner {
+            if self.agent_id.is_none()
+                || self.namespace_id.is_none()
+                || !confirms_owner_rename(&self.origin, prior.owner, identity)
+            {
+                return Err(wrong_identity());
+            }
+            // Recheck the file after the network round trip. A replacement
+            // key or another profile must not inherit this chat.
+            self.client()?;
         }
         let visibility = identity["visibility"]
             .as_str()
@@ -594,7 +618,7 @@ impl Binding {
             .ok_or_else(bad_response)?;
         let creation = profile::creation_type(identity);
         if self.agent_id.is_some() && self.agent == agent && self.namespace == address.namespace {
-            db()?.execute(
+            conn.execute(
                 "UPDATE bindings SET visibility=?1,creation_type=coalesce(creation_type,?4)
                 WHERE generation=?2 AND credential=?3 AND
                 (visibility IS NOT ?1 OR (creation_type IS NULL AND ?4 IS NOT NULL))",
@@ -605,13 +629,14 @@ impl Binding {
         if self.agent_id.is_none() {
             receiver::upgrade_ledger(&self.origin, prior, agent_id, &self.generation)?;
         }
-        let mut conn = db()?;
         let tx = conn.transaction()?;
         if tx.execute(
             "UPDATE bindings SET namespace=?1,agent=?2,namespace_id=?3,agent_id=?4,visibility=?7,
             creation_type=coalesce(creation_type,?8)
             WHERE generation=?5 AND credential=?6 AND (agent_id IS NULL OR agent_id=?4)
-            AND (namespace_id IS NULL OR namespace_id=?3)",
+            AND (namespace_id IS NULL OR namespace_id=?3)
+            AND origin=?9 AND profile=?10 AND agent IN (?11,?2)
+            AND (?12 OR (agent_id=?4 AND namespace_id=?3))",
             params![
                 address.namespace,
                 agent,
@@ -620,7 +645,11 @@ impl Binding {
                 self.generation,
                 self.credential,
                 visibility,
-                creation
+                creation,
+                self.origin,
+                path_str(&self.profile)?,
+                self.agent,
+                address.owner == prior.owner
             ],
         )? != 1
         {
@@ -836,6 +865,66 @@ pub fn current(host: Host, meta: Option<&str>) -> Result<Binding> {
         .ok_or_else(not_paired)
 }
 
+struct AccountSnapshot {
+    origin: String,
+    namespace: String,
+    username: String,
+    namespace_id: Option<i64>,
+    path: String,
+    owner_profile: bool,
+}
+
+impl AccountSnapshot {
+    fn refresh(&self, conn: &Connection, client: &Client, info: &Value) -> Result<()> {
+        let namespace = info["namespace"]
+            .as_str()
+            .filter(|v| name(v))
+            .ok_or_else(bad_response)?;
+        let id = positive_id(info, "namespace_id")?;
+        let owner = info["owner"]
+            .as_str()
+            .filter(|v| name(v))
+            .ok_or_else(bad_response)?;
+        if client.identity() != self.origin || self.namespace_id.is_some_and(|p| p != id) {
+            return Err(wrong_identity());
+        }
+        if owner != self.username {
+            let role = info["role"].as_str();
+            if self.namespace_id.is_none()
+                || !confirms_owner_rename(&self.origin, &self.username, info)
+                || !matches!(
+                    (self.owner_profile, role),
+                    (true, Some("admin" | "member")) | (false, Some("agent"))
+                )
+            {
+                return Err(wrong_identity());
+            }
+            let current = profile::load(Path::new(&self.path))?;
+            if current.identity() != self.origin || current.token != client.token {
+                return Err(wrong_identity());
+            }
+        }
+        // A concurrent setup, recovery or a newer sync wins.
+        conn.execute(
+            "UPDATE accounts SET namespace=?1,namespace_id=?2,username=?3
+             WHERE origin=?4 AND namespace=?5 AND username=?6 AND namespace_id IS ?7
+               AND coalesce(owner,codex,claude)=?8 AND (owner IS NOT NULL)=?9",
+            params![
+                namespace,
+                id,
+                owner,
+                self.origin,
+                self.namespace,
+                self.username,
+                self.namespace_id,
+                self.path,
+                self.owner_profile
+            ],
+        )?;
+        Ok(())
+    }
+}
+
 /// Refresh each account and destination using its own credential. Never infer
 /// membership or an address from a project path, session or display name.
 pub async fn sync(origin: Option<&str>) -> Result<()> {
@@ -843,40 +932,33 @@ pub async fn sync(origin: Option<&str>) -> Result<()> {
     let conn = db()?;
     let accounts = conn
         .prepare(
-            "SELECT origin, namespace, username, namespace_id, coalesce(owner,codex,claude)
+            "SELECT origin, namespace, username, namespace_id, coalesce(owner,codex,claude),owner IS NOT NULL
              FROM accounts WHERE (?1 IS NULL OR origin=?1) AND coalesce(owner,codex,claude) IS NOT NULL",
         )?
         .query_map([origin], |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, String>(2)?,
-                r.get::<_, Option<i64>>(3)?,
-                r.get::<_, String>(4)?,
-            ))
+            Ok(AccountSnapshot {
+                origin: r.get(0)?,
+                namespace: r.get(1)?,
+                username: r.get(2)?,
+                namespace_id: r.get(3)?,
+                path: r.get(4)?,
+                owner_profile: r.get(5)?,
+            })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     // A slow or unreachable origin must not starve other accounts. Each write
     // checks the captured identity again, without holding locks across network I/O.
-    let refresh_accounts = stream::iter(accounts).map(|(url, old, owner, prior, path)| async move {
-        let client = profile::load(Path::new(&path))?;
-        if client.identity() != url {
-            return Err(wrong_identity());
-        }
-        let info = client.call("me", json!({})).await?;
-        let ns = info["namespace"]
-            .as_str()
-            .filter(|v| name(v))
-            .ok_or_else(bad_response)?;
-        let id = positive_id(&info, "namespace_id")?;
-        if info["owner"] != owner || prior.is_some_and(|p| p != id) {
-            return Err(wrong_identity());
-        }
-        db()?.execute("UPDATE accounts SET namespace=?1,namespace_id=?2
-            WHERE origin=?3 AND namespace=?4 AND username=?5 AND (namespace_id IS NULL OR namespace_id=?2)",
-            params![ns,id,url,old,owner])?;
-        Ok::<(), Error>(())
-    }).buffer_unordered(4).collect::<Vec<_>>();
+    let refresh_accounts = stream::iter(accounts)
+        .map(|account| async move {
+            let client = profile::load(Path::new(&account.path))?;
+            if client.identity() != account.origin {
+                return Err(wrong_identity());
+            }
+            let info = client.call("me", json!({})).await?;
+            account.refresh(&db()?, &client, &info)
+        })
+        .buffer_unordered(4)
+        .collect::<Vec<_>>();
     let bindings = conn
         .prepare(&format!(
             "{SELECT_ALL} WHERE state<>'disabled' AND (?1 IS NULL OR origin=?1)"

@@ -263,6 +263,29 @@ fn unavailable(m: &Value, code: &str) -> Result<Value> {
     }))
 }
 
+// A historical envelope authenticates the original owner. Only route its
+// delivery to the new address after a separate authenticated lookup of this
+// very same mailbox. Never use a peer's name as a routing instruction.
+fn follow_recipient(m: &mut Value, current: &str, identity: &Value) -> Result<()> {
+    let id = number(identity, "agent_id")?;
+    if number(m, "recipient_id")? != id {
+        // The other party was renamed. Preserve the address we sent to.
+        return Ok(());
+    }
+    let original = Address::parse(string(m, "recipient")?).ok_or_else(bad_response)?;
+    let address = Address::parse(current).ok_or_else(bad_response)?;
+    if identity["agent"] != current
+        || identity["previous_owner"] != original.owner
+        || address.namespace != original.namespace
+        || address.agent != original.agent
+        || address.owner == original.owner
+    {
+        return Err(bad_response());
+    }
+    m["recipient"] = json!(current);
+    Ok(())
+}
+
 pub async fn page(c: &Client, action: &str, mut args: Value) -> Result<Value> {
     let mut vault = Vault::open(c)?;
     let inbox = action == "suprowire_inbox";
@@ -270,12 +293,27 @@ pub async fn page(c: &Client, action: &str, mut args: Value) -> Result<Value> {
     args["sw1"] = json!(true);
     let mut page = c.raw_call(action, args.clone()).await?;
     let mut subject = None;
+    let mut mailbox = None;
     for m in page["messages"].as_array_mut().ok_or_else(bad_response)? {
         if !inbox && m["thread_id"] != args["thread_id"] {
             return Err(bad_response());
         }
+        let current = m
+            .as_object_mut()
+            .ok_or_else(bad_response)?
+            .remove("current_recipient");
         match open_message(&mut vault, m, view) {
             Ok(()) => {
+                if let Some(Value::String(address)) = current
+                    && crate::workspace::tenant(c.endpoint()).is_ok()
+                {
+                    if mailbox.is_none() {
+                        let identity = c.raw_call("suprowire_identity", json!({})).await?;
+                        vault.bind(number(&identity, "agent_id")?)?;
+                        mailbox = Some(identity);
+                    }
+                    follow_recipient(m, &address, mailbox.as_ref().ok_or_else(bad_response)?)?;
+                }
                 subject.get_or_insert_with(|| m["subject"].clone());
             }
             Err(e)
@@ -438,6 +476,25 @@ mod tests {
 
     fn mailbox() -> Client {
         Client::new("http://127.0.0.1:8123", new_token().unwrap()).unwrap()
+    }
+
+    #[test]
+    fn historical_delivery_follows_only_the_confirmed_owner_of_this_mailbox() {
+        let m = json!({"recipient_id":9, "recipient":"before/work/chat"});
+        let identity = json!({"agent_id":9,"agent":"after/work/chat","previous_owner":"before"});
+        for invalid in ["after/other/chat", "after/work/peer", "other/work/chat"] {
+            assert!(follow_recipient(&mut m.clone(), invalid, &identity).is_err());
+        }
+        let mut copy = m.clone();
+        let mut peer = identity.clone();
+        peer["agent_id"] = json!(10);
+        follow_recipient(&mut copy, "after/work/chat", &peer).unwrap();
+        assert_eq!(copy, m);
+        let mut missing = identity.clone();
+        missing["previous_owner"] = Value::Null;
+        assert!(follow_recipient(&mut copy, "after/work/chat", &missing).is_err());
+        follow_recipient(&mut copy, "after/work/chat", &identity).unwrap();
+        assert_eq!(copy["recipient"], "after/work/chat");
     }
 
     #[test]
