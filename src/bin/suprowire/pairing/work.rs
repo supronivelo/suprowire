@@ -367,14 +367,39 @@ pub async fn resolve(
     if !project_tool {
         return Err(not_paired());
     }
-    let binding = match project_sender(&conn, host, from, to, origin) {
-        Err(e)
-            if e.code == "no_project_sender" && (sending || targeted_upload) && from.is_none() =>
-        {
-            if args
-                .get("attachment_ids")
-                .is_some_and(|ids| ids.as_array().is_none_or(|a| !a.is_empty()))
-            {
+    // A Cloud chat can reach its other workspaces without a local account
+    // there. A matching account or project binding on another server cannot
+    // disambiguate that request. Pin both lookups, even across a racing setup.
+    let origin = if origin.is_none()
+        && let Some((source, _)) = &context
+        && let Some(target) = requested
+        && crate::workspace::tenant(&crate::cutover::endpoint(source)).is_ok()
+    {
+        if super::unique_origin(&conn, target.namespace)?.is_some_and(|url| url != *source) {
+            return Err(Error::local(
+                "ambiguous_account",
+                "This workspace is configured on a different server. Select the organization from 'suprowire status --diagnostic' with --server.",
+            ));
+        }
+        Some(source.as_str())
+    } else {
+        origin
+    };
+    let automatic = (sending || targeted_upload) && from.is_none();
+    let attached = args
+        .get("attachment_ids")
+        .is_some_and(|ids| ids.as_array().is_none_or(|a| !a.is_empty()));
+    let mut selected = project_sender(&conn, host, from, to, origin);
+    if automatic
+        && !attached
+        && let Ok(binding) = &selected
+        && let Err(error) = super::automatic::check_project(binding).await
+    {
+        selected = Err(error);
+    }
+    let binding = match selected {
+        Err(e) if e.code == "no_project_sender" && automatic => {
+            if attached {
                 // A new sender cannot own a previously uploaded attachment.
                 return Err(denied());
             }

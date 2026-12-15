@@ -23,6 +23,49 @@ fn matches_contact(address: &str, to: &str) -> bool {
     })
 }
 
+// Never switch a retry to a different address. This preflight is only for
+// a new send through a private, client-created cross-workspace profile.
+pub(super) async fn check_project(binding: &Binding) -> Result<()> {
+    let dir = crate::receiver::state_dir(None)?.join("work-profiles");
+    let Ok(relative) = binding.profile.strip_prefix(dir) else {
+        return Ok(());
+    };
+    let Some(source) = relative
+        .parent()
+        .and_then(Path::to_str)
+        .filter(|s| suprowire::name(s))
+    else {
+        return Ok(());
+    };
+    let client = binding.client()?;
+    let (base, org) = crate::workspace::tenant(client.endpoint())?;
+    match client.call("me", json!({})).await {
+        Ok(me) if me["agent"] == binding.agent && me["creation_type"] == "automatic" => Ok(()),
+        Ok(_) => Err(wrong_identity()),
+        Err(e) if deleted(&e) => {
+            super::retire_binding(binding, &e).await?;
+            Err(unavailable())
+        }
+        Err(e) if e.status == 401 => Err(inactive(base, org, source)),
+        Err(e) => Err(e),
+    }
+}
+
+fn deleted(error: &Error) -> bool {
+    error.status == 410 && error.code == "agent_deleted"
+}
+
+fn inactive(base: &str, org: &str, source: &str) -> Error {
+    Error::new(
+        401,
+        "sender_inactive",
+        format!(
+            "This private sender is disabled or revoked. Check sending permission for {source} at \
+         {base}/cloud?team={org}&workspace={source}&permission=sender#workspaces. No message was sent."
+        ),
+    )
+}
+
 #[derive(PartialEq)]
 struct Account {
     namespace: String,
@@ -75,7 +118,7 @@ impl Account {
             return Err(wrong_identity());
         }
         let checkout = projects::main_checkout(Path::new(root));
-        let suffix = fingerprint(&json!([
+        let mut suffix = fingerprint(&json!([
             self.device,
             self.origin,
             owner.token,
@@ -84,34 +127,63 @@ impl Account {
             host.key(),
             "own-work"
         ]));
-        let name = format!("{}-{}", host.key(), &suffix[..10]);
-        let file = crate::receiver::state_dir(None)?
+        let dir = crate::receiver::state_dir(None)?
             .join("work-profiles")
-            .join(format!("{suffix}.json"));
-        if !file.try_exists()? {
-            let request = json!({"action":"sender","to":to,"name":name});
-            if let Err(error) = profile::provision(&owner, &file, "cloud_workspace", request).await
-            {
-                if error.status != 403 || error.code != "sender_permission_required" {
-                    return Err(error);
+            .join(source);
+        // Keep retired credentials separate from the replacement. Never
+        // overwrite a key or reuse the peer's pin for the deleted address.
+        let (file, name, client, info) = loop {
+            let name = format!("{}-{}", host.key(), &suffix[..10]);
+            let file = dir.join(format!("{suffix}.json"));
+            let existing = file.try_exists()?;
+            if !existing {
+                let request = json!({"action":"sender","to":to,"name":name});
+                if let Err(error) =
+                    profile::provision(&owner, &file, "cloud_workspace", request).await
+                {
+                    if error.status == 403 && error.code == "sender_owner_required" {
+                        return Err(Error::new(
+                            403,
+                            error.code,
+                            "Only the organization owner can enable cross-workspace sending. \
+                             Connect your own account in the destination workspace before sending.",
+                        ));
+                    }
+                    if error.status != 403 || error.code != "sender_permission_required" {
+                        return Err(error);
+                    }
+                    let link = format!(
+                        "{base}/cloud?team={org}&workspace={source}&permission=sender#workspaces"
+                    );
+                    return Err(Error::new(
+                        403,
+                        error.code,
+                        format!(
+                            "Enable sending to your own agents from {source} at {link}. No message was sent."
+                        ),
+                    ));
                 }
-                let link = format!(
-                    "{base}/cloud?team={org}&workspace={source}&permission=sender#workspaces"
-                );
-                return Err(Error::new(
-                    403,
-                    error.code,
-                    format!(
-                        "Enable sending to your own agents from {source} at {link}. No message was sent."
-                    ),
-                ));
             }
-        }
-        let client = profile::load(&file)?;
-        if client.identity() != self.origin {
-            return Err(wrong_identity());
-        }
-        let info = client.call("suprowire_identity", json!({})).await?;
+            let client = profile::load(&file)?;
+            if client.identity() != self.origin {
+                return Err(wrong_identity());
+            }
+            match client.call("suprowire_identity", json!({})).await {
+                Ok(info) => break (file, name, client, info),
+                Err(e) if existing && e.status == 410 => {
+                    // A WebSocket upgrade has only an HTTP status. Require
+                    // the explicit retirement code on this same credential.
+                    if !deleted(&e)
+                        && !matches!(client.call("me", json!({})).await, Err(proof) if deleted(&proof))
+                    {
+                        return Err(e);
+                    }
+                    suffix = fingerprint(&json!([suffix, client.token, "retired"]));
+                }
+                Err(e) if e.status == 401 => return Err(inactive(base, org, source)),
+                Err(e) => return Err(e),
+            }
+        };
         self.check(client.identity(), &info)?;
         if info["visibility"] != "private"
             || profile::creation_type(&info) != Some("automatic")
@@ -318,13 +390,18 @@ fn account(
         .optional()?;
     // A reply address from another project also pins the destination to
     // its organization, but does not install a local owner for it.
-    let account = if account.is_none()
+    let owner_missing = account.as_ref().is_none_or(|a| {
+        a.owner.is_none()
+            && a.first.is_none()
+            && Address::parse(to).is_some_and(|target| target.owner == a.username)
+    });
+    let account = if owner_missing
         && !resolved
             .as_ref()
             .zip(context)
             .is_some_and(|(url, source)| url != &source.0)
     {
-        cloud_account(conn, to, root, origin.or(resolved.as_deref()), context)?
+        cloud_account(conn, to, root, origin.or(resolved.as_deref()), context)?.or(account)
     } else {
         account
     };

@@ -7774,6 +7774,55 @@ async fn withheld_history_can_be_inspected_with_the_restored_key_without_replay(
 }
 
 #[tokio::test]
+async fn paired_cloud_chat_never_borrows_a_different_organization_implicitly() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let source = Uuid::new_v4().to_string();
+    let chat = |args: &[&str]| session_cmd(root, "codex", &source, args);
+    lab.cli("owner", &["setup"], b"").await;
+    let db = rusqlite::Connection::open(root.join("state/bindings.db")).unwrap();
+    // This Cloud chat has only a work pairing. The other server is the sole
+    // local match for team, so ambiguity must be detected before provisioning.
+    db.execute(
+        "INSERT INTO bindings(project,host,session,profile,origin,namespace,agent,generation,state,credential)
+         VALUES(?,'codex',?,'unused','http://127.0.0.1:8123/t/0123456789abcdef0123456789abcdef',
+         'work','alice/work/code',?,'waiting','unused')",
+        rusqlite::params![root.to_str(), source, Uuid::new_v4().to_string()],
+    ).unwrap();
+    let send = ["send", "alice/team/review", "--body", "unresolved"];
+    let blocked = execute(&mut chat(&send), b"").await;
+    assert!(!blocked.status.success());
+    assert!(String::from_utf8_lossy(&blocked.stderr).contains("--server"));
+    // A project binding remains a candidate even after removing its account.
+    value(&mut session_cmd(
+        root,
+        "codex",
+        &Uuid::new_v4().to_string(),
+        &["connect", "--profile", "code"],
+    ))
+    .await;
+    db.execute("DELETE FROM accounts", []).unwrap();
+    for args in [&send[..], &["contacts", "--from", "alice/team/code"]] {
+        let blocked = execute(&mut chat(args), b"").await;
+        assert!(!blocked.status.success());
+        assert!(String::from_utf8_lossy(&blocked.stderr).contains("--server"));
+    }
+    let sent = value(&mut chat(&[
+        "send",
+        "alice/team/review",
+        "--server",
+        &lab.url,
+        "--body",
+        "explicit",
+    ]))
+    .await;
+    assert_eq!(sent["message"]["sender"], "alice/team/code");
+    let inbox = lab.cli("review", &["inbox"], b"").await;
+    assert_eq!(inbox["messages"].as_array().unwrap().len(), 1);
+    assert_eq!(inbox["messages"][0]["body"], "explicit");
+}
+
+#[tokio::test]
 async fn identical_addresses_stay_bound_to_their_organization_after_upgrade() {
     let a = Lab::new().await;
     let b = Lab::new().await;
