@@ -32,6 +32,31 @@ jobs:
           tar -xzf "$package" -C "$RUNNER_TEMP" package/claude
           CLAUDE_CONFIG_DIR="$RUNNER_TEMP/claude-config" "$RUNNER_TEMP/package/claude" plugin validate integrations/claude/suprowire
       - run: cargo +stable build --release --locked --bins
+      - name: Check out the supported Omarchy plugin release
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: supronivelo/omarchy-suprowire
+          ref: 1a5d8236920fca8d15f2a60d9eefb0c5c1d1b030 # v0.6.0
+          path: target/omarchy-suprowire
+          persist-credentials: false
+      - name: Test the Omarchy plugin with the candidate client and server
+        run: |
+          python3 -c 'import sqlite3, sys; sys.exit(0 if sys.version_info >= (3, 11) else "Omarchy tests require Python 3.11+")'
+          test -x target/release/suprowire
+          test -x target/release/suprowire-server
+          PATH="$PWD/target/release:$PATH" python3 -B target/omarchy-suprowire/tests/integration.py -v
+      - name: Verify that an existing Omarchy pairing survives the client upgrade
+        run: |
+          set -euo pipefail
+          # Start with schema 6. Only the client changes during the migration test.
+          bundle=suprowire-1.3.0-x86_64-linux-musl
+          dir=$(mktemp -d "$RUNNER_TEMP/omarchy.XXXXXX")
+          curl -q -fsSL --retry 3 --max-time 60 \
+            "https://github.com/supronivelo/suprowire/releases/download/v1.3.0/$bundle.tar.gz" -o "$dir/archive.tar.gz"
+          echo "9ce2ac506eeac04b9f5e183976e36d6cba1be4e69887d5e12fcabedcb778a6c6  $dir/archive.tar.gz" | sha256sum -c -
+          tar -xzf "$dir/archive.tar.gz" -C "$dir" "$bundle/bin"
+          PATH="$dir/$bundle/bin:$PATH" SUPROWIRE_UPGRADE_BIN="$PWD/target/release" \
+            python3 -B target/omarchy-suprowire/tests/integration.py -v Integration.test_client_upgrade_preserves_sender
 
   worker:
     runs-on: ubuntu-24.04
