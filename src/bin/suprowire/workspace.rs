@@ -36,7 +36,11 @@ enum Action {
     /// Revoke a member's access to one space only.
     Remove { workspace: String, id: String },
     /// Create a private invitation link for a teammate's sign-in email.
-    Invite { workspace: String, email: String },
+    Invite {
+        workspace: String,
+        #[arg(value_parser = invite_email)]
+        email: String,
+    },
     /// Cancel one pending teammate invitation, using its ID from list.
     Revoke { id: String },
     /// First enrollment of your own account in another space. Never moves a mailbox.
@@ -88,7 +92,6 @@ pub async fn manage(options: Workspace, explicit: Option<&Path>) -> Result<Value
     let me = client.call("me", json!({})).await?;
     if !matches!(me["role"].as_str(), Some("member" | "admin"))
         || !me["namespace"].as_str().is_some_and(name)
-        || source.is_some_and(|ns| me["namespace"] != ns)
         || !me["owner"].as_str().is_some_and(name)
     {
         return Err(Error::local(
@@ -96,10 +99,17 @@ pub async fn manage(options: Workspace, explicit: Option<&Path>) -> Result<Value
             "Select the enrolled owner account for the source workspace.",
         ));
     }
+    if source.is_some_and(|ns| me["namespace"] != ns) {
+        return Err(Error::local(
+            "stale_namespace",
+            "The source namespace differs from the server. It may have been renamed. Run 'suprowire status' to refresh, then verify the organization and current namespace. No workspace change was sent.",
+        ));
+    }
     let args = options.action.request(&me)?;
-    let result = client
+    let mut output = client
         .call("cloud_workspace", args)
         .await
+        .and_then(|result| options.action.response(&client, result))
         .map_err(|error| {
             if error.status == 403 && error.code == "workspace_permission_required" {
                 let source = me["namespace"].as_str().expect("validated namespace");
@@ -107,17 +117,43 @@ pub async fn manage(options: Workspace, explicit: Option<&Path>) -> Result<Value
                     "workspace_permission_required: Enable workspace management or member pairing once for {source} in SuproWire Cloud at {base}/cloud?team={org}&workspace={source}#workspaces"
                 ))
             } else {
-                explain(error)
+                explain(&options.action, error)
             }
         })?;
-    let mut output = options.action.response(&client, result)?;
     output["server"] = json!(endpoint);
     output["source"] = me["namespace"].clone();
     output["owner"] = me["owner"].clone();
     Ok(output)
 }
 
-fn explain(mut error: Error) -> Error {
+fn explain(action: &Action, mut error: Error) -> Error {
+    // A write can commit before the connection breaks or the returned
+    // link fails validation. Never replay it or expose an unverified link.
+    if error.status >= 500
+        || (error.status == 0 && matches!(error.code.as_str(), "bad_response" | "network_error"))
+    {
+        let advice = match action {
+            Action::List => return error,
+            Action::Pair { .. } => {
+                "Cloud may have issued a pairing link. Check your clock and the receiving chat. An unused link expires in ten minutes."
+            }
+            Action::Invite { .. } => {
+                "Cloud may have replaced an earlier invitation. Check pending invitations with 'list' on the same account before issuing another link."
+            }
+            _ => {
+                "The change may have succeeded. Check with 'list' on the same account before retrying."
+            }
+        };
+        if error.status >= 500 {
+            error.message = format!(
+                "Cloud returned HTTP {} ({}). {advice}",
+                error.status, error.code
+            );
+        } else {
+            error.message = format!("{} {advice}", error.message);
+        }
+        return error;
+    }
     let hint = match error.code.as_str() {
         "hosted_management" => "Cloud workspace management is unavailable on this server version.",
         "already_paired" => {
@@ -142,6 +178,16 @@ fn space(value: &str) -> Result<&str> {
     name(value)
         .then_some(value)
         .ok_or_else(|| Error::invalid("workspace"))
+}
+
+// Cloud stores invitation emails in this form. Use the same spelling for
+// the request and its receipt so the user can match it against the directory.
+fn invite_email(input: &str) -> std::result::Result<String, &'static str> {
+    let email = input.trim();
+    if email.len() > 254 || !email.contains('@') || !email.bytes().all(|c| c.is_ascii_graphic()) {
+        return Err("Invalid teammate email.");
+    }
+    Ok(email.to_ascii_lowercase())
 }
 
 fn invitation_id(id: &str) -> bool {
@@ -180,12 +226,6 @@ impl Action {
                 json!({"action":"revoke","id":id})
             }
             Self::Invite { workspace, email } => {
-                if email.len() > 254
-                    || !email.contains('@')
-                    || !email.bytes().all(|c| c.is_ascii_graphic())
-                {
-                    return Err(Error::invalid("teammate email"));
-                }
                 json!({"action":"invite","workspace":space(workspace)?,"email":email})
             }
             Self::Pair {

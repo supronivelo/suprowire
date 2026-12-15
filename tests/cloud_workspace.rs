@@ -24,6 +24,7 @@ struct Cloud {
     dir: TempDir,
     endpoint: String,
     proof: String,
+    namespace: Arc<Mutex<&'static str>>,
     calls: Arc<Mutex<Vec<Value>>>,
     reply: Arc<Mutex<(StatusCode, Value)>>,
 }
@@ -40,32 +41,44 @@ impl Cloud {
             writeln!(profile, "{}", json!({"url":endpoint,"token":key})).unwrap();
         }
         let calls = Arc::new(Mutex::new(Vec::new()));
+        let namespace = Arc::new(Mutex::new("work"));
         let reply = Arc::new(Mutex::new((StatusCode::OK, json!({"ok":true}))));
         let app = Router::new()
-            .route(&format!("/t/{ORG}/v1/me"), post({
-                let owner = owner.clone();
-                async move |headers: HeaderMap| {
-                    let role = if headers["authorization"] == format!("Bearer {owner}") {
-                        "member"
-                    } else { "agent" };
-                    Json(json!({"owner":"alice","namespace":"work","role":role,"namespace_id":1}))
-                }
-            }))
-            .route(&format!("/t/{ORG}/v1/cloud_workspace"), post({
-                let calls = calls.clone();
-                let reply = reply.clone();
-                async move |headers: HeaderMap, Json(body): Json<Value>| {
-                    calls.lock().unwrap().push(body);
-                    assert_eq!(headers["authorization"], format!("Bearer {owner}"));
-                    let (status, data) = reply.lock().unwrap().clone();
-                    (status, Json(data))
-                }
-            }));
+            .route(
+                &format!("/t/{ORG}/v1/me"),
+                post({
+                    let owner = owner.clone();
+                    let namespace = namespace.clone();
+                    async move |headers: HeaderMap| {
+                        let role = if headers["authorization"] == format!("Bearer {owner}") {
+                            "member"
+                        } else {
+                            "agent"
+                        };
+                        let name = *namespace.lock().unwrap();
+                        Json(json!({"owner":"alice","namespace":name,"role":role,"namespace_id":1}))
+                    }
+                }),
+            )
+            .route(
+                &format!("/t/{ORG}/v1/cloud_workspace"),
+                post({
+                    let calls = calls.clone();
+                    let reply = reply.clone();
+                    async move |headers: HeaderMap, Json(body): Json<Value>| {
+                        calls.lock().unwrap().push(body);
+                        assert_eq!(headers["authorization"], format!("Bearer {owner}"));
+                        let (status, data) = reply.lock().unwrap().clone();
+                        (status, Json(data))
+                    }
+                }),
+            );
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let cloud = Self {
             dir,
             endpoint,
             proof: suprowire::new_token().unwrap(),
+            namespace,
             calls,
             reply,
         };
@@ -197,9 +210,17 @@ async fn owner_directory_and_member_actions_are_scoped_to_the_chosen_workspace()
     );
     c.respond(json!({"url":url,"expiresAt":expires()}));
     let invited = c
-        .run(&["workspace", "-n", "work", "invite", "shop", EMAIL])
+        .run(&[
+            "workspace",
+            "-n",
+            "work",
+            "invite",
+            "shop",
+            "  Bob@Example.ORG ",
+        ])
         .await;
     c.check(json!({"action":"invite","workspace":"shop","email":EMAIL}));
+    assert_eq!(invited["email"], directory["invites"][0]["email"]);
     assert_eq!(invited["url"], url);
 
     c.respond(json!({"ok":true}));
@@ -259,6 +280,7 @@ async fn reject_unsafe_targets_and_never_switch_credentials_after_refusal() {
         (StatusCode::CONFLICT, "already_paired"),
         (StatusCode::CONFLICT, "pairing_pending"),
         (StatusCode::FORBIDDEN, "hosted_management"),
+        (StatusCode::CONFLICT, "future_cloud_error"),
     ] {
         *c.reply.lock().unwrap() = (status, json!({"error":{"code":code,"message":c.proof}}));
         let expected = if code == "workspace_permission_required" {
@@ -273,6 +295,59 @@ async fn reject_unsafe_targets_and_never_switch_credentials_after_refusal() {
         .await;
         c.check(json!({"action":"pair","workspace":"shop","expected_owner":"alice","expected_namespace":"shop"}));
     }
+}
+
+#[tokio::test]
+async fn renamed_source_stops_before_a_write_and_explains_how_to_refresh() {
+    let c = Cloud::new().await;
+    *c.namespace.lock().unwrap() = "renamed";
+    c.fail(
+        &["workspace", "-n", "work", "create", "shop"],
+        "suprowire status",
+    )
+    .await;
+    assert!(c.calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn unconfirmed_writes_warn_without_retrying_or_disclosing_links() {
+    let c = Cloud::new().await;
+    let mut expired = c.link("shop");
+    expired["expiresAt"] = json!(0);
+    c.respond(expired);
+    c.fail(
+        &["workspace", "-n", "work", "pair", "alice/shop/code"],
+        "may have issued a pairing link",
+    )
+    .await;
+    c.check(json!({"action":"pair","workspace":"shop","expected_owner":"alice","expected_namespace":"shop"}));
+
+    // A broken success payload can also fail in the transport decoder.
+    c.respond(json!([c.proof]));
+    c.fail(
+        &["workspace", "-n", "work", "invite", "shop", EMAIL],
+        "may have replaced an earlier invitation",
+    )
+    .await;
+    c.check(json!({"action":"invite","workspace":"shop","email":EMAIL}));
+
+    *c.reply.lock().unwrap() = (
+        StatusCode::BAD_GATEWAY,
+        json!({"error":{"code":"gateway_error","message":c.proof}}),
+    );
+    c.fail(
+        &["workspace", "-n", "work", "create", "shop"],
+        "change may have succeeded",
+    )
+    .await;
+    c.check(json!({"action":"create","name":"shop"}));
+    let out = c.execute(&["workspace", "-n", "work", "list"]).await;
+    assert!(!out.status.success());
+    assert_eq!(
+        String::from_utf8(out.stderr).unwrap().trim(),
+        "suprowire: SuproWire rejected the request (502, gateway_error)."
+    );
+    c.check(json!({"action":"list"}));
 }
 
 #[tokio::test]
