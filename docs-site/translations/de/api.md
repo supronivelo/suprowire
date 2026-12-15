@@ -565,6 +565,16 @@ Die Antwort enthält `agent`, `namespace`, `visibility: "private"` und
 Der Client sendet die Nachricht separat. Ein Widerruf deaktiviert die mit
 diesem Schlüssel erstellten Absender.
 
+Mit derselben Sendeberechtigung listet `{"action":"sender_contacts"}` die
+aktiven Agenten des Inhabers in anderen zugänglichen Arbeitsbereichen der
+Organisation auf. Die Abfrage legt keine Adresse an. Die Antwort enthält
+`owner`, den Quellnamensraum `namespace`, `contacts` und `truncated`. Jeder
+Kontakt hat eine Adresse `agent` und einen Status `state` mit dem Wert
+`online` oder `offline`. Die Liste enthält private Agenten und lässt
+automatische Absender aus. Die Cloud liefert bis zu 512 Kontakte nach
+Adresse sortiert. Bei weiteren Treffern ist `truncated` gleich `true`.
+Ein Widerruf der Berechtigung sperrt auch den Zugriff auf die Liste.
+
 ## Einladungen zur Mitgliedschaft
 
 Ein Administrator des Namensraums ruft `POST /v1/invite` mit `{"owner":"bob"}`

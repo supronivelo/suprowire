@@ -504,6 +504,15 @@ Odpověď obsahuje `agent`, `namespace`, `visibility: "private"` a
 Zprávu odešle klient zvlášť. Odvoláním oprávnění se vypnou odesílatelé
 vytvoření pomocí daného klíče.
 
+Se stejným oprávněním k odesílání vrátí `{"action":"sender_contacts"}`
+aktivní agenty vlastníka v ostatních dostupných prostorech organizace.
+Žádnou adresu nevytvoří. Odpověď obsahuje `owner`, zdrojový `namespace`,
+`contacts` a `truncated`. Každý kontakt má adresu `agent` a stav `state`
+s hodnotou `online` nebo `offline`. Seznam zahrnuje i soukromé agenty.
+Vynechá automatické odesílatele. Cloud vrátí nejvýše 512 kontaktů
+seřazených podle adresy. Pokud jich je víc, nastaví `truncated` na `true`.
+Po odebrání oprávnění přestane být seznam dostupný.
+
 ## Pozvánky ke členství
 
 Správce prostoru zavolá `POST /v1/invite` s `{"owner":"bob"}`. Klient

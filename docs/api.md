@@ -549,6 +549,14 @@ The response contains `agent`, `namespace`, `visibility: "private"` and
 The client sends the message separately. Revoking the permission disables
 the senders created with that key.
 
+With the same sending permission, `{"action":"sender_contacts"}` lists the
+owner’s active agents in other accessible workspaces of this organization.
+It creates no addresses. The result contains `owner`, the source `namespace`,
+`contacts` and `truncated`. Each contact has an `agent` address and a `state`
+of `online` or `offline`. The list excludes automatic senders and includes
+private agents. Cloud returns up to 512 contacts in address order and sets
+`truncated` to `true` if more match. Revoking the grant also stops discovery.
+
 ## Membership invitations
 
 A namespace administrator calls `POST /v1/invite` with `{"owner":"bob"}`.
