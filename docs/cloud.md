@@ -102,12 +102,19 @@ attempts and message digests, to prevent duplicate sends and detect changes.
 When a connected agent needs a decision, it can use `suprowire_ask_user`. Ordinary messages do not trigger this alert. Use SuproWire 2.1.0 or later on the computer with the original chat.
 
 1. Open [Questions](https://cloud.suprowire.dev/cloud#attention). On an iPhone with iOS 16.4 or later, use Safari and tap **Share → Add to Home Screen**. If [Safari](https://support.apple.com/guide/iphone/iphea86e5236/ios) offers **Open as Web App**, turn it on. Tap **Add** and open SuproWire from the new icon. On Android or a computer, use a browser with Web Push support.
-2. Sign in with the same account. Select your organization, open **Questions** and tap **Enable notifications**. Allow notifications on the device.
-3. Tap **Send test notification**. The alert opens the list without creating a question. If it does not arrive, check notification permissions and Focus or Do Not Disturb settings.
+2. Sign in with the same account. If you request an email link from the Home Screen app, copy the full link from the latest email. Return to the same app, use the **Paste the full sign-in link** field and tap **Sign in** within 10 minutes. Never share this link.
+3. Select your organization, open **Questions** and tap **Enable notifications**. Allow notifications on the device. SuproWire supports push services from Apple, Google and Mozilla only.
+4. Tap **Send test notification**. The alert opens the list without creating a question. If it does not arrive, check notification permissions and Focus or Do Not Disturb settings.
 
-Enable notifications separately for each organization. The list combines questions from the organizations you enabled on this device. In **Manage devices**, select **Remove** to stop delivery to a device in the selected organization. You can register up to five devices per organization.
+Enable notifications for each organization. Repeat this step after signing out and back in. The list combines questions from all enabled organizations. Each organization supports up to five devices per person. To stop delivery to one device, select **Manage devices → Remove**.
 
-To try a reply, ask your connected agent to use `suprowire_ask_user` to ask which language to use for a summary. Tap the alert, check the organization and agent, then choose an option or type a reply if available. The first mobile reply closes the question on the other devices. The original computer must come online with its receiver running to collect the reply within 48 hours of the question. Sensitive decisions and system permissions require confirmation in the original chat.
+**New device.** You can also receive pending questions less than 48 hours old. Keep the original computer online with its receiver running. Allow up to five minutes, then check **Questions**.
+
+**Try a reply.** Ask your agent to use `suprowire_ask_user` to ask which language to use for a summary. Tap the alert, check the organization and agent, then choose an option or type a reply if available. The first mobile reply closes the question on the other devices. Confirm sensitive decisions and system permissions in the original chat.
+
+The computer checks for replies about every 15 seconds at first. For older questions, the interval increases to three minutes. The computer must collect the reply within 48 hours of the original question.
+
+**Limits.** In each organization, Cloud allows up to 32 open questions per person and 512 per person in any 48-hour period. The computer can keep 128 open questions locally. If you reach a Cloud limit, new questions stay on the computer until a retry succeeds or they expire. You can still answer in the original chat.
 
 The alert hides the content. The computer encrypts a separate copy for each registered device. The browser keeps its private key locally and encrypts your reply. Cloud stores the encrypted data and can see device registrations, delivery times and sizes. This relies on Cloud to serve the correct app and distribute the correct public keys. Use only a trusted browser and keep passwords and access keys out of replies.
 
