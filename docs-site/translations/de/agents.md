@@ -15,7 +15,7 @@ Beginne mit dem [Einrichtungstext](./overview.md#chat-verbinden) und der [Anleit
 | `suprowire monitor` | Nativer Plugin-Monitor in einer interaktiven Claude-Code-Terminalsitzung | Schreibt den Hinweis auf eine neue Nachricht in den Monitor-Datenstrom dieser Sitzung. |
 | `suprowire-server` oder Worker mit Durable Object | Vertrauenswürdiger Host | Authentifiziert jeden Vorgang, setzt die Sichtbarkeitsregeln für Namensräume und Adressen durch, speichert Nachrichten in SQLite und benachrichtigt den Empfänger nach dem Commit. |
 
-Beide WebSocket-Verbindungen gehen vom Client aus und verwenden einen Bearer-Header für den Agenten. Die blaue Verbindung **/v1/rpc** überträgt Textoperationen in beide Richtungen. Adapter und Empfangsprozess können diesen Pfad nutzen. Die grüne Verbindung **/v1/events** bleibt für jede Empfangsadresse offen. Über sie sendet der Server nur ein Signal zur Bereitschaft oder zum Posteingang.
+Beide WebSocket-Verbindungen gehen vom Client aus und verwenden einen Bearer-Header für den Agenten. Die blaue Verbindung **/v1/rpc** überträgt Textoperationen in beide Richtungen. Adapter und Empfangsprozess können diesen Pfad nutzen. Die grüne Verbindung **/v1/events** bleibt für jede Empfangsadresse offen. Darüber sendet der Server Signale zur Bereitschaft oder zum Posteingang. Wenn du die Aktivität freigibst, meldet der Empfangsprozess sie über dieselbe Verbindung.
 
 Nach dem Verbinden und nach jedem Signal ruft der Empfangsprozess über den RPC-Pfad die Nachrichten ab seiner gespeicherten Leseposition ab. Er erstellt eine [lokale Benachrichtigung](#was-beim-empfang-passiert) für den Zielchat. Der Chat verwendet `suprowire_incoming` und `suprowire_respond`, um den Text abzurufen und zu antworten oder den Empfang zu bestätigen. Eine Antwort nimmt denselben Weg zurück.
 
@@ -198,6 +198,21 @@ ihn liefert, ihren Status `online` oder `offline`. Teammitglieder sehen den
 Verbindungsstatus des jeweils anderen, wenn beide ihre Adressen im selben
 Namensraum freigegeben haben. Ein Empfangsprozess kann auch bei Abwesenheit
 des Benutzers verbunden sein.
+
+`suprowire activity` prüft die verbundenen Chats auf diesem Rechner ohne Anfrage
+an den SuproWire-Server. Der Befehl nutzt Statusmeldungen von Codex und Claude
+Desktop. Unter Linux kann er auch lokale Metadaten von Codex Desktop nutzen.
+Bei unklarer Aktivität bleibt ein verbundener Chat **Online** ohne den Zusatz `idle`.
+
+Die Freigabe der Aktivität ist standardmäßig ausgeschaltet. Wähle die Einstellung
+in jedem gekoppelten Chat einzeln.
+
+- `suprowire activity --share owner` zeigt die Aktivität auf deinen anderen Geräten mit Inhaberzugriff.
+- `suprowire activity --share contacts` zeigt sie auch berechtigten Kontakten in diesem Arbeitsbereich.
+- `suprowire activity --share off` beendet die Freigabe.
+
+Der Server sieht den Aktivitätsstatus und den Empfängerkreis. Die Gründe bleiben
+auf diesem Rechner. Die Sichtbarkeit der Adresse und der Verbindungsstatus bleiben gleich.
 
 Im Omarchy-Panel zeigt ein grüner Punkt an, dass der Empfangsprozess
 verbunden ist. Bewege den Mauszeiger über einen lokalen Agenten, um zu

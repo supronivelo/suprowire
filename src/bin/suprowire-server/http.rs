@@ -21,27 +21,69 @@ use axum::{
 use serde_json::{Value, json};
 use std::{
     collections::{HashMap, HashSet},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, RwLock},
     time::Duration,
 };
 use suprowire::{Error, Result, attachment, sha256, token};
 use tokio::{
     sync::{Semaphore, mpsc},
     task::spawn_blocking,
-    time::{interval, timeout},
+    time::{Instant, interval, timeout},
 };
 
 const MAX_REQUEST: usize = 256 * 1024;
 const MAX_UPLOAD: usize = 7 * 1024 * 1024;
 
+const ACTIVITY_TTL: Duration = Duration::from_secs(45);
+
+struct Activity {
+    state: &'static str,
+    contacts: bool,
+    expires: Instant,
+}
+
+impl Activity {
+    fn parse(bytes: &[u8]) -> Option<Self> {
+        // Arguments rejects duplicate keys, including escaped duplicates.
+        let Arguments(frame) = serde_json::from_slice(bytes).ok()?;
+        if frame.as_object()?.len() != 3 || frame["type"] != "activity" {
+            return None;
+        }
+        let state = ["working", "idle", "waiting", "problem", "unknown"]
+            .into_iter()
+            .find(|s| frame["state"] == *s)?;
+        let contacts = match frame["audience"].as_str()? {
+            "owner" => false,
+            "contacts" => true,
+            _ => return None,
+        };
+        Some(Self {
+            state,
+            contacts,
+            expires: Instant::now() + ACTIVITY_TTL,
+        })
+    }
+
+    fn annotate(&self, row: &mut Value, owner: bool, now: Instant) {
+        if (owner || self.contacts) && self.expires > now {
+            row["activity"] = json!(self.state);
+            row["activity_ttl"] = json!((self.expires - now).as_secs().max(1));
+        }
+    }
+}
+
 struct Listener {
     key: String,
     ready: bool,
     wake: mpsc::Sender<()>,
+    activity: Option<Activity>,
 }
 struct Service {
     store: Arc<Store>,
     listeners: Mutex<HashMap<Address, Listener>>,
+    // Keep a directory snapshot and its listener overlay on the same side
+    // of credential / address changes. Never hold the listener map across SQL.
+    directory: RwLock<()>,
     slots: Arc<Semaphore>,
     readers: Semaphore,
     reserved_readers: Semaphore,
@@ -53,6 +95,7 @@ impl Service {
         Self {
             store: Arc::new(store),
             listeners: Mutex::default(),
+            directory: RwLock::default(),
             slots: Arc::new(Semaphore::new(32)),
             readers: Semaphore::new(32),
             reserved_readers: Semaphore::new(8),
@@ -99,6 +142,19 @@ impl Service {
     // HTTP and RPC must report the same presence. Only look up addresses the
     // authenticated directory returned, without exposing receiver metadata to contacts.
     fn call(&self, key: &str, action: &str, args: Value) -> Result<Value> {
+        let _read = matches!(action, "identity" | "agents").then(|| self.directory.read().unwrap());
+        let _change = matches!(
+            action,
+            "rotate"
+                | "revoke"
+                | "redeem_device"
+                | "delete_agent"
+                | "rename_agent"
+                | "rename_namespace"
+                | "disable_member"
+                | "delete_namespace"
+        )
+        .then(|| self.directory.write().unwrap());
         let new_key = args["token"].as_str().map(sha256);
         let result = self.store.call(key, action, args)?;
         let field = match action {
@@ -116,6 +172,7 @@ impl Service {
             .ok_or_else(|| Error::invalid("namespace"))?
             .to_owned();
         let listeners = self.listeners.lock().unwrap();
+        let now = Instant::now();
         if let Some(rows) = data[field].as_array_mut() {
             for row in rows {
                 if action == "agents" && row["state"] != "offline" {
@@ -126,12 +183,17 @@ impl Service {
                 };
                 let connected = listeners
                     .get(&(ns.clone(), address.to_owned()))
-                    .is_some_and(|l| l.ready && !l.wake.is_closed());
-                row["state"] = if connected {
+                    .filter(|l| l.ready && !l.wake.is_closed());
+                row["state"] = if connected.is_some() {
                     json!("online")
                 } else {
                     json!("offline")
                 };
+                if let Some(activity) = connected.and_then(|l| l.activity.as_ref()) {
+                    // agents is owner-scoped by authenticated SQL. identity
+                    // always uses contact rules, even for similar addresses.
+                    activity.annotate(row, action == "agents", now);
+                }
             }
         }
         Ok(data)
@@ -364,20 +426,15 @@ fn notify(
     if result.data["changed"] == true {
         match action {
             "rename_namespace" => listeners.retain(|(ns, _), _| result.data["previous"] != *ns),
+            "delete_namespace" => listeners.retain(|(ns, _), _| result.data["namespace"] != *ns),
+            "disable_member" => listeners.retain(|(ns, address), _| {
+                result.data["namespace"] != *ns
+                    || address.split('/').next() != result.data["owner"].as_str()
+            }),
             "rename_agent" => listeners.retain(|(ns, address), _| {
                 result.data["namespace"] != *ns || result.data["previous"] != *address
             }),
             _ => {}
-        }
-    }
-    if matches!(action, "delete_namespace" | "disable_member") && result.data["changed"] == true {
-        for ((ws, address), listener) in listeners.iter() {
-            if result.data["namespace"] == ws.as_str()
-                && (action == "delete_namespace"
-                    || address.split('/').next() == result.data["owner"].as_str())
-            {
-                let _ = listener.wake.try_send(());
-            }
         }
     }
     let deleted = action == "delete_agent" && result.data["changed"] == true;
@@ -389,10 +446,7 @@ fn notify(
         let Some(listener) = listeners.get(&target) else {
             return;
         };
-        if deleted {
-            // The reservation rechecks its credential before it can emit an event.
-            let _ = listener.wake.try_send(());
-        } else if Some(&listener.key) != new_key.as_ref() {
+        if deleted || Some(&listener.key) != new_key.as_ref() {
             listeners.remove(&target);
         }
     }
@@ -456,11 +510,12 @@ struct Reservation {
     address: Address,
     key: String,
     rx: mpsc::Receiver<()>,
+    channel: mpsc::WeakSender<()>,
 }
 impl Drop for Reservation {
     fn drop(&mut self) {
         let mut map = self.state.listeners.lock().unwrap();
-        if map.get(&self.address).is_some_and(|l| l.key == self.key) {
+        if map.get(&self.address).is_some_and(|l| self.owns(l)) {
             map.remove(&self.address);
         }
     }
@@ -474,13 +529,40 @@ async fn write(ws: &mut WebSocket, msg: Message) -> bool {
 }
 
 impl Reservation {
+    // Even a reconnect using the same key gets a distinct channel.
+    fn owns(&self, listener: &Listener) -> bool {
+        listener.key == self.key
+            && self
+                .channel
+                .upgrade()
+                .is_some_and(|s| listener.wake.same_channel(&s))
+    }
+
+    fn update(&self, sample: Option<Activity>) -> bool {
+        let mut map = self.state.listeners.lock().unwrap();
+        let Some(listener) = map
+            .get_mut(&self.address)
+            .filter(|l| l.ready && self.owns(l))
+        else {
+            return false;
+        };
+        listener.activity = sample;
+        true
+    }
+
     async fn valid(&self) -> bool {
         self.state
             .subscriber(&self.key)
             .await
             .is_ok_and(|a| a == self.address)
     }
-    async fn run(mut self, mut ws: WebSocket, client: String, pairing: Option<String>) {
+    async fn run(
+        mut self,
+        mut ws: WebSocket,
+        client: String,
+        pairing: Option<String>,
+        activity: bool,
+    ) {
         if !self.valid().await {
             close(&mut ws, 1008).await;
             return;
@@ -496,20 +578,24 @@ impl Reservation {
         }
         {
             let mut listeners = self.state.listeners.lock().unwrap();
-            let Some(listener) = listeners
-                .get_mut(&self.address)
-                .filter(|l| l.key == self.key)
-            else {
+            let Some(listener) = listeners.get_mut(&self.address).filter(|l| self.owns(l)) else {
                 return;
             };
             listener.ready = true;
         }
-        if !write(&mut ws, Message::Text(r#"{"type":"ready"}"#.into())).await {
+        let ready = if activity {
+            r#"{"type":"ready","activity":1}"#
+        } else {
+            r#"{"type":"ready"}"#
+        };
+        if !write(&mut ws, Message::Text(ready.into())).await {
             return;
         }
         let mut heartbeat = interval(Duration::from_secs(30));
         heartbeat.tick().await;
         let mut awaiting_pong = false;
+        let mut expiry = std::pin::pin!(tokio::time::sleep(ACTIVITY_TTL));
+        let mut reported = false;
         let code = loop {
             tokio::select! {
                 hint = self.rx.recv() => {
@@ -529,7 +615,18 @@ impl Reservation {
                     }
                     awaiting_pong = true;
                 }
+                _ = &mut expiry, if reported => {
+                    if !self.update(None) { break 1008; }
+                    reported = false;
+                }
                 frame = ws.recv() => match frame {
+                    Some(Ok(Message::Text(text))) if activity => {
+                        let Some(sample) = Activity::parse(text.as_bytes()) else { break 1008; };
+                        if !self.valid().await { break 1008; }
+                        reported = sample.state != "unknown";
+                        expiry.as_mut().reset(sample.expires);
+                        if !self.update(reported.then_some(sample)) { break 1008; }
+                    }
                     Some(Ok(Message::Pong(_))) => awaiting_pong = false,
                     Some(Ok(Message::Ping(_))) => {},
                     Some(Ok(Message::Text(_) | Message::Binary(_))) => break 1008,
@@ -537,6 +634,7 @@ impl Reservation {
                 }
             }
         };
+        drop(self);
         close(&mut ws, code).await;
     }
 }
@@ -573,6 +671,7 @@ async fn events(
         ));
     };
     let (wake, rx) = mpsc::channel(1);
+    let channel = wake.downgrade();
     {
         let mut map = state.listeners.lock().unwrap();
         if map.contains_key(&address) {
@@ -588,6 +687,7 @@ async fn events(
                 ready: false,
                 key: key.clone(),
                 wake,
+                activity: None,
             },
         );
     }
@@ -605,10 +705,13 @@ async fn events(
         address,
         key,
         rx,
+        channel,
     };
+    let mut support = headers.get_all("suprowire-activity").iter();
+    let activity = support.next().is_some_and(|v| v == "1") && support.next().is_none();
     ws.max_message_size(1024)
         .max_frame_size(1024)
-        .on_upgrade(move |socket| reserved.run(socket, client, pairing))
+        .on_upgrade(move |socket| reserved.run(socket, client, pairing, activity))
 }
 
 async fn post_action(
@@ -669,6 +772,10 @@ pub async fn serve(store: Store, host: String, port: u16) -> Result<()> {
 }
 
 #[cfg(test)]
+#[path = "http/activity_tests.rs"]
+mod activity_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use axum::body::Body;
@@ -718,6 +825,7 @@ mod tests {
                 key: String::new(),
                 ready: true,
                 wake,
+                activity: None,
             },
         );
         let writer = rusqlite::Connection::open(dir.path().join("live.sqlite")).unwrap();

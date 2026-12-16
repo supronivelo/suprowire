@@ -1000,6 +1000,19 @@ pub fn origins() -> Result<Vec<String>> {
         .collect::<rusqlite::Result<_>>()?)
 }
 
+/// A stale online row cannot outlive the receiving process.
+pub(crate) fn listening(dir: &Path, host: &str, id: &str) -> Result<bool> {
+    if !matches!(host, "codex" | "claude") || !canonical_id(id) {
+        return Err(Error::invalid("binding"));
+    }
+    let lock = files::receiver_file(&dir.join(format!("{host}-{id}.lock")))?;
+    match lock.try_lock_shared() {
+        Ok(()) => Ok(false),
+        Err(std::fs::TryLockError::WouldBlock) => Ok(true),
+        Err(std::fs::TryLockError::Error(e)) => Err(e.into()),
+    }
+}
+
 pub fn status() -> Result<Value> {
     let conn = db()?;
     let scope = match project() {
@@ -1030,11 +1043,7 @@ pub fn status() -> Result<Value> {
         let generation: String = row.get(11)?;
         if matches!(state.as_str(), "online" | "connecting" | "reconnecting") {
             let id = session.as_deref().unwrap_or(&generation);
-            if !matches!(host.as_str(), "codex" | "claude") || !canonical_id(id) {
-                return Err(Error::invalid("binding"));
-            }
-            let lock = files::receiver_file(&dir.join(format!("{host}-{id}.lock")))?;
-            if lock.try_lock_shared().is_ok() {
+            if !listening(&dir, &host, id)? {
                 state = "waiting".into();
             }
         }

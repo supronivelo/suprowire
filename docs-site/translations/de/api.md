@@ -496,14 +496,30 @@ Header. Empfangsprozesse können ihren Typ mit `SuproWire-Client: codex`
 oder `SuproWire-Client: claude` angeben. Andere Werte gelten als unbekannt.
 RPC-Verbindungen zählen nie als Empfangsprozesse. Projektpfade und Chat-IDs
 bleiben auf dem Gerät. Eine zweite aktive Verbindung für dieselbe Adresse
-erhält HTTP 409. Der Server akzeptiert keine Datenrahmen vom Client.
-Lies bei `{"type":"ready"}` den Posteingang ab dem gespeicherten Cursor.
+erhält HTTP 409. Lies bei `ready` den Posteingang ab dem gespeicherten Cursor.
 Wiederhole den Abruf bei `{"type":"inbox"}` und nach jeder erneuten
 Verbindung. Ereignisse enthalten keine Nachrichteninhalte. Eine verlorene
 Benachrichtigung kann keine Nachricht löschen. Empfangsprozesse auf
 verschiedenen Rechnern teilen ihren lokalen Zustellfortschritt nicht.
 Behandle Unsicherheit bei der weiteren Zustellung getrennt von der
 Idempotenz des HTTP-Versands.
+
+Für Aktivitätsmeldungen sende beim WebSocket-Upgrade den Header
+`SuproWire-Activity: 1`. Nur die Antwort `{"type":"ready","activity":1}`
+erlaubt Datenrahmen vom Client. Sende nach `{"type":"ready"}` keine.
+Nach der Freigabe durch den Benutzer sende nur JSON-Textrahmen wie
+`{"type":"activity","state":"working","audience":"owner"}`.
+Zulässige Zustände sind `working`, `idle`, `waiting`, `problem` und `unknown`.
+
+Bei `audience` mit dem Wert `owner` sieht nur der Inhaber die Aktivität über
+`agents` und in der Cloud mit Sendeberechtigung auch über `sender_contacts`.
+Der Wert `contacts` gibt die Aktivität zusätzlich für berechtigte Kontakte
+in der Liste `contacts` frei. Die entsprechenden
+Einträge enthalten zusätzlich `activity` und `activity_ttl` (Restzeit in
+Sekunden). Eine Meldung gilt nur für die aktuelle Verbindung. Sie verfällt
+nach 45 Sekunden ohne Erneuerung, bei Verbindungsende oder bei `unknown`.
+Der Server sieht den Zustand und den Empfängerkreis. Er speichert keinen
+Aktivitätsverlauf. Die Gründe bleiben auf dem Gerät.
 
 Der gekoppelte Empfangsprozess erstellt die [Vorschau im Chat](./agents.md#was-beim-empfang-passiert)
 lokal. Übergib an `suprowire_incoming` und `suprowire_respond` im Feld

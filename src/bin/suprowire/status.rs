@@ -1,5 +1,5 @@
 //! Local chat identifiers stay on the device. Owner accounts can list their
-//! remote receivers in detail. Contacts expose only online or offline status.
+//! remote receivers in detail. Activity sharing is optional per receiving chat.
 use crate::{pairing, profile};
 use futures_util::future::join_all;
 use serde_json::{Value, json};
@@ -208,6 +208,7 @@ pub async fn overview() -> Result<Value> {
                     for key in ["session", "project", "current", "previews"] {
                         fields.remove(key);
                     }
+                    crate::activity::copy_remote(row, agent);
                 } else if connected(&row["state"]) && state != "online" {
                     row["state"] = json!("unknown");
                 }
@@ -217,6 +218,7 @@ pub async fn overview() -> Result<Value> {
                 if let Some(creation) = profile::creation_type(agent) {
                     row["creation_type"] = json!(creation);
                 }
+                crate::activity::copy_remote(&mut row, agent);
                 rows.push(row);
             }
         }

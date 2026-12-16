@@ -1,0 +1,208 @@
+//! Optional local observations, independent of delivery and contact permissions.
+//! The only shareable data is one coarse state for an opted-in pairing.
+mod sharing;
+pub use sharing::{Audience, copy_remote, reports, share};
+#[cfg(target_os = "linux")]
+mod desktop;
+
+use crate::{Host, pairing, receiver};
+use clap::ValueEnum;
+use serde_json::{Value, json};
+use std::{
+    io::{Read, Write},
+    path::Path,
+    time::{Duration, SystemTime},
+};
+use suprowire::{Error, Result, canonical_id, files};
+
+type Signal = (&'static str, &'static str);
+const UNKNOWN: Signal = ("unknown", "unknown");
+const TTL: Duration = Duration::from_secs(90);
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum DesktopState {
+    Working,
+    Waiting,
+    Idle,
+    Unknown,
+}
+
+// Use a generation, not an address that can be moved to another chat. An
+// observation replaces a single tiny private file; no history is retained.
+fn record(dir: &Path, generation: &str, state: DesktopState) -> Result<()> {
+    if !canonical_id(generation) {
+        return Err(Error::invalid("binding"));
+    }
+    let file = dir.join(format!("activity-{generation}"));
+    let value = match state {
+        DesktopState::Working => "working",
+        DesktopState::Waiting => "waiting",
+        DesktopState::Idle => "idle",
+        DesktopState::Unknown => {
+            match std::fs::remove_file(file) {
+                Ok(()) => (),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+                Err(e) => return Err(e.into()),
+            }
+            return Ok(());
+        }
+    };
+    let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+    tmp.write_all(value.as_bytes())?;
+    tmp.persist(file).map_err(|e| e.error)?;
+    Ok(())
+}
+
+pub fn report(state: DesktopState) -> Result<Value> {
+    let chat = pairing::current(Host::Claude, None)?;
+    record(&receiver::state_dir(None)?, &chat.generation, state)?;
+    Ok(Value::Null)
+}
+
+fn claude(dir: &Path, generation: &str, now: SystemTime) -> Option<Signal> {
+    if !canonical_id(generation) {
+        return None;
+    }
+    let file = files::open(&dir.join(format!("activity-{generation}")), false).ok()?;
+    let age = now
+        .duration_since(file.metadata().ok()?.modified().ok()?)
+        .ok()?;
+    if age >= TTL {
+        return None;
+    }
+    let mut state = String::new();
+    file.take(8).read_to_string(&mut state).ok()?;
+    match state.as_str() {
+        "working" => Some(("working", "unknown")),
+        "waiting" => Some(("waiting", "input")),
+        "idle" => Some(("idle", "unknown")),
+        _ => None,
+    }
+}
+
+struct Chat {
+    generation: String,
+    agent: String,
+    host: String,
+    session: String,
+    route: Option<String>,
+}
+
+fn connected(dir: &Path) -> Result<Vec<Chat>> {
+    let db = pairing::db()?;
+    let mut stmt = db.prepare(
+        "SELECT generation,agent,host,session,route FROM bindings LEFT JOIN chat_state USING(generation)
+         WHERE state='online' AND session IS NOT NULL AND generation NOT IN work_senders
+         AND coalesce(paused_until,0)<=unixepoch() ORDER BY agent LIMIT 512",
+    )?;
+    let mut rows = stmt.query([])?;
+    let mut chats = Vec::new();
+    while let Some(row) = rows.next()? {
+        let chat = Chat {
+            generation: row.get(0)?,
+            agent: row.get(1)?,
+            host: row.get(2)?,
+            session: row.get(3)?,
+            route: row.get(4)?,
+        };
+        if canonical_id(&chat.generation) && pairing::listening(dir, &chat.host, &chat.session)? {
+            chats.push(chat);
+        }
+    }
+    Ok(chats)
+}
+
+fn classify(route: Option<&str>, observed: Signal) -> Signal {
+    // A real delivery failure outranks an idle model. A failed metadata
+    // request or an unsupported monitor is not itself a delivery failure.
+    match route {
+        Some("desktop_blocked" | "queue_unavailable") => ("problem", "host_unavailable"),
+        _ if observed.0 == "unknown" && route == Some("thread_unverified") => {
+            ("problem", "thread_unavailable")
+        }
+        _ => observed,
+    }
+}
+
+async fn codex(sessions: &[String]) -> std::collections::HashMap<String, Signal> {
+    let signals = crate::codex_check::probe_activity(sessions).await;
+    #[cfg(target_os = "linux")]
+    let signals = {
+        let mut signals = signals;
+        desktop::supplement(&mut signals);
+        signals
+    };
+    signals
+}
+
+pub async fn list() -> Result<Value> {
+    let dir = receiver::state_dir(None)?;
+    let chats = connected(&dir)?;
+    let sessions: Vec<_> = chats
+        .iter()
+        .filter(|chat| chat.host == "codex")
+        .map(|chat| chat.session.clone())
+        .collect();
+    let signals = codex(&sessions).await;
+    let mut bindings = Vec::new();
+    for chat in chats {
+        let observed = match chat.host.as_str() {
+            "codex" => signals.get(&chat.session).copied(),
+            "claude" => claude(&dir, &chat.generation, SystemTime::now()),
+            _ => None,
+        };
+        let (activity, reason) = classify(chat.route.as_deref(), observed.unwrap_or(UNKNOWN));
+        bindings.push(
+            json!({"agent":chat.agent, "generation":chat.generation, "client":chat.host,
+            "activity":activity, "activity_reason":reason, "sharing":sharing::audience(&dir,&chat.generation).unwrap_or("off")}),
+        );
+    }
+    Ok(json!({"bindings":bindings}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const ID: &str = "11111111-2222-4333-a444-555555555555";
+
+    #[test]
+    fn observations_expire_and_do_not_follow_a_replacement_chat() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        for (state, expected) in [
+            (DesktopState::Idle, ("idle", "unknown")),
+            (DesktopState::Working, ("working", "unknown")),
+            (DesktopState::Waiting, ("waiting", "input")),
+        ] {
+            record(dir, ID, state).unwrap();
+            let now = SystemTime::now();
+            assert_eq!(claude(dir, ID, now), Some(expected));
+            assert_eq!(claude(dir, ID, now + TTL), None);
+            assert_eq!(claude(dir, ID, now - TTL), None);
+            assert_eq!(claude(dir, &uuid::Uuid::new_v4().to_string(), now), None);
+        }
+        record(dir, ID, DesktopState::Unknown).unwrap();
+        assert_eq!(claude(dir, ID, SystemTime::now()), None);
+        assert!(record(dir, "../x", DesktopState::Idle).is_err());
+    }
+
+    #[test]
+    fn no_idle_inference_and_explicit_failures_take_priority() {
+        for route in [
+            "queue_ready",
+            "desktop_ready",
+            "monitor_unverified",
+            "desktop_waiting",
+        ] {
+            assert_eq!(classify(Some(route), UNKNOWN), UNKNOWN);
+        }
+        assert_eq!(
+            classify(Some("desktop_blocked"), ("idle", "unknown")),
+            ("problem", "host_unavailable")
+        );
+        assert_eq!(
+            classify(Some("queue_ready"), ("problem", "model_error")),
+            ("problem", "model_error")
+        );
+    }
+}

@@ -203,7 +203,9 @@ async fn contacts(chat: &Binding, root: &Path, listing: bool) -> Result<Value> {
             .as_str()
             .filter(|s| matches!(*s, "online" | "offline"))
             .unwrap_or("unknown");
-        accepted.push(json!({"agent":row["agent"],"state":state}));
+        let mut contact = json!({"agent":row["agent"],"state":state});
+        crate::activity::copy_remote(&mut contact, row);
+        accepted.push(contact);
     }
     check_source(chat)?;
     if accepted.len() < rows.len() {

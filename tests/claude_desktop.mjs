@@ -394,3 +394,200 @@ test('missing optional APIs still leave a readable Code bubble', async t => {
   await row.find(c => c.key === 'receipt-' + message.id).onPress()
   assert.equal(app.calls.length, 0)
 })
+
+async function activityDesktop(t, options = {}) {
+  const hooks = new Map()
+  register((name, ...args) => {
+    if (name === 'session.state' && options.legacy) throw new Error('Unsupported event')
+    hooks.set(name, args.at(-1))
+  })
+  const stream = new PassThrough({ objectMode: true })
+  const timers = new Map(), writes = [], reads = [], notices = []
+  const host = {
+    env: { get: key => key === 'HOME' ? '/local' : 'claude-desktop' },
+    session: { id: () => 'desktop', info: () => ({ state: { status: 'idle' } }) },
+    clock: { after(ms, callback) {
+      timers.set(callback, ms)
+      return { cancel() { timers.delete(callback) } }
+    } },
+    process: {
+      spawn: () => stream[Symbol.asyncIterator](),
+      run(argv, init) {
+        if (argv[1] === 'desktop-next') {
+          notices.push(argv[2])
+          return { exitCode: 0, stdout: 'null' }
+        }
+        writes.push([argv, init])
+        return options.run?.() ?? { exitCode: 0 }
+      },
+    },
+  }
+  if (options.legacy) delete host.session.info
+  const fire = (name, event = {}) => hooks.get(name)(host, event, e => e)
+  const change = status => fire('session.state', {
+    status,
+    get waitingFor() { reads.push('reason') },
+    get text() { reads.push('text') },
+  })
+  const tick = () => {
+    assert.equal(timers.size, 1)
+    const [[callback, ms]] = timers
+    assert.equal(ms, 45000)
+    timers.delete(callback)
+    callback()
+  }
+  t.after(async () => {
+    await fire('session.end')
+    stream.end()
+    assert.deepEqual(reads, [])
+    assert.equal(timers.size, 0)
+  })
+  return { host, stream, timers, writes, reads, notices, fire, change, tick,
+    states: () => writes.map(([argv]) => argv[2]) }
+}
+
+test('Desktop reports only session state and refreshes it from live metadata', async t => {
+  const app = await activityDesktop(t)
+  app.host.session.info = () => ({
+    get transcriptPath() { app.reads.push('path') },
+    state: { status: 'busy', get waitingFor() { app.reads.push('reason') } },
+  })
+  app.host.session.messages = () => app.reads.push('messages')
+  await app.fire('session.start')
+  await setImmediate()
+  assert.deepEqual(app.writes, [[
+    ['/local/.local/bin/suprowire', 'desktop-activity', 'working'],
+    { env: { CLAUDE_CODE_SESSION_ID: 'desktop' }, timeoutMs: 600 },
+  ]])
+  app.change('waiting')
+  await setImmediate()
+  await app.fire('turn.complete', { agentId: 'child', get answer() { app.reads.push('answer') } })
+  await setImmediate()
+  assert.deepEqual(app.states(), ['working', 'waiting'])
+  app.host.session.info = () => ({ state: { status: 'idle' } })
+  app.tick()
+  await setImmediate()
+  assert.deepEqual(app.states(), ['working', 'waiting', 'idle'])
+  app.host.session.info = () => ({})
+  app.tick()
+  await setImmediate()
+  assert.deepEqual(app.states(), ['working', 'waiting', 'idle', 'unknown'])
+  assert.equal(app.timers.size, 0)
+  app.change('unrecognized status')
+  await setImmediate()
+  assert.equal(app.states().at(-1), 'unknown')
+  app.change('idle')
+  await setImmediate()
+  await app.fire('session.end')
+  assert.deepEqual(app.states().slice(-2), ['idle', 'unknown'])
+})
+
+test('Desktop serializes activity changes without delaying notices or session startup', async t => {
+  const stalled = Promise.withResolvers()
+  let started = false
+  const app = await activityDesktop(t, { run() {
+    if (!started) {
+      started = true
+      return stalled.promise
+    }
+  } })
+  await app.fire('session.start')
+  await setImmediate()
+  app.change('busy')
+  app.change('waiting')
+  app.stream.write({ stream: 'stdout' })
+  await setImmediate()
+  assert.deepEqual(app.notices, ['--ready'])
+  assert.deepEqual(app.states(), ['idle'])
+  stalled.resolve({ exitCode: 0 })
+  await setImmediate()
+  assert.deepEqual(app.states(), ['idle', 'waiting'])
+  const stale = [...app.timers.keys()][0]
+  app.change('busy')
+  stale()
+  await setImmediate()
+  assert.deepEqual(app.states(), ['idle', 'waiting', 'working'])
+  assert.equal(app.timers.size, 1)
+})
+
+test('Desktop discards stale snapshots, clears the previous session and scopes resumed activity', async t => {
+  const app = await activityDesktop(t)
+  await app.fire('session.start')
+  await setImmediate()
+  const pending = Promise.withResolvers()
+  app.host.session.info = () => pending.promise
+  app.tick()
+  await setImmediate()
+  app.change('waiting')
+  pending.resolve({ state: { status: 'busy' } })
+  await setImmediate()
+  assert.deepEqual(app.states(), ['idle', 'waiting'])
+  app.host.session.id = () => 'other'
+  app.change('busy')
+  await setImmediate()
+  assert.deepEqual(app.states(), ['idle', 'waiting'])
+  await app.fire('classic.SessionStart')
+  await setImmediate()
+  assert.deepEqual(app.writes.slice(-2).map(([args, init]) => [init.env.CLAUDE_CODE_SESSION_ID, args[2]]),
+    [['desktop', 'unknown'], ['other', 'working']])
+})
+
+test('Desktop does not synthesize idle or poll an unsupported Claude or CLI', async t => {
+  const legacy = await activityDesktop(t, { legacy: true })
+  await legacy.fire('session.start')
+  legacy.stream.write({ stream: 'stdout' })
+  await setImmediate()
+  assert.deepEqual(legacy.notices, ['--ready'])
+  assert.deepEqual(legacy.writes, [])
+  await legacy.fire('session.end')
+
+  const app = await activityDesktop(t, { run: () => ({ exitCode: 2 }) })
+  await app.fire('session.start')
+  await setImmediate()
+  app.change('busy')
+  app.stream.write({ stream: 'stdout' })
+  await setImmediate()
+  await app.fire('session.end')
+  assert.deepEqual(app.states(), ['idle'])
+  assert.deepEqual(app.notices, ['--ready'])
+  assert.equal(app.timers.size, 0)
+})
+
+test('Desktop retries activity when an unpaired session connects and stops refreshing on API failure', async t => {
+  let paired = false
+  const app = await activityDesktop(t, { run: () => ({ exitCode: paired ? 0 : 1 }) })
+  await app.fire('session.start')
+  await setImmediate()
+  app.change('busy')
+  await setImmediate()
+  assert.deepEqual(app.states(), ['idle'])
+  assert.equal(app.timers.size, 0)
+  paired = true
+  app.host.session.info = () => ({ state: { status: 'waiting' } })
+  app.stream.write({ stream: 'stdout' })
+  await setImmediate()
+  assert.deepEqual(app.states(), ['idle', 'waiting'])
+  app.host.session.info = () => { throw new Error('Host closed') }
+  app.tick()
+  await setImmediate()
+  assert.deepEqual(app.states(), ['idle', 'waiting', 'unknown'])
+  assert.equal(app.timers.size, 0)
+})
+
+test('Desktop retries after pairing even if the handshake overtakes the first write', async t => {
+  const started = Promise.withResolvers()
+  let paired = false
+  const app = await activityDesktop(t, { run: () => paired ? { exitCode: 0 } : started.promise })
+  await app.fire('session.start')
+  await setImmediate()
+  paired = true
+  app.host.session.info = () => ({ state: { status: 'busy' } })
+  app.stream.write({ stream: 'stdout' })
+  await setImmediate()
+  assert.deepEqual(app.notices, ['--ready'])
+  assert.deepEqual(app.states(), ['idle'])
+  started.resolve({ exitCode: 1 })
+  await setImmediate()
+  assert.deepEqual(app.states(), ['idle', 'working'])
+  assert.equal(app.timers.size, 1)
+})

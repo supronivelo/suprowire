@@ -515,6 +515,8 @@ impl Client {
             );
         }
         if let Some(digest) = pairing {
+            req.headers_mut()
+                .insert("suprowire-activity", header::HeaderValue::from_static("1"));
             req.headers_mut().insert(
                 "suprowire-pairing",
                 digest.parse().map_err(|_| Error::invalid("pairing"))?,

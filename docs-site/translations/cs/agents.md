@@ -21,7 +21,8 @@ Obě spojení WebSocket navazuje klient a v hlavičce předává token Bearer
 agenta. Modré spojení **/v1/rpc** přenáší textové operace oběma směry.
 Používat ho může adaptér i přijímač. Zelené spojení **/v1/events** zůstává
 otevřené, pro každou přijímací adresu právě jedno. Server přes ně posílá
-jen signály o připravenosti nebo změně ve schránce.
+signály o připravenosti nebo změně ve schránce. Pokud povolíš sdílení
+aktivity, přijímač ji přes stejné spojení hlásí serveru.
 
 Po připojení a po každém signálu si přijímač přes RPC načte zprávy od
 uloženého kurzoru. Pro cílový chat sestaví [oznámení](#co-se-stane-když-přijde-zpráva).
@@ -288,6 +289,21 @@ spravovat jen spárovanou adresu.
 `online` nebo `offline`, pokud ho server poskytuje. Kolegové vidí stav
 připojení toho druhého, když oba sdílejí své adresy ve stejném prostoru.
 Přijímač může být připojený i v nepřítomnosti uživatele.
+
+`suprowire activity` ověří aktivitu připojených chatů na tomto počítači bez
+dotazu na server SuproWire. Využívá stav z Codexu a Claude Desktopu. Na Linuxu
+může využít i místní metadata Codex Desktopu. Když aktivitu nelze ověřit,
+připojený chat zůstane **Online** bez označení `idle`.
+
+Sdílení aktivity je ve výchozím nastavení vypnuté. V každém spárovaném chatu
+ho nastavíš zvlášť.
+
+- `suprowire activity --share owner` ukáže aktivitu na tvých dalších zařízeních s přístupem vlastníka.
+- `suprowire activity --share contacts` ji ukáže i oprávněným kontaktům v tomto prostoru.
+- `suprowire activity --share off` sdílení vypne.
+
+Server vidí stav aktivity a rozsah sdílení. Důvody zůstávají na tomto počítači.
+Sdílení nemění viditelnost adresy ani stav připojení.
 
 V panelu Omarchy označuje zelená tečka připojený přijímač. Když najedeš
 myší na místního agenta, uvidíš, jestli je chat připravený. Lišta i panel

@@ -4,11 +4,54 @@ import { clearReceipts, renderReceipt } from './receipts.js'
 // WebSocket, pairing and pending messages. Its stdout only signals a queue change.
 let active
 
-function stopReceiver() {
+// Claude's session.state and session.info().state describe activity, including
+// a native input request. Never infer it from the socket, prompts or tool use.
+// Serialize writes across /clear and /resume, separately from delivery. A
+// superseded snapshot or timer must never overwrite a newer observation.
+let reporting = Promise.resolve()
+
+function reportActivity($, receiver, status) {
+  const revision = ++receiver.revision
+  try { receiver.timer?.cancel() } catch { /* Optional on older hosts. */ }
+  receiver.timer = undefined
+  const ended = status === null
+  reporting = reporting.then(async () => {
+    if (receiver.unsupported || receiver.unpaired || receiver.revision !== revision) return
+    if (ended) {
+      if (!receiver.reported) return
+    } else {
+      if (status === undefined) {
+        try { status = (await $.session.info()).state?.status }
+        catch { if (!receiver.reported) return }
+      }
+      if (await $.session.id() !== receiver.id || active !== receiver || receiver.revision !== revision) return
+    }
+    const state = status === 'busy' ? 'working' :
+      status === 'waiting' || status === 'idle' ? status : 'unknown'
+    receiver.reported = true
+    const result = await $.process.run(
+      [receiver.bin, 'desktop-activity', state],
+      { env: receiver.env, timeoutMs: 600 },
+    )
+    if (result.exitCode === 2) receiver.unsupported = true // Old CLI without the command.
+    if (result.exitCode === 1 && receiver.revision === revision) receiver.unpaired = true
+    if (result.exitCode !== 0 || state === 'unknown' || active !== receiver || receiver.revision !== revision) return
+    // Re-read Claude's state halfway through the client's 90-second TTL.
+    // If the host disappears, fails or stops reporting, the value expires.
+    receiver.timer = $.clock.after(45000, () => {
+      if (active === receiver && receiver.revision === revision) void reportActivity($, receiver)
+    })
+  }).catch(() => {}) // A missing client or API must not block a turn or its mail.
+  return reporting
+}
+
+function stopReceiver($) {
   const receiver = active
   active = undefined
-  if (receiver) clearReceipts(receiver)
-  if (receiver?.stream) void receiver.stream.return().catch(() => {})
+  if (!receiver) return
+  clearReceipts(receiver)
+  if (receiver.stream) void receiver.stream.return().catch(() => {})
+  return reportActivity($, receiver, null)
 }
 
 async function drain($, receiver) {
@@ -26,6 +69,15 @@ async function drain($, receiver) {
         { env: receiver.env },
       )
       if (read.exitCode !== 0) throw new Error('SuproWire queue read failed')
+      // Pairing can happen after the plugin loads. A successful queue
+      // handshake may even arrive before our first write returns. Check
+      // after that write, without holding up delivery of the notice.
+      void reporting.then(() => {
+        if (receiver.unpaired && active === receiver) {
+          receiver.unpaired = false
+          void reportActivity($, receiver)
+        }
+      })
       receiver.receipt = []
       const notice = JSON.parse(read.stdout)
       if (!notice || active !== receiver) continue
@@ -98,12 +150,14 @@ async function startReceiver($) {
   const id = await $.session.id()
   const home = await $.env.get('HOME')
   if (!id || !home || active?.id === id) return
-  stopReceiver()
+  void stopReceiver($)
   const receiver = {
+    revision: 0,
     id, bin: home + '/.local/bin/suprowire', env: { CLAUDE_CODE_SESSION_ID: id },
     views: new Map(), receipt: [], signalled: false, draining: false, paused: false, retryScheduled: false,
   }
   active = receiver
+  void reportActivity($, receiver)
   void listen($, receiver).catch(() => {})
   // Desktop can draw a resumed transcript before session.start finishes.
   try { $.ui.invalidate('ui.render') } catch { /* Older hosts lack the render API. */ }
@@ -133,10 +187,16 @@ export function register(on) {
     await startReceiver($)
     return result
   })
-  on('session.end', ($, e, next) => {
-    stopReceiver()
+  on('session.end', async ($, e, next) => {
+    await stopReceiver($)
     return next(e)
   })
+  try {
+    on('session.state', ($, e, next) => {
+      if (active) void reportActivity($, active, e.status)
+      return next(e)
+    })
+  } catch { /* Older Claude versions may not know this event. */ }
   on('turn.complete', ($, e, next) => {
     if (active?.paused && !e.agentId && !e.isAborted) {
       active.paused = false

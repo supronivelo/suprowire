@@ -61,17 +61,31 @@ test("stalled request bodies release the reader at the deadline", { timeout: 200
   }
 });
 
-function start(dir, owner, proof, { managed = false, legacy = false, counters = false } = {}) {
+function start(dir, owner, proof, { managed = false, legacy = false, counters = false, probe = false } = {}) {
   const options = convertV4MiniflareOptions({
     cf: false, name: "test",
     modules: [
-      ...(managed || legacy || counters ? [{ type: "ESModule", path: "mailbox-test.mjs", contents: `
+      ...(managed || legacy || counters || probe ? [{ type: "ESModule", path: "mailbox-test.mjs", contents: `
         export { default } from "./worker.mjs";
         import { Mailbox as Base } from "./worker.mjs";
         export class Mailbox extends Base {
           constructor(ctx, env) {
             ${legacy ? 'ctx.storage.sql.exec("ALTER TABLE agents DROP COLUMN creation_type");' : ""}
             super(ctx, env, ${managed});
+          }
+          async fetch(req) {
+            if (!${probe} || !req.url.endsWith("/v1/probe")) return super.fetch(req);
+            // Exercise the hosted owner lookup. Age or invalidate the attachment
+            // in the test object without changing the server's clock or keys.
+            const { namespace, address, age, invalidate } = await req.json();
+            const socket = this.ctx.getWebSockets(namespace + "/" + address)[0];
+            if (socket && (age !== undefined || invalidate)) {
+              const info = socket.deserializeAttachment();
+              if (invalidate) info.events = "0".repeat(64);
+              else info.at = Date.now() - age;
+              socket.serializeAttachment(info);
+            }
+            return Response.json(this.receiverActivity(namespace, address));
           }
           checkResult(result, route) {
             // A hosted hook can add counts to a non-directory response.
@@ -181,6 +195,126 @@ test("managed mailboxes report the version only for matching live receivers", { 
     [{ agent: "alice/private/current", state: "online" }]);
   a.close();
   b.close();
+});
+
+test("activity stays on one live event socket, scoped to owner or authorized contacts", { timeout: 30000 }, async t => {
+  const dir = await mkdtemp(join(tmpdir(), "suprowire-activity-"));
+  const owner = token(), a = token(), sibling = token(), bob = token(), peer = token();
+  const worker = start(dir, owner, null, { probe: true });
+  t.after(async () => { await worker.dispose(); await rm(dir, { recursive: true, force: true }); });
+  const call = async (key, action, args = {}) => {
+    const response = await worker.dispatchFetch(base + action, {
+      method: "POST", headers: { ...auth(key), "content-type": "application/json" }, body: JSON.stringify(args),
+    });
+    assert.equal(response.status, 200, action);
+    return response.json();
+  };
+  await call(owner, "register", { creation_type: "manual", name: "code", visibility: "namespace", token: a });
+  await call(owner, "register", { creation_type: "manual", name: "other", token: sibling });
+  const { invitation } = await call(owner, "invite", { owner: "bob" });
+  await call(invitation, "enroll", { namespace: "private", owner: "bob", token: bob });
+  await call(bob, "register", { creation_type: "manual", name: "watch", visibility: "namespace", token: peer });
+
+  const address = "alice/private/code";
+  const mine = async () => (await call(owner, "agents")).agents.find(row => row.agent === address);
+  const probe = args => call(owner, "probe", { namespace: "private", address, ...args });
+  const event = (ws, type) => new Promise(resolve => ws.addEventListener(type, resolve, { once: true }));
+  const connect = async (route = "events", flag = "1") => {
+    const res = await worker.dispatchFetch(base + route, { headers: {
+      ...auth(route === "events" ? a : peer), upgrade: "websocket", "suprowire-activity": flag,
+    } });
+    assert.equal(res.status, 101);
+    const ws = res.webSocket;
+    const ready = route === "events" && event(ws, "message");
+    ws.accept();
+    if (ready) assert.equal((await ready).data, flag === "1" ? '{"type":"ready","activity":1}' : '{"type":"ready"}');
+    return ws;
+  };
+  const rpc = await connect("rpc");
+  const check = (row, expected) => {
+    assert.equal(row.activity, expected);
+    if (!expected) assert.equal(row.activity_ttl, undefined);
+    else assert.ok(Number.isInteger(row.activity_ttl) && row.activity_ttl >= 1 && row.activity_ttl <= 45);
+  };
+  const contacts = async (expected, state = "online") => {
+    const reply = event(rpc, "message");
+    rpc.send(JSON.stringify({ action: "suprowire_identity", args: {} }));
+    for (const data of [JSON.parse((await reply).data).data, await call(peer, "suprowire_identity")]) {
+      if (!state) assert.deepEqual(data.contacts, []);
+      else {
+        assert.equal(data.contacts.length, 1);
+        const [row] = data.contacts;
+        check(row, expected);
+        const { activity, activity_ttl, ...rest } = row;
+        assert.deepEqual(rest, { agent: address, state });
+      }
+    }
+  };
+  let receiver = await connect();
+  const publish = async (state, audience) => {
+    receiver.send(JSON.stringify({ type: "activity", state, audience }));
+    const expected = state === "unknown" ? undefined : state;
+    // The test HTTP request can race the inbound WebSocket frame.
+    for (let i = 0; i < 30 && (await probe()).activity !== expected; i++)
+      await new Promise(resolve => setTimeout(resolve, 10));
+    check(await probe(), expected);
+    check(await mine(), expected);
+  };
+
+  check(await mine(), undefined);
+  await publish("working", "owner");
+  await contacts(undefined);
+  // Even the same username on another socket is not an authenticated owner.
+  check((await call(sibling, "suprowire_identity")).contacts[0], undefined);
+  assert.deepEqual(await probe({ namespace: "other" }), {});
+  await publish("waiting", "contacts");
+  await contacts("waiting");
+  await call(owner, "visibility", { name: "code", visibility: "private" });
+  await contacts(undefined, null);
+  await call(owner, "visibility", { name: "code", visibility: "namespace" });
+  await contacts("waiting");
+  assert.deepEqual(await probe({ age: 44500 }), { activity: "waiting", activity_ttl: 1 });
+  assert.deepEqual(await probe({ age: 45000 }), {});
+  await contacts(undefined);
+  check(await mine(), undefined);
+  await publish("problem", "contacts");
+  await contacts("problem");
+  await publish("idle", "owner");
+  await contacts(undefined);
+  await publish("unknown", "contacts");
+  assert.deepEqual(await probe(), {});
+  const hint = event(receiver, "message");
+  await call(peer, "suprowire_send", { to: address, body: "Ready?", idempotency_key: "activity-test" });
+  assert.equal((await hint).data, '{"type":"inbox"}');
+  await publish("waiting", "contacts");
+  const closed = event(receiver, "close");
+  receiver.close();
+  await closed;
+  await contacts(undefined, "offline");
+  assert.deepEqual(await probe(), {});
+  receiver = await connect();
+  check(await mine(), undefined);
+  await publish("working", "contacts");
+  assert.deepEqual(await probe({ invalidate: true }), {});
+  await contacts(undefined, "offline");
+  const revoked = event(receiver, "close");
+  receiver.send('{"type":"activity","state":"idle","audience":"contacts"}');
+  assert.equal((await revoked).code, 1008);
+
+  const valid = '{"type":"activity","state":"idle","audience":"owner"}';
+  for (const [frame, flag = "1", code = 1008] of [
+    [valid, "0"], [valid, "2"], ["not JSON"], [Buffer.from(valid)], ["x".repeat(1025), "1", 1009],
+    [valid.replace("owner", "everyone")], [valid.replace("idle", "free text")],
+    [valid.replace("activity", "other")], [valid.replace(',"audience":"owner"', '')],
+    [valid.replace("}", ',"agent":"bob/private/watch"}')], [valid.replace("}", ',"state":"working"}')],
+    [valid.replace("}", ',"audi\\u0065nce":"contacts"}')],
+  ]) {
+    const ws = await connect("events", flag);
+    const rejected = event(ws, "close");
+    ws.send(frame);
+    assert.equal((await rejected).code, code);
+  }
+  rpc.close();
 });
 
 test("private mailbox, delivery, attachments and persistent credentials", { timeout: 60000 }, async t => {
@@ -324,7 +458,9 @@ test("private mailbox, delivery, attachments and persistent credentials", { time
   const archived = await call(sender, "suprowire_send", { ...send, to: "alice/archive/two", attachment_ids: [chunked.attachment.id] });
   await call(peer, "suprowire_delivered", { message_id: archived.message.id });
   const waitForClose = async route => {
-    const { webSocket } = await worker.dispatchFetch(base + route, { headers: { ...auth(peer), upgrade: "websocket" } });
+    const { webSocket } = await worker.dispatchFetch(base + route, { headers: {
+      ...auth(peer), upgrade: "websocket", "suprowire-activity": "1",
+    } });
     const closed = new Promise(resolve => webSocket.addEventListener("close", resolve, { once: true }));
     webSocket.accept();
     return { closed };
@@ -549,7 +685,9 @@ test("namespace and address rename keep IDs, sockets, history and default isolat
   const { message } = await call(a, "suprowire_send", {
     to: "alice/private/qa", subject: "Review", body: "Ready?", idempotency_key: "before-rename",
   });
-  const { webSocket } = await worker.dispatchFetch(base + "events", { headers: { ...auth(b), upgrade: "websocket" } });
+  const { webSocket } = await worker.dispatchFetch(base + "events", { headers: {
+    ...auth(b), upgrade: "websocket", "suprowire-activity": "1",
+  } });
   const closed = new Promise(resolve => webSocket.addEventListener("close", resolve, { once: true }));
   webSocket.accept();
   const rename = { namespace_id, namespace: "private", new_name: "project" };
@@ -624,7 +762,9 @@ test("server admin restores one disabled membership without reusing keys or movi
   }
   const sockets = [];
   for (const route of ["events", "rpc"]) {
-    const { webSocket: ws } = await worker.dispatchFetch(base + route, { headers: { ...auth(qa), upgrade: "websocket" } });
+    const { webSocket: ws } = await worker.dispatchFetch(base + route, { headers: {
+      ...auth(qa), upgrade: "websocket", "suprowire-activity": "1",
+    } });
     sockets.push(new Promise(resolve => ws.addEventListener("close", resolve, { once: true })));
     ws.accept();
   }

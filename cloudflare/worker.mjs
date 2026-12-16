@@ -8,6 +8,21 @@ const metadata = "suprowire-attachment";
 const receiverVersion = version();
 const receiverTag = "receiver:" + receiverVersion;
 const MiB = 1024 * 1024;
+const activities = new Set(["working", "idle", "waiting", "problem"]);
+
+// Original event sockets carry a bare credential hash. Only negotiated event
+// sockets keep a single replaceable observation in the hibernation attachment.
+function socketKey(attachment) {
+  return attachment?.rpc ?? attachment?.events ?? attachment;
+}
+
+function activityFor(attachment, owner) {
+  if (!activities.has(attachment?.state) ||
+      !(attachment.audience === "contacts" || (owner && attachment.audience === "owner"))) return {};
+  const age = Date.now() - attachment.at;
+  if (!(age >= 0 && age < 45000)) return {};
+  return { activity: attachment.state, activity_ttl: Math.max(1, Math.floor((45000 - age) / 1000)) };
+}
 
 function unavailable() {
   return failure(503, "storage_unavailable", "Service temporarily unavailable.");
@@ -138,7 +153,8 @@ export class Mailbox extends DurableObject {
             const connected = this.#liveReceiver(result.data.namespace, agent.agent);
             if (!connected) continue;
             agent.state = "online";
-            if (this.managed && this.ctx.getTags(connected).includes(receiverTag))
+            Object.assign(agent, activityFor(connected.attachment, true));
+            if (this.managed && this.ctx.getTags(connected.ws).includes(receiverTag))
               agent.receiver_version = receiverVersion;
           }
         }
@@ -168,16 +184,26 @@ export class Mailbox extends DurableObject {
   // A stale event socket can still have the right tag after a key rotation.
   #liveReceiver(namespace, address) {
     const tag = namespace + "/" + address;
-    return this.ctx.getWebSockets(tag).find(ws => {
-      if (ws.readyState !== WebSocket.OPEN) return false;
-      try { return subscriber(this.query, ws.deserializeAttachment()) === tag; }
-      catch { return false; }
-    });
+    for (const ws of this.ctx.getWebSockets(tag)) {
+      if (ws.readyState !== WebSocket.OPEN) continue;
+      try {
+        const attachment = ws.deserializeAttachment();
+        if (subscriber(this.query, socketKey(attachment)) === tag) return { ws, attachment };
+      } catch { /* Stale attachment or revoked credentials. */ }
+    }
+  }
+
+  // The hosted owner-only directory checks membership and grants first.
+  // A contact's display name is never proof of ownership.
+  receiverActivity(namespace, address) {
+    return activityFor(this.#liveReceiver(namespace, address)?.attachment, true);
   }
 
   #addContactStates({ namespace, contacts }) {
     for (const contact of contacts) {
-      contact.state = this.#liveReceiver(namespace, contact.agent) ? "online" : "offline";
+      const connected = this.#liveReceiver(namespace, contact.agent);
+      contact.state = connected ? "online" : "offline";
+      if (connected) Object.assign(contact, activityFor(connected.attachment, false));
     }
   }
 
@@ -186,8 +212,7 @@ export class Mailbox extends DurableObject {
     // Revalidate after the transaction, including sockets predating a rename.
     for (const ws of this.ctx.getWebSockets()) {
       try {
-        const attachment = ws.deserializeAttachment();
-        subscriber(this.query, attachment?.rpc ?? attachment);
+        subscriber(this.query, socketKey(ws.deserializeAttachment()));
       } catch {
         try { ws.close(1008, "Credentials changed"); } catch { /* already closed */ }
       }
@@ -216,8 +241,9 @@ export class Mailbox extends DurableObject {
     const tags = [tag];
     if (this.managed && req.headers.get("suprowire-version") === receiverVersion) tags.push(receiverTag);
     this.ctx.acceptWebSocket(server, tags);
-    server.serializeAttachment(key);
-    server.send('{"type":"ready"}');
+    const activity = req.headers.get("suprowire-activity") === "1";
+    server.serializeAttachment(activity ? { events: key } : key);
+    server.send(activity ? '{"type":"ready","activity":1}' : '{"type":"ready"}');
     return new Response(null, { status: 101, webSocket: client, headers });
   }
 
@@ -226,8 +252,8 @@ export class Mailbox extends DurableObject {
       // A receiver resubscribes with its unchanged key and a new routing tag.
       for (const ws of this.ctx.getWebSockets()) {
         try {
-          const key = ws.deserializeAttachment();
-          if (typeof key === "string" && !this.ctx.getTags(ws).includes(subscriber(this.query, key))) {
+          const attachment = ws.deserializeAttachment();
+          if (!attachment?.rpc && !this.ctx.getTags(ws).includes(subscriber(this.query, socketKey(attachment)))) {
             ws.close(1008, "Address changed");
           }
         } catch { /* a retired socket can no longer read the mailbox */ }
@@ -236,8 +262,7 @@ export class Mailbox extends DurableObject {
     if (deletedNamespace) {
       for (const ws of this.ctx.getWebSockets()) {
         try {
-          const attachment = ws.deserializeAttachment();
-          const hash = attachment?.rpc ?? attachment;
+          const hash = socketKey(ws.deserializeAttachment());
           if (this.ctx.storage.sql.exec("SELECT 1 FROM retired_namespace_agents WHERE token_hash=? AND namespace_id=?",
                                         hash, deletedNamespace).toArray().length) {
             ws.close(1008, "Namespace deleted");
@@ -248,7 +273,7 @@ export class Mailbox extends DurableObject {
     if (!notify && !disconnect) return;
     for (const ws of this.ctx.getWebSockets(notify ?? disconnect)) {
       try {
-        const hash = ws.deserializeAttachment();
+        const hash = socketKey(ws.deserializeAttachment());
         if (disconnect && hash !== keep) ws.close(1008, "Credentials changed");
         if (notify && subscriber(this.query, hash) === notify) ws.send('{"type":"inbox"}');
       } catch {
@@ -257,8 +282,31 @@ export class Mailbox extends DurableObject {
       }
     }
   }
+
+  #activityMessage(ws, key, message) {
+    if (typeof message !== "string") return ws.close(1008, "Unsupported message");
+    if (message.length > 1024) return ws.close(1009, "Request too large");
+    try {
+      const frame = JSON.parse(message);
+      // Exactly three enum fields. None contains a colon, so counting separators
+      // also rejects duplicate keys that JSON.parse would otherwise overwrite.
+      if (frame?.type !== "activity" || message.split(":").length !== 4 ||
+          !(activities.has(frame.state) || frame.state === "unknown") ||
+          !(frame.audience === "contacts" || frame.audience === "owner")) {
+        return ws.close(1008, "Unsupported message");
+      }
+      if (!this.ctx.getTags(ws).includes(subscriber(this.query, key))) {
+        return ws.close(1008, "Address changed");
+      }
+      ws.serializeAttachment(frame.state === "unknown" ? { events: key } :
+        { events: key, state: frame.state, audience: frame.audience, at: Date.now() });
+    } catch { ws.close(1008, "Unsupported message"); }
+  }
+
   webSocketMessage(ws, message) {
-    const key = ws.deserializeAttachment()?.rpc;
+    const attachment = ws.deserializeAttachment();
+    if (attachment?.events) return this.#activityMessage(ws, attachment.events, message);
+    const key = attachment?.rpc;
     if (!key || typeof message !== "string") return ws.close(1008, "Unsupported message");
     if (message.length > 256 * 1024) return ws.close(1009, "Request too large");
     const bytes = new TextEncoder().encode(message);

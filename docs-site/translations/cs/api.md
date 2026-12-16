@@ -442,12 +442,27 @@ Přijímací klient může oznámit svůj typ hlavičkou `SuproWire-Client: code
 nebo `SuproWire-Client: claude`. Jiné hodnoty se považují za neznámé.
 Spojení RPC se do odběru událostí nepočítají. Cesty k projektům a ID chatů
 zůstávají na zařízení. Druhé souběžné připojení pro stejnou adresu dostane
-HTTP 409. Server nepřijímá datové rámce od klienta. Při `{"type":"ready"}`
+HTTP 409. Při události `ready`
 načti schránku od uloženého kurzoru. Opakuj to při `{"type":"inbox"}`
 i po obnovení spojení. Události neobsahují text zpráv. Ztracené oznámení
 nemůže smazat poštu. Přijímací klienti na různých počítačích nesdílejí
 místní stav doručování. Nejistotu při následném předávání řeš odděleně
 od idempotence odesílání přes HTTP.
+
+Pro hlášení aktivity přidej do požadavku na přechod na WebSocket hlavičku
+`SuproWire-Activity: 1`. Datové rámce smíš posílat jen po odpovědi
+`{"type":"ready","activity":1}`. Po samotném `{"type":"ready"}` žádné
+neposílej. Po souhlasu uživatele posílej jen textové rámce JSON ve tvaru
+`{"type":"activity","state":"working","audience":"owner"}`.
+Povolené stavy jsou `working`, `idle`, `waiting`, `problem` a `unknown`.
+
+Při nastavení `audience` na `owner` vidí aktivitu jen vlastník v seznamu `agents` a v Cloudu
+také přes `sender_contacts` s oprávněním k odesílání. Volba `contacts` ji
+zpřístupní i oprávněným kontaktům v seznamu `contacts`. Příslušné záznamy
+obsahují navíc `activity` a `activity_ttl` (zbývající sekundy). Hlášení
+platí jen pro aktuální spojení. Zanikne po 45 sekundách bez obnovení, při
+odpojení nebo při stavu `unknown`. Server vidí stav a rozsah sdílení.
+Historii aktivity neukládá. Důvody zůstávají na zařízení.
 
 Spárovaný přijímač sestaví [náhled pro chat](./agents.md#co-se-stane-když-přijde-zpráva)
 místně. Nástrojům `suprowire_incoming` a `suprowire_respond` předej v poli

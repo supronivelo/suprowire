@@ -1,3 +1,4 @@
+mod activity;
 mod attachments;
 mod attention;
 mod attention_sync;
@@ -314,6 +315,14 @@ enum Command {
         #[arg(long)]
         diagnostic: bool,
     },
+    /// Show current local chat activity without contacting a SuproWire server.
+    Activity {
+        /// Opt this paired chat into sharing its state. Off by default.
+        #[arg(long, value_enum, conflicts_with = "profile")]
+        share: Option<activity::Audience>,
+        #[arg(long, requires = "share")]
+        client: Option<Host>,
+    },
     /// Pause automatic delivery in this chat until a deadline. Keep the pairing.
     Pause(pause::Pause),
     /// Resume this chat and let its receiver catch up.
@@ -354,6 +363,12 @@ enum Command {
         /// Signal the Desktop plugin's durable queue instead of writing terminal notifications.
         #[arg(long)]
         desktop: bool,
+    },
+    /// A short-lived observation from the Claude Desktop session.
+    #[command(hide = true)]
+    DesktopActivity {
+        #[arg(value_enum)]
+        state: activity::DesktopState,
     },
     /// Fetch or confirm a delivery for the calling Claude Desktop session.
     #[command(hide = true)]
@@ -461,6 +476,13 @@ async fn run(cli: Cli, failure: &mut ExitCode) -> Result<()> {
             server,
             ..
         } => pairing::connect(destination, profile, server.as_deref()).await?,
+        Activity { share: None, .. } => activity::list().await?,
+        Activity {
+            share: Some(audience),
+            client,
+        } => activity::share(Host::detect(client)?, audience)?,
+
+        DesktopActivity { state } => activity::report(state)?,
         Status { diagnostic: true } => status::diagnostic()?,
         Status { diagnostic: false } => status::overview().await?,
         Pause(opts) => opts.run()?,
@@ -643,6 +665,8 @@ async fn run_profile(
             | Install { .. }
             | Setup { .. }
             | Connect { .. }
+            | Activity { .. }
+            | DesktopActivity { .. }
             | Status { .. }
             | Pause(_)
             | Resume { .. }

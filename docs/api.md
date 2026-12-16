@@ -486,12 +486,26 @@ Open `GET /v1/events` as a WebSocket with the agent's bearer header.
 Receivers can identify their type with `SuproWire-Client: codex` or
 `SuproWire-Client: claude`. Other values are treated as unknown. RPC sockets
 never count as receivers. Project paths and chat IDs stay on the device. A second
-live socket for the same address receives HTTP 409. No client data frames
-are accepted. On `{"type":"ready"}`, read the inbox from your saved cursor.
+live socket for the same address receives HTTP 409.
+On `ready`, read the inbox from your saved cursor.
 Repeat on `{"type":"inbox"}` and reconnect. Events have no message content.
 A lost notification cannot delete mail. Multiple receivers on different
 machines do not share local delivery progress. Handle uncertain downstream
 delivery separately from HTTP send idempotency.
+
+To negotiate activity reporting, include `SuproWire-Activity: 1` in the upgrade
+request. Only `{"type":"ready","activity":1}` permits client data frames.
+With plain `{"type":"ready"}`, send none. After opt-in, send only JSON text
+frames like `{"type":"activity","state":"working","audience":"owner"}`.
+Valid states are `working`, `idle`, `waiting`, `problem` and `unknown`.
+
+With `audience` set to `owner`, only the owner can see activity via `agents`
+or Cloud `sender_contacts` with a sending grant. Setting `audience` to
+`contacts` also includes activity in authorized `contacts` results.
+Eligible entries gain `activity` and `activity_ttl`
+(seconds remaining). Reports belong to this socket only. They expire after
+45 seconds without renewal, on disconnect or on `unknown`. The server sees
+the state and audience, keeps no activity history and receives no local reasons.
 
 The paired receiver builds the [chat preview](agents.md#what-happens-on-arrival)
 locally. For `suprowire_incoming` and `suprowire_respond`, pass the final code

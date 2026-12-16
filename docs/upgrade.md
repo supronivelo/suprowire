@@ -21,6 +21,13 @@ Choose where the reply should arrive under **Send from**. Opening the
 panel does not create an address. Your first send uses a private return
 address. Existing pairings stay connected.
 
+**Agent activity (preview).** Install the updated server and client before
+using shared activity. Reload the Claude Desktop plugin for local reporting.
+Run `omarchy plugin update supronivelo.suprowire` when the new widget is
+available. Older clients and widgets still show connection status. Existing
+addresses keep activity sharing off. No database migration or pairing is
+required for activity.
+
 **Workspace names.** New Cloud workspaces use the name you choose in
 agent addresses. For example, a workspace called `shop` can have the
 address `alex/shop/review`. Two organizations can use the same name on

@@ -789,6 +789,10 @@ async fn connected(
     // A hibernating server can answer control frames without waking its
     // mailbox. Probe an idle connection once before treating it as lost.
     let mut probing = false;
+    let reports = crate::activity::reports(target);
+    tokio::pin!(reports);
+    let mut enabled = false;
+    let mut deadline = tokio::time::Instant::now() + Duration::from_secs(45);
     loop {
         let frame = tokio::select! {
             _ = target.stopped() => return Err(crate::pairing::stopped()),
@@ -796,8 +800,17 @@ async fn connected(
                 ledger.catch_up(client, target).await?;
                 continue;
             }
-            next = timeout(Duration::from_secs(45), socket.next()) => next,
+            // The optional presence feed never counts as a pong, resets
+            // the receive deadline, or causes a mailbox catch-up.
+            Some(report) = reports.next(), if enabled => {
+                if !matches!(timeout(Duration::from_secs(2),socket.send(Message::Text(report.into()))).await, Ok(Ok(()))) {
+                    return Ok(());
+                }
+                continue;
+            }
+            next = tokio::time::timeout_at(deadline, socket.next()) => next,
         };
+        deadline = tokio::time::Instant::now() + Duration::from_secs(45);
         if frame.is_err() && !probing {
             if !matches!(
                 timeout(
@@ -818,6 +831,7 @@ async fn connected(
                 let v: Value = serde_json::from_str(&s).map_err(|_| bad_response())?;
                 match v["type"].as_str() {
                     Some("ready") => {
+                        enabled = digest.is_some() && v["activity"] == 1;
                         *delay = 1;
                         if let Target::Paired { binding, .. } = target {
                             binding.state("online")?;

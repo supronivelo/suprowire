@@ -20,6 +20,172 @@ use {
 
 const PROBE_TIMEOUT: Duration = Duration::from_millis(1800);
 
+type Activity = (&'static str, &'static str);
+type ActivityMap = std::collections::HashMap<String, Activity>;
+
+/// One read-only daemon discovery and one connection for the entire local
+/// snapshot. No daemon start, thread resume, queue or transcript inspection.
+/// Preserve usable replies if another session stalls past the shared deadline.
+pub(crate) async fn probe_activity(sessions: &[String]) -> ActivityMap {
+    let mut result = ActivityMap::new();
+    #[cfg(unix)]
+    let mut unique = Vec::new();
+    // Bound input even if a future caller supplies duplicate or invalid IDs.
+    for session in sessions.iter().take(512) {
+        if session.len() != 36 || !suprowire::canonical_id(session) || result.contains_key(session)
+        {
+            continue;
+        }
+        result.insert(session.clone(), ("unknown", "host_unavailable"));
+        #[cfg(unix)]
+        unique.push(session.as_str());
+    }
+    #[cfg(unix)]
+    if !unique.is_empty() {
+        let _ = timeout(Duration::from_secs(1), async {
+            // A desktop refresh must not launch a CLI or start a daemon.
+            let path = control_socket()?;
+            read_activity(path.to_str()?, &unique, &mut result).await
+        })
+        .await;
+    }
+    result
+}
+
+#[cfg(unix)]
+fn control_socket() -> Option<std::path::PathBuf> {
+    use std::os::unix::fs::FileTypeExt;
+    let path = codex_home()?.join("app-server-control/app-server-control.sock");
+    let info = path.metadata().ok()?;
+    (info.file_type().is_socket() && suprowire::files::private(&info)).then_some(path)
+}
+
+#[cfg(unix)]
+pub(super) fn codex_home() -> Option<std::path::PathBuf> {
+    std::env::var_os("CODEX_HOME")
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::home_dir().map(|p| p.join(".codex")))
+        .filter(|p| p.is_absolute())
+}
+
+// thread/read includes a preview even with includeTurns=false. Deserialize
+// only the metadata required for the local indicator. Never retain the
+// preview, paths, or any message text in the result.
+#[cfg(unix)]
+#[derive(serde::Deserialize)]
+struct ActivityReply {
+    id: u64,
+    result: Option<ActivityResult>,
+    error: Option<ActivityError>,
+}
+#[cfg(unix)]
+#[derive(serde::Deserialize)]
+struct ActivityError {
+    code: i64,
+    message: String,
+}
+#[cfg(unix)]
+#[derive(serde::Deserialize)]
+struct ActivityResult {
+    thread: ActivityThread,
+}
+#[cfg(unix)]
+#[derive(serde::Deserialize)]
+struct ActivityThread {
+    id: String,
+    archived: Option<bool>,
+    status: Option<Value>,
+}
+
+#[cfg(unix)]
+impl ActivityReply {
+    fn state(self, session: &str) -> Activity {
+        const UNKNOWN: Activity = ("unknown", "unknown");
+        if let Some(error) = self.error {
+            // The desktop host can own a thread that the daemon has not
+            // loaded. Lack of telemetry alone is never evidence of a fault.
+            return if self.result.is_none()
+                && error.code == -32600
+                && error.message.strip_prefix("thread not loaded: ") == Some(session)
+            {
+                ("unknown", "not_loaded")
+            } else {
+                UNKNOWN
+            };
+        }
+        let Some(result) = self.result else {
+            return UNKNOWN;
+        };
+        let thread = result.thread;
+        if thread.id != session {
+            return UNKNOWN;
+        }
+        if thread.archived == Some(true) {
+            return ("problem", "thread_unavailable");
+        }
+        let Some(status) = thread.status else {
+            return UNKNOWN;
+        };
+        match status["type"].as_str() {
+            Some("active") => match status["activeFlags"].as_array() {
+                Some(flags) if flags.iter().any(|f| f == "waitingOnApproval") => {
+                    ("waiting", "approval")
+                }
+                Some(flags) if flags.iter().any(|f| f == "waitingOnUserInput") => {
+                    ("waiting", "input")
+                }
+                Some(flags) if flags.is_empty() => ("working", "unknown"),
+                _ => UNKNOWN,
+            },
+            Some("idle") => ("idle", "unknown"),
+            Some("notLoaded") => ("unknown", "not_loaded"),
+            Some("systemError") => ("problem", "model_error"),
+            _ => UNKNOWN,
+        }
+    }
+}
+
+#[cfg(unix)]
+async fn read_activity(path: &str, sessions: &[&str], out: &mut ActivityMap) -> Option<()> {
+    let mut rpc = Rpc::open(path, false).await?;
+    if rpc.socket.get_ref().peer_cred().ok()?.uid() != rustix::process::getuid().as_raw() {
+        return None;
+    }
+    // A small pipeline supports out-of-order replies without opening a
+    // connection per session. A stalled request need not block the rest.
+    let mut pending = std::collections::HashMap::new();
+    let mut remaining = sessions.iter().copied();
+    for _ in 0..(sessions.len() * 2 + 32) {
+        while pending.len() < 8 {
+            let Some(session) = remaining.next() else {
+                break;
+            };
+            rpc.id += 1;
+            let request = json!({"id":rpc.id,"method":"thread/read","params":{"threadId":session,"includeTurns":false}});
+            rpc.socket
+                .send(Message::text(request.to_string()))
+                .await
+                .ok()?;
+            pending.insert(rpc.id, session);
+        }
+        if pending.is_empty() {
+            break;
+        }
+        let Message::Text(frame) = rpc.socket.next().await?.ok()? else {
+            continue;
+        };
+        let Ok(reply) = serde_json::from_str::<ActivityReply>(&frame) else {
+            continue;
+        };
+        let Some(session) = pending.remove(&reply.id) else {
+            continue;
+        };
+        out.insert(session.to_owned(), reply.state(session));
+    }
+    let _ = rpc.socket.close(None).await;
+    Some(())
+}
+
 pub async fn check(program: &Path, session: &str) -> &'static str {
     timeout(PROBE_TIMEOUT, probe(program, session))
         .await
@@ -282,6 +448,150 @@ mod tests {
         })
         .await
         .unwrap()
+    }
+
+    #[test]
+    fn activity_uses_only_matching_explicit_thread_metadata() {
+        let classify = |data: Value| {
+            let read: super::ActivityReply = serde_json::from_value(data).unwrap();
+            read.state(THREAD)
+        };
+        let unknown = ("unknown", "unknown");
+        for (status, expected) in [
+            (
+                json!({"type":"active","activeFlags":[]}),
+                ("working", "unknown"),
+            ),
+            (
+                json!({"type":"active","activeFlags":["waitingOnApproval"]}),
+                ("waiting", "approval"),
+            ),
+            (
+                json!({"type":"active","activeFlags":["waitingOnUserInput"]}),
+                ("waiting", "input"),
+            ),
+            (
+                json!({"type":"active","activeFlags":["waitingOnUserInput","waitingOnApproval"]}),
+                ("waiting", "approval"),
+            ),
+            (json!({"type":"idle"}), ("idle", "unknown")),
+            (json!({"type":"systemError"}), ("problem", "model_error")),
+            (json!({"type":"notLoaded"}), ("unknown", "not_loaded")),
+            (json!({"type":"active","activeFlags":["future"]}), unknown),
+            (json!({"type":"active"}), unknown),
+            (json!({"type":"future"}), unknown),
+        ] {
+            assert_eq!(
+                classify(json!({"id":2,"result":{"thread":{
+                    "id":THREAD,"status":status,"archived":false,"preview":"secret","turns":[{"text":"private"}]
+                }}})),
+                expected
+            );
+        }
+        let archived = |id| json!({"id":2,"result":{"thread":{"id":id,"archived":true,"status":{"type":"active","activeFlags":[]}}}});
+        assert_eq!(
+            classify(archived(THREAD)),
+            ("problem", "thread_unavailable")
+        );
+        assert_eq!(classify(archived(USER)), unknown);
+        let error = |message| json!({"id":2,"error":{"code":-32600,"message":message}});
+        assert_eq!(
+            classify(error(format!("thread not loaded: {THREAD}"))),
+            ("unknown", "not_loaded")
+        );
+        assert_eq!(
+            classify(error(format!("thread not loaded: {USER}"))),
+            unknown
+        );
+        assert_eq!(classify(error("no telemetry".to_owned())), unknown);
+    }
+
+    #[tokio::test]
+    async fn activity_batches_reads_and_keeps_good_results_when_one_thread_stalls() {
+        use tokio::time::{Duration, timeout};
+        assert!(
+            super::probe_activity(&["invalid".to_owned()])
+                .await
+                .is_empty()
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("control");
+        let listener = tokio::net::UnixListener::bind(&path).unwrap();
+        let sessions: Vec<String> = (0..23).map(|_| uuid::Uuid::new_v4().to_string()).collect();
+        let ids: Vec<&str> = sessions.iter().map(String::as_str).collect();
+        let mut result: super::ActivityMap = sessions
+            .iter()
+            .map(|s| (s.clone(), ("unknown", "host_unavailable")))
+            .collect();
+        let client = async {
+            let read = super::read_activity(path.to_str().unwrap(), &ids, &mut result);
+            // Bound the entire exchange, not each read. One response never arrives.
+            assert!(timeout(Duration::from_millis(600), read).await.is_err());
+        };
+        let server = async {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut socket = accept_async(stream).await.unwrap();
+            let mut held = None;
+            for (index, method) in ["initialize", "initialized"]
+                .into_iter()
+                .chain(std::iter::repeat_n("thread/read", ids.len()))
+                .enumerate()
+            {
+                let frame = socket.next().await.unwrap().unwrap();
+                let req: Value = serde_json::from_str(frame.to_text().unwrap()).unwrap();
+                assert_eq!(req["method"], method);
+                let reply = match method {
+                    "initialize" => json!({"id":req["id"],"result":{}}),
+                    "initialized" => continue,
+                    _ => {
+                        let session = ids[index - 2];
+                        assert_eq!(
+                            req["params"],
+                            json!({"threadId":session,"includeTurns":false})
+                        );
+                        if index == 2 {
+                            continue;
+                        }
+                        let reply = json!({"id":req["id"],"result":{"thread":{"id":session,
+                            "status":{"type":"idle"},"preview":"not requested by the client"}}});
+                        if index == 3 {
+                            held = Some(reply);
+                            continue;
+                        }
+                        reply
+                    }
+                };
+                socket.send(Message::text(reply.to_string())).await.unwrap();
+                if let Some(mut out_of_order) = held.take() {
+                    // A concurrent notification and replay cannot change the matching reply.
+                    socket
+                        .send(Message::text(
+                            r#"{"method":"thread/status/changed","params":{}}"#,
+                        ))
+                        .await
+                        .unwrap();
+                    socket
+                        .send(Message::text(out_of_order.to_string()))
+                        .await
+                        .unwrap();
+                    out_of_order["result"]["thread"]["status"]["type"] = json!("systemError");
+                    socket
+                        .send(Message::text(out_of_order.to_string()))
+                        .await
+                        .unwrap();
+                }
+            }
+            let _ = socket.next().await;
+        };
+        timeout(Duration::from_secs(3), async {
+            tokio::join!(client, server)
+        })
+        .await
+        .unwrap();
+        assert_eq!(result[ids[0]], ("unknown", "host_unavailable"));
+        for session in &ids[1..] {
+            assert_eq!(result[*session], ("idle", "unknown"));
+        }
     }
 
     #[tokio::test]
