@@ -95,10 +95,14 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           set -euo pipefail
-          docker build --provenance=false -t "suprowire:$ARCH" \
-            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-            --label "org.opencontainers.image.version=$VERSION" \
-            --label "org.opencontainers.image.revision=$GITHUB_SHA" .
+          build_args=(--provenance=false -t "suprowire:$ARCH")
+          build_args+=(
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+            --label "org.opencontainers.image.version=$VERSION"
+            --label "org.opencontainers.image.revision=$GITHUB_SHA"
+          )
+          docker build "${build_args[@]}" --build-arg BASE_REGISTRY=mirror.gcr.io . ||
+            docker build "${build_args[@]}" .
           test "$(docker image inspect "suprowire:$ARCH" --format '{{.Architecture}}')" = "$ARCH"
           container=$(docker create "suprowire:$ARCH")
           trap 'docker rm "$container"' EXIT

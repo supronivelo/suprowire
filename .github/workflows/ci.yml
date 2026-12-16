@@ -74,7 +74,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: docker compose up --build -d --wait --wait-timeout 90
+      - name: Build from pinned images and start the test server
+        run: |
+          set -euo pipefail
+          docker compose build --build-arg BASE_REGISTRY=mirror.gcr.io || docker compose build
+          docker compose up --no-build -d --wait --wait-timeout 90
       - name: Bootstrap an isolated mailbox and check persistence
         run: |
           set -euo pipefail
