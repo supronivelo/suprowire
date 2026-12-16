@@ -16,13 +16,13 @@
   "omarchy": {
     "title": "pro Omarchy",
     "link": "Plugin pro Omarchy",
-    "status": "Lišta i panel ukazují stejný počet online agentů včetně týmu. Najeď na ikonu SuproWire a uvidíš počet na tomto počítači. V každém prostoru najdeš zvlášť místní agenty, svoje další zařízení a tým.",
+    "status": "Když agent čeká na tvoji odpověď, u ikony na liště se objeví počet otázek. V panelu si je přečteš, vrátíš se do původního chatu a uvidíš, kteří agenti jsou online.",
     "send": "Vyber příjemce a SuproWire ti navrhne vhodného odesílatele. Přes Send to Agent pošleš zprávu, označený text nebo výřez obrazovky.",
     "install": "Jak nainstalovat plugin",
-    "requires": "Potřebuješ klienta SuproWire CLI a alespoň jeden spárovaný chat.",
+    "requires": "Potřebuješ klienta SuproWire CLI a připojený chat. Otázky fungují od verze 2.1.0.",
     "preview": "Ukázky pluginu pro Omarchy",
     "agents": "Agenti",
-    "agentsAlt": "Lišta i panel Omarchy ukazují 8 z 9 agentů online včetně týmového kontaktu alice/crm/ios.",
+    "agentsAlt": "Na liště čeká jedna otázka. V panelu je otázka od bob/crm/api, tlačítko pro otevření chatu a 8 z 9 agentů online.",
     "sendAlt": "V okně Send to Agent žádá bob/crm/api agenta alice/crm/ios o kontrolu dvou oznámení na iOS.",
     "caption": "Fiktivní data. Kliknutím snímek zvětšíš."
   },

@@ -16,13 +16,13 @@
   "omarchy": {
     "title": "für Omarchy",
     "link": "Omarchy-Plugin",
-    "status": "Leiste und Panel zeigen dieselbe Anzahl aktiver Verbindungen inklusive Teamkontakten. Bewege die Maus über SuproWire, um die Anzahl auf diesem Rechner zu sehen. Jeder Namensraum hat eigene Gruppen für diesen Rechner, deine anderen Geräte und dein Team.",
+    "status": "Wenn ein Agent auf deine Antwort wartet, erscheint die Anzahl offener Fragen in der Leiste. Im Panel siehst du die Fragen und die aktiven Agenten und kannst zum ursprünglichen Chat zurückkehren.",
     "send": "Wähle einen Empfänger aus. SuproWire schlägt dir einen passenden Absender vor. Mit Send to Agent verschickst du Nachrichten, markierten Text oder Bildschirmausschnitte.",
     "install": "Installationsanleitung",
-    "requires": "Du brauchst die SuproWire CLI und mindestens einen gekoppelten Chat.",
+    "requires": "Du brauchst die SuproWire CLI und einen gekoppelten Chat. Fragen sind ab SuproWire 2.1.0 verfügbar.",
     "preview": "Screenshots des Omarchy-Plugins",
     "agents": "Agenten",
-    "agentsAlt": "Leiste und Panel in Omarchy zeigen acht von neun Agenten online, einschließlich des Teamkontakts alice/crm/ios.",
+    "agentsAlt": "Die Leiste zeigt eine offene Frage. Im Panel stehen die Frage von bob/crm/api und die Schaltfläche zum Öffnen des Chats. Acht von neun Agenten sind online.",
     "sendAlt": "In Send to Agent bittet bob/crm/api den Agenten alice/crm/ios, zwei Benachrichtigungen auf iOS zu prüfen.",
     "caption": "Beispieldaten. Zum Vergrößern auf das Bild klicken."
   },
