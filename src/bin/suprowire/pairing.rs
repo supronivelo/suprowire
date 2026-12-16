@@ -2136,6 +2136,9 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
         time::{interval, sleep},
     };
     let session = if host == Host::Claude {
+        if env::var_os(claude_cli::NOTICE).is_some() {
+            return Ok(());
+        }
         Some(host.session(None)?)
     } else {
         None
@@ -2271,6 +2274,10 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
                     tokio::spawn(async move {
                         if let Err(e) = receiver::deliver_work(&queue, &mid, &session).await {
                             eprintln!("SuproWire {} work notice {mid}: {e}", queue.agent);
+                            if e.code == "archive_pending" {
+                                // Back off without holding the session or mailbox lock.
+                                sleep(Duration::from_secs(10)).await;
+                            }
                         }
                     }),
                 );

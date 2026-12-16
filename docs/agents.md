@@ -444,7 +444,8 @@ and existing ones identified by a terminal monitor. For an older pairing with
 no recorded monitor or a custom `CLAUDE_CONFIG_DIR`, reopen the original
 terminal session once with the intended profile.
 
-The background turn receives only the notice UUID in its prompt. It can read
+The prompt includes fixed instructions and the notice UUID. A resumed session
+can display old tool names. SuproWire checks each call and only lets it read
 and respond to that message. It cannot inspect files or run commands. Reopen
 the terminal for work that needs those tools. A text response can mark the
 message read without performing that work. The service needs a working Claude

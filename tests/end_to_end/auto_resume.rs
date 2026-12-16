@@ -29,15 +29,27 @@ async fn wait_for_file(path: &Path) {
 
 #[tokio::test]
 async fn archived_codex_is_restored_once_and_only_for_matching_rejection() {
-    archived_codex(false).await
+    archived_codex(Restore::Normal).await
 }
 
 #[tokio::test]
 async fn pause_during_unarchive_defers_the_rejected_notice_until_resume() {
-    archived_codex(true).await
+    archived_codex(Restore::Pause).await
 }
 
-async fn archived_codex(pause: bool) {
+#[tokio::test]
+async fn an_unconfirmed_unarchive_retries_later_without_manual_resolution() {
+    archived_codex(Restore::FailOnce).await
+}
+
+#[derive(Clone, Copy)]
+enum Restore {
+    Normal,
+    Pause,
+    FailOnce,
+}
+
+async fn archived_codex(mode: Restore) {
     let lab = Lab::new().await;
     let root = lab.root.path();
     let id = Uuid::new_v4().to_string();
@@ -72,18 +84,24 @@ fi
                     "thread/unarchive" => {
                         assert_eq!(req["params"], json!({"threadId":id}));
                         assert!(root.join("attempts").exists());
-                        if pause {
-                            let paused = value(&mut session_cmd(
-                                root,
-                                "codex",
-                                &id,
-                                &["pause", "--for", "1h"],
-                            ))
-                            .await;
-                            assert_eq!(paused["paused"], true);
+                        if matches!(mode, Restore::FailOnce) && !root.join("failed").exists() {
+                            fs::write(root.join("failed"), "").unwrap();
+                            // Still archived. This is not a successful restoration.
+                            json!({"thread":{"id":id,"archived":true}})
+                        } else {
+                            if matches!(mode, Restore::Pause) {
+                                let paused = value(&mut session_cmd(
+                                    root,
+                                    "codex",
+                                    &id,
+                                    &["pause", "--for", "1h"],
+                                ))
+                                .await;
+                                assert_eq!(paused["paused"], true);
+                            }
+                            fs::File::create_new(root.join("restored")).unwrap();
+                            json!({"thread":{"id":id,"archived":false}})
                         }
-                        fs::File::create_new(root.join("restored")).unwrap();
-                        json!({"thread":{"id":id,"archived":false}})
                     }
                     method => panic!("unexpected {method}"),
                 };
@@ -110,7 +128,20 @@ fi
         let msg = lab.send("hello").await;
         let mid = msg["id"].as_str().unwrap();
         let line = format!("{id} SuproWire ✉ {mid}\n");
-        if pause {
+        if matches!(mode, Restore::FailOnce) {
+            wait_for_file(&root.join("failed")).await;
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            assert_eq!(fs::read_to_string(root.join("attempts")).unwrap(), line);
+            // The receiver backs off for ten seconds after a failed RPC.
+            timeout(Duration::from_secs(30), async {
+                while !root.join("restored").exists() {
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }
+            })
+            .await
+            .unwrap();
+        }
+        if matches!(mode, Restore::Pause) {
             wait_for_file(&root.join("restored")).await;
             let lock = root.join(format!("state/codex-{id}.lock"));
             timeout(WAIT, async {
@@ -127,7 +158,11 @@ fi
         assert!(report["read_at"].is_null());
         assert_eq!(
             fs::read_to_string(root.join("attempts")).unwrap(),
-            line.repeat(2)
+            line.repeat(if matches!(mode, Restore::FailOnce) {
+                3
+            } else {
+                2
+            })
         );
     };
     tokio::select! { _ = server => unreachable!(), _ = run => {} }
@@ -176,6 +211,7 @@ async fn legacy_claude(restart: bool) {
         r#"#!/bin/sh
 set -eu
 test "$PWD" = "$HOME/project"
+test -n "$SUPROWIRE_CLAUDE_NOTICE"
 if [ "$1" = agents ]; then echo '[]'; exit 0; fi
 printf '%s\n' "$@" >> "$HOME/args"
 : > "$HOME/started"
@@ -201,7 +237,11 @@ exit 1
     assert!(args.contains("--strict-mcp-config\n"));
     assert!(args.contains("--permission-prompts\nnone\n"));
     assert!(args.contains("--tools\n\n"));
-    assert!(args.ends_with(&format!("--\nSuproWire ✉ {mid}\n")));
+    assert!(args.contains(
+        "--\nFor this background turn only, use suprowire_incoming and suprowire_respond"
+    ));
+    assert!(args.contains("cannot inspect files or run commands"));
+    assert!(args.ends_with(&format!("\nSuproWire ✉ {mid}\n")));
     let config: Value = serde_json::from_str(
         args.lines()
             .skip_while(|a| *a != "--mcp-config")
@@ -234,6 +274,10 @@ exit 1
     );
     for (name, args) in [
         ("suprowire_send", json!({"to":"code","body":"no"})),
+        (
+            "suprowire_ask_user",
+            json!({"message_id":mid,"question":"Should this be rejected?"}),
+        ),
         (
             "suprowire_incoming",
             json!({"message_id":Uuid::new_v4().to_string()}),
@@ -483,6 +527,35 @@ exit 1
         wait_for_background(root, &id, "enabled").await["attempts"],
         1
     );
+}
+
+#[tokio::test]
+async fn interactive_mcp_initializes_during_a_turn_and_inherited_monitors_exit() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let session = Uuid::new_v4().to_string();
+    let mid = Uuid::new_v4().to_string();
+    claude_reader(root, &session).await.close().await;
+    let path = root.join(format!("state/claude-live-{session}.lock"));
+    let exclusive = fs::File::open(&path).unwrap();
+    exclusive.try_lock().unwrap();
+    let mcp = claude_reader(root, &session).await;
+    let monitor = execute(
+        session_cmd(root, "claude", &session, &["monitor"]).env("SUPROWIRE_CLAUDE_NOTICE", &mid),
+        b"",
+    )
+    .await;
+    assert!(success(monitor).is_empty());
+    drop(exclusive);
+    timeout(WAIT, async {
+        while fs::File::open(&path).unwrap().try_lock().is_ok() {
+            tokio::time::sleep(Duration::from_millis(60)).await;
+        }
+    })
+    .await
+    .unwrap();
+    mcp.close().await;
+    fs::File::open(&path).unwrap().try_lock().unwrap();
 }
 
 #[tokio::test]

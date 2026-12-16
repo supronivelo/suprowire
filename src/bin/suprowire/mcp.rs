@@ -484,7 +484,8 @@ impl Session {
                         .as_str()
                         .expect("paired tool description");
                     tool["description"] = json!(format!(
-                        "{description} This is a background SuproWire turn. You cannot inspect files or run commands. If work requires these tools, explain that the user needs to reopen the interactive session. Never claim to have performed it."
+                        "{description} {}",
+                        pairing::claude_cli::INSTRUCTIONS
                     ));
                 }
             }
@@ -711,18 +712,26 @@ async fn drive<T>(
 }
 
 pub async fn serve(client: Source, channel: bool, dev_server: Option<String>) -> Result<()> {
-    // The plugin's MCP process can outlive a failed or reloading terminal
-    // monitor. The restricted subprocess inside a wake must never wait for
-    // the exclusive lease held by its own parent.
-    let _interactive = if matches!(client, Source::Paired(Host::Claude))
+    // Serve initialize and other MCP frames even if a background turn still
+    // owns the session. Hold the shared lease until EOF once it is available.
+    let interactive = matches!(client, Source::Paired(Host::Claude))
         && env::var_os(pairing::claude_cli::NOTICE).is_none()
-        && env::var("CLAUDE_CODE_ENTRYPOINT").as_deref() != Ok("claude-desktop")
-        && let Ok(session) = Host::Claude.session(None)
-    {
-        Some(pairing::claude_cli::foreground(&session).await?)
+        && env::var("CLAUDE_CODE_ENTRYPOINT").as_deref() != Ok("claude-desktop");
+    let server = serve_stdio(client, channel, dev_server);
+    tokio::pin!(server);
+    let _interactive = if interactive && let Ok(session) = Host::Claude.session(None) {
+        Some(tokio::select! {
+            biased;
+            guard = pairing::claude_cli::foreground(&session) => guard?,
+            result = &mut server => return result,
+        })
     } else {
         None
     };
+    server.await
+}
+
+async fn serve_stdio(client: Source, channel: bool, dev_server: Option<String>) -> Result<()> {
     let directory = |name| {
         env::var_os(name)
             .map(PathBuf::from)

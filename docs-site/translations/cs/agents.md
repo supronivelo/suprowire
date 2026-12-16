@@ -469,7 +469,8 @@ s ID spárované relace. Platí to i pro stávající spárování s rozpoznaný
 terminálovým monitorem. Při použití vlastního `CLAUDE_CONFIG_DIR` nebo
 pokud ještě monitor neběžel, otevři původní relaci jednou ve správném profilu.
 
-Model dostane v oznámení jen UUID. Nástroje SuproWire zpřístupní pouze tuto
+Model dostane pevný pokyn a UUID zprávy. Obnovená relace může ukázat starý
+seznam nástrojů. SuproWire ověřuje každé volání a zpřístupní pouze tuto
 zprávu a odpověď na ni. Pro práci se soubory a spouštění příkazů otevři
 terminál. Odpověď může označit zprávu za přečtenou, i když práce ještě čeká.
 Služba ověřuje otevřené relace přes `claude agents --json`. Potřebuješ platné

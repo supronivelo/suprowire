@@ -421,12 +421,17 @@ impl Ledger {
             None => target.deliver(mid, tid, &content).await,
         };
         if let Err(e) = &result {
-            // Stopped here means Claude never started, or Codex explicitly
-            // rejected the only attempt. Keep the cursor for the next resume.
-            if e.code == "receiver_stopped" {
-                self.resolve(mid, true)?;
-            } else {
-                self.cursor()?;
+            // Clear the pending marker only when no handoff could have
+            // succeeded. An archive refusal uses the normal daemon backoff.
+            match e.code.as_str() {
+                "receiver_stopped" => self.resolve(mid, true)?,
+                "archive_pending" => {
+                    self.resolve(mid, true)?;
+                    return Err(Error::local("codex_unavailable", &e.message));
+                }
+                _ => {
+                    self.cursor()?;
+                }
             }
         }
         result
@@ -719,6 +724,16 @@ fn queue_status(output: Option<&std::process::Output>) -> QueueStatus {
     QueueStatus::Refused
 }
 
+// A spawn error proves that the CLI never ran. A missing result after
+// launch leaves acceptance unknown and must never trigger resubmission.
+async fn queue_once(command: &mut Command) -> std::io::Result<Option<std::process::Output>> {
+    let child = command.spawn()?;
+    Ok(timeout(Duration::from_secs(45), child.wait_with_output())
+        .await
+        .ok()
+        .and_then(std::result::Result::ok))
+}
+
 async fn submit(
     program: &Path,
     session: &str,
@@ -738,34 +753,39 @@ async fn submit(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
+    let attempt = queue_once(&mut command).await;
     // Only paired mail can restore an archive. Mobile decisions and direct
     // queue calls retain their own refusal and recovery behavior.
     #[cfg(unix)]
-    let mut restore = paired;
-    let output = loop {
-        let Ok(child) = command.spawn() else {
-            return Ok(QueueStatus::Refused);
-        };
-        let output = timeout(Duration::from_secs(45), child.wait_with_output())
-            .await
-            .ok()
-            .and_then(std::result::Result::ok);
-        #[cfg(unix)]
-        if let Some((binding, mid)) = restore.take()
-            && let Some(out) = &output
-            && archive_rejection(out, session)
-        {
-            if !binding.can_deliver(mid, Host::Codex, session)? {
-                return Err(crate::pairing::stopped());
-            }
-            if crate::codex_check::unarchive(program, session).await {
-                if !binding.can_deliver(mid, Host::Codex, session)? {
-                    return Err(crate::pairing::stopped());
-                }
-                continue;
-            }
+    let attempt = if let Some((binding, mid)) = paired
+        && let Ok(Some(out)) = &attempt
+        && archive_rejection(out, session)
+    {
+        if !binding.can_deliver(mid, Host::Codex, session)? {
+            return Err(crate::pairing::stopped());
         }
-        break output;
+        let pending = || {
+            Error::local(
+                "archive_pending",
+                "Codex refused mail for the archived thread. Delivery will resume later.",
+            )
+        };
+        if !crate::codex_check::unarchive(program, session).await {
+            return Err(pending());
+        }
+        if !binding.can_deliver(mid, Host::Codex, session)? {
+            return Err(crate::pairing::stopped());
+        }
+        let retry = queue_once(&mut command).await;
+        if retry.is_err() || matches!(&retry, Ok(Some(out)) if archive_rejection(out, session)) {
+            return Err(pending());
+        }
+        retry
+    } else {
+        attempt
+    };
+    let Ok(output) = attempt else {
+        return Ok(QueueStatus::Refused);
     };
     // A resume warning leaves delivery unconfirmed, but an exact
     // successful queue receipt still identifies our own submission.
@@ -806,6 +826,10 @@ pub async fn deliver_work(binding: &Binding, mid: &str, session: &str) -> Result
     match queue(&program, session, &content, true, Some((binding, mid))).await {
         Ok(confirmed) => work::finish_codex(binding, mid, confirmed),
         Err(e) if e.code == "receiver_stopped" => work::release_codex(binding, mid),
+        Err(e) if e.code == "archive_pending" => {
+            work::release_codex(binding, mid)?;
+            Err(e)
+        }
         Err(e) => Err(e),
     }
 }
