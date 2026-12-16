@@ -191,9 +191,10 @@ bleibt erhalten.
 ## Automatische Client-Updates
 
 Ab Version 0.11.0 richten sich installierte Empfangsprozesse unter Linux und macOS
-nach **der stabilen Version, die auf deinem Server läuft**. Die Veröffentlichung
-eines Releases allein ändert auf deinen Rechnern nichts. Aktualisiere den
-Server, sobald du bereit bist.
+nach **der stabilen Version, die auf deinem Server läuft**. SuproWire Cloud
+testet neue signierte stabile Versionen automatisch und stellt sie nach
+erfolgreicher Prüfung bereit. Bei einem eigenen Server entscheidest du,
+wann du ihn aktualisierst.
 
 - Solange der Codex-Dienst oder der Claude-Code-Monitor läuft, findet etwa
   alle fünf Minuten eine gemeinsame lokale Prüfung für alle Chats statt.

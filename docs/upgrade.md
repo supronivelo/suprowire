@@ -163,8 +163,9 @@ or reopen that session if it still shows `waiting`. Keep the existing pairing.
 ## Automatic client updates
 
 Starting with 0.11.0, installed Linux and macOS receivers follow **the stable
-version running on your server**. Publishing a release alone changes nothing
-on your computers. Deploy the server when you are ready.
+version running on your server**. SuproWire Cloud automatically
+tests new signed stable releases and deploys them after the checks pass.
+If you host your own server, upgrade it when you are ready.
 
 - While the Codex service or Claude Code monitor runs, one local check covers
   all chats about every five minutes. It reads `/health` without credentials.

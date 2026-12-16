@@ -1,7 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHash, generateKeyPairSync, sign } from "node:crypto";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { createHash, generateKeyPairSync, sign, verify as verifySignature } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { verifyRelease } from "../.github/scripts/verify-release.mjs";
 
 const source = file => readFileSync(new URL("../" + file, import.meta.url), "utf8");
@@ -71,8 +75,93 @@ function fixture(t) {
     assert.ok(bytes.length <= limit);
     return bytes;
   };
-  return { release, data, manifest, publish, readNames, verify: () => verifyRelease(version, pinned, read) };
+  return { release, data, manifest, publish, readNames, privateKey, publicKey, pinned,
+    verify: () => verifyRelease(version, pinned, read) };
 }
+
+// Exercise the real signing entry point in a throwaway checkout with no inherited secrets.
+function signingFixture(t) {
+  const f = fixture(t);
+  const root = mkdtempSync(join(tmpdir(), "suprowire-sign-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const dir of ["src/bin/suprowire", "dist/archives", ".github/release-notes"]) {
+    mkdirSync(join(root, dir), { recursive: true });
+  }
+  writeFileSync(join(root, "src/bin/suprowire/release.pub"), f.pinned + "\n");
+  const assets = join(root, "dist/archives");
+  for (const [file, bytes] of f.data) {
+    if (file !== "SHA256SUMS.sig") writeFileSync(join(assets, file), bytes);
+  }
+  const env = {
+    GITHUB_REPOSITORY: "supronivelo/suprowire", VERSION: version,
+    GITHUB_SHA: "abcd1234".repeat(5), GITHUB_RUN_ID: "9007199254740991",
+    SUPROWIRE_RELEASE_KEY: f.privateKey.export({ type: "pkcs8", format: "pem" }),
+  };
+  const script = fileURLToPath(new URL("../.github/scripts/sign-release.mjs", import.meta.url));
+  const run = (overrides = {}) => spawnSync(process.execPath, [script], {
+    cwd: root, env: { ...env, ...overrides }, encoding: "utf8", timeout: 10000,
+  });
+  return { ...f, env, run, assets, notes: join(root, ".github/release-notes/v" + version + ".md"),
+    output: join(root, "dist/release.md") };
+}
+
+test("release notes authenticate the exact source, run and signed checksum bytes without adding an asset", t => {
+  const f = signingFixture(t);
+  writeFileSync(f.notes, "Reviewed release notes.\n");
+  const result = f.run();
+  assert.equal(result.status, 0, result.stderr);
+  const body = readFileSync(f.output, "utf8");
+  assert.ok(body.startsWith("Reviewed release notes.\n"));
+  const matches = [...body.matchAll(/^<!-- suprowire-source-v1:([1-9]\d*):([A-Za-z0-9_-]{86}) -->$/gm)];
+  assert.equal(matches.length, 1);
+  const [[marker, run, encoded]] = matches;
+  assert.equal(run, f.env.GITHUB_RUN_ID);
+  assert.ok(body.includes(`Source build [${run}](https://github.com/supronivelo/suprowire/actions/runs/${run})\n${marker}`));
+  const signature = Buffer.from(encoded, "base64url");
+  assert.equal(signature.length, 64);
+  assert.equal(signature.toString("base64url"), encoded);
+  const statement = {
+    service: "suprowire-source-v1", repository: "supronivelo/suprowire", version,
+    commit: f.env.GITHUB_SHA, run, checksums: hash(f.data.get("SHA256SUMS")),
+  };
+  const valid = text => verifySignature(null, Buffer.from(text, "utf8"), f.publicKey, signature);
+  assert.ok(valid(JSON.stringify(statement)));
+  assert.ok(!valid(JSON.stringify(statement) + "\n"));
+  for (const patch of [
+    { service: "other" }, { repository: "other/suprowire" }, { version: version + "0" },
+    { commit: "a".repeat(40) }, { run: Number(run) }, { run: "1" }, { checksums: "b".repeat(64) },
+  ]) assert.ok(!valid(JSON.stringify({ ...statement, ...patch })));
+
+  assert.deepEqual(readdirSync(f.assets).sort(), [...f.data.keys()].sort());
+  f.release.body = body;
+  f.data.set("SHA256SUMS.sig", readFileSync(join(f.assets, "SHA256SUMS.sig")));
+  assert.equal(f.verify(), "v" + version);
+  assert.match(source(".github/workflows/release.yml"), /--notes-file dist\/release\.md dist\/archives\/\*/);
+});
+
+test("release signing rejects invalid provenance, untrusted keys and injected source markers", t => {
+  const f = signingFixture(t);
+  function reject(overrides, error) {
+    const result = f.run(overrides);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, error);
+    assert.ok(!existsSync(f.output));
+    assert.ok(!existsSync(join(f.assets, "SHA256SUMS.sig")));
+  }
+  for (const overrides of [
+    { GITHUB_REPOSITORY: "fork/suprowire" }, { VERSION: "v1.7.2" }, { VERSION: "01.7.2" },
+    { VERSION: "1.7.2-beta" }, { VERSION: "../x" }, { GITHUB_SHA: f.env.GITHUB_SHA.toUpperCase() },
+    { GITHUB_SHA: "0".repeat(40) }, { GITHUB_SHA: "a".repeat(39) }, { GITHUB_SHA: "z".repeat(40) },
+    ...["", "0", "012", "-1", "12\n", "1.5", "1e2", "9007199254740992"].map(GITHUB_RUN_ID => ({ GITHUB_RUN_ID })),
+  ]) reject(overrides, /Invalid release/);
+  const other = generateKeyPairSync("ed25519").privateKey;
+  reject({ SUPROWIRE_RELEASE_KEY: other.export({ type: "pkcs8", format: "pem" }) }, /trust anchor/);
+  const fake = `<!-- suprowire-source-v1:123:${"A".repeat(86)} -->`;
+  for (const note of [fake, fake + "\n" + fake, "<!--SUPROWIRE-SOURCE-V1:bad -->", "suprowire-source-v1:bad"]) {
+    writeFileSync(f.notes, note);
+    reject({}, /reserved source marker/);
+  }
+});
 
 test("a stable official release verifies the signature and all five GitHub digests", t => {
   const { verify, readNames } = fixture(t);

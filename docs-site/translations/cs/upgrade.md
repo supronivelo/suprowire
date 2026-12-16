@@ -164,9 +164,10 @@ jednou načti pluginy znovu příkazem `/reload-plugins`. Pokud pořád vidíš
 ## Automatické aktualizace
 
 Od verze 0.11.0 se nainstalované přijímače na Linuxu a macOS řídí
-**stabilní verzí, která běží na tvém serveru**. Samotné zveřejnění vydání
-na GitHubu na tvých počítačích nic nezmění. Server aktualizuj, až ti to
-bude vyhovovat.
+**stabilní verzí, která běží na tvém serveru**. SuproWire Cloud
+automaticky otestuje novou podepsanou stabilní verzi a po úspěšných
+kontrolách ji nasadí. Pokud provozuješ vlastní server, termín aktualizace
+si zvolíš sám.
 
 - Dokud běží služba Codexu nebo monitor v Claude Code, proběhne zhruba
   každých pět minut jedna společná místní kontrola pro všechny chaty.

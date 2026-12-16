@@ -171,7 +171,7 @@ jobs:
           test "$(wc -l < SHA256SUMS)" -eq 5
           sha256sum --strict --check SHA256SUMS
           rm -- *.sha256
-      - name: Sign release checksums with the SuproWire release key
+      - name: Sign release checksums and source with the SuproWire release key
         env:
           SUPROWIRE_RELEASE_KEY: ${{ secrets.SUPROWIRE_RELEASE_KEY }}
         run: node .github/scripts/sign-release.mjs
@@ -200,8 +200,6 @@ jobs:
             "$image:build-$GITHUB_SHA-amd64" "$image:build-$GITHUB_SHA-arm64"
           docker buildx imagetools inspect --raw "$image:$VERSION" |
             jq -e '[.manifests[].platform.architecture] | sort == ["amd64","arm64"]'
-          notes=".github/release-notes/$tag.md"
-          if [[ -f "$notes" ]]; then cat "$notes" > release.md; fi
-          printf '\nPrivate Docker image for Linux AMD64 and ARM64. Sign in to GHCR with read access to this package before pulling.\n\n`docker pull %s:%s`\n' "$image" "$VERSION" >> release.md
+          printf '\nPrivate Docker image for Linux AMD64 and ARM64. Sign in to GHCR with read access to this package before pulling.\n\n`docker pull %s:%s`\n' "$image" "$VERSION" >> dist/release.md
           gh release create "$tag" --verify-tag --title "SuproWire $VERSION" \
-            --generate-notes --notes-file release.md dist/archives/*
+            --generate-notes --notes-file dist/release.md dist/archives/*

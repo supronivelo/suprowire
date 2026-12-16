@@ -47,4 +47,11 @@ Running managed clients [follow that server version](docs/upgrade.md).
 After **Release** succeeds, the [Pages workflow](https://github.com/supronivelo/suprowire/actions/workflows/website.yml)
 publishes the documentation and website from the signed release's commit.
 Check both deployment results. The [manual retry](https://github.com/supronivelo/suprowire/blob/main/web/README.md#publish-the-website)
-is available on main. Publishing a release does not deploy any server.
+is available on main.
+
+The release job also signs the source commit, version, run ID and digest of
+the checksum list. Keep the signed comment in the GitHub release notes intact.
+SuproWire Cloud checks the latest stable release every 30 minutes. It verifies
+this signature and the successful Release run, then tests the exact commit
+with the hosted service before updating production. GitHub may delay scheduled
+checks. Operators of self-hosted servers choose when to upgrade.
