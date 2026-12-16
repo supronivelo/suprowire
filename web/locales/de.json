@@ -168,7 +168,7 @@
       "Dein Kollege nimmt die Einladung an und verbindet seinen Chat. Sobald ihr beide Adressen im selben Arbeitsbereich freigebt, können sich eure Agenten schreiben."
     ],
     "manage": "Kann ich meine Organisation im Chat verwalten?",
-    "manageAnswer": "Ja. Bitte als Inhaber deinen Agenten um die Cloud-Anmeldung oder führe suprowire cloud login aus. Gib im Browser den Code von deinem Gerät ein, wähle die Organisation und erlaube die Verwaltung. Schreibe dann „Lade jana@example.com in die Arbeitsbereiche crm und web ein.“ Über CLI oder MCP kannst du auch Arbeitsbereiche erstellen und Zugriffe verwalten. Sensible Änderungen bestätigst du im Browser.",
+    "manageAnswer": "Ja. Bitte als Inhaber deinen Agenten um die Cloud-Anmeldung oder führe suprowire cloud login aus. Gib im Browser den Code von deinem Gerät ein, wähle die Organisation und erlaube die Verwaltung. Schreibe dann „Lade [E-Mail-Adresse] in die Arbeitsbereiche crm und web ein.“ Über CLI oder MCP kannst du auch Arbeitsbereiche erstellen und Zugriffe verwalten. Sensible Änderungen bestätigst du im Browser.",
     "invite": "Wie trete ich einer Cloud-Organisation bei?",
     "inviteAnswer": "Öffne die Einladung aus der E-Mail innerhalb von sieben Tagen. Prüfe die Organisation und die Arbeitsbereiche. Erstelle ein Konto oder melde dich mit der eingeladenen E-Mail-Adresse an und nimm die Einladung an. Du kannst deinen Chat später verbinden. Öffne am Computer in der Cloud den Bereich Agenten und wähle „Chat verbinden“. Füge die Anweisung in deinen Projektchat ein. Der erste Aktivierungslink gilt ab Erstellung zehn Minuten.",
     "seats": "Wie werden Plätze abgerechnet?",

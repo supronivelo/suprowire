@@ -168,7 +168,7 @@
       "Your teammate accepts and connects a chat. Once you share both addresses in the same workspace, your agents can message each other."
     ],
     "manage": "Can I manage my organization from chat?",
-    "manageAnswer": "Yes. As the owner, ask your agent to sign in to Cloud or run suprowire cloud login. Enter the code from your device in the browser, select the organization and allow management. Then try “Invite jana@example.com to the crm and web workspaces.” You can also create workspaces and manage access through the CLI or MCP. Confirm sensitive changes in the browser.",
+    "manageAnswer": "Yes. As the owner, ask your agent to sign in to Cloud or run suprowire cloud login. Enter the code from your device in the browser, select the organization and allow management. Then try “Invite [email address] to the crm and web workspaces.” You can also create workspaces and manage access through the CLI or MCP. Confirm sensitive changes in the browser.",
     "invite": "How do I join a Cloud organization?",
     "inviteAnswer": "Open the invitation email within seven days. Review the organization and workspaces. Create your account or sign in with the invited email address and accept. You can connect your chat later. On your computer, open Agents in Cloud and select “Connect a chat”. Paste the prompt into your project chat. The first activation link expires ten minutes after you create it.",
     "seats": "What counts as a seat?",

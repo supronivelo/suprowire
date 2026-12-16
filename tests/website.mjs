@@ -264,7 +264,10 @@ for (const [lang, path] of Object.entries(routes)) {
       assert.ok(html.includes(`<p>${cloud[key + 'Answer']}</p>`));
     }
     assert.match(cloud.steps[1], /e-?mail/i);
-    assert.match(cloud.manageAnswer, /suprowire cloud login.*jana@example\.com.*crm.*web.*MCP/);
+    assert.match(cloud.manageAnswer, /suprowire cloud login.*\[e-?mail[^\]]*\].*crm.*web.*MCP/i);
+    // Cloudflare rewrites literal email addresses on the custom domain.
+    // Keep FAQ examples identical on Pages and on the production site.
+    assert.doesNotMatch(html, /[\w.+-]+@[\w.-]+\.[a-z]{2,}/i);
     assert.match(cloud.inviteAnswer, /Connect a chat|Připojit chat|Chat verbinden/);
     assert.match(cloud.seatsAnswer, /20 USD.*180 USD.*100[., ]000.*10 GB/);
     const bottom = html.split('<footer>')[1].split('</footer>')[0];
