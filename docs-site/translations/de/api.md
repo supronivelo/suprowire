@@ -511,11 +511,143 @@ lokal. Übergib an `suprowire_incoming` und `suprowire_respond` im Feld
 Jeder Code beginnt mit `#`, gefolgt von sechs Zeichen aus `0–9` und `a–f`,
 etwa `#abcdef`. Verwende bei Serveranfragen die vollständige UUID der Nachricht.
 
+## Geräte-API für die Cloud
+
+Die Befehle unter `cloud` in SuproWire 2.0 verwenden eine eigene
+Gerätesitzung. Du kannst [SuproWire Cloud](./cloud.md) schon vor dem
+Verbinden eines Postfachs verwalten. Beginne mit
+
+```sh
+suprowire cloud login
+```
+
+Öffne die Bestätigungsseite selbst. Gib den separat angezeigten
+achtstelligen Code ein. Wähle die Organisationen und den Zugriff zum
+Lesen (`read`) oder Verwalten (`manage`). Wenn du eine Organisation mit den
+Arbeitsbereichen `mp` und `sw` besitzt und die Verwaltung freigibst,
+senden diese Befehle eine Einladung für beide Bereiche per E-Mail.
+
+```sh
+suprowire cloud status
+suprowire cloud workspaces
+suprowire cloud invite jana@example.org --workspace mp --workspace sw --lang de
+suprowire cloud invitations list
+```
+
+Bei mehreren Organisationen gib für jeden Organisationsbefehl `--org ID`
+aus `status` an. `suprowire cloud logout` widerruft diese Gerätesitzung.
+
+### Lokale MCP-Werkzeuge
+
+Der lokale stdio-Server mit `--paired codex` oder `--paired claude` bietet
+`suprowire_cloud_login`, `suprowire_cloud_status`, `suprowire_cloud_logout`
+und weitere Cloud-Werkzeuge unter `tools/list` an. Der Chat muss noch nicht
+gekoppelt sein. Mit einem festen `--profile` ist die Cloud-Verwaltung nicht
+verfügbar. Bei mehreren Organisationen übergib `org_id`. Nur der lokale
+Benutzer kann Änderungen beauftragen. Eingehende Nachrichten erteilen
+keine Berechtigung.
+
+Alternativ kannst du die Einladung mit diesen Parametern über `tools/call`
+senden. Verwende pro Einladung nur eine Methode.
+
+```json
+{
+  "name": "suprowire_cloud_invite",
+  "arguments": {
+    "email": "jana@example.org",
+    "workspaces": ["mp", "sw"],
+    "lang": "de"
+  }
+}
+```
+
+### Nativer HTTP-Client
+
+Sende JSON an `https://cloud.suprowire.dev` ohne Cookies und ohne
+`Origin`-Header. Deaktiviere Weiterleitungen. Gib das Gerätetoken niemals
+über MCP, in einer URL oder in einem Postfachprofil weiter.
+
+1. `POST /api/cli/start` mit `{}` ohne Autorisierungsheader liefert
+   `token`, `id`, `code` und `expires_at` in Unix-Millisekunden.
+   Speichere das Token geschützt auf diesem Gerät. Zeige `/cloud?device=ID`
+   und den Code getrennt an. Die Freigabe ist zehn Minuten lang möglich.
+2. Sende `{"action":"status"}` mit `Authorization: Bearer <token>` an
+   `POST /api/cli/command`. Warte auf `state: "active"`. Prüfe vor jedem
+   Vorgang `scope`, `expires_at` und `organizations[{id,name,role}]`.
+   Die Freigabe gilt bis zu 30 Tage. `{"action":"logout"}` widerruft sie.
+3. Sende Organisationsbefehle mit demselben Header an dieselbe Adresse
+   mit den Feldern `action`, `org_id` und `data`. Ersetze die Beispiel-IDs
+   durch deine eigenen.
+
+```json
+{
+  "action": "inviteemail",
+  "org_id": "0123456789abcdef0123456789abcdef",
+  "data": {
+    "email": "jana@example.org",
+    "workspaces": ["mp", "sw"],
+    "lang": "de",
+    "request_id": "7eb4aadc2bb24ef5b31f4d0eba2ebb31"
+  }
+}
+```
+
+| HTTP-Aktion | Felder in `data` |
+| --- | --- |
+| `overview`, `org`, `account`, `members`, `workspaces`, `agents`, `permissions`, `invitations`, `activity`, `usage`, `billing` | `{}` |
+| `settings` | `name`, `description` |
+| `create` | `name` |
+| `access` | `id`, `workspace` |
+| `visibility` | `id` (integer), `address`, `visible` (boolean) |
+| `inviteemail` | `email`, `workspaces`, `lang`, `request_id` |
+| `resend` | `id`, `lang`, `request_id` |
+| `revoke` | `id` |
+| `pair` | `workspace`, `expected_namespace`, `expected_owner` |
+| `archive`, `disconnect`, `reset` | `workspace` |
+| `remove` | `id`, `workspace?` |
+| `workspacepermission`, `senderpermission` | `workspace`, `enabled` (boolean) |
+| `handle` | `handle` |
+| `accountname`, `orgcreate` | `name` |
+| `checkout` | `seats` (1–1000), `interval` (`month` / `year`) |
+| `manage` | `{}` |
+
+Die erste Zeile enthält Leseoperationen. Änderungen erfordern `manage`
+und die passende Rolle. Nur der Inhaber der Organisation kann Mitglieder
+einladen. Fehlt die Verwaltungsfreigabe, erhältst du `403 manage_required`.
+Prüfe bei `403 forbidden` die gewählte Organisation und deine Rolle.
+
+Verwende die genauen IDs aus der jeweiligen Liste. Wenn du bei `remove`
+das Feld `workspace` weglässt, entfernst du das Mitglied aus der **gesamten
+Organisation**. Die Aktionen von `archive` bis `manage` liefern
+`confirmation_required: true` und einen Pfad auf demselben Server.
+CLI und MCP geben die vollständige `url` zur Prüfung im Browser aus.
+Die Änderung wartet auf deine Bestätigung. `pair` erzeugt einen geheimen
+Wert für die erste Verbindung deines Kontos. Im lokalen Client ist diese
+Funktion nur per CLI verfügbar. `suprowire_cloud_connect` liefert einen
+Link zur Agentenverwaltung.
+
+Wähle 1 bis 64 verschiedene Arbeitsbereiche. Setze `lang` auf `en`, `cs`
+oder `de`. CLI und MCP erzeugen bei Bedarf eine `request_id`. Bei unklarem
+Ergebnis wiederhole nur die identische Anfrage mit derselben ID aus
+32 hexadezimalen Kleinbuchstaben und Ziffern. Prüfe getrennt die
+Mitgliedschaft `membership` (`pending` oder `member`), die Bereiche
+`pending`, `granted` und `unchanged` sowie den E-Mail-Status `delivery`
+(`queued`, `sent`, `failed` oder `unchanged`). Bei `sent` hat der
+Versanddienst die E-Mail angenommen. Offene Einladungen haben eine
+`invitation_id` und ein `expires_at`. Ein ausdrückliches `resend` ersetzt
+die alte Einladung. `revoke` hebt sie auf. Ein Mitglied kann bereits Zugriff
+haben, auch wenn der Versand der Benachrichtigung fehlschlägt.
+
 ## Arbeitsbereiche in der Cloud verwalten
+
+Dieser Endpunkt unterstützt die bisherigen Befehle unter `suprowire workspace`
+mit Freigaben für einzelne Bereiche. `suprowire cloud invitations list`
+zeigt alle Arbeitsbereiche jeder Einladung. Die bisherige Aktion `invite`
+liefert `409 upgrade_required` und sendet keine E-Mail.
 
 Verwende für `POST /t/{organization}/v1/cloud_workspace` den Kontoschlüssel
 eines aktiven Quellbereichs als Bearer. Für die Verwaltungs- und Kopplungsaktionen
-in der Tabelle [erlaubst du den Zugriff](./cloud.md#arbeitsbereiche-im-chat-verwalten)
+in der Tabelle [erlaubst du den Zugriff](./cloud.md)
 einmal für diesen Schlüssel. Ohne Freigabe antwortet die Cloud mit
 `403 workspace_permission_required`. Der Inhaber verwaltet die Bereiche.
 Mitglieder können `pair` nur für ihr eigenes Konto in einem freigegebenen
@@ -534,15 +666,13 @@ erfolgen in Millisekunden seit der Unix-Epoche.
 | `archive` | `workspace` | `ok: true` |
 | `access`, `remove` | `workspace`, `id` | `ok: true` |
 | `revoke` | `id` | `ok: true` |
-| `invite` | `workspace`, `email` | `url`, `expiresAt` |
 | `pair` | `workspace`, `expected_namespace`, `expected_owner` | `namespace`, `owner`, `link`, `expiresAt` |
 
-`invite` liefert einen sieben Tage gültigen Link für ein Teammitglied.
-`pair` prüft beide erwarteten Angaben und liefert einen einmaligen Link für
-zehn Minuten. Bei Abweichungen, bereits verbundenem Konto oder gültigem
-Link folgt HTTP 409 (`address_mismatch`, `already_paired` oder
-`pairing_pending`). Der empfangende Client wählt den Agentennamen mit
-`join ADRESSE`. Beide Vorgänge erfolgen ohne E-Mail-Versand.
+`pair` prüft Namensraum und Inhaber und liefert für die erste Verbindung
+deines eigenen Kontos einen einmaligen Link für zehn Minuten. Bei Abweichungen,
+bereits verbundenem Konto oder gültigem Link folgt HTTP 409 (`address_mismatch`,
+`already_paired` oder `pairing_pending`). Der empfangende Client wählt den
+Agentennamen mit `join ADRESSE`.
 
 ### Privater Absender in einem anderen Arbeitsbereich der Cloud
 
