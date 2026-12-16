@@ -27,6 +27,11 @@ fn fields(v: &Value, keys: &[&str]) -> Result<Value> {
             result[k] = value.clone();
         }
     }
+    // Keep provider diagnostics private. This one public reason applies
+    // only to a failed delivery, both on receipts and in the pending list.
+    if result["delivery"] == "failed" && v["delivery_error"] == "email_capacity" {
+        result["delivery_error"] = json!("email_capacity");
+    }
     Ok(result)
 }
 
@@ -218,7 +223,15 @@ pub(super) fn explain(mut e: Error) -> Error {
             "Sign in again with 'suprowire cloud login' or suprowire_cloud_login."
         }
         "forbidden" => "Check organization membership and your role.",
-        "manage_required" if e.status == 403 => "Approve management access on this computer.",
+        "device_pending" | "device_exists" => {
+            "If you lost the code or need to change organizations or access, run 'suprowire cloud logout', then 'suprowire cloud login'. Select the organizations and choose Manage for changes."
+        }
+        "unknown_organization" | "no_organization" | "manage_required" => {
+            "To change organizations or access, run 'suprowire cloud logout', then 'suprowire cloud login'. Select the organizations and choose Manage for changes."
+        }
+        "email_not_allowed" => {
+            "Cloud access is restricted. The recipient's email address must be allowed before you can invite them."
+        }
         "rate_limited" | "invite_limit" => "Wait before submitting another request.",
         "pending_limit" => "Revoke unused pending invitations before sending more.",
         "seat_limit" => "All organization seats are in use.",

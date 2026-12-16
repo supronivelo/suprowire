@@ -84,7 +84,7 @@ impl Status {
         if scope == "read" && !matches!(kind, Kind::Read | Kind::Connect) {
             return Err(Error::local(
                 "manage_required",
-                "This device has read-only access. Approve management in Cloud before making changes.",
+                "This device has read-only access.",
             ));
         }
         Ok(&selected.id)
@@ -148,7 +148,7 @@ async fn login(http: &CloudConnection, path: &std::path::Path) -> Result<Value> 
     Ok(
         json!({"state":"pending","verification_url":format!("{}/cloud?device={id}",http.base()),
         "code":code,"expires_at":expires,
-        "instructions":"Open the URL yourself, enter the separate code and approve the selected organizations and scope. Then check 'suprowire cloud status'. Never forward the code."}),
+        "instructions":"Open the URL yourself and enter the separate code. Select the organizations and choose Manage if you need to make changes. Approve and check 'suprowire cloud status'. Never forward the code."}),
     )
 }
 
@@ -250,7 +250,7 @@ async fn run(
     if matches!(command, Command::Login) {
         return Err(Error::local(
             "device_exists",
-            "A Cloud device session already exists. Check Cloud status. Log out explicitly before replacing it.",
+            "A Cloud device session already exists. Check 'suprowire cloud status'.",
         ));
     }
     let Some(request) = request else {

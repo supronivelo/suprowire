@@ -413,6 +413,68 @@ async fn email_is_a_single_explicit_request_with_a_reusable_key_and_no_join_link
 }
 
 #[tokio::test]
+async fn lost_codes_and_access_changes_explain_how_to_approve_a_new_session() {
+    let c = TestCloud::new().await;
+    c.ok(&["login"]).await;
+    let hint = "'suprowire cloud logout', then 'suprowire cloud login'. Select the organizations and choose Manage";
+    c.replies.lock().unwrap().status = json!({"state":"pending","expires_at":EXPIRY});
+    c.fail(&["login"], "lost the code").await;
+    c.fail(&["workspaces"], hint).await;
+    c.replies.lock().unwrap().status = active();
+    c.fail(&["login"], hint).await;
+    c.fail(&["workspaces", "--org", OTHER], hint).await;
+    c.replies.lock().unwrap().status["scope"] = json!("read");
+    c.fail(&["create", "sw"], hint).await;
+    assert_eq!(c.replies.lock().unwrap().starts, 1);
+    assert!(c.replies.lock().unwrap().actions.is_empty());
+}
+
+#[tokio::test]
+async fn delivery_failures_only_expose_the_public_capacity_reason() {
+    let c = TestCloud::new().await;
+    c.ok(&["login"]).await;
+    let mut rpc = c.mcp("codex").await;
+    let mut failed = invitation();
+    failed["delivery"] = json!("failed");
+    failed["delivery_error"] = json!("email_capacity");
+    c.set(failed.clone());
+    let args = [
+        "invite",
+        "bob@example.org",
+        "--workspace",
+        "sw",
+        "--workspace",
+        "mp",
+    ];
+    let result = c.ok(&args).await;
+    assert_eq!(result["delivery_error"], "email_capacity");
+    assert_eq!(result["membership"], "pending");
+    let retry = rpc.tool("resend", json!({"id":OTHER})).await;
+    assert_eq!(retry["delivery_error"], "email_capacity");
+    failed["delivery_error"] = json!("private diagnostic");
+    c.set(failed);
+    let filtered = c.ok(&args).await;
+    assert_eq!(filtered["delivery"], "failed");
+    assert!(filtered.get("delivery_error").is_none());
+    c.set(json!({"invitations":[
+        {"id":OTHER,"delivery":"failed","delivery_error":"email_capacity"},
+        {"id":ORG,"delivery":"failed","delivery_error":"private diagnostic"},
+        {"id":REQUEST,"delivery":"sent","delivery_error":"email_capacity"}]}));
+    let list = rpc.tool("invitations", json!({})).await;
+    assert_eq!(list["invitations"][0]["delivery_error"], "email_capacity");
+    for idx in [1, 2] {
+        assert!(list["invitations"][idx].get("delivery_error").is_none());
+    }
+    c.replies.lock().unwrap().http = StatusCode::FORBIDDEN;
+    c.set(json!({"error":{"code":"email_not_allowed","message":c.token}}));
+    c.fail(&args, "Cloud access is restricted").await;
+    assert_eq!(
+        rpc.tool("resend", json!({"id":OTHER})).await["error"]["code"],
+        "email_not_allowed"
+    );
+}
+
+#[tokio::test]
 async fn a_confirmation_link_must_belong_to_the_requested_organization() {
     let c = TestCloud::new().await;
     c.ok(&["login"]).await;
@@ -511,6 +573,16 @@ async fn local_mcp_shares_device_state_but_never_issues_pairing_or_teammate_link
         ("pair", json!({"address":"alice/shop/a"})),
         ("create", json!({"name":"mp","dev_server":c.server})),
         ("invite", json!({"email":"user@example.org"})),
+        // Delivery options are flattened in both commands. Neither accepts
+        // extra properties beside those advertised by tools/list.
+        (
+            "invite",
+            json!({"email":"user@example.org","workspaces":["mp"],"lang":"cs","delivery":{"lang":"de"}}),
+        ),
+        (
+            "resend",
+            json!({"id":OTHER,"request_id":REQUEST,"extra":true}),
+        ),
     ] {
         let err = rpc
             .request(
