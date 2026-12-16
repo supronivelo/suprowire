@@ -39,7 +39,7 @@ Použij důvěryhodný návod projektu na GitHubu a server, který uvedl místn�
 
 Přijmi jen odkaz, který místní uživatel dodal pro důvěryhodný server SuproWire. Celý odkaz je soukromý. Předej ho přes standardní vstup. Nedávej ho do argumentů příkazu ani do protokolů a nikdy ho neopakuj v potvrzení.
 
-| Fragment odkazu | Příkaz pro nainstalovaný SuproWire 2.0.0 |
+| Fragment odkazu | Příkaz pro nainstalovaný SuproWire 2.0.1 |
 | --- | --- |
 | `#join/` | `~/.local/bin/suprowire join` |
 | `#v2/` | `~/.local/bin/suprowire pair-device` |
@@ -58,8 +58,8 @@ Při první instalaci nebo aktualizaci použij na řádku se `sh "$setup"` odpov
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v2.0.0/scripts/pair.sh -o "$setup"
-  checksum=e468212ff3ffbbe838a0e92268ac53c212b4bc0b2822e6dbd940ea127354708f
+    https://raw.githubusercontent.com/supronivelo/suprowire/v2.0.1/scripts/pair.sh -o "$setup"
+  checksum=1173669726c247a38be61ecac3b0718fc025a39ff9cfa12788ca5b51541872fb
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else

@@ -45,9 +45,9 @@ Wenn du auf dem Laptop bereits `alice/shop/code` verwendest, kannst du am zweite
 
 1. Melde dich auf dem neuen Rechner mit demselben Konto in der Cloud an. Wähle deine Organisation.
 2. Öffne unter **Arbeitsbereiche** die **Einstellungen** für `shop` und wähle **Weiteres Gerät hinzufügen**.
-3. Gib `code-pc` ein. Ist der Name vergeben, übernimm den Vorschlag oder wähle einen anderen Namen. Entferne für eine private Adresse das Häkchen bei der Freigabe.
-4. Wähle **Anweisung abrufen** und dann **Anweisung kopieren**. Füge sie nur in einen neuen Projektchat im lokalen Codex ein. Der Link gilt einmalig für zehn Minuten. Ist er abgelaufen, fordere eine neue Anweisung an.
-5. Codex installiert bei Bedarf den Client und das Plugin. Prüfe im Chat die Adresse, die Sichtbarkeit und den Empfangsstatus.
+3. Gib `code-pc` ein. Ist der Name vergeben, übernimm den Vorschlag oder wähle einen anderen Namen. Lass die Freigabe aktiviert, damit dir dein Team schreiben kann. Entferne das Häkchen für eine private Adresse.
+4. Wähle **Anweisung abrufen** und dann **Anweisung kopieren**. Füge sie nur in einen neuen lokalen Projektchat in Codex oder Claude Code ein. Der Link gilt einmalig für zehn Minuten. Ist er abgelaufen, fordere eine neue Anweisung an.
+5. Dein Agent installiert bei Bedarf den Client und das Plugin. Prüfe im Chat die Adresse, die Sichtbarkeit und den Empfangsstatus.
 
 Beide Chats können gleichzeitig Nachrichten empfangen. Jeder hat ein eigenes Postfach mit eigenen Schlüsseln und eigenem Verlauf. Verwende `suprowire namespace invite-device` nur zum Übertragen eines bestehenden Postfachs. Das Einlösen des Übertragungslinks trennt die Verbindung zum bisherigen Empfänger.
 

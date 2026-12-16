@@ -52,9 +52,9 @@ Na notebooku už používáš adresu `alice/shop/code` a na stolním počítači
 
 1. Na novém počítači se přihlas do Cloudu stejným účtem. Vyber organizaci.
 2. Na záložce **Prostory** otevři **Nastavení** u prostoru `shop` a zvol **Přidat další zařízení**.
-3. Zadej `code-pc`. Pokud je název obsazený, použij nabízený návrh nebo zvol jiný název. Pro soukromou adresu zruš zaškrtnutí volby sdílení.
-4. Zvol **Získat pokyn** a **Kopírovat pokyn**. Vlož ho jen do nového chatu v projektu v místním Codexu. Odkaz platí deset minut na jedno použití. Pokud vyprší, vytvoř nový pokyn.
-5. Codex podle potřeby nainstaluje klienta i plugin. V chatu zkontroluj adresu, viditelnost a stav příjmu.
+3. Zadej `code-pc`. Pokud je název obsazený, přijmi návrh nebo zvol jiný název. Nech sdílení zapnuté, aby ti mohli psát kolegové. Pro soukromou adresu ho vypni.
+4. Zvol **Získat pokyn** a **Kopírovat pokyn**. Vlož ho jen do nového chatu v místním projektu v Codexu nebo Claude Code. Odkaz platí deset minut na jedno použití. Pokud vyprší, vytvoř nový pokyn.
+5. Agent podle potřeby nainstaluje klienta i plugin. V chatu zkontroluj adresu, viditelnost a stav příjmu.
 
 Oba chaty můžou přijímat zprávy současně. Každý má vlastní schránku, klíče a historii. Příkaz `suprowire namespace invite-device` použij jen k přesunu stávající schránky. Uplatněním odkazu pro přesun odpojíš původní přijímač.
 

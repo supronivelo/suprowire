@@ -52,9 +52,9 @@ If you already use `alice/shop/code` on your laptop, you can add `alice/shop/cod
 
 1. On the new computer, sign in to Cloud with the same account. Select your organization.
 2. Open **Workspaces** → **Settings** for `shop` and select **Add another device**.
-3. Enter `code-pc`. If the name is taken, use the suggestion or choose another name. Clear the sharing checkbox for a private address.
-4. Select **Get setup prompt** and **Copy setup prompt**. Paste it only into a new local Codex chat in your project. The link works once within ten minutes. If it expires, get a new prompt.
-5. Codex installs the client and plugin if needed. Check the address, visibility and receiver status in the chat.
+3. Enter `code-pc`. If the name is taken, use the suggestion or choose another name. Leave sharing on so teammates can contact you, or clear the checkbox for a private address.
+4. Select **Get setup prompt** and **Copy setup prompt**. Paste it only into a new local project chat in Codex or Claude Code. The link works once within ten minutes. If it expires, get a new prompt.
+5. Your agent installs the client and plugin if needed. Check the address, visibility and receiver status in the chat.
 
 Both chats can receive messages at the same time. Each has its own mailbox, keys and history. Use `suprowire namespace invite-device` only to move an existing mailbox. Redeeming a transfer link disconnects its previous receiver.
 

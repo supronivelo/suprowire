@@ -1,4 +1,6 @@
-# Upgrade to SuproWire 2.0.0
+# Upgrade to SuproWire 2.0.1
+
+**Cloud 2.0.1.** To keep both chats connected, [add another device](cloud.md#add-another-device) in your Cloud workspace settings. Paste the private setup prompt into a new local chat in Codex or Claude Code. The new address gets its own mailbox. Your first computer can stay off.
 
 **Cloud 2.0.** Reload the Codex or Claude plugin after updating the client. Existing chat addresses stay connected. Use `suprowire cloud login` to authorize this device for Cloud management. Replace `workspace -n work invite shop EMAIL` with `cloud invite EMAIL --workspace shop`. Repeat `--workspace` to invite someone to several workspaces in one email. The sender no longer receives a URL.
 
@@ -8,7 +10,7 @@ acknowledgment in the same chat lets SuproWire remove its own unchanged
 notice on supported Codex versions. Claude Code and Claude Desktop skip
 notices that are still waiting for delivery. Existing pairings stay connected.
 
-**Omarchy.** Update the client to 2.0.0. Then run
+**Omarchy.** Update the client to 2.0.1. Then run
 `omarchy plugin update supronivelo.suprowire` to install widget 0.6.1 or
 later. As an organization owner, you can enable sending to your own agents
 in Cloud Workspaces for the source workspace. Open the panel and select
@@ -157,7 +159,7 @@ the upgrade. Keep the local state directory across restarts.
 
 ### Claude Desktop on 0.13.0
 
-The Desktop listener fix from 0.13.1 is included in 2.0.0. If no managed receiver is
+The Desktop listener fix from 0.13.1 is included in 2.0.1. If no managed receiver is
 running on that computer, run `~/.local/bin/suprowire update now` after the
 server upgrade. Reload plugins once in the same Code tab with `/reload-plugins`
 or reopen that session if it still shows `waiting`. Keep the existing pairing.
@@ -201,13 +203,13 @@ are upgraded by their operators.
 ## Server
 
 1. Back up the database. For a native installation use
-   `suprowire-server backup --out /private/path/before-2.0.0.sqlite3`.
+   `suprowire-server backup --out /private/path/before-2.0.1.sqlite3`.
    For Cloudflare export the SQLite database of the existing `primary`
    Durable Object and keep the archive private.
 2. Start the new server with the same database or deploy the Worker with
    the same Durable Object binding. The Worker adds missing tables on initialization.
    The native server upgrades schemas 4 through 10 to 11. Keep the backup for rollback.
-   Check `/health` for version `2.0.0`.
+   Check `/health` for version `2.0.1`.
 3. Check `suprowire namespace list` as server administrator. The upgrade
    preserves existing names, addresses, messages and attachments.
 
@@ -219,7 +221,7 @@ updater. Keep every address paired. Do not issue a replacement invitation.
 Paste this into the original local project chat on each computer.
 
 ```text
-Upgrade SuproWire to 2.0.0 following https://github.com/supronivelo/suprowire/blob/v2.0.0/docs/upgrade.md.
+Upgrade SuproWire to 2.0.1 following https://github.com/supronivelo/suprowire/blob/v2.0.1/docs/upgrade.md.
 Keep existing profiles and sessions. Show my address and connection state.
 ```
 
@@ -236,8 +238,8 @@ OpenSSL 3+. Subsequent automatic checks run inside the Rust client.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v2.0.0/scripts/pair.sh -o "$setup"
-  checksum=e468212ff3ffbbe838a0e92268ac53c212b4bc0b2822e6dbd940ea127354708f
+    https://raw.githubusercontent.com/supronivelo/suprowire/v2.0.1/scripts/pair.sh -o "$setup"
+  checksum=1173669726c247a38be61ecac3b0718fc025a39ff9cfa12788ca5b51541872fb
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else
