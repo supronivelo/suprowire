@@ -9,3 +9,10 @@ CREATE TABLE IF NOT EXISTS questions (
     notified INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS question_expiry ON questions(created_at);
+
+-- Local scheduling survives a receiver restart. A new question or a change
+-- to resolved must bypass any delay set by the previous sync.
+CREATE TABLE IF NOT EXISTS phone_poll (
+    id TEXT PRIMARY KEY, due INTEGER NOT NULL, closing INTEGER NOT NULL,
+    status TEXT NOT NULL
+);

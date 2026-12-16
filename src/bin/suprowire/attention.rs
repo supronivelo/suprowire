@@ -20,7 +20,7 @@ use uuid::Uuid;
 const TTL: i64 = 48 * 60 * 60 * 1000;
 const PRIVATE: &str = "Open the original chat to answer this question.";
 
-fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     (time::OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000) as i64
 }
 
@@ -44,7 +44,7 @@ fn missing() -> Error {
     )
 }
 
-fn valid(text: &str, max: usize) -> bool {
+pub(crate) fn valid(text: &str, max: usize) -> bool {
     !text.trim().is_empty()
         && text.len() <= max
         && !text.chars().any(|c| {
@@ -176,6 +176,15 @@ fn records(
     Ok(out)
 }
 
+fn mobile_status(db: &Connection, id: &str) -> Result<Value> {
+    let state: Option<String> = db
+        .query_row("SELECT status FROM phone_poll WHERE id=?", [id], |r| {
+            r.get(0)
+        })
+        .optional()?;
+    Ok(json!(state.as_deref().unwrap_or("pending")))
+}
+
 fn list(chat: Option<(Host, &str)>) -> Result<Value> {
     if !wake::exists()? {
         return Ok(json!({"questions":[]}));
@@ -200,6 +209,7 @@ fn list(chat: Option<(Host, &str)>) -> Result<Value> {
             "question":question});
         if chat.is_some() {
             item["answered"] = json!(row.answered);
+            item["mobile_status"] = mobile_status(&local, &row.id)?;
             item["details"] = json!(row.data);
         }
         questions.push(item);
@@ -274,7 +284,7 @@ fn standalone(conn: &Connection, host: Host, session: &str) -> Result<Binding> {
 
 pub async fn call(host: Host, meta: Option<&str>, name: &str, args: Value) -> Result<Value> {
     let session = host.session(meta)?;
-    let result = match name {
+    let mut result = match name {
         "suprowire_ask_user" => {
             let mut data = Question::parse(args)?;
             let binding = if let Some(reference) = &data.message_id {
@@ -328,6 +338,10 @@ pub async fn call(host: Host, meta: Option<&str>, name: &str, args: Value) -> Re
     };
     // A disconnected phone or slow relay must not delay the host's own prompt.
     let _ = tokio::time::timeout(Duration::from_secs(2), crate::attention_sync::tick()).await;
+    if name == "suprowire_ask_user" {
+        result["mobile_status"] =
+            mobile_status(&db()?, result["id"].as_str().ok_or_else(missing)?)?;
+    }
     Ok(result)
 }
 
