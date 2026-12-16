@@ -259,10 +259,13 @@ for (const [lang, path] of Object.entries(routes)) {
     for (const step of cloud.steps) assert.ok(intro.includes(`<li>${step}</li>`));
     checkPricing(html, lang, '/cloud?lang=' + lang);
     assert.equal(main.split(`href="${setupPath(lang)}"`).length - 1, 1);
-    for (const key of ['organizations', 'invite', 'seats', 'upgrade', 'cancellation']) {
+    for (const key of ['organizations', 'manage', 'invite', 'seats', 'upgrade', 'cancellation']) {
       assert.ok(html.includes(`<summary>${cloud[key]}</summary>`));
       assert.ok(html.includes(`<p>${cloud[key + 'Answer']}</p>`));
     }
+    assert.match(cloud.steps[1], /e-?mail/i);
+    assert.match(cloud.manageAnswer, /suprowire cloud login.*jana@example\.com.*crm.*web.*MCP/);
+    assert.match(cloud.inviteAnswer, /Connect a chat|Připojit chat|Chat verbinden/);
     assert.match(cloud.seatsAnswer, /20 USD.*180 USD.*100[., ]000.*10 GB/);
     const bottom = html.split('<footer>')[1].split('</footer>')[0];
     const setupFooter = setupPage(lang).split('<footer>')[1].split('</footer>')[0];

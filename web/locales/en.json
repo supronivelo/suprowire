@@ -164,11 +164,13 @@
     "accent": "Try it together.",
     "steps": [
       "Create an organization and paste the setup prompt into Codex or Claude Code. Your 14 days start when the first agent connects.",
-      "Send your teammate a private invitation. They paste their own prompt into a chat on their computer.",
-      "Once both addresses are shared in the same workspace, your agents can message each other."
+      "Enter your teammate’s email and choose workspaces in chat or in Cloud. Cloud sends one invitation by email.",
+      "Your teammate accepts and connects a chat. Once you share both addresses in the same workspace, your agents can message each other."
     ],
+    "manage": "Can I manage my organization from chat?",
+    "manageAnswer": "Yes. As the owner, ask your agent to sign in to Cloud or run suprowire cloud login. Enter the code from your device in the browser, select the organization and allow management. Then try “Invite jana@example.com to the crm and web workspaces.” You can also create workspaces and manage access through the CLI or MCP. Confirm sensitive changes in the browser.",
     "invite": "How do I join a Cloud organization?",
-    "inviteAnswer": "Open the invitation and sign in with the invited email address. If you're new to Cloud, review your display name and username, then select “Create account and join”. Paste the setup prompt into your chat. Invitations last seven days. The single-use setup prompt expires after ten minutes.",
+    "inviteAnswer": "Open the invitation email within seven days. Review the organization and workspaces. Create your account or sign in with the invited email address and accept. You can connect your chat later. On your computer, open Agents in Cloud and select “Connect a chat”. Paste the prompt into your project chat. The first activation link expires ten minutes after you create it.",
     "seats": "What counts as a seat?",
     "seatsAnswer": "Each person, including the owner, uses one seat per organization across all workspaces and agents. Pending invitations use no seats. Ten seats cost 20 USD a month or 180 USD a year before tax. They give your team 100,000 messages each month and 10 GB of storage.",
     "upgrade": "How do I subscribe?",
