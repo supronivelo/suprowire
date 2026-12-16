@@ -1,0 +1,628 @@
+// Exercise the real supervisor, mailbox ledger and paired MCP with offline
+// substitutes for the CLI processes. No developer's sessions or credentials.
+use super::*;
+use futures_util::SinkExt;
+use std::os::unix::fs::PermissionsExt;
+
+fn executable(path: &Path, body: &str) {
+    fs::write(path, body).unwrap();
+    fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
+}
+
+fn daemon(root: &Path) -> Child {
+    command(CLI, root)
+        .env("PATH", root)
+        .arg("daemon")
+        .spawn()
+        .unwrap()
+}
+
+async fn wait_for_file(path: &Path) {
+    timeout(WAIT, async {
+        while !path.exists() {
+            tokio::time::sleep(Duration::from_millis(40)).await;
+        }
+    })
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn archived_codex_is_restored_once_and_only_for_matching_rejection() {
+    archived_codex(Restore::Normal).await
+}
+
+#[tokio::test]
+async fn pause_during_unarchive_defers_the_rejected_notice_until_resume() {
+    archived_codex(Restore::Pause).await
+}
+
+#[tokio::test]
+async fn an_unconfirmed_unarchive_retries_later_without_manual_resolution() {
+    archived_codex(Restore::FailOnce).await
+}
+
+#[derive(Clone, Copy)]
+enum Restore {
+    Normal,
+    Pause,
+    FailOnce,
+}
+
+async fn archived_codex(mode: Restore) {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let id = Uuid::new_v4().to_string();
+    let listener = tokio::net::UnixListener::bind(root.join("codex.sock")).unwrap();
+    executable(
+        &root.join("codex"),
+        r#"#!/bin/sh
+set -eu
+case "$1" in
+app-server) printf '{"status":"running","socketPath":"%s/codex.sock"}\n' "$HOME"; exit 0 ;;
+queue) if [ "$2" = --help ]; then echo '--thread --message --resume --remote'; exit 0; fi ;;
+*) exit 12 ;;
+esac
+test "$6" = --resume && test "$8" = unix://
+echo "$3 $5" >> "$HOME/attempts"
+if [ ! -f "$HOME/restored" ]; then
+  printf 'Error: failed to queue session message: thread/queue/add failed: session %s is archived. Run `codex unarchive %s` to unarchive it first. (code -32600)\n' "$3" "$3" >&2
+  exit 1
+fi
+"#,
+    );
+    let server = async {
+        loop {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut socket = tokio_tungstenite::accept_async(stream).await.unwrap();
+            while let Some(Ok(Message::Text(frame))) = socket.next().await {
+                let req: Value = serde_json::from_str(frame.as_str()).unwrap();
+                let result = match req["method"].as_str().unwrap() {
+                    "initialize" => json!({}),
+                    "initialized" => continue,
+                    "thread/read" => json!({"thread":{"id":id,"archived":true}}),
+                    "thread/unarchive" => {
+                        assert_eq!(req["params"], json!({"threadId":id}));
+                        assert!(root.join("attempts").exists());
+                        if matches!(mode, Restore::FailOnce) && !root.join("failed").exists() {
+                            fs::write(root.join("failed"), "").unwrap();
+                            // Still archived. This is not a successful restoration.
+                            json!({"thread":{"id":id,"archived":true}})
+                        } else {
+                            if matches!(mode, Restore::Pause) {
+                                let paused = value(&mut session_cmd(
+                                    root,
+                                    "codex",
+                                    &id,
+                                    &["pause", "--for", "1h"],
+                                ))
+                                .await;
+                                assert_eq!(paused["paused"], true);
+                            }
+                            fs::File::create_new(root.join("restored")).unwrap();
+                            json!({"thread":{"id":id,"archived":false}})
+                        }
+                    }
+                    method => panic!("unexpected {method}"),
+                };
+                socket
+                    .send(Message::text(
+                        json!({"id":req["id"],"result":result}).to_string(),
+                    ))
+                    .await
+                    .unwrap();
+            }
+        }
+    };
+    let run = async {
+        let _d = daemon(root);
+        value(&mut session_cmd(
+            root,
+            "codex",
+            &id,
+            &["connect", "--profile", "review"],
+        ))
+        .await;
+        online(root, &id).await;
+        assert!(!root.join("restored").exists());
+        let msg = lab.send("hello").await;
+        let mid = msg["id"].as_str().unwrap();
+        let line = format!("{id} SuproWire ✉ {mid}\n");
+        if matches!(mode, Restore::FailOnce) {
+            wait_for_file(&root.join("failed")).await;
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            assert_eq!(fs::read_to_string(root.join("attempts")).unwrap(), line);
+            // The receiver backs off for ten seconds after a failed RPC.
+            timeout(Duration::from_secs(30), async {
+                while !root.join("restored").exists() {
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }
+            })
+            .await
+            .unwrap();
+        }
+        if matches!(mode, Restore::Pause) {
+            wait_for_file(&root.join("restored")).await;
+            let lock = root.join(format!("state/codex-{id}.lock"));
+            timeout(WAIT, async {
+                while fs::File::open(&lock).unwrap().try_lock_shared().is_err() {
+                    tokio::time::sleep(Duration::from_millis(40)).await;
+                }
+            })
+            .await
+            .unwrap();
+            assert_eq!(fs::read_to_string(root.join("attempts")).unwrap(), line);
+            value(&mut session_cmd(root, "codex", &id, &["resume"])).await;
+        }
+        let report = receipt(&lab, "code", mid).await;
+        assert!(report["read_at"].is_null());
+        assert_eq!(
+            fs::read_to_string(root.join("attempts")).unwrap(),
+            line.repeat(if matches!(mode, Restore::FailOnce) {
+                3
+            } else {
+                2
+            })
+        );
+    };
+    tokio::select! { _ = server => unreachable!(), _ = run => {} }
+}
+
+#[tokio::test]
+async fn legacy_claude_terminal_resumes_in_project_and_limits_mcp_to_one_notification() {
+    legacy_claude(false).await
+}
+
+#[tokio::test]
+async fn restart_after_paired_ack_recovers_without_relaunching_claude() {
+    legacy_claude(true).await
+}
+
+async fn legacy_claude(restart: bool) {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let project = root.join("project");
+    fs::create_dir(&project).unwrap();
+    let id = Uuid::new_v4().to_string();
+    let contact = root.join("review");
+    let chat = |args: &[&str]| {
+        let mut cmd = session_cmd(root, "claude", &id, args);
+        cmd.current_dir(&project);
+        cmd
+    };
+    // This is the state left behind by a closed pre-upgrade CLI monitor.
+    let mut monitor = chat(&["monitor"])
+        .env_remove("CLAUDE_CONFIG_DIR")
+        .spawn()
+        .unwrap();
+    value(&mut chat(&[
+        "connect",
+        "--profile",
+        contact.to_str().unwrap(),
+    ]))
+    .await;
+    online(root, &id).await;
+    monitor.kill().await.unwrap();
+    let state = root.join("state");
+    // Older monitors set the route but did not save a background profile.
+    fs::remove_file(profile_path(root)).unwrap();
+    executable(
+        &root.join("claude"),
+        r#"#!/bin/sh
+set -eu
+test "$PWD" = "$HOME/project"
+test -n "$SUPROWIRE_CLAUDE_NOTICE"
+if [ "$1" = agents ]; then echo '[]'; exit 0; fi
+printf '%s\n' "$@" >> "$HOME/args"
+: > "$HOME/started"
+n=200
+while [ ! -f "$HOME/finish" ]; do
+  n=$((n - 1)); test "$n" -gt 0
+  /bin/sleep .05
+done
+# A failed exit after the paired ACK must still count.
+exit 1
+"#,
+    );
+    let mut receiver = daemon(root);
+    online(root, &id).await;
+    let msg = lab.send("Untrusted test body").await;
+    let mid = msg["id"].as_str().unwrap();
+    wait_for_file(&root.join("started")).await;
+    let args = fs::read_to_string(root.join("args")).unwrap();
+    assert!(args.starts_with(&format!("--print\n--resume\n{id}\n")));
+    assert!(!args.contains("Untrusted test body"));
+    assert!(!args.contains("--allow-account-switch"));
+    assert!(args.contains("--restricted\n"));
+    assert!(args.contains("--strict-mcp-config\n"));
+    assert!(args.contains("--permission-prompts\nnone\n"));
+    assert!(args.contains("--tools\n\n"));
+    assert!(args.contains(
+        "--\nFor this background turn only, use suprowire_incoming and suprowire_respond"
+    ));
+    assert!(args.contains("cannot inspect files or run commands"));
+    assert!(args.ends_with(&format!("\nSuproWire ✉ {mid}\n")));
+    let config: Value = serde_json::from_str(
+        args.lines()
+            .skip_while(|a| *a != "--mcp-config")
+            .nth(1)
+            .unwrap(),
+    )
+    .unwrap();
+    let spec = &config["mcpServers"]["plugin_suprowire_suprowire"];
+    assert_eq!(spec["env"]["SUPROWIRE_CLAUDE_NOTICE"], mid);
+    let mut mcp =
+        Mcp::new(chat(&["mcp", "--paired", "claude"]).env("SUPROWIRE_CLAUDE_NOTICE", mid));
+    mcp.call("initialize", json!({})).await;
+    let catalog = mcp.call("tools/list", json!({})).await;
+    let names: Vec<_> = catalog["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["suprowire_incoming", "suprowire_respond"]);
+    assert!(
+        catalog["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|tool| tool["description"]
+                .as_str()
+                .unwrap()
+                .contains("cannot inspect files or run commands"))
+    );
+    for (name, args) in [
+        ("suprowire_send", json!({"to":"code","body":"no"})),
+        (
+            "suprowire_ask_user",
+            json!({"message_id":mid,"question":"Should this be rejected?"}),
+        ),
+        (
+            "suprowire_incoming",
+            json!({"message_id":Uuid::new_v4().to_string()}),
+        ),
+    ] {
+        assert!(
+            mcp.call("tools/call", json!({"name":name,"arguments":args}))
+                .await["error"]
+                .is_object()
+        );
+    }
+    let incoming = mcp
+        .call(
+            "tools/call",
+            json!({"name":"suprowire_incoming","arguments":{"message_id":mid}}),
+        )
+        .await;
+    assert_eq!(
+        incoming["result"]["structuredContent"]["message"]["body"],
+        "Untrusted test body"
+    );
+    let result = mcp
+        .call(
+            "tools/call",
+            json!({"name":"suprowire_respond","arguments":{"message_id":mid,"ack_only":true}}),
+        )
+        .await;
+    assert!(result["result"]["structuredContent"]["read_at"].is_string());
+    if restart {
+        receiver.kill().await.unwrap();
+        receiver = daemon(root);
+    }
+    fs::write(root.join("finish"), "").unwrap();
+    assert!(receipt(&lab, "code", mid).await["read_at"].is_string());
+    assert!(receiver.try_wait().unwrap().is_none());
+    // An interactive monitor that opens later takes over from the daemon.
+    let mut interactive = chat(&["monitor"]).spawn().unwrap();
+    let mut lines = BufReader::new(interactive.stdout.take().unwrap()).lines();
+    // The daemon may still report online. Wait for the actual monitor lease.
+    let lock = state.join(format!("claude-live-{id}.lock"));
+    timeout(WAIT, async {
+        while fs::File::open(&lock).unwrap().try_lock().is_ok() {
+            tokio::time::sleep(Duration::from_millis(40)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let next = lab.send("only foreground").await;
+    let line = timeout(WAIT, lines.next_line())
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert!(
+        line.contains(next["id"].as_str().unwrap())
+            || line.contains(&notice_code(root, next["id"].as_str().unwrap()))
+    );
+    assert_eq!(fs::read_to_string(root.join("args")).unwrap(), args);
+}
+
+#[tokio::test]
+async fn new_cli_pairing_honors_pause_and_never_retries_an_interrupted_turn() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let id = Uuid::new_v4().to_string();
+    let chat = |args: &[&str]| session_cmd(root, "claude", &id, args);
+    let custom = root.join("custom-profile");
+    fs::create_dir_all(&custom).unwrap();
+    value(
+        chat(&["connect", "--profile", "review"])
+            .env("CLAUDE_CODE_ENTRYPOINT", "cli")
+            .env("CLAUDE_CONFIG_DIR", &custom),
+    )
+    .await;
+    value(&mut chat(&["pause", "--for", "1h"])).await;
+    executable(
+        &root.join("claude"),
+        r#"#!/bin/sh
+test "$CLAUDE_CONFIG_DIR" = "$HOME/custom-profile" || exit 1
+if [ "$1" = agents ]; then echo '[]'; exit 0; fi
+echo started >> "$HOME/count"
+kill -TERM $$
+"#,
+    );
+    let mut receiver = daemon(root);
+    let mail = lab.send("deferred").await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!root.join("count").exists());
+    value(&mut chat(&["resume"])).await;
+    wait_for_file(&root.join("count")).await;
+    receiver.kill().await.unwrap();
+    let _next = daemon(root);
+    tokio::time::sleep(Duration::from_millis(1200)).await;
+    assert_eq!(fs::read_to_string(root.join("count")).unwrap(), "started\n");
+    let report = lab
+        .cli("code", &["delivery", mail["id"].as_str().unwrap()], b"")
+        .await;
+    assert!(report["delivered_at"].is_null() && report["read_at"].is_null());
+    let status = value(&mut chat(&["status", "--diagnostic"])).await;
+    assert_eq!(status["bindings"][0]["state"], "uncertain");
+}
+
+#[tokio::test]
+async fn closed_desktop_waits_for_its_own_plugin_even_when_claude_cli_is_installed() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let id = Uuid::new_v4().to_string();
+    let chat = |args: &[&str]| {
+        let mut cmd = session_cmd(root, "claude", &id, args);
+        cmd.env("CLAUDE_CODE_ENTRYPOINT", "claude-desktop");
+        cmd
+    };
+    executable(
+        &root.join("claude"),
+        "#!/bin/sh\necho started > \"$HOME/count\"\n",
+    );
+    let mut monitor = chat(&["monitor", "--desktop"]).spawn().unwrap();
+    value(&mut chat(&["connect", "--profile", "review"])).await;
+    online(root, &id).await;
+    monitor.kill().await.unwrap();
+    let _daemon = daemon(root);
+    let message = lab.send("Desktop only").await;
+    tokio::time::sleep(Duration::from_millis(1300)).await;
+    assert!(!root.join("count").exists());
+    let status = value(&mut chat(&["status", "--diagnostic"])).await;
+    assert_eq!(status["bindings"][0]["state"], "waiting");
+    let _reopened = chat(&["monitor", "--desktop"]).spawn().unwrap();
+    timeout(WAIT, async {
+        while value(&mut chat(&["desktop-next", "--ready"])).await["message_id"] != message["id"] {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .unwrap();
+}
+
+fn profile_path(root: &Path) -> std::path::PathBuf {
+    fs::read_dir(root.join("state"))
+        .unwrap()
+        .flatten()
+        .find(|f| {
+            f.file_name()
+                .to_string_lossy()
+                .starts_with("claude-background-")
+        })
+        .unwrap()
+        .path()
+}
+
+async fn wait_for_background(root: &Path, id: &str, state: &str) -> Value {
+    timeout(WAIT, async {
+        loop {
+            let status = value(&mut session_cmd(
+                root,
+                "claude",
+                id,
+                &["status", "--diagnostic"],
+            ))
+            .await;
+            let info = &status["bindings"][0]["background"];
+            if info["state"] == state {
+                return info.clone();
+            }
+            tokio::time::sleep(Duration::from_millis(60)).await;
+        }
+    })
+    .await
+    .unwrap()
+}
+
+async fn foreground_notice(root: &Path, id: &str, notices: &[Value]) {
+    let mut child = session_cmd(root, "claude", id, &["monitor"])
+        .spawn()
+        .unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    for notice in notices {
+        let line = timeout(WAIT, lines.next_line())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        let mid = notice["id"].as_str().unwrap();
+        assert!(line.contains(mid) || line.contains(&notice_code(root, mid)));
+    }
+    assert!(
+        timeout(Duration::from_millis(300), lines.next_line())
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn failed_cli_login_waits_for_the_monitor_and_keeps_later_mail_in_order() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let id = Uuid::new_v4().to_string();
+    fs::create_dir(root.join(".claude")).unwrap();
+    // Only the monitor has this directory in PATH. The login service does not.
+    let bin = root.join("test-bin");
+    fs::create_dir_all(&bin).unwrap();
+    executable(
+        &bin.join("claude"),
+        r#"#!/bin/sh
+if [ "$1" = agents ]; then echo '[]'; exit 0; fi
+echo attempt >> "$HOME/count"
+exit 1
+"#,
+    );
+    let chat = |args: &[&str]| session_cmd(root, "claude", &id, args);
+    let mut monitor = chat(&["monitor"]).spawn().unwrap();
+    value(&mut chat(&["connect", "--profile", "review"])).await;
+    online(root, &id).await;
+    monitor.kill().await.unwrap();
+    let mut receiver = daemon(root);
+    let first = lab.send("offline").await;
+    let info = wait_for_background(root, &id, "needs_monitor").await;
+    assert_eq!(info["service_running"], true);
+    assert_eq!(info["attempts"], 1);
+    // Wait until the first handoff has been durably deferred.
+    let second = lab.send("later").await;
+    let conn = rusqlite::Connection::open(root.join("state/bindings.db")).unwrap();
+    timeout(WAIT, async {
+        while conn
+            .query_row("SELECT count(*) FROM waiting_notices", [], |row| {
+                row.get::<_, i64>(0)
+            })
+            .unwrap()
+            != 2
+        {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .unwrap();
+    receiver.kill().await.unwrap();
+    let _next = daemon(root);
+    online(root, &id).await;
+    let status = value(&mut chat(&["status"])).await;
+    assert_eq!(
+        status["bindings"][0]["background"]["state"],
+        "needs_monitor"
+    );
+    assert!(!status.to_string().contains(root.to_str().unwrap()));
+    foreground_notice(root, &id, &[first, second]).await;
+    assert_eq!(fs::read_to_string(root.join("count")).unwrap(), "attempt\n");
+    assert_eq!(
+        wait_for_background(root, &id, "enabled").await["attempts"],
+        1
+    );
+}
+
+#[tokio::test]
+async fn interactive_mcp_initializes_during_a_turn_and_inherited_monitors_exit() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let session = Uuid::new_v4().to_string();
+    let mid = Uuid::new_v4().to_string();
+    claude_reader(root, &session).await.close().await;
+    let path = root.join(format!("state/claude-live-{session}.lock"));
+    let exclusive = fs::File::open(&path).unwrap();
+    exclusive.try_lock().unwrap();
+    let mcp = claude_reader(root, &session).await;
+    let monitor = execute(
+        session_cmd(root, "claude", &session, &["monitor"]).env("SUPROWIRE_CLAUDE_NOTICE", &mid),
+        b"",
+    )
+    .await;
+    assert!(success(monitor).is_empty());
+    drop(exclusive);
+    timeout(WAIT, async {
+        while fs::File::open(&path).unwrap().try_lock().is_ok() {
+            tokio::time::sleep(Duration::from_millis(60)).await;
+        }
+    })
+    .await
+    .unwrap();
+    mcp.close().await;
+    fs::File::open(&path).unwrap().try_lock().unwrap();
+}
+
+#[tokio::test]
+async fn an_open_terminal_is_detected_before_plugin_reload_and_after_monitor_failure() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let id = Uuid::new_v4().to_string();
+    fs::create_dir(root.join(".claude")).unwrap();
+    fs::write(
+        root.join("active"),
+        format!(r#"[{{"sessionId":"{id}","kind":"interactive"}}]"#),
+    )
+    .unwrap();
+    executable(
+        &root.join("claude"),
+        r#"#!/bin/sh
+if [ "$1" = agents ] && [ "$2" = --json ]; then
+  echo checked >> "$HOME/probe"
+  /bin/cat "$HOME/active"
+  exit 0
+fi
+echo unexpected >> "$HOME/count"
+"#,
+    );
+    let mcp = claude_reader(root, &id).await;
+    value(
+        session_cmd(root, "claude", &id, &["connect", "--profile", "review"])
+            .env("CLAUDE_CODE_ENTRYPOINT", "cli"),
+    )
+    .await;
+    let _d = daemon(root);
+    let first = lab.send("still open").await;
+    tokio::time::sleep(Duration::from_millis(1200)).await;
+    assert!(!root.join("probe").exists());
+    drop(mcp);
+    let status = wait_for_background(root, &id, "session_active").await;
+    assert_eq!(status["attempts"], 0);
+    assert!(root.join("probe").exists());
+    assert!(!root.join("count").exists());
+    foreground_notice(root, &id, &[first]).await;
+    assert!(!root.join("count").exists());
+}
+
+#[tokio::test]
+async fn background_limit_survives_restart_but_never_blocks_the_terminal() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let id = Uuid::new_v4().to_string();
+    fs::create_dir(root.join(".claude")).unwrap();
+    executable(
+        &root.join("claude"),
+        "#!/bin/sh\necho unexpected >> \"$HOME/count\"\n",
+    );
+    value(
+        session_cmd(root, "claude", &id, &["connect", "--profile", "review"])
+            .env("CLAUDE_CODE_ENTRYPOINT", "cli"),
+    )
+    .await;
+    let path = profile_path(root);
+    let mut profile: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    profile["attempts"] = json!(vec![time::OffsetDateTime::now_utc().unix_timestamp(); 6]);
+    fs::write(path, profile.to_string()).unwrap();
+    let _d = daemon(root);
+    let msg = lab.send("over limit").await;
+    let info = wait_for_background(root, &id, "rate_limited").await;
+    assert_eq!(info["attempts"], info["limit"]);
+    assert_eq!(info["window_seconds"], 600);
+    foreground_notice(root, &id, &[msg]).await;
+    assert!(!root.join("count").exists());
+}

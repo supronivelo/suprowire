@@ -1,6 +1,7 @@
 //! The network routes to an agent. Only this machine knows the local destination.
 //! Store profile paths and opaque message IDs here, never keys or message bodies.
 mod automatic;
+pub mod claude_cli;
 pub mod desktop;
 pub mod handoff;
 pub mod notice;
@@ -672,7 +673,11 @@ impl Binding {
         Ok(())
     }
     pub fn route(&self, route: &str) -> Result<()> {
-        if db()?.execute(
+        self.set_route(&db()?, route)
+    }
+
+    fn set_route(&self, conn: &Connection, route: &str) -> Result<()> {
+        if conn.execute(
             "INSERT INTO chat_state(generation,route)
             SELECT generation,? FROM bindings WHERE generation=? AND generation IN active_receivers
             ON CONFLICT(generation) DO UPDATE SET route=excluded.route",
@@ -682,6 +687,14 @@ impl Binding {
             return Err(not_paired());
         }
         Ok(())
+    }
+
+    pub fn can_deliver(&self, mid: &str, host: Host, session: &str) -> Result<bool> {
+        Ok(db()?.prepare(
+            "SELECT 1 FROM notice_targets n LEFT JOIN notice_handoffs h USING(generation,mid,host,session)
+             WHERE n.generation=? AND n.mid=? AND n.host=? AND n.session=?
+               AND coalesce(n.paused_until,0)<=unixepoch() AND coalesce(h.acknowledged,0)=0"
+        )?.exists(params![self.generation,mid,host.key(),session])?)
     }
 
     pub fn confirmed(&self, mid: &str) -> Result<()> {
@@ -1073,6 +1086,13 @@ pub fn status() -> Result<Value> {
         }
         if session.is_some() {
             item["previews"] = json!(row.get::<_, bool>(13)?);
+        }
+        if host == "claude"
+            && session.is_some()
+            && row.get::<_, Option<String>>(10)?.as_deref() == Some("monitor_unverified")
+            && let Ok(background) = claude_cli::status(&generation)
+        {
+            item["background"] = background;
         }
         if state == "paused" {
             item["paused_until"] = json!(until);
@@ -1706,6 +1726,14 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
         state=CASE WHEN host=excluded.host AND session=excluded.session AND profile=excluded.profile AND credential=excluded.credential THEN state ELSE 'waiting' END",
         params![root,host.key(),session,visibility,path,client.identity(),namespace,agent,Uuid::new_v4().to_string(),credential,positive_id(&identity,"namespace_id")?, positive_id(&identity,"agent_id")?,profile::creation_type(&identity)])?;
     tx.execute("DELETE FROM notices WHERE generation NOT IN (SELECT generation FROM bindings) AND (answered IS NULL OR answered<unixepoch()-600)",[])?;
+    if host == Host::Claude && env::var("CLAUDE_CODE_ENTRYPOINT").as_deref() == Ok("cli") {
+        let binding = tx.query_row(
+            &format!("{SELECT_ALL} WHERE host='claude' AND session=?"),
+            [&session],
+            Binding::row,
+        )?;
+        claude_cli::remember(&tx, &binding)?;
+    }
     tx.commit()?;
     let mut result = json!({"client":host.key(),"session":session,"agent":agent,"namespace":namespace,"server":client.identity()});
     if shared_by_default && visibility == "namespace" {
@@ -2107,7 +2135,7 @@ pub async fn handle_with_reply(
     ))
 }
 
-// One supervisor per machine for Codex. Claude starts a monitor in each interactive
+// One supervisor per machine. Claude starts a monitor in each interactive
 // session. Only a paired chat or the origin of a work conversation may
 // hold a mailbox socket. A shared lock always elects a single listener.
 pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
@@ -2117,11 +2145,19 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
         time::{interval, sleep},
     };
     let session = if host == Host::Claude {
+        if env::var_os(claude_cli::NOTICE).is_some() {
+            return Ok(());
+        }
         Some(host.session(None)?)
     } else {
         None
     };
     let conn = db()?;
+    let _foreground = match session.as_deref() {
+        Some(id) => Some(claude_cli::foreground(id).await?),
+        None => None,
+    };
+    let mut observed = None;
     let _guard = if host == Host::Codex {
         Some(receiver::lock(
             &receiver::state_dir(None)?.join("daemon.lock"),
@@ -2192,6 +2228,7 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
         let mut stmt = conn.prepare_cached(&format!(
             "{SELECT_ALL} WHERE generation IN active_receivers AND
              ((host=?1 AND (?2 IS NULL OR session=?2)) OR
+              (?1='codex' AND host='claude' AND session IS NOT NULL AND route='monitor_unverified') OR
               ((host='claude' OR session IS NULL) AND EXISTS (SELECT 1 FROM work_routes w WHERE w.generation=bindings.generation
                 AND w.host=?1 AND (?2 IS NULL OR w.session=?2))))"
         ))?;
@@ -2246,12 +2283,44 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
                     tokio::spawn(async move {
                         if let Err(e) = receiver::deliver_work(&queue, &mid, &session).await {
                             eprintln!("SuproWire {} work notice {mid}: {e}", queue.agent);
+                            if e.code == "archive_pending" {
+                                // Back off without holding the session or mailbox lock.
+                                sleep(Duration::from_secs(10)).await;
+                            }
                         }
                     }),
                 );
             }
             let spool =
                 binding.host == Host::Claude && session.as_deref() != Some(&binding.session);
+            // A live terminal or Desktop monitor owns its session. Hand back
+            // the socket even if the daemon was already listening at startup.
+            if spool && !binding.session.is_empty() && claude_cli::occupied(&binding.session)? {
+                if let Some(task) = tasks.get(&binding.generation) {
+                    task.stop.notify_one();
+                }
+                continue;
+            }
+            if spool && !tasks.contains_key(&binding.generation) && claude_cli::deferred(&binding) {
+                continue;
+            }
+            if binding.host == Host::Claude
+                && !spool
+                && !desktop
+                && observed.as_ref() != Some(&binding.generation)
+            {
+                claude_cli::remember(&conn, &binding)?;
+                observed = Some(binding.generation.clone());
+                if let Some(home) = env::home_dir()
+                    && env::current_exe()? == home.join(".local/bin/suprowire")
+                {
+                    // Report service availability through status. Do not write
+                    // setup diagnostics into the terminal at every reload.
+                    tokio::spawn(async move {
+                        let _ = crate::install::ensure_claude_service(&home).await;
+                    });
+                }
+            }
             tasks.entry(binding.generation.clone()).or_insert_with(|| {
                 let stop = std::sync::Arc::new(tokio::sync::Notify::new());
                 let signal = stop.clone();

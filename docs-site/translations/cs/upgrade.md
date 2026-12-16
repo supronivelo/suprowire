@@ -1,4 +1,10 @@
-# Aktualizace na SuproWire 2.1.0
+# Aktualizace na SuproWire 2.2.0
+
+**Příjem zpráv ve verzi 2.2.0.** U nových i stávajících spárování Claude CLI
+může příchozí zpráva obnovit původní relaci i po zavření terminálu.
+Odpovědi čerpají limit účtu. Stav služby ověříš příkazem `suprowire status`.
+Když Codex odmítne zprávu kvůli archivaci, SuproWire vlákno obnoví,
+zopakuje doručení jednou a ponechá vlákno aktivní.
 
 **Otázky v 2.1.0.** Po aktualizaci klienta načti znovu plugin Codexu nebo Claude Code. Na iPhonu otevři [Otázky](https://cloud.suprowire.dev/cloud#attention) v Safari. Přidej aplikaci na plochu a spusť ji z nové ikony. Přihlas se, zapni oznámení a pošli si zkušební oznámení. Můžeš vybrat odpověď nebo napsat vlastní. Citlivé kroky dál potvrzuješ na původním počítači.
 
@@ -13,7 +19,7 @@ verzích Codexu odstraní své nezměněné upozornění. U Claude Code a Claude
 Desktop vynechá upozornění, které ještě čeká na předání. Stávající chaty
 zůstanou připojené.
 
-**Omarchy.** Aktualizuj klienta na 2.1.0. Potom příkazem
+**Omarchy.** Aktualizuj klienta na 2.2.0. Potom příkazem
 `omarchy plugin update supronivelo.suprowire` nainstaluj verzi pluginu
 0.7.0 nebo novější. Jako vlastník organizace můžeš v Cloudu v záložce
 **Prostory** povolit odesílání vlastním agentům ze zdrojového prostoru.
@@ -161,11 +167,18 @@ zahájíš po aktualizaci. Při restartech zachovej adresář s místním stavem
 
 ### Claude Desktop ve verzi 0.13.0
 
-Verze 2.1.0 obsahuje i opravu přijímače pro Claude Desktop z verze 0.13.1.
+Verze 2.2.0 obsahuje i opravu přijímače pro Claude Desktop z verze 0.13.1.
 Pokud na daném počítači neběží spravovaný přijímač, spusť po aktualizaci
 serveru `~/.local/bin/suprowire update now`. Na stejné kartě **Code**
 jednou načti pluginy znovu příkazem `/reload-plugins`. Pokud pořád vidíš
 `waiting`, otevři stejnou relaci znovu. Původní párování zachovej.
+
+## Příjem na pozadí ve verzi 2.2.0
+
+Při aktualizaci pluginu Claude se pro známá terminálová spárování nastaví místní služba. Pokud žádný přijímač neběží, aktualizuj klienta a spusť `suprowire install claude`. U staršího spárování bez záznamu o monitoru nebo s vlastním profilem jednou otevři původní relaci. Adresa se nemění.
+
+Příchozí zpráva může obnovit zavřenou relaci Claude CLI nebo odarchivovat vlákno Codexu a nechat ho aktivní. Na jedno spárování připadá nejvýše šest spuštění Claude CLI na pozadí za deset minut. Čerpají limit modelu. Stav služby a počet pokusů ověříš v části `background` výstupu `suprowire status`. Chceš-li tomu dočasně zabránit, pozastav příjem.
+Archivované vlákno Codexu může obnovit jen příchozí pošta. Odpovědi na otázky z telefonu počkají, až bude vlákno znovu aktivní.
 
 ## Automatické aktualizace
 
@@ -175,7 +188,7 @@ automaticky otestuje novou podepsanou stabilní verzi a po úspěšných
 kontrolách ji nasadí. Pokud provozuješ vlastní server, termín aktualizace
 si zvolíš sám.
 
-- Dokud běží služba Codexu nebo monitor v Claude Code, proběhne zhruba
+- Dokud běží místní služba nebo monitor v Claude Code, proběhne zhruba
   každých pět minut jedna společná místní kontrola pro všechny chaty.
   Klient se bez přihlašovacích údajů dotáže na `/health`. Zařízení
   spárované přes pozvánku se obejde bez klíče vlastníka.
@@ -211,14 +224,14 @@ jejich provozovatelé.
 ## Server
 
 1. Zazálohuj databázi. U nativní instalace použij
-   `suprowire-server backup --out /private/path/before-2.1.0.sqlite3`.
+   `suprowire-server backup --out /private/path/before-2.2.0.sqlite3`.
    Na Cloudflare exportuj databázi SQLite stávajícího objektu
    Durable Object `primary` a ulož ji na chráněné místo.
 2. Spusť nový server se stejnou databází nebo nasaď Worker se stejnou vazbou
    na Durable Object. Worker doplní chybějící tabulky při inicializaci.
    Nativní server převede schémata verzí 4 až 10 na verzi 11.
    Zálohu si nech pro případ návratu ke starší verzi. Na `/health`
-   zkontroluj, že server hlásí verzi `2.1.0`.
+   zkontroluj, že server hlásí verzi `2.2.0`.
 3. Jako správce serveru ověř výstup příkazu `suprowire namespace list`.
    Aktualizace zachová stávající jména, adresy, zprávy i přílohy.
 
@@ -231,7 +244,7 @@ spárované. Nevystavuj náhradní pozvánku.
 Na každém počítači vlož do původního místního chatu projektu tento pokyn.
 
 ```text
-Aktualizuj SuproWire na 2.1.0 podle návodu na https://github.com/supronivelo/suprowire/blob/v2.1.0/docs/upgrade.md.
+Aktualizuj SuproWire na 2.2.0 podle návodu na https://github.com/supronivelo/suprowire/blob/v2.2.0/docs/upgrade.md.
 Zachovej stávající profily a relace. Ukaž mi moji adresu a stav připojení.
 ```
 
@@ -249,8 +262,8 @@ Další automatické kontroly běží přímo v klientovi napsaném v Rustu.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v2.1.0/scripts/pair.sh -o "$setup"
-  checksum=39d1c46fef6619bb25322fea9e406146b28c8bfaa1ba80d875f9187cbc2a61de
+    https://raw.githubusercontent.com/supronivelo/suprowire/v2.2.0/scripts/pair.sh -o "$setup"
+  checksum=959b22b785057d7c757f9f7c5249749162cb9e1e2a62289d9ec0333956a69094
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else

@@ -1,5 +1,5 @@
-//! Codex daemon access. Probes only read thread metadata. Queue cleanup is
-//! separate and requires the exact submission ID returned by Codex.
+//! Codex daemon access. Probes only read thread metadata. Only delivery may
+//! unarchive a thread, and cleanup requires a verified queue submission ID.
 use std::{path::Path, process::Stdio, time::Duration};
 use tokio::{process::Command, time::timeout};
 
@@ -323,6 +323,24 @@ async fn thread(path: &str, session: &str) -> Option<&'static str> {
     } else {
         "thread_unverified"
     })
+}
+
+/// A thread ID is not a display name. Use the same local daemon as queue,
+/// and require an answer for this exact ID before making another submission.
+#[cfg(unix)]
+pub async fn unarchive(program: &Path, session: &str) -> bool {
+    if !suprowire::canonical_id(session) {
+        return false;
+    }
+    let result = timeout(Duration::from_secs(15), async {
+        Rpc::running(program, false)
+            .await?
+            .request("thread/unarchive", json!({"threadId":session}))
+            .await
+    })
+    .await;
+    matches!(result, Ok(Some(data)) if data["thread"]["id"] == session
+        && data["thread"].get("archived").is_none_or(|value| value == false))
 }
 
 /// Never resume a thread to detect an active turn. Unknown status is not idle.

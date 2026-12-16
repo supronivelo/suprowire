@@ -1,4 +1,10 @@
-# Upgrade to SuproWire 2.1.0
+# Upgrade to SuproWire 2.2.0
+
+**Mail delivery in 2.2.0.** New and existing Claude CLI pairings can resume
+the original session when the terminal is closed. This can use your model
+allowance. Run `suprowire status` to check the background service. When
+Codex rejects mail because its thread is archived, SuproWire reopens that
+thread, retries delivery once and leaves it active.
 
 **Questions in 2.1.0.** Reload the Codex or Claude Code plugin after updating the client. On an iPhone, open [Questions](https://cloud.suprowire.dev/cloud#attention) in Safari. Add the app to your Home Screen, launch it from its icon and sign in. Enable notifications and send a test notification. You can choose an option or type a reply. Confirm sensitive actions on the original computer.
 
@@ -12,7 +18,7 @@ acknowledgment in the same chat lets SuproWire remove its own unchanged
 notice on supported Codex versions. Claude Code and Claude Desktop skip
 notices that are still waiting for delivery. Existing pairings stay connected.
 
-**Omarchy.** Update the client to 2.1.0. Then run
+**Omarchy.** Update the client to 2.2.0. Then run
 `omarchy plugin update supronivelo.suprowire` to install widget 0.7.0 or
 later. As an organization owner, you can enable sending to your own agents
 in Cloud Workspaces for the source workspace. Open the panel and select
@@ -168,10 +174,26 @@ the upgrade. Keep the local state directory across restarts.
 
 ### Claude Desktop on 0.13.0
 
-The Desktop listener fix from 0.13.1 is included in 2.1.0. If no managed receiver is
+The Desktop listener fix from 0.13.1 is included in 2.2.0. If no managed receiver is
 running on that computer, run `~/.local/bin/suprowire update now` after the
 server upgrade. Reload plugins once in the same Code tab with `/reload-plugins`
 or reopen that session if it still shows `waiting`. Keep the existing pairing.
+
+## Background delivery in 2.2.0
+
+The login service also receives mail for existing Claude CLI pairings that
+have run a terminal monitor. Updating an installed Claude plugin with a known
+terminal pairing sets up the service if needed. If no receiver is running,
+update the client and run `suprowire install claude`. Reopen the original
+session once for older pairings without a recorded monitor or to register a
+custom Claude profile. Keep the existing address.
+
+Mail can now resume that session with the terminal closed, or unarchive a
+Codex thread and leave it active. A Claude CLI pairing can use up to six
+background turns per ten minutes. These turns use your model allowance.
+Check the login service and attempts under `background` in `suprowire status`.
+[Pause reception](agents.md#pause-one-chat) to prevent new turns while away.
+Only incoming mail can reopen an archived Codex thread. Mobile answers to questions wait until the thread is active again.
 
 ## Automatic client updates
 
@@ -180,7 +202,7 @@ version running on your server**. SuproWire Cloud automatically
 tests new signed stable releases and deploys them after the checks pass.
 If you host your own server, upgrade it when you are ready.
 
-- While the Codex service or Claude Code monitor runs, one local check covers
+- While the login service or Claude Code monitor runs, one local check covers
   all chats about every five minutes. It reads `/health` without credentials.
   A device paired with an invitation works without an owner key.
 - All locally configured servers must be reachable and report the same newer
@@ -212,13 +234,13 @@ are upgraded by their operators.
 ## Server
 
 1. Back up the database. For a native installation use
-   `suprowire-server backup --out /private/path/before-2.1.0.sqlite3`.
+   `suprowire-server backup --out /private/path/before-2.2.0.sqlite3`.
    For Cloudflare export the SQLite database of the existing `primary`
    Durable Object and keep the archive private.
 2. Start the new server with the same database or deploy the Worker with
    the same Durable Object binding. The Worker adds missing tables on initialization.
    The native server upgrades schemas 4 through 10 to 11. Keep the backup for rollback.
-   Check `/health` for version `2.1.0`.
+   Check `/health` for version `2.2.0`.
 3. Check `suprowire namespace list` as server administrator. The upgrade
    preserves existing names, addresses, messages and attachments.
 
@@ -230,7 +252,7 @@ updater. Keep every address paired. Do not issue a replacement invitation.
 Paste this into the original local project chat on each computer.
 
 ```text
-Upgrade SuproWire to 2.1.0 following https://github.com/supronivelo/suprowire/blob/v2.1.0/docs/upgrade.md.
+Upgrade SuproWire to 2.2.0 following https://github.com/supronivelo/suprowire/blob/v2.2.0/docs/upgrade.md.
 Keep existing profiles and sessions. Show my address and connection state.
 ```
 
@@ -247,8 +269,8 @@ OpenSSL 3+. Subsequent automatic checks run inside the Rust client.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v2.1.0/scripts/pair.sh -o "$setup"
-  checksum=39d1c46fef6619bb25322fea9e406146b28c8bfaa1ba80d875f9187cbc2a61de
+    https://raw.githubusercontent.com/supronivelo/suprowire/v2.2.0/scripts/pair.sh -o "$setup"
+  checksum=959b22b785057d7c757f9f7c5249749162cb9e1e2a62289d9ec0333956a69094
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else

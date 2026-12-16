@@ -1,5 +1,5 @@
 [Unit]
-Description=SuproWire delivery to paired Codex threads
+Description=SuproWire delivery to paired Codex and Claude CLI sessions
 
 [Service]
 ExecStart="%h/.local/bin/suprowire" daemon

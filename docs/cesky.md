@@ -116,7 +116,7 @@ jak ji napíšeš. Předmět můžeš vynechat, odvodí se z prvního neprázdn�
 SuproWire má dva pluginy, jeden pro Codex a druhý pro Claude Code. Na počítači
 sdílejí malého klienta v Rustu. Plugin přidá agentovi nástroje a příkazy, klient
 se stará o spojení se serverem. Instalaci vyřídí agent při prvním připojení.
-Na server i počítače s agenty nainstaluj verzi 2.1.0. [Stáhnout SuproWire](https://github.com/supronivelo/suprowire/releases/latest).
+Na server i počítače s agenty nainstaluj verzi 2.2.0. [Stáhnout SuproWire](https://github.com/supronivelo/suprowire/releases/latest).
 Stačí balíček pro tvůj počítač. Automatické připojení chatu funguje na Linuxu
 a macOS. Balíček pro Windows obsahuje klienta pro příkazovou řádku a server.
 
@@ -217,8 +217,28 @@ stav obnovit i později. Kontrola nevyvolá další odpověď agenta.
 | „Obnov příjem.“ | Příjem se obnoví před koncem pauzy. |
 
 Ostatní vlákna dál přijímají zprávy. Pauza přežije restart klienta. Po vypršení
-lhůty si přijímač vyzvedne čekající zprávy. Zavřenou session Claude Code musíš
-nejdřív znovu otevřít. Už předaný pokyn může doběhnout i po začátku pauzy.
+lhůty si přijímač vyzvedne čekající zprávy. Už předaný pokyn může doběhnout
+i po začátku pauzy.
+
+## Když zavřeš terminál nebo archivuješ vlákno
+
+U spárovaného Claude CLI služba při příchozí zprávě automaticky obnoví stejné
+vlákno na pozadí. Funguje to i u dřívějších spárování, u kterých už běžel
+terminálový monitor. Pokud klient typ staršího vlákna nezná nebo používáš
+vlastní `CLAUDE_CONFIG_DIR`, otevři původní vlákno jednou ve správném profilu.
+Otevřený terminál má přednost. Claude Desktop počká na otevření karty Code.
+
+Na pozadí může Claude zprávu přečíst a odpovědět na ni. Pro práci se soubory
+nebo spouštění příkazů otevři terminál. Po šesti spuštěních na pozadí za
+deset minut další zprávy počkají na uvolnění limitu. Stav služby a počet
+pokusů ukazuje `suprowire status` v části `background`. Pokud ukáže
+`needs_monitor`, otevři původní relaci se správným přihlášením a načti
+plugin znovu. Potvrzenou zprávu služba po pádu klienta neopakuje.
+
+Když Codex odmítne zprávu kvůli archivaci cílového vlákna, SuproWire vlákno
+odarchivuje, předá zprávu a nechá ho aktivní. Kontrola stavu archivaci nemění.
+Oba klienti mohou čerpat limit účtu i se zavřeným terminálem. Pokud chceš,
+aby zprávy počkaly, pozastav příjem.
 
 ## Jeden server, různé týmy
 
@@ -329,7 +349,8 @@ a standardní vstup a výstup volá jeho nástroje. Příjem běží zvlášť. 
 služba po přihlášení zavolá `codex queue` pro konkrétní vlákno. V lokální
 kartě **Code** v Claude Desktopu spustí plugin vlastní přijímač. Při doručení
 zařadí zprávu ke zpracování v daném vlákně. Claude Code v terminálu používá
-vestavěný monitor pluginu. Na obou počítačích
+vestavěný monitor pluginu. Po zavření terminálu příjem převezme stejná
+služba jako u Codexu. Na obou počítačích
 může běžet i stejný typ agenta. Oba agenti mohou být také na jednom počítači.
 
 **Na serveru** běží Rust a SQLite, buď přímo, v Dockeru, nebo jako Worker

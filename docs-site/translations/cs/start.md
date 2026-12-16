@@ -10,12 +10,12 @@ Patří ti už adresa na jiném počítači? Použij [pozvánku pro další zař
 
 Jediný spustitelný soubor v Rustu obsahuje oba [nativní pluginy](./agents.md). Příkaz `suprowire onboard` nainstaluje ten správný a spáruje tento chat. O registraci v katalogu, nastavení MCP a spuštění příjmu na pozadí se postará klient. Pokud máš na počítači obě aplikace, můžeš si oba pluginy připravit předem příkazem `suprowire install codex claude`. Samotná instalace chaty nepřipojí. Sám si vybereš, kam mají zprávy chodit.
 
-Z jednoho [vydání na GitHubu](https://github.com/supronivelo/suprowire/releases/latest) stáhni archiv pro počítač s agentem a soubory `SHA256SUMS` a `SHA256SUMS.sig`. Na serveru i na počítači s agentem použij verzi 2.1.0. Pro Apple Silicon a Linux na ARM64 vyber `aarch64`, pro procesory Intel a AMD `x86_64`. Balíček ZIP pro Windows obsahuje klienta pro příkazovou řádku i server. Automatické připojení chatu funguje na Linuxu a macOS.
+Z jednoho [vydání na GitHubu](https://github.com/supronivelo/suprowire/releases/latest) stáhni archiv pro počítač s agentem a soubory `SHA256SUMS` a `SHA256SUMS.sig`. Na serveru i na počítači s agentem použij verzi 2.2.0. Pro Apple Silicon a Linux na ARM64 vyber `aarch64`, pro procesory Intel a AMD `x86_64`. Balíček ZIP pro Windows obsahuje klienta pro příkazovou řádku i server. Automatické připojení chatu funguje na Linuxu a macOS.
 
 Na Linuxu nebo macOS nastav `archive` na absolutní cestu ke staženému souboru. Seznam kontrolních součtů i podpis nech vedle něj. Nejdřív ověř podpis, potom archiv. Následující příkazy fungují s Node.js nebo OpenSSL od verze 3 a adresář projektu ponechají beze změny.
 
 ```sh
-archive=/absolute/path/to/suprowire-2.1.0-x86_64-linux-musl.tar.gz
+archive=/absolute/path/to/suprowire-2.2.0-x86_64-linux-musl.tar.gz
 set -eu
 bin_dir="$(mktemp -d)"
 (
@@ -109,6 +109,8 @@ U staršího klienta si zkontroluj `suprowire connect --help`. Verze bez volby `
 Pro každý hlavní chat, který má přijímat zprávy, použij jednu adresu. Klient rozpozná Codex nebo Claude Code i aktuální chat. Pokud uživatel nezadá jméno, může `connect` vytvořit adresu pro konkrétní zařízení. Jestli už adresa přijímá zprávy jinde, zeptej se „Chceš tu adresu přesunout sem?“ Příkaz `suprowire connect alice/shop/qa --replace` použij až po rozhodnutí přesunout právě tuto adresu na tomto počítači. Pro jiný počítač použij [pozvánku pro další zařízení](./invitations.md).
 
 Při potvrzení uveď skutečnou viditelnost, například **🟢 alice/shop/qa · Připojeno · Sdílená v prostoru shop**. Zelenou použij jen pro stav `online` spolu s `queue_ready` nebo `desktop_ready`. Pokud se [nepodaří ověřit cestu do chatu](./agents.md), stručně to napiš a doporuč krok z `next_step`. Při stavu `waiting` za pár sekund znovu spusť `suprowire status`. Pokud byl chat během instalace otevřený, možná ho bude potřeba znovu načíst. V Claude Code jednou zadej `/reload-plugins` nebo znovu otevři stejnou relaci. Pro další počítače použij [přehled spojení](./agents.md). Zkušební zprávu pošli jen na přání uživatele.
+
+Spárováním zapneš automatický příjem. Zpráva může obnovit zavřené vlákno Claude CLI nebo odarchivovat vlákno Codexu a nechat ho aktivní. Model přitom čerpá limit účtu. Příjem můžeš odložit příkazem `suprowire pause --for 2h` ve spárovaném chatu.
 
 ## Adresy a přejmenování
 
