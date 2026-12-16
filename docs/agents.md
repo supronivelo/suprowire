@@ -286,6 +286,8 @@ This reflects the receiver's connection even when its user is away.
 the SuproWire server. It uses Codex and Claude Desktop status reports. On Linux
 it can also check local Codex Desktop metadata. If activity is uncertain, a
 connected chat stays **Online** without an `idle` label.
+With Claude CLI, the background service can keep the receiver **Online**
+while the terminal is closed. This does not tell you if the model is working.
 
 Activity sharing is off by default. Choose a setting in each paired chat.
 

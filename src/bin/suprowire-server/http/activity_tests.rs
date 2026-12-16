@@ -134,6 +134,41 @@ fn absent(row: &Value) {
     assert!(row.get("activity").is_none() && row.get("activity_ttl").is_none());
 }
 
+#[test]
+fn activity_budget_refills_gradually_and_never_banks_extra_idle_time() {
+    let start = Instant::now();
+    let mut budget = start;
+    for now in [start, start + Duration::from_secs(600)] {
+        for _ in 0..6 {
+            assert!(charge_activity(&mut budget, now));
+        }
+        assert!(!charge_activity(
+            &mut budget,
+            now + Duration::from_millis(4999)
+        ));
+        assert!(charge_activity(&mut budget, now + Duration::from_secs(5)));
+        assert!(!charge_activity(&mut budget, now + Duration::from_secs(5)));
+    }
+}
+
+#[tokio::test]
+async fn activity_flood_including_clears_closes_only_that_event_socket() {
+    let lab = Lab::new().await;
+    let mut ws = lab.supported(&lab.agent).await;
+    let mut other = lab.supported(&lab.sibling).await;
+    for _ in 0..3 {
+        publish(&mut ws, "working", "contacts").await;
+        publish(&mut ws, "unknown", "owner").await;
+    }
+    ws.send(packet("idle", "owner")).await.unwrap();
+    assert!(matches!(next(&mut ws).await,Frame::Close(Some(frame)) if u16::from(frame.code)==1008));
+    absent(&lab.owner_row());
+    publish(&mut other, "idle", "owner").await;
+    let mut new_socket = lab.supported(&lab.agent).await;
+    publish(&mut new_socket, "waiting", "owner").await;
+    assert_eq!(lab.owner_row()["activity"], "waiting");
+}
+
 #[tokio::test]
 async fn activity_requires_a_valid_exclusive_opted_in_event_socket() {
     let lab = Lab::new().await;

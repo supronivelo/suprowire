@@ -510,6 +510,8 @@ erlaubt Datenrahmen vom Client. Sende nach `{"type":"ready"}` keine.
 Nach der Freigabe durch den Benutzer sende nur JSON-Textrahmen wie
 `{"type":"activity","state":"working","audience":"owner"}`.
 Zulässige Zustände sind `working`, `idle`, `waiting`, `problem` und `unknown`.
+Pro Verbindung sind bis zu sechs Meldungen auf einmal möglich. Alle fünf
+Sekunden wird ein Platz frei. Bei Überschreitung wird die Verbindung geschlossen.
 
 Bei `audience` mit dem Wert `owner` sieht nur der Inhaber die Aktivität über
 `agents` und in der Cloud mit Sendeberechtigung auch über `sender_contacts`.

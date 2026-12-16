@@ -4,9 +4,9 @@
 use super::Signal;
 use rusqlite::{Connection, OpenFlags};
 use std::{
-    collections::HashMap,
-    fs::TryLockError,
+    collections::{HashMap, HashSet},
     fs::{self, Metadata},
+    io::Read,
     os::unix::fs::MetadataExt,
     path::Path,
     time::Duration,
@@ -18,28 +18,90 @@ fn owned(path: &Path) -> Option<Metadata> {
         .then_some(info)
 }
 
-fn live(home: &Path, id: &str) -> bool {
-    use std::os::unix::fs::OpenOptionsExt;
-    if !suprowire::canonical_id(id) {
-        return false;
+// The same format occurs in /proc/locks and in the lock: lines of fdinfo.
+// Reject queued requests ("->"), shared locks and partial byte ranges.
+fn writer(line: &str) -> Option<(u32, u64)> {
+    let mut fields = line.split_ascii_whitespace();
+    fields.next()?;
+    if fields.next()? != "FLOCK" || fields.next()? != "ADVISORY" || fields.next()? != "WRITE" {
+        return None;
     }
-    let path = home.join("thread-writer-locks").join(format!("{id}.lock"));
-    if owned(&path).is_none() {
-        return false;
+    let pid = fields.next()?.parse().ok()?;
+    let ino = fields.next()?.rsplit_once(':')?.1.parse().ok()?;
+    (fields.next()? == "0" && fields.next()? == "EOF" && fields.next().is_none())
+        .then_some((pid, ino))
+}
+
+// Never take a lock, even briefly: that could prevent Desktop from opening
+// a chat. Btrfs reports its superblock device in /proc/locks rather than the
+// subvolume device from stat. Use the inode only to shortlist owners, then
+// verify device, inode and exclusive lock on the same open descriptor.
+fn live(home: &Path, observations: &HashMap<String, Signal>) -> Option<HashSet<String>> {
+    let mut wanted = HashMap::new();
+    for (id, signal) in observations {
+        if *signal == ("unknown", "not_loaded") && suprowire::canonical_id(id) {
+            let path = home.join("thread-writer-locks").join(format!("{id}.lock"));
+            if let Some(meta) = owned(&path) {
+                wanted.insert((meta.dev(), meta.ino()), id);
+            }
+        }
     }
-    // Never create a lock, wait for a writer, or hold the descriptor during
-    // the query. A leftover lock file or a permissions error proves nothing.
-    let Ok(file) = fs::OpenOptions::new()
-        .read(true)
-        .custom_flags((rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32)
-        .open(path)
-    else {
-        return false;
-    };
-    matches!(file.try_lock_shared(), Err(TryLockError::WouldBlock))
+    if wanted.is_empty() {
+        return None;
+    }
+    let mut locks = String::new();
+    fs::File::open("/proc/locks")
+        .ok()?
+        .take(1 << 20)
+        .read_to_string(&mut locks)
+        .ok()?;
+    let inodes: HashSet<_> = wanted.keys().map(|&(_, ino)| ino).collect();
+    let mut seen = HashSet::new();
+    let mut live = HashSet::new();
+    let mut budget = 4096;
+    for (pid, ino) in locks.lines().filter_map(writer) {
+        if !inodes.contains(&ino) || !seen.insert(pid) {
+            continue;
+        }
+        let proc = Path::new("/proc").join(pid.to_string());
+        if !proc
+            .metadata()
+            .is_ok_and(|m| m.uid() == rustix::process::getuid().as_raw())
+        {
+            continue;
+        }
+        let Ok(entries) = proc.join("fd").read_dir() else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            if budget == 0 || live.len() == wanted.len() {
+                return Some(live);
+            }
+            budget -= 1;
+            let Ok(meta) = fs::metadata(entry.path()) else {
+                continue;
+            };
+            let Some(id) = wanted.get(&(meta.dev(), meta.ino())) else {
+                continue;
+            };
+            let info = proc.join("fdinfo").join(entry.file_name());
+            if fs::read_to_string(info).is_ok_and(|s| {
+                s.lines().any(|line| {
+                    line.strip_prefix("lock:").and_then(writer) == Some((pid, meta.ino()))
+                })
+            }) {
+                live.insert((*id).clone());
+            }
+        }
+    }
+    Some(live)
 }
 
 fn lookup(home: &Path, observations: &mut HashMap<String, Signal>) -> Option<()> {
+    let writers = live(home, observations)?;
+    if writers.is_empty() {
+        return None;
+    }
     let file = home.join("thread_history_1.sqlite");
     owned(&file)?;
     let db = Connection::open_with_flags(
@@ -57,7 +119,7 @@ fn lookup(home: &Path, observations: &mut HashMap<String, Signal>) -> Option<()>
          WHERE thread_id=? ORDER BY rollout_ordinal DESC LIMIT 1",
     ).ok()?;
     for (id, signal) in observations {
-        if *signal != ("unknown", "not_loaded") || !live(home, id) {
+        if !writers.contains(id) {
             continue;
         }
         if let Ok((status, done)) =
@@ -85,6 +147,23 @@ pub(super) fn supplement(observations: &mut HashMap<String, Signal>) {
         return;
     };
     lookup(&home, observations);
+}
+
+#[test]
+fn desktop_requires_a_granted_whole_file_writer() {
+    assert_eq!(
+        writer("1: FLOCK ADVISORY WRITE 31 00:af:456 0 EOF"),
+        Some((31, 456))
+    );
+    for row in [
+        "1: -> FLOCK ADVISORY WRITE 31 00:af:456 0 EOF",
+        "2: FLOCK ADVISORY READ 31 00:af:456 0 EOF",
+        "3: POSIX ADVISORY WRITE 31 00:af:456 0 EOF",
+        "4: FLOCK ADVISORY WRITE 31 00:af:456 1 EOF",
+        "5: FLOCK ADVISORY WRITE 31 00:af:456 0 42",
+    ] {
+        assert_eq!(writer(row), None);
+    }
 }
 
 #[test]
@@ -128,6 +207,9 @@ fn desktop_requires_an_active_writer_and_cannot_override_direct_metadata() {
         )
         .unwrap();
         assert_eq!(read(unloaded), unloaded);
+        file.try_lock_shared().unwrap();
+        assert_eq!(read(unloaded), unloaded);
+        file.unlock().unwrap();
         file.try_lock().unwrap();
         assert_eq!(read(unloaded), expected);
         assert_eq!(read(("waiting", "approval")), ("waiting", "approval"));

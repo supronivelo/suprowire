@@ -29,15 +29,20 @@ function reportActivity($, receiver, status) {
     const state = status === 'busy' ? 'working' :
       status === 'waiting' || status === 'idle' ? status : 'unknown'
     receiver.reported = true
-    const result = await $.process.run(
-      [receiver.bin, 'desktop-activity', state],
-      { env: receiver.env, timeoutMs: 600 },
-    )
-    if (result.exitCode === 2) receiver.unsupported = true // Old CLI without the command.
-    if (result.exitCode === 1 && receiver.revision === revision) receiver.unpaired = true
-    if (result.exitCode !== 0 || state === 'unknown' || active !== receiver || receiver.revision !== revision) return
-    // Re-read Claude's state halfway through the client's 90-second TTL.
-    // If the host disappears, fails or stops reporting, the value expires.
+    let exitCode
+    try {
+      const result = await $.process.run(
+        [receiver.bin, 'desktop-activity', state],
+        { env: receiver.env, timeoutMs: 600 },
+      )
+      exitCode = result.exitCode
+    } catch { /* A timeout may reject instead of returning an exit code. */ }
+    if (exitCode === 2) receiver.unsupported = true // Old CLI without the command.
+    if (exitCode === 3 && receiver.revision === revision) receiver.unpaired = true
+    if (receiver.unsupported || receiver.unpaired || state === 'unknown' ||
+        active !== receiver || receiver.revision !== revision) return
+    // Re-read Claude's state halfway through the client's 90-second TTL,
+    // even after a timeout or temporary write error. Never replay old state.
     receiver.timer = $.clock.after(45000, () => {
       if (active === receiver && receiver.revision === revision) void reportActivity($, receiver)
     })

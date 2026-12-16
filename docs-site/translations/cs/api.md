@@ -455,6 +455,8 @@ Pro hlášení aktivity přidej do požadavku na přechod na WebSocket hlavičku
 neposílej. Po souhlasu uživatele posílej jen textové rámce JSON ve tvaru
 `{"type":"activity","state":"working","audience":"owner"}`.
 Povolené stavy jsou `working`, `idle`, `waiting`, `problem` a `unknown`.
+Na jednom spojení lze odeslat nejvýše šest hlášení najednou. Každých pět
+sekund se obnoví možnost odeslat jedno hlášení. Překročení limitu spojení ukončí.
 
 Při nastavení `audience` na `owner` vidí aktivitu jen vlastník v seznamu `agents` a v Cloudu
 také přes `sender_contacts` s oprávněním k odesílání. Volba `contacts` ji

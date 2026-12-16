@@ -294,6 +294,8 @@ Přijímač může být připojený i v nepřítomnosti uživatele.
 dotazu na server SuproWire. Využívá stav z Codexu a Claude Desktopu. Na Linuxu
 může využít i místní metadata Codex Desktopu. Když aktivitu nelze ověřit,
 připojený chat zůstane **Online** bez označení `idle`.
+U Claude CLI může služba na pozadí udržovat příjem **Online** i po zavření
+terminálu. Z toho nelze poznat, zda model pracuje.
 
 Sdílení aktivity je ve výchozím nastavení vypnuté. V každém spárovaném chatu
 ho nastavíš zvlášť.

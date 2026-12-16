@@ -23,6 +23,9 @@ async fn desktop_activity_only_tracks_the_paired_live_session() {
     ] {
         let out = execute(&mut session_cmd(root, "claude", &other, args), b"").await;
         assert!(!out.status.success());
+        if args[0] == "desktop-activity" {
+            assert_eq!(out.status.code(), Some(3));
+        }
     }
 
     let snapshot = local().await;
@@ -106,4 +109,42 @@ async fn desktop_activity_is_shared_only_with_the_selected_audience() {
         .await
         .unwrap();
     }
+}
+
+#[tokio::test]
+async fn retired_activity_is_removed_only_after_change_of_pairing() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let state = root.join("state");
+    let chat = |session: &str, args: &[&str]| session_cmd(root, "claude", session, args);
+    let [first, second] = std::array::from_fn(|_| Uuid::new_v4().to_string());
+    let saved = || {
+        std::fs::read_dir(&state)
+            .unwrap()
+            .flatten()
+            .filter(|f| {
+                f.file_name()
+                    .to_str()
+                    .is_some_and(|s| s.contains("activity-") && s != "activity-not-a-pairing")
+            })
+            .count()
+    };
+    value(&mut chat(&first, &["connect", "--profile", "code"])).await;
+    std::fs::write(state.join("activity-not-a-pairing"), "keep").unwrap();
+    value(&mut chat(&first, &["activity", "--share", "owner"])).await;
+    value(&mut chat(&first, &["desktop-activity", "working"])).await;
+    value(&mut chat(&first, &["connect", "--profile", "code"])).await;
+    assert_eq!(saved(), 2);
+    value(&mut chat(
+        &second,
+        &["connect", "--profile", "code", "--replace"],
+    ))
+    .await;
+    assert_eq!(saved(), 0);
+    value(&mut chat(&second, &["activity", "--share", "contacts"])).await;
+    value(&mut chat(&second, &["desktop-activity", "idle"])).await;
+    assert_eq!(saved(), 2);
+    value(&mut chat(&second, &["disconnect"])).await;
+    assert_eq!(saved(), 0);
+    assert!(state.join("activity-not-a-pairing").exists());
 }

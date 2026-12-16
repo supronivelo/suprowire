@@ -283,9 +283,16 @@ export class Mailbox extends DurableObject {
     }
   }
 
-  #activityMessage(ws, key, message) {
+  #activityMessage(ws, attachment, message) {
+    if (ws.readyState !== WebSocket.OPEN) return;
     if (typeof message !== "string") return ws.close(1008, "Unsupported message");
     if (message.length > 1024) return ws.close(1009, "Request too large");
+    // Same per-socket budget as the native event server. Keep it through
+    // hibernation and clears. Allow six buffered reports, refilling one per 5s.
+    const now = Date.now();
+    const busyUntil = Math.max(now, attachment.busyUntil ?? now) + 5000;
+    if (busyUntil > now + 30000) return ws.close(1008, "Too many activity reports");
+    const key = attachment.events;
     try {
       const frame = JSON.parse(message);
       // Exactly three enum fields. None contains a colon, so counting separators
@@ -298,14 +305,14 @@ export class Mailbox extends DurableObject {
       if (!this.ctx.getTags(ws).includes(subscriber(this.query, key))) {
         return ws.close(1008, "Address changed");
       }
-      ws.serializeAttachment(frame.state === "unknown" ? { events: key } :
-        { events: key, state: frame.state, audience: frame.audience, at: Date.now() });
+      ws.serializeAttachment(frame.state === "unknown" ? { events: key, busyUntil } :
+        { events: key, busyUntil, state: frame.state, audience: frame.audience, at: now });
     } catch { ws.close(1008, "Unsupported message"); }
   }
 
   webSocketMessage(ws, message) {
     const attachment = ws.deserializeAttachment();
-    if (attachment?.events) return this.#activityMessage(ws, attachment.events, message);
+    if (attachment?.events) return this.#activityMessage(ws, attachment, message);
     const key = attachment?.rpc;
     if (!key || typeof message !== "string") return ws.close(1008, "Unsupported message");
     if (message.length > 256 * 1024) return ws.close(1009, "Request too large");

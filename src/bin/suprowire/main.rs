@@ -482,7 +482,12 @@ async fn run(cli: Cli, failure: &mut ExitCode) -> Result<()> {
             client,
         } => activity::share(Host::detect(client)?, audience)?,
 
-        DesktopActivity { state } => activity::report(state)?,
+        DesktopActivity { state } => activity::report(state).inspect_err(|e| {
+            // The desktop hook should retry transient failures, not inactive sessions.
+            if e.code == "not_paired" {
+                *failure = ExitCode::from(3);
+            }
+        })?,
         Status { diagnostic: true } => status::diagnostic()?,
         Status { diagnostic: false } => status::overview().await?,
         Pause(opts) => opts.run()?,

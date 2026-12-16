@@ -553,9 +553,28 @@ test('Desktop does not synthesize idle or poll an unsupported Claude or CLI', as
   assert.equal(app.timers.size, 0)
 })
 
+test('Desktop refreshes live activity after transient write errors and timeouts', async t => {
+  const failures = [
+    () => { throw new Error('process timeout') },
+    () => ({ exitCode: 1 }),
+    () => Promise.reject(new Error('process timeout')),
+    () => ({ exitCode: 124 }),
+  ]
+  const app = await activityDesktop(t, { run: () => failures.shift()?.() })
+  await app.fire('session.start')
+  await setImmediate()
+  for (const status of ['busy', 'waiting', 'busy', 'idle']) {
+    app.host.session.info = () => ({ state: { status } })
+    app.tick()
+    await setImmediate()
+  }
+  assert.deepEqual(app.states(), ['idle', 'working', 'waiting', 'working', 'idle'])
+  assert.equal(app.timers.size, 1)
+})
+
 test('Desktop retries activity when an unpaired session connects and stops refreshing on API failure', async t => {
   let paired = false
-  const app = await activityDesktop(t, { run: () => ({ exitCode: paired ? 0 : 1 }) })
+  const app = await activityDesktop(t, { run: () => ({ exitCode: paired ? 0 : 3 }) })
   await app.fire('session.start')
   await setImmediate()
   app.change('busy')
@@ -586,7 +605,7 @@ test('Desktop retries after pairing even if the handshake overtakes the first wr
   await setImmediate()
   assert.deepEqual(app.notices, ['--ready'])
   assert.deepEqual(app.states(), ['idle'])
-  started.resolve({ exitCode: 1 })
+  started.resolve({ exitCode: 3 })
   await setImmediate()
   assert.deepEqual(app.states(), ['idle', 'working'])
   assert.equal(app.timers.size, 1)

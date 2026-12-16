@@ -498,6 +498,8 @@ request. Only `{"type":"ready","activity":1}` permits client data frames.
 With plain `{"type":"ready"}`, send none. After opt-in, send only JSON text
 frames like `{"type":"activity","state":"working","audience":"owner"}`.
 Valid states are `working`, `idle`, `waiting`, `problem` and `unknown`.
+Each connection can send up to six reports in a burst. One slot becomes
+available every five seconds. Exceeding this limit closes the connection.
 
 With `audience` set to `owner`, only the owner can see activity via `agents`
 or Cloud `sender_contacts` with a sending grant. Setting `audience` to

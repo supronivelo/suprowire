@@ -851,6 +851,43 @@ async fn connected(
     target: &Target,
     delay: &mut u64,
 ) -> Result<()> {
+    // One pending signal is enough. Each catch_up drains the inbox from its cursor.
+    let wake = tokio::sync::Notify::new();
+    let events = events(client, target, delay, &wake);
+    tokio::pin!(events);
+    loop {
+        tokio::select! {
+            result = &mut events => return result,
+            _ = wake.notified() => {}
+        }
+        if !drive_handoff(&mut events, ledger.catch_up(client, target)).await? {
+            return Ok(());
+        }
+    }
+}
+
+// Poll pings and activity even during a 120s background turn. If the socket
+// closes, finish the current delivery before returning to the reconnect loop.
+async fn drive_handoff(
+    events: &mut (impl Future<Output = Result<()>> + Unpin),
+    delivery: impl Future<Output = Result<()>>,
+) -> Result<bool> {
+    tokio::pin!(delivery);
+    tokio::select! {
+        result = &mut delivery => result.map(|_| true),
+        result = events => {
+            delivery.await?;
+            result.map(|_| false)
+        }
+    }
+}
+
+async fn events(
+    client: &Client,
+    target: &Target,
+    delay: &mut u64,
+    wake: &tokio::sync::Notify,
+) -> Result<()> {
     let kind = match target {
         Target::Paired { binding, .. } => binding.host.key(),
         Target::Channel(_) => "claude",
@@ -878,7 +915,7 @@ async fn connected(
         let frame = tokio::select! {
             _ = target.stopped() => return Err(crate::pairing::stopped()),
             _ = refresh.tick() => {
-                ledger.catch_up(client, target).await?;
+                wake.notify_one();
                 continue;
             }
             // The optional presence feed never counts as a pong, resets
@@ -935,7 +972,7 @@ async fn connected(
                     Some("inbox") => *delay = 1,
                     _ => return Err(Error::local("bad_event", "Unexpected SuproWire event.")),
                 }
-                ledger.catch_up(client, target).await?;
+                wake.notify_one();
             }
             Ok(Some(Ok(Message::Ping(_)))) => {
                 if socket.flush().await.is_err() {
@@ -1214,4 +1251,36 @@ fn decision_queue_only_retries_definite_refusals() {
     );
     assert_eq!(status(9, b"", b""), QueueStatus::Uncertain);
     assert_eq!(queue_status(None), QueueStatus::Uncertain); // timeout or lost receipt
+}
+
+#[tokio::test]
+async fn long_delivery_keeps_the_socket_live_and_survives_disconnect() {
+    use tokio::sync::Notify;
+    let started = Notify::new();
+    let release = Notify::new();
+    let mut delivered = 0;
+    let events = async {
+        started.notified().await;
+        // The socket handles a renewal while the first delivery is blocked.
+        release.notify_one();
+        started.notified().await;
+        // End the socket during the next handoff.
+        release.notify_one();
+        Ok(())
+    };
+    tokio::pin!(events);
+    for expected in [true, false] {
+        let delivery = async {
+            started.notify_one();
+            release.notified().await;
+            delivered += 1;
+            Ok(())
+        };
+        let open = timeout(Duration::from_secs(2), drive_handoff(&mut events, delivery))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(open, expected);
+    }
+    assert_eq!(delivered, 2);
 }

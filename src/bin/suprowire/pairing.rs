@@ -374,6 +374,7 @@ fn remember(
         }
     }
     tx.commit()?;
+    crate::activity::prune(&conn);
     Ok(configured)
 }
 
@@ -1567,6 +1568,7 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
         let tx = conn.transaction()?;
         forget_generation(&tx, &p.generation)?;
         tx.commit()?;
+        crate::activity::prune(&conn);
         retired_name = Address::parse(&p.agent).map(|a| a.agent.to_owned());
         prior = None;
     }
@@ -1735,6 +1737,7 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
         claude_cli::remember(&tx, &binding)?;
     }
     tx.commit()?;
+    crate::activity::prune(&conn);
     let mut result = json!({"client":host.key(),"session":session,"agent":agent,"namespace":namespace,"server":client.identity()});
     if shared_by_default && visibility == "namespace" {
         let address = Address::parse(agent).ok_or_else(bad_response)?;
@@ -1773,10 +1776,12 @@ pub async fn disconnect(host: Host) -> Result<Value> {
             |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
         )
         .optional()?;
-    let n = db()?.execute(
+    let conn = db()?;
+    let n = conn.execute(
         "UPDATE bindings SET session=NULL,state='off',generation=? WHERE host=? AND session=?",
         params![Uuid::new_v4().to_string(), host.key(), session],
     )?;
+    crate::activity::prune(&conn);
     let mut result = json!({"enabled":false,"changed":n>0,"client":host.key()});
     if let Some((generation, origin)) = previous
         && !forget_access(&generation, &origin).await?
@@ -1867,6 +1872,7 @@ pub async fn delete_namespace(client: &Client, ws: &str) -> Result<Value> {
                 forget_namespace(&tx, client.identity(), ws, id.unwrap_or(0))?;
             }
             tx.commit()?;
+            crate::activity::prune(&conn);
             return Ok(json!({"namespace":ws,"deleted":true,"changed":false}));
         };
         let id = entry["namespace_id"]
@@ -1922,6 +1928,7 @@ pub async fn delete_namespace(client: &Client, ws: &str) -> Result<Value> {
         scope,
     )?;
     tx.commit()?;
+    crate::activity::prune(&conn);
     Ok(result)
 }
 
@@ -1968,6 +1975,7 @@ pub async fn delete_address(client: &Client, agent: &str) -> Result<Value> {
                 let tx = conn.transaction()?;
                 forget_generation(&tx, gen_id)?;
                 tx.commit()?;
+                crate::activity::prune(&conn);
             }
             return Ok(json!({"namespace":ws,"agent":agent,"deleted":true,"changed":false}));
         };
@@ -2007,6 +2015,7 @@ pub async fn delete_address(client: &Client, agent: &str) -> Result<Value> {
         target,
     )?;
     tx.commit()?;
+    crate::activity::prune(&conn);
     Ok(result)
 }
 
@@ -2369,5 +2378,6 @@ async fn retire_binding(binding: &Binding, error: &Error) -> Result<()> {
     let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     forget_generation(&tx, &binding.generation)?;
     tx.commit()?;
+    crate::activity::prune(&conn);
     Ok(())
 }

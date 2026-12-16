@@ -80,6 +80,34 @@ fn claude(dir: &Path, generation: &str, now: SystemTime) -> Option<Signal> {
     }
 }
 
+// Run after a pairing change commits. Consent and reports are private to
+// a single generation. Cleanup failures must not roll back a successful move.
+pub(crate) fn prune(conn: &rusqlite::Connection) {
+    let Ok(dir) = receiver::state_dir(None) else {
+        return;
+    };
+    let Ok(entries) = dir.read_dir() else { return };
+    let Ok(mut active) = conn.prepare("SELECT 1 FROM bindings WHERE generation=?") else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { continue };
+        let Some(id) = name
+            .strip_prefix("activity-")
+            .or_else(|| name.strip_prefix("share-activity-"))
+        else {
+            continue;
+        };
+        if canonical_id(id)
+            && matches!(active.exists([id]), Ok(false))
+            && entry.file_type().is_ok_and(|t| t.is_file())
+        {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
 struct Chat {
     generation: String,
     agent: String,

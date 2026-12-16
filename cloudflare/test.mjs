@@ -302,6 +302,22 @@ test("activity stays on one live event socket, scoped to owner or authorized con
   assert.equal((await revoked).code, 1008);
 
   const valid = '{"type":"activity","state":"idle","audience":"owner"}';
+  // Clears cost the same as reports. Overflow closes this connection before
+  // an extra subscriber lookup. Reconnecting starts with a fresh budget.
+  receiver = await connect();
+  for (let i = 0; i < 3; i++) {
+    await publish("working", "contacts");
+    await publish("unknown", "owner");
+  }
+  const limited = event(receiver, "close");
+  receiver.send(valid);
+  assert.equal((await limited).code, 1008);
+  await contacts(undefined, "offline");
+  receiver = await connect();
+  await publish("idle", "owner");
+  const done = event(receiver, "close");
+  receiver.close();
+  await done;
   for (const [frame, flag = "1", code = 1008] of [
     [valid, "0"], [valid, "2"], ["not JSON"], [Buffer.from(valid)], ["x".repeat(1025), "1", 1009],
     [valid.replace("owner", "everyone")], [valid.replace("idle", "free text")],

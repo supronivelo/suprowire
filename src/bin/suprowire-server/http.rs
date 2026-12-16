@@ -36,6 +36,18 @@ const MAX_UPLOAD: usize = 7 * 1024 * 1024;
 
 const ACTIVITY_TTL: Duration = Duration::from_secs(45);
 
+// One charge per report (including clears), before any subscriber lookup.
+// Allow up to six buffered reports, recovering one slot per five seconds.
+// Ordinary receivers send at most once per ten seconds.
+fn charge_activity(busy_until: &mut Instant, now: Instant) -> bool {
+    let next = now.max(*busy_until) + Duration::from_secs(5);
+    if next > now + Duration::from_secs(30) {
+        return false;
+    }
+    *busy_until = next;
+    true
+}
+
 struct Activity {
     state: &'static str,
     contacts: bool,
@@ -596,6 +608,7 @@ impl Reservation {
         let mut awaiting_pong = false;
         let mut expiry = std::pin::pin!(tokio::time::sleep(ACTIVITY_TTL));
         let mut reported = false;
+        let mut activity_busy_until = Instant::now();
         let code = loop {
             tokio::select! {
                 hint = self.rx.recv() => {
@@ -621,6 +634,7 @@ impl Reservation {
                 }
                 frame = ws.recv() => match frame {
                     Some(Ok(Message::Text(text))) if activity => {
+                        if !charge_activity(&mut activity_busy_until, Instant::now()) { break 1008; }
                         let Some(sample) = Activity::parse(text.as_bytes()) else { break 1008; };
                         if !self.valid().await { break 1008; }
                         reported = sample.state != "unknown";
