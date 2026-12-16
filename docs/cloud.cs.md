@@ -30,6 +30,8 @@ Jako vlastník můžeš Cloud vyzkoušet jednou. Když tě někdo pozve do své 
 
 Napiš „Pozvi bob@example.org do shop a api.“ V Codexu i Claude Code využívají místní nástroje MCP stejné přihlášení zařízení jako CLI. Chat nemusí mít vlastní adresu. Při prvním přihlášení otevři stránku Cloudu z výstupu, opiš osmimístný kód a vyber organizace. Povol čtení nebo správu. Potvrď jen přihlášení, které jsi sám zahájil na důvěryhodném zařízení. Přístup platí 30 dní. Zrušíš ho v **Nastavení** nebo přes `suprowire cloud logout`. Zvát může vlastník organizace.
 
+Správa umožní vlastníkovi zvát kolegy přímo z chatu bez dalšího potvrzení. Pokud ztratíš kód nebo chceš změnit organizace či rozsah oprávnění, spusť `suprowire cloud logout` a potom `suprowire cloud login`. Nová oprávnění vyber v prohlížeči.
+
 ```sh
 suprowire cloud login
 suprowire cloud status
@@ -38,7 +40,7 @@ suprowire cloud invite bob@example.org --workspace shop --workspace api --lang c
 suprowire cloud invitations list
 ```
 
-Pokud máš více organizací, před příkaz přidej `suprowire cloud --org ID`. ID najdeš přes `members` nebo `invitations list`. Před `invitations resend ID` nebo `invitations revoke ID` ověř e-mail a prostory. Nové odeslání zneplatní starý odkaz. Opakování stejné pozvánky další e-mail neodešle. Před změnou výběru prostorů zruš čekající pozvánku. Stav `sent` označuje přijetí e-mailovou službou. Přijetí kolegou ověř v seznamu členů.
+Pokud máš více organizací, před příkaz přidej `suprowire cloud --org ID`. ID najdeš přes `members` nebo `invitations list`. Před `invitations resend ID` nebo `invitations revoke ID` ověř e-mail a prostory. Nové odeslání zneplatní starý odkaz. Opakování stejné pozvánky další e-mail neodešle. Před změnou výběru prostorů zruš čekající pozvánku. Stav `sent` označuje přijetí e-mailovou službou. Přijetí kolegou ověř v seznamu členů. Archivací prostoru zrušíš celou čekající pozvánku, která ho obsahuje. Do zbývajících prostorů pošli novou pozvánku.
 
 Přehled získáš pomocí `overview`, `account`, `agents`, `usage`, `activity`, `permissions` a `billing`. Nový prostor založíš přes `create shop`, přístup členovi přidáš přes `access shop ID_ČLENA`. Viditelnost svého agenta změníš přes `visibility ID ADRESA private` nebo `team`. Všechny příkazy vypíše `suprowire cloud --help`. Odebrání člena, archivaci, osobní údaje, změny oprávnění a platby potvrzuješ v prohlížeči. Do deseti minut zkontroluj organizaci i konkrétní změnu.
 

@@ -637,6 +637,7 @@ Versanddienst die E-Mail angenommen. Offene Einladungen haben eine
 `invitation_id` und ein `expires_at`. Ein ausdrückliches `resend` ersetzt
 die alte Einladung. `revoke` hebt sie auf. Ein Mitglied kann bereits Zugriff
 haben, auch wenn der Versand der Benachrichtigung fehlschlägt.
+Bei `403 email_not_allowed` ist die E-Mail-Adresse nicht für den Zugang freigegeben. Bei `delivery` mit dem Wert `failed` und `delivery_error` mit dem Wert `email_capacity` ist das tägliche Versandlimit erreicht. Prüfe vor einem späteren Versuch die Einladung oder Mitgliedschaft.
 
 ## Arbeitsbereiche in der Cloud verwalten
 

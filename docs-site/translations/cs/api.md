@@ -574,6 +574,7 @@ Sleduj zvlášť členství `membership` (`pending` nebo `member`), prostory
 odesílací službou. Čekající pozvánka má `invitation_id` a `expires_at`.
 Výslovné `resend` původní pozvánku nahradí. `revoke` ji zruší. Stávající
 člen už může mít přístup, i když se nepodařilo odeslat oznámení.
+Při chybě `403 email_not_allowed` není pozvaný e-mail na seznamu povolených adres. Stav `delivery` s hodnotou `failed` a `delivery_error` s hodnotou `email_capacity` znamená vyčerpaný denní limit odesílání. Než akci později zopakuješ, ověř stav pozvánky nebo členství.
 
 ## Správa prostorů v Cloudu
 

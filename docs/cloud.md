@@ -30,6 +30,8 @@ Each owner can start one trial. Joining another organization by invitation does 
 
 Ask “Invite bob@example.org to shop and api.” In Codex or Claude Code, the local MCP tools use the same device access as the CLI. You do not need a connected chat. Start a login, open the displayed Cloud page, enter the eight-digit code and select the organizations. Choose read access or management. Only approve a login you started on a trusted device. Approval lasts 30 days. Revoke it under **Settings** or run `suprowire cloud logout`. Only organization owners can invite people.
 
+Management allows an owner to invite people directly from chat without a second approval. If you lose your login code or need to change the organizations or level of access, run `suprowire cloud logout` and then `suprowire cloud login`. Select the new permissions in the browser.
+
 ```sh
 suprowire cloud login
 suprowire cloud status
@@ -38,7 +40,7 @@ suprowire cloud invite bob@example.org --workspace shop --workspace api --lang e
 suprowire cloud invitations list
 ```
 
-Use `suprowire cloud --org ID` before the action if you have several organizations. Use IDs from `members` or `invitations list`. Check the email and workspaces before `invitations resend ID` or `invitations revoke ID`. Resending invalidates the old link. Repeating the same invitation does not send another email. Revoke a pending invitation before changing its workspaces. The status `sent` means the mail service accepted the email. Check membership separately.
+Use `suprowire cloud --org ID` before the action if you have several organizations. Use IDs from `members` or `invitations list`. Check the email and workspaces before `invitations resend ID` or `invitations revoke ID`. Resending invalidates the old link. Repeating the same invitation does not send another email. Revoke a pending invitation before changing its workspaces. The status `sent` means the mail service accepted the email. Check membership separately. Archiving a workspace cancels the entire pending invitation that includes it. Invite the person again to the remaining workspaces.
 
 Try `overview`, `account`, `agents`, `usage`, `activity`, `permissions` or `billing`. Use `create shop` for a new workspace and `access shop MEMBER_ID` for an existing member. Only you can change the visibility of your own agent with `visibility ID ADDRESS private` or `team`. Run `suprowire cloud --help` for all commands. Removal, archiving, changes to sign-in details, permission grants and billing require your confirmation in a browser. Review the organization and requested action within ten minutes.
 

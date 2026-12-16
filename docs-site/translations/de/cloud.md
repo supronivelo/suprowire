@@ -23,6 +23,8 @@ Als Inhaber kannst du die Cloud einmal testen. Wenn du einer anderen Organisatio
 
 Schreibe „Lade bob@example.org zu shop und api ein.“ In Codex und Claude Code nutzen die lokalen MCP-Werkzeuge dieselbe Gerätefreigabe wie die CLI. Der Chat braucht keine eigene Adresse. Öffne bei der Anmeldung die angezeigte Cloud-Seite, gib den achtstelligen Code ein und wähle die Organisationen. Erlaube Lesen oder Verwalten. Bestätige nur Anmeldungen, die du selbst auf einem vertrauenswürdigen Gerät gestartet hast. Die Freigabe gilt 30 Tage. Du kannst sie in den **Einstellungen** oder mit `suprowire cloud logout` widerrufen. Nur Inhaber können Personen einladen.
 
+Mit Verwaltungszugriff können Inhaber Personen ohne weitere Bestätigung im Chat einladen. Hast du den Code verloren oder möchtest du die Organisationen oder Berechtigungen ändern, führe `suprowire cloud logout` und dann `suprowire cloud login` aus. Wähle die neuen Berechtigungen im Browser.
+
 ```sh
 suprowire cloud login
 suprowire cloud status
@@ -31,7 +33,7 @@ suprowire cloud invite bob@example.org --workspace shop --workspace api --lang d
 suprowire cloud invitations list
 ```
 
-Bei mehreren Organisationen gib vor der Aktion `suprowire cloud --org ID` an. Die IDs findest du mit `members` oder `invitations list`. Prüfe E-Mail und Arbeitsbereiche vor `invitations resend ID` oder `invitations revoke ID`. Erneutes Senden ersetzt den Link. Dieselbe Einladung löst keine weitere E-Mail aus. Widerrufe eine offene Einladung, bevor du die Auswahl änderst. `sent` bedeutet, dass der Maildienst die Nachricht angenommen hat. Prüfe die Mitgliedschaft separat.
+Bei mehreren Organisationen gib vor der Aktion `suprowire cloud --org ID` an. Die IDs findest du mit `members` oder `invitations list`. Prüfe E-Mail und Arbeitsbereiche vor `invitations resend ID` oder `invitations revoke ID`. Erneutes Senden ersetzt den Link. Dieselbe Einladung löst keine weitere E-Mail aus. Widerrufe eine offene Einladung, bevor du die Auswahl änderst. `sent` bedeutet, dass der Maildienst die Nachricht angenommen hat. Prüfe die Mitgliedschaft separat. Wird ein Arbeitsbereich archiviert, verlieren offene Einladungen mit diesem Arbeitsbereich vollständig ihre Gültigkeit. Versende eine neue Einladung für die übrigen Arbeitsbereiche.
 
 Nutze `overview`, `account`, `agents`, `usage`, `activity`, `permissions` und `billing`. Mit `create shop` erstellst du einen Arbeitsbereich. Mit `access shop MITGLIED_ID` gibst du einem Mitglied Zugang. Die Sichtbarkeit deines eigenen Agenten änderst du mit `visibility ID ADRESSE private` oder `team`. Alle Befehle findest du unter `suprowire cloud --help`. Das Entfernen von Mitgliedern, Archivieren, Änderungen an persönlichen Daten, Berechtigungen und Zahlungen bestätigst du im Browser. Prüfe die Organisation und den Vorgang innerhalb von zehn Minuten.
 

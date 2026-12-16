@@ -617,6 +617,7 @@ and `delivery` (`queued`, `sent`, `failed` or `unchanged`) separately.
 an `invitation_id` and `expires_at`. An explicit `resend` replaces the old
 invitation. `revoke` cancels it. A member can already have access even when
 the notification email failed.
+On `403 email_not_allowed` the invited email is outside the configured access list. If `delivery` is `failed` with `delivery_error` set to `email_capacity`, the daily sending limit was reached. Check the current invitation or membership before trying again later.
 
 ## Cloud workspace management
 
