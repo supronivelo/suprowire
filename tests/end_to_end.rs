@@ -1667,12 +1667,20 @@ if [ "$1" = queue ] && [ "$2" = --help ]; then
 fi
 if [ "$1" = app-server ]; then
     [ "$2" = daemon ] || exit 9
-    printf '%s\n' '{"status":"running"}'
+    if [ -S "$PWD/codex.sock" ]; then
+        printf '{"status":"running","socketPath":"%s/codex.sock"}\n' "$PWD"
+    else
+        printf '%s\n' '{"status":"running"}'
+    fi
     exit 0
 fi
 [ "$1" = queue ] && [ "$2" = --thread ] && [ "$4" = --message ] && [ "$6" = --resume ] || exit 9
 if [ -f "$3.fail" ]; then exit 9; fi
 printf '%s\n' "$5" >> "$3.log"
+if [ -f "$3.queue-id" ]; then
+    read -r id < "$3.queue-id"
+    printf 'Queued message %s for thread %s.\n' "$id" "$3"
+fi
 "#,
     )
     .unwrap();
@@ -5480,6 +5488,214 @@ async fn first_send_without_owner_distinguishes_same_named_checkouts() {
 }
 
 #[cfg(unix)]
+#[tokio::test]
+async fn codex_work_replies_defer_while_active_and_only_remove_the_original_notice() {
+    use futures_util::SinkExt;
+    use std::cell::Cell;
+    use tokio::sync::Notify;
+
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let [main, early, later, edited] = std::array::from_fn(|_| Uuid::new_v4().to_string());
+    let [later_id, edited_id, user_id, client_id, user_client_id] =
+        std::array::from_fn(|_| Uuid::new_v4().to_string());
+    let listener = tokio::net::UnixListener::bind(root.join("codex.sock")).unwrap();
+    for (session, id) in [(&later, &later_id), (&edited, &edited_id)] {
+        fs::write(root.join(format!("{session}.queue-id")), format!("{id}\n")).unwrap();
+    }
+
+    let early_active = Notify::new();
+    let later_active = Notify::new();
+    let inspected_edit = Notify::new();
+    let removed = Notify::new();
+    let idle = Cell::new(false);
+    let saw_idle = Cell::new(false);
+    let acknowledged = Cell::new(false);
+    let log = |session: &str| root.join(format!("{session}.log"));
+    let app_server = async {
+        let mut later_reads = 0;
+        let mut edited_reads = 0;
+        loop {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut socket = tokio_tungstenite::accept_async(stream).await.unwrap();
+            while let Some(Ok(Message::Text(text))) = socket.next().await {
+                let request: Value = serde_json::from_str(&text).unwrap();
+                let params = &request["params"];
+                let session = params["threadId"].as_str().unwrap_or_default();
+                let result = match request["method"].as_str().unwrap() {
+                    "initialize" => json!({}),
+                    "initialized" => continue,
+                    "thread/read" => {
+                        assert_eq!(params["includeTurns"], false);
+                        let active = !idle.get() && (session == early || session == later);
+                        if active {
+                            if session == early {
+                                early_active.notify_one();
+                            } else {
+                                later_active.notify_one();
+                            }
+                        } else if session == later {
+                            saw_idle.set(true);
+                        }
+                        let status = if active {
+                            json!({"type":"active","activeFlags":[]})
+                        } else {
+                            json!({"type":"idle"})
+                        };
+                        json!({"thread":{"id":session,"archived":false,"status":status}})
+                    }
+                    "thread/queue/list" => {
+                        let log = fs::read_to_string(log(session)).unwrap();
+                        let original = log.strip_suffix('\n').unwrap();
+                        let entry = |id: &str, client: &str, body: &str| {
+                            json!({"id":id,"clientUserMessageId":client,
+                                "input":[{"type":"text","text":body,"text_elements":[]}],
+                                "responsesapiClientMetadata":null})
+                        };
+                        let owned = if session == edited {
+                            // The user edits the queued notice between inspection and deletion.
+                            edited_reads += 1;
+                            if edited_reads == 1 {
+                                entry(&edited_id, &client_id, original)
+                            } else {
+                                inspected_edit.notify_one();
+                                entry(&edited_id, &client_id, "User replaced the original notice")
+                            }
+                        } else {
+                            assert_eq!(session, later);
+                            assert!(acknowledged.get());
+                            later_reads += 1;
+                            entry(&later_id, &client_id, original)
+                        };
+                        // A user pasted the identical text at a different queue ID.
+                        json!({"data":[entry(&user_id, &user_client_id, original),owned],"nextCursor":null})
+                    }
+                    "thread/queue/delete" => {
+                        assert_eq!(session, later);
+                        assert_eq!(params["queuedSubmissionId"], later_id);
+                        assert_eq!(later_reads, 2);
+                        later_reads = 0;
+                        removed.notify_one();
+                        json!({"deleted":true})
+                    }
+                    other => panic!("unexpected Codex method {other}"),
+                };
+                let response = json!({"id":request["id"],"result":result});
+                socket
+                    .send(Message::text(response.to_string()))
+                    .await
+                    .unwrap();
+            }
+        }
+    };
+
+    let scenario = async {
+        let mut daemon = fake_codex(root);
+        let chat = |session: &str, args: &[&str]| session_cmd(root, "codex", session, args);
+        value(&mut chat(&main, &["connect", "--profile", "code"])).await;
+        online(root, &main).await;
+        let mut mcp = codex_reader(root, &[&early, &edited, &later]).await;
+        let reply = async |session: &str| {
+            let sent = value(&mut chat(session, &["send", "review", "--body", "Check"])).await;
+            let tid = sent["message"]["thread_id"].as_str().unwrap();
+            let reply = lab
+                .cli("review", &["reply", tid, "--body", "OK"], b"")
+                .await;
+            reply["message"]["id"].as_str().unwrap().to_owned()
+        };
+        let mut ack = async |session: &str, mid: &str| {
+            let request = json!({"_meta":{"threadId":session},"name":"suprowire_respond",
+                "arguments":{"message_id":mid,"ack_only":true}});
+            let result = mcp.call("tools/call", request).await;
+            let data = &result["result"]["structuredContent"];
+            assert_eq!(data["message_id"], mid, "{result}");
+            assert!(data["read_at"].is_string());
+            assert_eq!(data["replied"], false);
+        };
+
+        // A busy work chat must not block other chats sharing its mailbox.
+        let first = reply(&early).await;
+        timeout(WAIT, early_active.notified())
+            .await
+            .expect("no activity check for the first work chat");
+        let second = reply(&edited).await;
+        delivered(root, &edited, &second).await;
+        receipt(&lab, "review", &second).await;
+        assert!(!log(&early).exists());
+        ack(&early, &first).await;
+        ack(&edited, &second).await;
+        timeout(WAIT, inspected_edit.notified())
+            .await
+            .expect("the edited notice was not rechecked");
+
+        // The unread reply must wake its own chat once it becomes idle.
+        let third = reply(&later).await;
+        timeout(WAIT, later_active.notified())
+            .await
+            .expect("no activity check for the unread reply");
+        assert!(!log(&later).exists());
+        idle.set(true);
+        delivered(root, &later, &third).await;
+        assert!(saw_idle.get());
+        let report = receipt(&lab, "review", &third).await;
+        assert!(report["read_at"].is_null());
+        acknowledged.set(true);
+        ack(&later, &third).await;
+        timeout(WAIT, removed.notified())
+            .await
+            .expect("the unchanged notice was not removed");
+        assert!(!log(&early).exists());
+        let report = lab.cli("review", &["delivery", &first], b"").await;
+        assert!(report["read_at"].is_string());
+        assert!(report["delivered_at"].is_null());
+
+        // A new unread reply in the first chat must survive a restart and
+        // reach the queue even when the thread stays active past the deadline.
+        idle.set(false);
+        let overdue = reply(&early).await;
+        let db = rusqlite::Connection::open(root.join("state/bindings.db")).unwrap();
+        timeout(WAIT, async {
+            let mut pending = db
+                .prepare("SELECT 1 FROM waiting_notices WHERE mid=? AND check_at>unixepoch()")
+                .unwrap();
+            while !pending.exists([&overdue]).unwrap() {
+                tokio::time::sleep(Duration::from_millis(40)).await;
+            }
+        })
+        .await
+        .expect("second reply in the busy chat was not deferred");
+        daemon.kill().await.unwrap();
+        assert!(!log(&early).exists());
+        assert_eq!(
+            db.execute(
+                "UPDATE notice_handoffs SET deadline=unixepoch()-1,check_at=0 WHERE mid=?",
+                [&overdue]
+            )
+            .unwrap(),
+            1
+        );
+        let _restarted = fake_codex(root);
+        delivered(root, &early, &overdue).await;
+        assert!(receipt(&lab, "review", &overdue).await["read_at"].is_null());
+        for (session, mid) in [(&edited, &second), (&later, &third), (&early, &overdue)] {
+            assert_eq!(
+                fs::read_to_string(log(session)).unwrap(),
+                format!(
+                    "alice/team/review · SuproWire\n„OK“  {}\n",
+                    notice_code(root, mid)
+                )
+            );
+        }
+        assert!(!log(&main).exists());
+        mcp.close().await;
+    };
+    tokio::select! {
+        () = scenario => {}
+        () = app_server => panic!("fake Codex stopped unexpectedly"),
+    }
+}
+
+#[cfg(unix)]
 async fn wait_for_uncertain_work(root: &Path, main: &str, work: &str, mid: &str) {
     // During restart, the new daemon can hold the lock while status still
     // shows the previous daemon's "online". Wait for the handoff itself too.
@@ -5879,6 +6095,69 @@ async fn work_chats_route_each_conversation_and_retries_to_the_origin() {
     ))
     .await;
     assert_eq!(chosen["message"]["sender"], "alice/team/code");
+}
+
+#[tokio::test]
+async fn claude_work_ack_skips_only_that_notice_and_preserves_a_late_desktop_receipt() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let [main, origin] = std::array::from_fn(|_| Uuid::new_v4().to_string());
+    let chat = |args: &[&str]| session_cmd(root, "claude", &origin, args);
+    value(&mut session_cmd(
+        root,
+        "claude",
+        &main,
+        &["connect", "--profile", "code"],
+    ))
+    .await;
+    let _reader = claude_reader(root, &origin).await;
+    let sent = value(&mut chat(&["send", "review", "--body", "Review"])).await;
+    let tid = sent["message"]["thread_id"].as_str().unwrap();
+    let reply = async |body: &str| {
+        lab.cli("review", &["reply", tid, "--body", body], b"")
+            .await
+    };
+    let replies = [
+        reply("Already handled").await,
+        reply("In flight").await,
+        reply("Still unread").await,
+    ];
+    let [handled, in_flight, unread] = replies
+        .each_ref()
+        .map(|r| r["message"]["id"].as_str().unwrap());
+    let _monitor = chat(&["monitor", "--desktop"]).spawn().unwrap();
+    // Wait for the receiver to register all three replies. A lookup by UUID
+    // must not itself acknowledge the last message or suppress its prompt.
+    timeout(WAIT, async {
+        loop {
+            let result = execute(&mut chat(&["incoming", unread]), b"").await;
+            if result.status.success() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(40)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let peek = ["desktop-next", "--ready"];
+    let ack = |mid: &str| chat(&["respond", mid, "--ack-only"]);
+    assert!(value(&mut ack(handled)).await["read_at"].is_string());
+    let notice = value(&mut chat(&peek)).await;
+    assert_eq!(notice["message_id"], in_flight);
+    let generation = notice["generation"].as_str().unwrap();
+    // The host can accept a prompt just before the agent acknowledges the
+    // same reply through its thread. Its receipt can arrive after that ACK.
+    assert!(value(&mut ack(in_flight)).await["read_at"].is_string());
+    let next = value(&mut chat(&peek)).await;
+    assert_eq!(next["message_id"], unread);
+    let accept = |mid: &str| chat(&["desktop-next", "--accepted", generation, mid]);
+    assert_eq!(value(&mut accept(in_flight)).await, next);
+    assert!(value(&mut accept(unread)).await.is_null());
+    assert!(receipt(&lab, "review", in_flight).await["read_at"].is_string());
+    assert!(receipt(&lab, "review", unread).await["read_at"].is_null());
+    let skipped = lab.cli("review", &["delivery", handled], b"").await;
+    assert!(skipped["read_at"].is_string());
+    assert!(skipped["delivered_at"].is_null());
 }
 
 #[tokio::test]

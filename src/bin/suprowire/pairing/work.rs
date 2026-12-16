@@ -779,23 +779,11 @@ pub fn uncertain_codex(conn: &Connection, generation: &str) -> Result<Vec<Value>
     Ok(uncertain)
 }
 
-pub fn pending_codex(conn: &Connection, binding: &Binding) -> Result<Option<(String, String)>> {
-    Ok(conn
-        .prepare_cached(
-            "SELECT mid,session FROM notice_targets WHERE generation=? AND host='codex'
-         AND return_id IS NOT NULL AND desktop_pending=1
-         AND coalesce(paused_until,0)<=unixepoch() ORDER BY seq LIMIT 1",
-        )?
-        .query_row([&binding.generation], |r| Ok((r.get(0)?, r.get(1)?)))
-        .optional()?)
-}
-
 pub fn claim_codex(binding: &Binding, mid: &str, session: &str) -> Result<bool> {
     Ok(db()?.execute(
         "UPDATE notices SET desktop_pending=2 WHERE generation=? AND mid=? AND desktop_pending=1
-         AND EXISTS(SELECT 1 FROM notice_targets WHERE generation=notices.generation
-           AND mid=notices.mid AND host='codex' AND session=? AND return_id IS NOT NULL
-           AND coalesce(paused_until,0)<=unixepoch())",
+         AND EXISTS(SELECT 1 FROM waiting_notices WHERE generation=notices.generation
+           AND mid=notices.mid AND host='codex' AND session=? AND return_id IS NOT NULL)",
         params![binding.generation, mid, session],
     )? == 1)
 }
@@ -838,9 +826,8 @@ pub fn resolve_codex(origin: &str, identity: &Value, mid: &str, retry: bool) -> 
 
 pub fn pending_claude(conn: &Connection, session: &str) -> Result<Option<(String, String)>> {
     let mut stmt = conn.prepare_cached(
-        "SELECT generation,mid FROM notice_targets
-         WHERE host='claude' AND session=? AND desktop_pending=1
-           AND coalesce(paused_until,0)<=unixepoch() ORDER BY seq LIMIT 1",
+        "SELECT generation,mid FROM waiting_notices
+         WHERE host='claude' AND session=? ORDER BY seq LIMIT 1",
     )?;
     Ok(stmt
         .query_row([session], |r| Ok((r.get(0)?, r.get(1)?)))
@@ -888,8 +875,8 @@ pub async fn wake_claude(
     };
     let claimed = conn.execute(
         "UPDATE notices SET desktop_pending=0 WHERE generation=? AND mid=? AND desktop_pending=1
-         AND EXISTS(SELECT 1 FROM notice_targets WHERE generation=notices.generation
-           AND mid=notices.mid AND host='claude' AND session=? AND coalesce(paused_until,0)<=unixepoch())",
+         AND EXISTS(SELECT 1 FROM waiting_notices WHERE generation=notices.generation
+           AND mid=notices.mid AND host='claude' AND session=?)",
         params![generation, mid, session],
     )?;
     if claimed == 1 {

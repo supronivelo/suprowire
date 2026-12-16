@@ -690,9 +690,13 @@ async fn run_profile(
                 client.call("suprowire_delivery", args).await?
             }
             Ack { message_id } => {
-                client
+                let ack = client
                     .call("suprowire_acknowledge", json!({"message_id":message_id}))
-                    .await?
+                    .await?;
+                if let Some(sender) = sender {
+                    pairing::handoff::direct_ack(&sender.binding, &message_id, &ack)?;
+                }
+                ack
             }
             Upload {
                 path,

@@ -314,7 +314,13 @@ impl Call {
             .await?
         } else {
             let attachment = args["attachment_id"].as_str().map(str::to_owned);
+            let mid = args["message_id"].as_str().map(str::to_owned);
             let mut result = client()?.call(&self.name, args).await?;
+            if self.name == "suprowire_acknowledge"
+                && let (Some(b), Some(mid)) = (binding, mid)
+            {
+                pairing::handoff::direct_ack(b, &mid, &result)?;
+            }
             if self.name == "suprowire_get_image" {
                 let id = attachment.ok_or_else(bad_response)?;
                 let (block, metadata) = tokio::task::spawn_blocking(move || {

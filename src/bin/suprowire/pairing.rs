@@ -2,6 +2,7 @@
 //! Store profile paths and opaque message IDs here, never keys or message bodies.
 mod automatic;
 pub mod desktop;
+pub mod handoff;
 pub mod notice;
 mod projects;
 #[cfg(test)]
@@ -125,6 +126,7 @@ fn db() -> Result<Connection> {
         ("send_sources", include_str!("pairing/work.sql")),
         ("forget_work_projects", include_str!("pairing/projects.sql")),
         ("notice_cursor", include_str!("pairing/notice.sql")),
+        ("waiting_notices", include_str!("pairing/handoff.sql")),
     ] {
         if !conn
             .prepare_cached("SELECT 1 FROM sqlite_schema WHERE name=?")?
@@ -1988,11 +1990,11 @@ pub async fn handle_with_reply(
     if !canonical_id(mid) {
         return Err(Error::invalid("message ID"));
     }
-    let (tid, seq, session): (String, i64, String) = db()?
+    let (tid, seq, session, host): (String, i64, String, String) = db()?
         .query_row(
-            "SELECT tid,seq,session FROM notice_targets WHERE generation=? AND mid=?",
+            "SELECT tid,seq,session,host FROM notice_targets WHERE generation=? AND mid=?",
             params![binding.generation, mid],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )
         .optional()?
         .ok_or_else(not_paired)?;
@@ -2079,6 +2081,7 @@ pub async fn handle_with_reply(
     let ack = client
         .call("suprowire_acknowledge", json!({"message_id":mid}))
         .await?;
+    handoff::acknowledged(&conn, &binding.generation, mid, &host, &session, &ack)?;
     Ok((
         json!({"message_id":mid,"read_at":ack["read_at"],"replied":body.is_some()}),
         Some(Answer {
@@ -2136,6 +2139,7 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
     let mut tasks = HashMap::<String, ReceiverTask>::new();
     let mut reports: HashMap<String, JoinHandle<()>> = HashMap::new();
     let mut queues: HashMap<String, JoinHandle<()>> = HashMap::new();
+    let mut cleanup: Option<JoinHandle<()>> = None;
     // Keep a single ordered monitor alive across receiver ticks. Fetching a
     // preview must neither delay socket changes nor restart on each tick.
     let monitor = async {
@@ -2154,6 +2158,20 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
     let mut tick = interval(Duration::from_secs(1));
     loop {
         work::supervisor_tick(&mut tick, monitor.as_mut()).await?;
+        // Housekeeping must never block the mailbox or its delivery tasks.
+        if host == Host::Codex && cleanup.as_ref().is_none_or(JoinHandle::is_finished) {
+            match handoff::next_cleanup(&conn) {
+                Ok(Some(item)) => {
+                    cleanup = Some(tokio::spawn(async move {
+                        if let Err(e) = item.run().await {
+                            eprintln!("SuproWire queue cleanup: {e}");
+                        }
+                    }))
+                }
+                Ok(None) => {}
+                Err(e) => eprintln!("SuproWire queue cleanup skipped: {e}"),
+            }
+        }
         let mut stmt = conn.prepare_cached(&format!(
             "{SELECT_ALL} WHERE generation IN active_receivers AND
              ((host=?1 AND (?2 IS NULL OR session=?2)) OR
@@ -2203,7 +2221,7 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
             // socket. It need not own that socket or the main delivery lock.
             if host == Host::Codex
                 && !queues.contains_key(&binding.generation)
-                && let Some((mid, session)) = work::pending_codex(&conn, &binding)?
+                && let Some((mid, session)) = handoff::pending(&conn, &binding.generation)?
             {
                 let queue = binding.clone();
                 queues.insert(

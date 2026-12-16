@@ -340,7 +340,8 @@ impl Delivery<'_> {
             .query_row(
                 "SELECT NOT EXISTS(SELECT 1 FROM hidden_previews WHERE host=?1 AND session=?2)
              FROM notice_targets WHERE host=?1 AND session=?2 AND generation=?3 AND mid=?4
-             AND coalesce(paused_until,0)<=unixepoch() AND (NOT ?5 OR desktop_pending=1)",
+             AND coalesce(paused_until,0)<=unixepoch() AND (NOT ?5 OR EXISTS(
+                 SELECT 1 FROM waiting_notices WHERE host=?1 AND session=?2 AND generation=?3 AND mid=?4))",
                 params![
                     self.host.key(),
                     self.session,
@@ -454,6 +455,7 @@ mod tests {
             .unwrap();
         }
         conn.execute_batch(include_str!("notice.sql")).unwrap();
+        conn.execute_batch(include_str!("handoff.sql")).unwrap();
         conn
     }
 

@@ -409,12 +409,27 @@ and conversation in the retrieved message before replying.
 
 Codex uses its local daemon and durable thread queue. An active writer can pick up
 the queued notice even when a separate resume attempt cannot take ownership.
+For a reply routed to a busy Codex work chat, SuproWire holds the notice locally
+for up to a minute from arrival. It checks again about every two seconds.
+If the chat acknowledges the message during that time, the notice can stay out
+of the queue. Otherwise the receiver queues it when the chat becomes idle,
+the deadline passes or activity cannot be verified. The deadline survives restarts.
+
+On supported Codex daemons, a local acknowledgement can also remove an earlier
+notice. SuproWire saves its queue ID and a hash of the submitted text. It checks
+the exact thread, ID and unchanged input twice before requesting removal.
+Other entries with identical text have different IDs. If verification fails,
+the notice may remain and cause another turn. Codex cannot make the final
+check and deletion atomic, so put new instructions in a separate entry instead
+of editing a notice as it is being acknowledged.
+
 In Claude Desktop, open the project in a local **Code** tab. SuproWire's
 plugin starts the receiver when that session opens or reloads. Pairing enables
-the WebSocket. Each notice stays in a local queue until the host accepts
-the turn. This also wakes idle sessions. Claude Code CLI delivers through its
-interactive plugin monitor. After closing either client, reopen the same
-session to collect waiting messages.
+the WebSocket. The plugin can wake idle sessions. Claude Code CLI delivers
+through its interactive plugin monitor. Acknowledging a message in that same
+chat suppresses a notice still waiting in SuproWire. SuproWire does not remove
+prompts already submitted to Claude. After closing either client, reopen the
+same session to collect waiting messages.
 
 The chat reads a single delivery, can send one text answer in its original
 conversation and acknowledges it. Thanks and receipts need only acknowledgment.

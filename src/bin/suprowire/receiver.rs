@@ -3,7 +3,7 @@ use crate::{
     client::{Client, bad_response},
     mcp::Output,
     pairing::{
-        Binding, Host, notice as paired,
+        Binding, Host, handoff, notice as paired,
         work::{self, Destination},
     },
 };
@@ -531,13 +531,14 @@ impl Target {
                     .await?;
                 Ok(false)
             }
-            Self::Codex { program, session } => queue(program, session, content, false).await,
+            Self::Codex { program, session } => queue(program, session, content, None).await,
             Self::Paired {
                 binding,
                 output: PairedOutput::Codex(program),
                 ..
             } => {
-                let confirmed = queue(program, &binding.session, content, true).await?;
+                let confirmed =
+                    queue(program, &binding.session, content, Some((binding, mid))).await?;
                 let _ = binding.route(if confirmed {
                     "queue_ready"
                 } else {
@@ -598,17 +599,33 @@ async fn ensure_daemon(program: &Path) -> Result<()> {
     ))
 }
 
-async fn queue(program: &Path, session: &str, content: &str, resume: bool) -> Result<bool> {
+// This identifier comes only from the successful, local CLI invocation.
+// Unknown formats preserve ordinary delivery without granting cleanup rights.
+fn submission_id<'a>(stdout: &'a [u8], session: &str) -> Option<&'a str> {
+    let (id, thread) = std::str::from_utf8(stdout)
+        .ok()?
+        .strip_prefix("Queued message ")?
+        .strip_suffix(".\n")?
+        .split_once(" for thread ")?;
+    (thread == session && canonical_id(session) && canonical_id(id)).then_some(id)
+}
+
+async fn queue(
+    program: &Path,
+    session: &str,
+    content: &str,
+    paired: Option<(&Binding, &str)>,
+) -> Result<bool> {
     let mut command = Command::new(program);
     command.args(["queue", "--thread", session, "--message", content]);
-    if resume {
+    if paired.is_some() {
         command.arg("--resume");
         #[cfg(unix)]
         command.args(["--remote", "unix://"]);
     }
     let output = command
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true)
         .spawn()?
@@ -618,7 +635,17 @@ async fn queue(program: &Path, session: &str, content: &str, resume: bool) -> Re
     {
         // A failed --resume can warn and still exit successfully. Do not retry
         // an accepted queue entry or claim an unverified chat handoff.
-        return Ok(out.stderr.is_empty());
+        let confirmed = out.stderr.is_empty();
+        // A resume warning leaves delivery unconfirmed, but an exact
+        // successful queue receipt still identifies our own submission.
+        if let Some((binding, mid)) = paired
+            && let Some(id) = submission_id(&out.stdout, session)
+            && let Err(e) = handoff::queued(binding, mid, session, id, content)
+        {
+            // A missing cleanup handle cannot invalidate a successful handoff.
+            eprintln!("SuproWire could not record Codex queue ID: {e}");
+        }
+        return Ok(confirmed);
     }
     Err(Error::local(
         "queue_failed",
@@ -630,6 +657,11 @@ pub async fn deliver_work(binding: &Binding, mid: &str, session: &str) -> Result
     validate_id(mid)?;
     validate_id(session)?;
     let program = codex_path()?;
+    if crate::codex_check::active(&program, session).await == Some(true)
+        && handoff::defer(binding, mid, session)?
+    {
+        return Ok(());
+    }
     #[cfg(unix)]
     ensure_daemon(&program).await?;
     #[cfg(unix)]
@@ -643,7 +675,7 @@ pub async fn deliver_work(binding: &Binding, mid: &str, session: &str) -> Result
     if !work::claim_codex(binding, mid, session)? {
         return Ok(());
     }
-    let confirmed = queue(&program, session, &content, true).await?;
+    let confirmed = queue(&program, session, &content, Some((binding, mid))).await?;
     work::finish_codex(binding, mid, confirmed)
 }
 
@@ -844,7 +876,7 @@ pub async fn resolve(client: Client, id: String, dir: Option<PathBuf>, retry: bo
     Ledger::open(client.identity(), &identity, dir.as_deref())?.resolve(&id, retry)
 }
 
-fn codex_path() -> Result<PathBuf> {
+pub(crate) fn codex_path() -> Result<PathBuf> {
     env::split_paths(&env::var_os("PATH").unwrap_or_default())
         .map(|path| path.join(format!("codex{}", env::consts::EXE_SUFFIX)))
         .find(|path| {
@@ -931,5 +963,24 @@ pub async fn receive(client: Client, session: String, dir: Option<PathBuf>) -> R
     tokio::select! {
         result = receiver => result,
         _ = tokio::signal::ctrl_c() => Ok(()),
+    }
+}
+
+#[test]
+fn only_the_exact_codex_cli_receipt_identifies_a_queue_item() {
+    let thread = "01aa0011-0000-7000-8000-000000000001";
+    let id = "01aa0011-0000-7000-8000-000000000002";
+    let line = format!("Queued message {id} for thread {thread}.\n");
+    assert_eq!(submission_id(line.as_bytes(), thread), Some(id));
+    assert_eq!(submission_id(line.as_bytes(), id), None);
+    for other in [
+        String::new(),
+        format!("warning\n{line}"),
+        format!("{line}{line}"),
+        line.replace(id, "#000062"),
+        line.replace(id, &id.to_uppercase()),
+        line.replace("Queued message", "Queued reply"),
+    ] {
+        assert_eq!(submission_id(other.as_bytes(), thread), None);
     }
 }

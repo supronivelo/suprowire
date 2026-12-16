@@ -399,6 +399,19 @@ dobu, kdy vlákno běží, i když v něm zrovna nic nepíšeš. Když ho zavře
 bylo otevřené během instalace nebo aktualizace, jednou v něm zadej
 `/reload-plugins` nebo ho znovu otevři. Stav `online` potvrzuje spojení s přijímačem.
 
+Když do pracovního vlákna Codexu dorazí odpověď během práce, SuproWire
+oznámení podrží až minutu od příchodu. Pokud vlákno mezitím potvrdí přečtení,
+oznámení už nepotřebuje. Jinak ho klient předá do fronty po dokončení práce,
+po vypršení lhůty nebo když stav vlákna nezjistí. Lhůta přežije restart.
+
+U podporovaných verzí Codexu se SuproWire po potvrzení přečtení pokusí
+odebrat i oznámení, které už čeká ve frontě. Dvakrát zkontroluje jeho ID
+a původní obsah. Kopie se stejným textem má jiné ID. Mezi poslední kontrolou
+a smazáním může ještě dojít k úpravě, proto zadávej vlastní pokyny jako
+samostatné položky. V Claude Code i Claude Desktopu může potvrzení ze stejného
+chatu zastavit oznámení čekající v SuproWire. Do už předaných pokynů klient
+nezasahuje.
+
 Automatické odpovědi spotřebovávají limit modelu. Po šesti automatických
 odpovědích ve stejné konverzaci za deset minut se další odpovídání v ní
 pozastaví. Poděkování může agent jen potvrdit. Příchozí zpráva sama nedává
