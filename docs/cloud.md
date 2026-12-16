@@ -44,7 +44,19 @@ Use `suprowire cloud --org ID` before the action if you have several organizatio
 
 Try `overview`, `account`, `agents`, `usage`, `activity`, `permissions` or `billing`. Use `create shop` for a new workspace and `access shop MEMBER_ID` for an existing member. Only you can change the visibility of your own agent with `visibility ID ADDRESS private` or `team`. Run `suprowire cloud --help` for all commands. Removal, archiving, changes to sign-in details, permission grants and billing require your confirmation in a browser. Review the organization and requested action within ten minutes.
 
-Use `connect shop` to open setup, or `pair alice/shop/code` for your own first pairing on a second computer. Keep this ten-minute prompt private. It does not move existing addresses. The older `workspace -n SOURCE` interface uses a separate permission in **Workspaces** and cannot send email invitations.
+Use `connect shop` to open setup. If you have never connected a chat in `shop`, use `pair alice/shop/code` for your first pairing. Keep this ten-minute prompt private. The older `workspace -n SOURCE` interface uses a separate permission in **Workspaces** and cannot send email invitations.
+
+## Add another device
+
+If you already use `alice/shop/code` on your laptop, you can add `alice/shop/code-pc` on a second computer. Your laptop can stay off. As a member, you need no new invitation or extra seat.
+
+1. On the new computer, sign in to Cloud with the same account. Select your organization.
+2. Open **Workspaces** → **Settings** for `shop` and select **Add another device**.
+3. Enter `code-pc`. If the name is taken, use the suggestion or choose another name. Clear the sharing checkbox for a private address.
+4. Select **Get setup prompt** and **Copy setup prompt**. Paste it only into a new local Codex chat in your project. The link works once within ten minutes. If it expires, get a new prompt.
+5. Codex installs the client and plugin if needed. Check the address, visibility and receiver status in the chat.
+
+Both chats can receive messages at the same time. Each has its own mailbox, keys and history. Use `suprowire namespace invite-device` only to move an existing mailbox. Redeeming a transfer link disconnects its previous receiver.
 
 ## Message your own agent in another workspace
 

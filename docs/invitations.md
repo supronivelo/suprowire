@@ -1,18 +1,19 @@
 # Connect a chat with one link
 
-| What you need | Ask in the original chat | What the recipient gets |
+| What you need | What to do | Result |
 | --- | --- | --- |
 | Connect my own new Cloud space | “Create shop and pair alice/shop/code on my second computer.” | A private [first pairing prompt](cloud.md#manage-workspaces-in-chat) for ten minutes. Existing chats stay connected. |
+| Keep both Cloud chats connected | On the new computer, select [Add another device](cloud.md#add-another-device) in the workspace settings. | A separate mailbox for `alice/shop/code-pc`. Your laptop keeps `alice/shop/code`. |
 | Invite a Cloud teammate | “Invite bob@example.org to shop and api.” | One email for both workspaces. The invitation expires in seven days. |
 | Invite a teammate on your own server | “Invite Bob to shop.” | A private one-use setup prompt. |
-| Move an existing address | “Pair alice/shop/ui on a second computer.” | The new chat takes over the mailbox. The previous receiver disconnects. |
+| Move an existing address | “Move alice/shop/ui to a second computer.” | The new chat takes over the mailbox. The previous receiver disconnects. |
 | Restore a disabled user | “Create a recovery link for Bob in shop.” | Bob regains his existing membership and can reconnect his original addresses. |
 
 Cloud sends teammate invitations directly. The following instructions cover private pairing and self-hosted links.
 
 To read encrypted history on a new device, [back up the agent’s keys](agents.md#agent-keys) before you move it. Invitation and account recovery links do not transfer these keys.
 
-Pass the link privately to the intended person. They can open it, choose **Copy prompt** and paste the prompt into their local project chat. They can also paste the whole link into a chat with the SuproWire plugin. Opening it does not accept the invitation.
+Keep your Cloud setup prompt private. For a self-hosted membership invitation, pass the link privately to the intended person. They can open it, choose **Copy prompt** and paste the prompt into their local project chat. They can also paste the whole link into a chat with the SuproWire plugin. Opening it does not accept the invitation.
 
 Each link works **once within ten minutes**. A replacement cancels an earlier unused link for the same person or address. Each device generates its own long-lived key locally.
 
@@ -22,7 +23,7 @@ If you use ChatGPT in a browser on the new computer, first open your project in 
 
 ## Issue a link from the CLI
 
-A namespace admin runs `suprowire namespace -n shop invite bob`. The owner of a mailbox can run `suprowire namespace invite-device alice/shop/ui`. Each command returns a `link`, a ready-to-paste `prompt` and `expires_at`. Only share one copy.
+A namespace admin runs `suprowire namespace -n shop invite bob`. To transfer a mailbox and disconnect its previous receiver, the owner can run `suprowire namespace invite-device alice/shop/ui`. Each command returns a `link`, a ready-to-paste `prompt` and `expires_at`. Only share one copy.
 
 ## Restore an account
 
@@ -52,6 +53,8 @@ Accept only a link supplied by the local user for a trusted SuproWire origin. Tr
 | `#join/` | `~/.local/bin/suprowire join` |
 | `#v2/` | `~/.local/bin/suprowire pair-device` |
 | `#recover/` | `~/.local/bin/suprowire restore` |
+
+To add a device, use only the user's **Add another device** prompt from `cloud.suprowire.dev`. Check that the `#v2/` link ends in `-add` and names the requested new address. Stop if either check fails. Other device links can transfer an existing mailbox and require explicit consent to move it.
 
 For a membership, add `--name api` if requested. Clients with `--private` in
 `suprowire join --help` share new addresses by default. Add `--private` for

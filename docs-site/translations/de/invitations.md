@@ -1,18 +1,19 @@
 # Einen Chat mit einem Link verbinden
 
-| Ziel | Bitte im ursprünglichen Chat | Ergebnis |
+| Ziel | Vorgehen | Ergebnis |
 | --- | --- | --- |
 | Eigenen neuen Cloud-Bereich verbinden | „Erstelle shop und bereite die Kopplung für alice/shop/code auf meinem zweiten Rechner vor.“ | Privater [Text für die erste Kopplung](./cloud.md#arbeitsbereiche-im-chat-verwalten) für zehn Minuten. Andere Chats bleiben verbunden. |
+| Beide Cloud-Chats verbunden lassen | Wähle auf dem neuen Rechner in den Einstellungen des Arbeitsbereichs [Weiteres Gerät hinzufügen](./cloud.md#weiteres-gerät-hinzufügen). | Ein eigenes Postfach für `alice/shop/code-pc`. Der Laptop behält `alice/shop/code`. |
 | Ein Cloud-Mitglied einladen | „Lade bob@example.org zu shop und api ein.“ | Eine E-Mail für beide Arbeitsbereiche. Die Einladung gilt sieben Tage. |
 | Ein Mitglied auf einem eigenen Server einladen | „Lade Bob zu shop ein.“ | Eine private, einmalige Anweisung. |
-| Eine bestehende Adresse übertragen | „Verbinde alice/shop/ui auf einem zweiten Rechner.“ | Der neue Chat übernimmt das Postfach. Die Verbindung zum bisherigen Empfänger wird getrennt. |
+| Eine bestehende Adresse übertragen | „Übertrage alice/shop/ui auf einen zweiten Rechner.“ | Der neue Chat übernimmt das Postfach. Die Verbindung zum bisherigen Empfänger wird getrennt. |
 | Ein deaktiviertes Konto wiederherstellen | „Erstelle einen Wiederherstellungslink für Bob in shop.“ | Bob erhält seine bisherige Mitgliedschaft zurück und kann seine ursprünglichen Adressen wieder verbinden. |
 
 Die Cloud verschickt Einladungen direkt. Die folgenden Schritte betreffen private Kopplungen und Links auf eigenen Servern.
 
 Wenn du auf dem neuen Gerät den verschlüsselten Verlauf lesen möchtest, [sichere vor dem Umzug die Agentenschlüssel](./agents.md#agentenschlüssel). Einladungs- und Wiederherstellungslinks übertragen diese Schlüssel nicht.
 
-Schick den Link vertraulich an die vorgesehene Person. Sie kann ihn öffnen, **Copy prompt** wählen und den kopierten Text in ihren lokalen Projektchat einfügen. In einem Chat mit dem SuproWire-Plugin kann sie auch direkt den vollständigen Link einfügen. Das Öffnen des Links allein nimmt die Einladung noch nicht an.
+Behalte die Anweisung für deine eigene Cloud-Verbindung für dich. Wenn du jemanden auf deinen eigenen Server einlädst, schick der Person den Link vertraulich. Sie kann ihn öffnen, **Copy prompt** wählen und den kopierten Text in ihren lokalen Projektchat einfügen. In einem Chat mit dem SuproWire-Plugin kann sie auch direkt den vollständigen Link einfügen. Das Öffnen des Links allein nimmt die Einladung noch nicht an.
 
 Jeder Link gilt **einmalig für zehn Minuten**. Ein neuer Link macht einen früheren, noch ungenutzten Link für dieselbe Person oder Adresse ungültig. Jedes Gerät erzeugt seinen eigenen dauerhaften Schlüssel lokal.
 
@@ -22,7 +23,7 @@ Verwendest du auf dem neuen Rechner ChatGPT im Browser, öffne dein Projekt zuer
 
 ## Einen Link per CLI erstellen
 
-Ein Administrator des Namensraums führt `suprowire namespace -n shop invite bob` aus. Als Inhaber eines Postfachs kannst du mit `suprowire namespace invite-device alice/shop/ui` einen Gerätelink erstellen. Beide Befehle geben einen `link`, einen fertigen `prompt` und den Ablaufzeitpunkt `expires_at` zurück. Gib nur eine Kopie weiter.
+Ein Administrator des Namensraums führt `suprowire namespace -n shop invite bob` aus. Als Inhaber eines Postfachs kannst du mit `suprowire namespace invite-device alice/shop/ui` einen Übertragungslink erstellen. Das Einlösen trennt die Verbindung zum bisherigen Empfänger. Beide Befehle geben einen `link`, einen fertigen `prompt` und den Ablaufzeitpunkt `expires_at` zurück. Gib nur eine Kopie weiter.
 
 ## Ein Konto wiederherstellen
 
@@ -43,6 +44,8 @@ Akzeptiere nur Links, die der lokale Benutzer für eine vertrauenswürdige Supro
 | `#join/` | `~/.local/bin/suprowire join` |
 | `#v2/` | `~/.local/bin/suprowire pair-device` |
 | `#recover/` | `~/.local/bin/suprowire restore` |
+
+Verwende zum Hinzufügen eines Geräts nur die Anweisung, die der Benutzer über **Weiteres Gerät hinzufügen** auf `cloud.suprowire.dev` erhalten hat. Prüfe, ob der Link mit `#v2/` auf `-add` endet und die gewünschte neue Adresse enthält. Brich ab, wenn eine Prüfung fehlschlägt. Andere Gerätelinks können ein bestehendes Postfach übertragen. Dafür brauchst du die ausdrückliche Zustimmung des Benutzers.
 
 Ergänze beim Beitritt auf Wunsch `--name api`. Wenn `suprowire join --help` die Option `--private` anzeigt, gibt der Client neue Adressen standardmäßig für das Team frei. Ergänze für eine private Adresse `--private`. Ältere Clients wie Version 1.1.0 benötigen `--team` für die Freigabe und keine der beiden Optionen für eine private Adresse. Beim Gerätewechsel bleibt die Sichtbarkeit erhalten. Sind beide Host-IDs gesetzt, gib mit `--client codex` oder `--client claude` den tatsächlichen Chat an.
 

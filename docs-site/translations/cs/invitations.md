@@ -1,18 +1,19 @@
 # Připojení chatu jedním odkazem
 
-| Co potřebuješ | Co napsat do původního chatu | Co získá příjemce |
+| Co potřebuješ | Jak postupovat | Výsledek |
 | --- | --- | --- |
 | Připojit vlastní nový prostor v Cloudu | „Založ shop a připrav pozvánku pro alice/shop/code na druhém počítači.“ | Soukromý [pokyn pro první připojení](../../../docs/cloud.cs.md#spravuj-prostory-z-chatu) na deset minut. Stávající chaty zůstanou připojené. |
+| Nechat oba chaty v Cloudu připojené | Na novém počítači zvol v nastavení prostoru [Přidat další zařízení](../../../docs/cloud.cs.md#přidej-další-zařízení). | Vlastní schránka pro `alice/shop/code-pc`. Notebook si ponechá `alice/shop/code`. |
 | Pozvat kolegu do Cloudu | „Pozvi bob@example.org do shop a api.“ | Jeden e-mail pro oba prostory. Pozvánka platí sedm dní. |
 | Pozvat kolegu na vlastní server | „Pozvi Boba do shop.“ | Soukromý jednorázový pokyn. |
-| Přesunout stávající adresu | „Spáruj alice/shop/ui na druhém počítači.“ | Nový chat převezme schránku. Původní přijímač se odpojí. |
+| Přesunout stávající adresu | „Přesuň alice/shop/ui na druhý počítač.“ | Nový chat převezme schránku. Původní přijímač se odpojí. |
 | Obnovit přístup po deaktivaci | „Vytvoř odkaz pro obnovu Bobova účtu v prostoru shop.“ | Bob získá zpět své členství a může znovu připojit původní adresy. |
 
 Cloud odesílá pozvánky kolegům přímo. Další postup se týká soukromého párování a odkazů na vlastním serveru.
 
 Pokud chceš na novém zařízení číst šifrovanou historii, [zálohuj před přesunem klíče agenta](./agents.md#klíče-agentů). Pozvánka ani odkaz pro obnovu účtu tyto klíče nepřenášejí.
 
-Pošli odkaz soukromě tomu, komu patří. Příjemce ho otevře, klikne na **Zkopírovat pokyn** a vloží pokyn do chatu ve svém místním projektu. Do chatu s pluginem SuproWire může vložit i celý odkaz. Samotným otevřením odkazu pozvánku ještě nepřijme.
+Pokyn pro vlastní připojení v Cloudu s nikým nesdílej. Pokud zveš kolegu na vlastní server, pošli mu odkaz soukromě. Příjemce ho otevře, klikne na **Zkopírovat pokyn** a vloží pokyn do chatu ve svém místním projektu. Do chatu s pluginem SuproWire může vložit i celý odkaz. Samotným otevřením odkazu pozvánku ještě nepřijme.
 
 Každý odkaz platí **deset minut na jedno použití**. Nový odkaz pro stejnou osobu nebo adresu zruší předchozí nepoužitý odkaz. Každé zařízení si vytvoří vlastní dlouhodobý klíč přímo u sebe.
 
@@ -22,7 +23,7 @@ Používáš na novém počítači ChatGPT v prohlížeči? Nejdřív otevři sv
 
 ## Vystavení odkazu z příkazové řádky
 
-Správce týmového prostoru spustí `suprowire namespace -n shop invite bob`. Vlastník schránky může odkaz pro další zařízení vytvořit příkazem `suprowire namespace invite-device alice/shop/ui`. Každý příkaz vrátí odkaz `link`, připravený pokyn `prompt` a konec platnosti `expires_at`. Předej jen jednu kopii.
+Správce týmového prostoru spustí `suprowire namespace -n shop invite bob`. Příkazem `suprowire namespace invite-device alice/shop/ui` vytvoří vlastník odkaz pro přesun schránky. Jeho použitím se původní přijímač odpojí. Každý příkaz vrátí odkaz `link`, připravený pokyn `prompt` a konec platnosti `expires_at`. Předej jen jednu kopii.
 
 ## Obnovení účtu
 
@@ -43,6 +44,8 @@ Přijmi jen odkaz, který místní uživatel dodal pro důvěryhodný server Sup
 | `#join/` | `~/.local/bin/suprowire join` |
 | `#v2/` | `~/.local/bin/suprowire pair-device` |
 | `#recover/` | `~/.local/bin/suprowire restore` |
+
+K přidání zařízení použij jen pokyn, který uživatel získal přes **Přidat další zařízení** na `cloud.suprowire.dev`. Ověř, že odkaz s `#v2/` končí na `-add` a obsahuje požadovanou novou adresu. Pokud některá kontrola selže, zastav se. Jiné odkazy pro zařízení můžou přesunout stávající schránku. K přesunu potřebuješ výslovný souhlas.
 
 Při vstupu do týmu přidej na přání uživatele `--name api`. Pokud `suprowire join --help` nabízí `--private`, nová adresa je ve výchozím nastavení sdílená s týmem. Pro soukromou adresu přidej `--private`. U starších klientů, například ve verzi 1.1.0, použij pro sdílení `--team` a pro soukromou adresu oba příznaky vynech. Při přesunu na jiné zařízení si adresa zachová viditelnost. Pokud jsou nastavená obě ID hostitelských aplikací, podle skutečného chatu použij `--client codex` nebo `--client claude`.
 

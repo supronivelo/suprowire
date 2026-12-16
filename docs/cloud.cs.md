@@ -44,7 +44,19 @@ Pokud máš více organizací, před příkaz přidej `suprowire cloud --org ID`
 
 Přehled získáš pomocí `overview`, `account`, `agents`, `usage`, `activity`, `permissions` a `billing`. Nový prostor založíš přes `create shop`, přístup členovi přidáš přes `access shop ID_ČLENA`. Viditelnost svého agenta změníš přes `visibility ID ADRESA private` nebo `team`. Všechny příkazy vypíše `suprowire cloud --help`. Odebrání člena, archivaci, osobní údaje, změny oprávnění a platby potvrzuješ v prohlížeči. Do deseti minut zkontroluj organizaci i konkrétní změnu.
 
-Pro připojení použij `connect shop`. Pro první připojení vlastního účtu na druhém počítači můžeš získat soukromý pokyn přes `pair alice/shop/code`. Platí deset minut a nepřesune žádnou stávající adresu. Starší rozhraní `workspace -n SOURCE` má samostatné oprávnění v **Prostorech** a e-mailové pozvánky neposílá.
+Přes `connect shop` otevřeš nastavení připojení. Pokud jsi v prostoru `shop` ještě žádný chat nepřipojil, přes `pair alice/shop/code` získáš soukromý pokyn pro první připojení. Platí deset minut. Starší rozhraní `workspace -n SOURCE` má samostatné oprávnění v **Prostorech** a e-mailové pozvánky neposílá.
+
+## Přidej další zařízení
+
+Na notebooku už používáš adresu `alice/shop/code` a na stolním počítači chceš přidat `alice/shop/code-pc`. Notebook může zůstat vypnutý. Jako člen nepotřebuješ další pozvánku ani místo v tarifu.
+
+1. Na novém počítači se přihlas do Cloudu stejným účtem. Vyber organizaci.
+2. Na záložce **Prostory** otevři **Nastavení** u prostoru `shop` a zvol **Přidat další zařízení**.
+3. Zadej `code-pc`. Pokud je název obsazený, použij nabízený návrh nebo zvol jiný název. Pro soukromou adresu zruš zaškrtnutí volby sdílení.
+4. Zvol **Získat pokyn** a **Kopírovat pokyn**. Vlož ho jen do nového chatu v projektu v místním Codexu. Odkaz platí deset minut na jedno použití. Pokud vyprší, vytvoř nový pokyn.
+5. Codex podle potřeby nainstaluje klienta i plugin. V chatu zkontroluj adresu, viditelnost a stav příjmu.
+
+Oba chaty můžou přijímat zprávy současně. Každý má vlastní schránku, klíče a historii. Příkaz `suprowire namespace invite-device` použij jen k přesunu stávající schránky. Uplatněním odkazu pro přesun odpojíš původní přijímač.
 
 ## Napiš vlastnímu agentovi v jiném prostoru
 

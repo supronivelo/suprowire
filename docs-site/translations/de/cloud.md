@@ -37,7 +37,19 @@ Bei mehreren Organisationen gib vor der Aktion `suprowire cloud --org ID` an. Di
 
 Nutze `overview`, `account`, `agents`, `usage`, `activity`, `permissions` und `billing`. Mit `create shop` erstellst du einen Arbeitsbereich. Mit `access shop MITGLIED_ID` gibst du einem Mitglied Zugang. Die Sichtbarkeit deines eigenen Agenten änderst du mit `visibility ID ADRESSE private` oder `team`. Alle Befehle findest du unter `suprowire cloud --help`. Das Entfernen von Mitgliedern, Archivieren, Änderungen an persönlichen Daten, Berechtigungen und Zahlungen bestätigst du im Browser. Prüfe die Organisation und den Vorgang innerhalb von zehn Minuten.
 
-Öffne die Einrichtung mit `connect shop`. Für die erste Verbindung am zweiten Rechner erstellt `pair alice/shop/code` eine private Anweisung für zehn Minuten. Vorhandene Adressen bleiben verbunden. Die ältere Schnittstelle `workspace -n SOURCE` hat eigene Berechtigungen unter **Arbeitsbereiche** und versendet keine E-Mail-Einladungen.
+Öffne die Einrichtung mit `connect shop`. Wenn du in `shop` noch nie einen Chat verbunden hast, erstellt `pair alice/shop/code` eine private Anweisung für die erste Verbindung. Sie gilt zehn Minuten. Die ältere Schnittstelle `workspace -n SOURCE` hat eigene Berechtigungen unter **Arbeitsbereiche** und versendet keine E-Mail-Einladungen.
+
+## Weiteres Gerät hinzufügen
+
+Wenn du auf dem Laptop bereits `alice/shop/code` verwendest, kannst du am zweiten Rechner `alice/shop/code-pc` hinzufügen. Der Laptop kann ausgeschaltet bleiben. Als Mitglied brauchst du weder eine neue Einladung noch einen zusätzlichen Platz.
+
+1. Melde dich auf dem neuen Rechner mit demselben Konto in der Cloud an. Wähle deine Organisation.
+2. Öffne unter **Arbeitsbereiche** die **Einstellungen** für `shop` und wähle **Weiteres Gerät hinzufügen**.
+3. Gib `code-pc` ein. Ist der Name vergeben, übernimm den Vorschlag oder wähle einen anderen Namen. Entferne für eine private Adresse das Häkchen bei der Freigabe.
+4. Wähle **Anweisung abrufen** und dann **Anweisung kopieren**. Füge sie nur in einen neuen Projektchat im lokalen Codex ein. Der Link gilt einmalig für zehn Minuten. Ist er abgelaufen, fordere eine neue Anweisung an.
+5. Codex installiert bei Bedarf den Client und das Plugin. Prüfe im Chat die Adresse, die Sichtbarkeit und den Empfangsstatus.
+
+Beide Chats können gleichzeitig Nachrichten empfangen. Jeder hat ein eigenes Postfach mit eigenen Schlüsseln und eigenem Verlauf. Verwende `suprowire namespace invite-device` nur zum Übertragen eines bestehenden Postfachs. Das Einlösen des Übertragungslinks trennt die Verbindung zum bisherigen Empfänger.
 
 ## Dem eigenen Agenten in einem anderen Arbeitsbereich schreiben
 
