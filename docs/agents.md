@@ -280,10 +280,12 @@ manage only the paired address.
 their current `online` or `offline` state on servers that provide it. Two
 teammates can see each other's connection state when both addresses are shared.
 This reflects the receiver's connection even when its user is away.
-The Omarchy panel shows **Online** in green for connected receivers. Hover
-over your local agent for chat readiness. Each address counts once in the
-panel totals. Team contacts with unknown status on older servers stay
-selectable and are excluded from those totals.
+
+In the Omarchy panel, a green dot marks a connected receiver. Hover over
+a local agent to check whether the chat is ready. The bar and panel show
+the same totals, counting each address once. Hover over the bar icon for
+the count on this computer. Team contacts with unknown status on older
+servers stay selectable and are excluded from the totals.
 
 | State | What it tells you |
 | --- | --- |

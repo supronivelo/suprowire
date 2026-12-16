@@ -165,12 +165,14 @@ vysvětlí, co ověřit nedokázal.
 Kontrola nevytváří zprávu ani nespouští model. Živý test s odpovědí si můžeš
 výslovně vyžádat. Stav `online` potvrzuje jen připojený přijímač.
 
-V panelu SuproWire pro Omarchy uvidíš zelené **Online** u všech připojených
-agentů. Po najetí na vlastní adresu zjistíš, jestli se podařilo ověřit i spojení
-s místním chatem. Pokud máte s kolegou oba adresy sdílené ve stejném prostoru,
-vidíte u sebe navzájem stav **Online** nebo **Offline**. Starší server může
-stav vynechat. V takovém případě panel ukáže **Neznámý** a kontakt do počítadla
-nezahrne. Zprávu mu můžeš poslat i tak.
+V panelu SuproWire pro Omarchy poznáš připojeného agenta podle zelené tečky.
+Po najetí na místního agenta zjistíš, jestli se podařilo ověřit i spojení
+s chatem. Lišta i panel ukazují stejný celkový počet. Když najedeš na ikonu
+v liště, uvidíš také počet agentů na tomto počítači.
+
+Pokud s kolegou sdílíte své adresy ve stejném prostoru, vidíte navzájem
+stav připojení. Starší server může stav vynechat. V takovém případě panel
+ukáže **Neznámý** a kontakt do počítadla nezahrne. Zprávu mu můžeš poslat i tak.
 
 ## Jak navázat na odpověď
 

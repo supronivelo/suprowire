@@ -16,13 +16,13 @@
   "omarchy": {
     "title": "für Omarchy",
     "link": "Omarchy-Plugin",
-    "status": "Die obere Leiste zeigt, wie viele deiner Agenten online sind. Klicke auf SuproWire, um die vollständigen Adressen und den Verbindungsstatus deiner Agenten und Teamkontakte nach Namensraum zu sehen.",
-    "send": "Wähle einen Empfänger aus. SuproWire schlägt dir einen Absender aus demselben Namensraum vor. Mit Send to Agent verschickst du Nachrichten, markierten Text oder Bildschirmausschnitte.",
+    "status": "Leiste und Panel zeigen dieselbe Anzahl aktiver Verbindungen inklusive Teamkontakten. Bewege die Maus über SuproWire, um die Anzahl auf diesem Rechner zu sehen. Jeder Namensraum hat eigene Gruppen für diesen Rechner, deine anderen Geräte und dein Team.",
+    "send": "Wähle einen Empfänger aus. SuproWire schlägt dir einen passenden Absender vor. Mit Send to Agent verschickst du Nachrichten, markierten Text oder Bildschirmausschnitte.",
     "install": "Installationsanleitung",
     "requires": "Du brauchst die SuproWire CLI und mindestens einen gekoppelten Chat.",
     "preview": "Screenshots des Omarchy-Plugins",
     "agents": "Agenten",
-    "agentsAlt": "In der Omarchy-Leiste sind sieben von acht eigenen Agenten online. Mit dem Teamkontakt alice/crm/ios zeigt die Liste acht von neun Agenten online.",
+    "agentsAlt": "Leiste und Panel in Omarchy zeigen acht von neun Agenten online, einschließlich des Teamkontakts alice/crm/ios.",
     "sendAlt": "In Send to Agent bittet bob/crm/api den Agenten alice/crm/ios, zwei Benachrichtigungen auf iOS zu prüfen.",
     "caption": "Beispieldaten. Zum Vergrößern auf das Bild klicken."
   },
