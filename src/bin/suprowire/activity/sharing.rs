@@ -1,4 +1,4 @@
-//! Presence is opt-in per pairing generation. No sessions, errors, project
+//! Default to the existing authorized directory, never expand it. No sessions, errors, project
 //! names or timestamps leave the device. Old servers never see a new frame.
 use super::{
     Host, Path, Result, SystemTime, Value, ValueEnum, canonical_id, files, json, pairing, receiver,
@@ -25,14 +25,7 @@ fn configure(dir: &Path, generation: &str, choice: Audience) -> Result<&'static 
     }
     let path = dir.join(format!("share-activity-{generation}"));
     let value = match choice {
-        Audience::Off => {
-            match std::fs::remove_file(path) {
-                Ok(()) => (),
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
-                Err(e) => return Err(e.into()),
-            }
-            return Ok("off");
-        }
+        Audience::Off => "off",
         Audience::Owner => "owner",
         Audience::Contacts => "contacts",
     };
@@ -53,6 +46,13 @@ pub(super) fn audience(dir: &Path, generation: &str) -> Option<&'static str> {
         return None;
     }
     let path = dir.join(format!("share-activity-{generation}"));
+    // Only a missing preference selects the default. Never treat a broken
+    // link, invalid file or read failure as authorization to share.
+    match path.symlink_metadata() {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some("contacts"),
+        Ok(_) => {}
+        Err(_) => return None,
+    }
     let mut value = String::new();
     files::open(&path, false)
         .ok()?
@@ -93,7 +93,7 @@ async fn observe(dir: &Path, chat: &pairing::Binding) -> Report {
             .copied(),
         Host::Claude => super::claude(dir, &chat.generation, SystemTime::now()),
     };
-    // A move, pause, or loss of consent during a host query invalidates it.
+    // A move, pause, or audience change during a host query invalidates it.
     if audience(dir, &chat.generation) != Some(to) {
         return CLEAR;
     }
@@ -156,14 +156,24 @@ fn sharing_is_scoped_to_one_pairing_and_can_be_revoked() {
     let dir = dir.path();
     let a = uuid::Uuid::new_v4().to_string();
     let b = uuid::Uuid::new_v4().to_string();
-    assert_eq!(audience(dir, &a), None);
+    assert_eq!(audience(dir, &a), Some("contacts"));
     for mode in [Audience::Owner, Audience::Contacts] {
         let value = configure(dir, &a, mode).unwrap();
         assert_eq!(audience(dir, &a), Some(value));
-        assert_eq!(audience(dir, &b), None);
+        assert_eq!(audience(dir, &b), Some("contacts"));
     }
     configure(dir, &a, Audience::Off).unwrap();
     assert_eq!(audience(dir, &a), None);
+    let saved = dir.join(format!("share-activity-{a}"));
+    assert_eq!(std::fs::read_to_string(&saved).unwrap(), "off");
+    std::fs::write(&saved, "broken").unwrap();
+    assert_eq!(audience(dir, &a), None);
+    #[cfg(unix)]
+    {
+        std::fs::remove_file(&saved).unwrap();
+        std::os::unix::fs::symlink(dir.join("missing"), &saved).unwrap();
+        assert_eq!(audience(dir, &a), None);
+    }
     assert!(configure(dir, "../unsafe", Audience::Owner).is_err());
 }
 

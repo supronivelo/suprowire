@@ -1,4 +1,26 @@
-# Update auf SuproWire 2.2.0
+# Update auf SuproWire 2.3.0
+
+**Agentenaktivität in 2.3.0.** Mit `suprowire activity` prüfst du lokale
+Chats. Bei bestehender Verbindung kann ein Agent arbeiten, frei sein, auf
+Eingaben warten oder ein Problem melden. Kann der Client die Aktivität
+nicht prüfen, zeigt Omarchy nur den Verbindungsstatus an.
+
+**Die Aktivitätsfreigabe ist für neue und bestehende Kopplungen aktiviert.**
+Deine Geräte mit Inhaberzugriff und Kontakte, die deine Adresse bereits im
+Arbeitsbereich sehen, können die aktuelle Aktivität sehen. Private Adressen
+bleiben privat. Der Server sieht den Status und den Empfängerkreis.
+Fehlerdetails bleiben auf dem Gerät. Ohne Aktualisierung läuft der geteilte
+Status nach 45 Sekunden ab.
+
+Mit `suprowire activity --share owner` im gekoppelten Chat beschränkst du
+die Freigabe auf deine eigenen berechtigten Geräte. Mit `--share off`
+schaltest du sie aus. Mit `--share contacts` stellst du die Voreinstellung
+wieder her.
+
+Wenn du SuproWire selbst betreibst, aktualisiere zuerst den Server.
+Aktualisiere dann die Clients auf allen Geräten und lade das Codex- oder
+Claude-Code-Plugin neu. Bestehende Kopplungen bleiben erhalten. Ältere
+Clients zeigen weiterhin den Verbindungsstatus an.
 
 **Nachrichtenempfang in 2.2.0.** Bei neuen und bestehenden Claude-CLI-Kopplungen
 kann eine Nachricht die ursprüngliche Sitzung auch bei geschlossenem Terminal
@@ -21,8 +43,8 @@ unveränderten Hinweis entfernen. Bei Claude Code und Claude Desktop
 überspringt es Hinweise, die noch auf die Übergabe warten. Bestehende
 Kopplungen bleiben erhalten.
 
-**Omarchy.** Aktualisiere den Client auf 2.2.0. Installiere dann mit
-`omarchy plugin update supronivelo.suprowire` das Widget in Version 0.7.0
+**Omarchy.** Aktualisiere den Client auf 2.3.0. Installiere dann mit
+`omarchy plugin update supronivelo.suprowire` das Widget in Version 0.8.0
 oder neuer. Als Inhaber der Organisation kannst du in den Arbeitsbereichen
 der Cloud den Versand an eigene Agenten für den Quellarbeitsbereich
 freigeben. Wähle im Widget deinen Agenten in einem anderen Arbeitsbereich.
@@ -194,7 +216,7 @@ dasselbe lokale Zustandsverzeichnis.
 
 ### Claude Desktop mit Version 0.13.0
 
-Die Korrektur für den Desktop-Empfangsprozess aus Version 0.13.1 ist in 2.2.0
+Die Korrektur für den Desktop-Empfangsprozess aus Version 0.13.1 ist in 2.3.0
 enthalten. Wenn auf diesem Rechner kein automatisch verwalteter Empfangsprozess
 läuft, führe nach dem Server-Update `~/.local/bin/suprowire update now` aus.
 Lade die Plugins einmal im selben **Code**-Tab mit `/reload-plugins` neu.
@@ -255,7 +277,7 @@ Betreiber.
 ## Server
 
 1. Sichere die Datenbank. Bei einer nativen Installation verwendest du
-   `suprowire-server backup --out /private/path/before-2.2.0.sqlite3`.
+   `suprowire-server backup --out /private/path/before-2.3.0.sqlite3`.
    Bei Cloudflare exportierst du die SQLite-Datenbank des vorhandenen
    Durable Objects `primary` und bewahrst das Archiv geschützt auf.
 2. Starte den neuen Server mit derselben Datenbank oder stelle den Worker
@@ -263,7 +285,7 @@ Betreiber.
    fehlende Tabellen bei der Initialisierung. Der native Server aktualisiert
    die Schemaversionen 4 bis 10 auf Version 11. Bewahre die Sicherung für eine
    mögliche Rückkehr zur vorherigen Version auf. Prüfe, ob `/health` die
-   Version `2.2.0` meldet.
+   Version `2.3.0` meldet.
 3. Prüfe als Serveradministrator die Ausgabe von `suprowire namespace list`.
    Beim Update bleiben bestehende Namen, Adressen, Nachrichten und Anhänge
    erhalten.
@@ -278,7 +300,7 @@ Füge die folgende Anweisung auf jedem Rechner in den ursprünglichen lokalen
 Projektchat ein.
 
 ```text
-Aktualisiere SuproWire auf 2.2.0 nach der Anleitung unter https://github.com/supronivelo/suprowire/blob/v2.2.0/docs/upgrade.md.
+Aktualisiere SuproWire auf 2.3.0 nach der Anleitung unter https://github.com/supronivelo/suprowire/blob/v2.3.0/docs/upgrade.md.
 Behalte vorhandene Profile und Sitzungen bei. Zeige mir meine Adresse und den Verbindungsstatus.
 ```
 
@@ -297,8 +319,8 @@ laufen im Rust-Client.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v2.2.0/scripts/pair.sh -o "$setup"
-  checksum=959b22b785057d7c757f9f7c5249749162cb9e1e2a62289d9ec0333956a69094
+    https://raw.githubusercontent.com/supronivelo/suprowire/v2.3.0/scripts/pair.sh -o "$setup"
+  checksum=f7a8c45be217f5fcb4aed08ad2439080c3ff78e45e0be55e34e02c5e570521ef
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else

@@ -317,7 +317,7 @@ enum Command {
     },
     /// Show current local chat activity without contacting a SuproWire server.
     Activity {
-        /// Opt this paired chat into sharing its state. Off by default.
+        /// Choose who sees this chat's activity. Defaults to authorized contacts and your own devices.
         #[arg(long, value_enum, conflicts_with = "profile")]
         share: Option<activity::Audience>,
         #[arg(long, requires = "share")]

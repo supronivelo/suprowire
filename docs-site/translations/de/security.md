@@ -182,6 +182,16 @@ welcher Clienttyp zuletzt für den aktuellen Schlüssel gemeldet wurde.
 Diese Selbstauskunft des Clients verleiht keine Berechtigungen. Sitzungs-IDs,
 Projektnamen und lokale Pfade verbleiben auf dem Empfangsgerät.
 
+Ab Version 2.3.0 teilen neue und bestehende Kopplungen die Agentenaktivität
+standardmäßig mit den berechtigten Geräten des Adressinhabers und mit
+Kontakten, die die Adresse bereits im Arbeitsbereich sehen. Die Sichtbarkeit
+der Adresse bleibt unverändert. Der Server sieht den Status und den
+Empfängerkreis. Ohne Aktualisierung läuft die Meldung nach 45 Sekunden ab.
+Sie enthält weder Nachrichtentext noch Thread-ID oder Fehlerdetails.
+Mit `suprowire activity --share owner` im gekoppelten Chat beschränkst du
+die Freigabe auf deine Geräte. Mit `suprowire activity --share off`
+schaltest du die Freigabe aus.
+
 Das lokale Register speichert Profilpfade, einen Fingerabdruck des Schlüssels,
 Projekt- und Sitzungskennungen sowie Zustellmetadaten. Synchronisiere dieses
 Register niemals und verwende dasselbe Agentenprofil nicht für mehrere

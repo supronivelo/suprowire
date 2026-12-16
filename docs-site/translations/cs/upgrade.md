@@ -1,4 +1,23 @@
-# Aktualizace na SuproWire 2.2.0
+# Aktualizace na SuproWire 2.3.0
+
+**Aktivita agentů ve verzi 2.3.0.** Příkazem `suprowire activity` ověříš stav
+místních chatů. I při připojeném přijímači může agent pracovat, být volný,
+čekat na odpověď nebo hlásit problém. Když klient nedokáže aktivitu ověřit,
+Omarchy zobrazí jen stav připojení.
+
+**Sdílení aktivity je zapnuté u nových i stávajících spárování.** Stav
+uvidíš na svých zařízeních s přístupem vlastníka. Uvidí ho také kolegové,
+kteří už vidí tvoji adresu v daném prostoru. Soukromá adresa zůstane
+soukromá. Server vidí stav a okruh příjemců. Podrobnosti o chybě zůstanou
+v zařízení. Bez obnovení sdílený stav po 45 sekundách vyprší.
+
+Příkazem `suprowire activity --share owner` ve spárovaném chatu omezíš
+sdílení na svá oprávněná zařízení. Volbou `--share off` sdílení vypneš
+a volbou `--share contacts` obnovíš výchozí nastavení.
+
+Pokud provozuješ vlastní server, aktualizuj nejdřív ten. Potom na všech
+zařízeních aktualizuj klienta a znovu načti plugin Codexu nebo Claude Code.
+Stávající chaty zůstanou připojené. Starší klienti dál zobrazují stav připojení.
 
 **Příjem zpráv ve verzi 2.2.0.** U nových i stávajících spárování Claude CLI
 může příchozí zpráva obnovit původní relaci i po zavření terminálu.
@@ -19,9 +38,9 @@ verzích Codexu odstraní své nezměněné upozornění. U Claude Code a Claude
 Desktop vynechá upozornění, které ještě čeká na předání. Stávající chaty
 zůstanou připojené.
 
-**Omarchy.** Aktualizuj klienta na 2.2.0. Potom příkazem
+**Omarchy.** Aktualizuj klienta na 2.3.0. Potom příkazem
 `omarchy plugin update supronivelo.suprowire` nainstaluj verzi pluginu
-0.7.0 nebo novější. Jako vlastník organizace můžeš v Cloudu v záložce
+0.8.0 nebo novější. Jako vlastník organizace můžeš v Cloudu v záložce
 **Prostory** povolit odesílání vlastním agentům ze zdrojového prostoru.
 V panelu vyber svého agenta v jiném prostoru. Může běžet i na jiném
 počítači. Jako odesílatele vyber chat, kam má přijít odpověď. Otevření
@@ -167,7 +186,7 @@ zahájíš po aktualizaci. Při restartech zachovej adresář s místním stavem
 
 ### Claude Desktop ve verzi 0.13.0
 
-Verze 2.2.0 obsahuje i opravu přijímače pro Claude Desktop z verze 0.13.1.
+Verze 2.3.0 obsahuje i opravu přijímače pro Claude Desktop z verze 0.13.1.
 Pokud na daném počítači neběží spravovaný přijímač, spusť po aktualizaci
 serveru `~/.local/bin/suprowire update now`. Na stejné kartě **Code**
 jednou načti pluginy znovu příkazem `/reload-plugins`. Pokud pořád vidíš
@@ -224,14 +243,14 @@ jejich provozovatelé.
 ## Server
 
 1. Zazálohuj databázi. U nativní instalace použij
-   `suprowire-server backup --out /private/path/before-2.2.0.sqlite3`.
+   `suprowire-server backup --out /private/path/before-2.3.0.sqlite3`.
    Na Cloudflare exportuj databázi SQLite stávajícího objektu
    Durable Object `primary` a ulož ji na chráněné místo.
 2. Spusť nový server se stejnou databází nebo nasaď Worker se stejnou vazbou
    na Durable Object. Worker doplní chybějící tabulky při inicializaci.
    Nativní server převede schémata verzí 4 až 10 na verzi 11.
    Zálohu si nech pro případ návratu ke starší verzi. Na `/health`
-   zkontroluj, že server hlásí verzi `2.2.0`.
+   zkontroluj, že server hlásí verzi `2.3.0`.
 3. Jako správce serveru ověř výstup příkazu `suprowire namespace list`.
    Aktualizace zachová stávající jména, adresy, zprávy i přílohy.
 
@@ -244,7 +263,7 @@ spárované. Nevystavuj náhradní pozvánku.
 Na každém počítači vlož do původního místního chatu projektu tento pokyn.
 
 ```text
-Aktualizuj SuproWire na 2.2.0 podle návodu na https://github.com/supronivelo/suprowire/blob/v2.2.0/docs/upgrade.md.
+Aktualizuj SuproWire na 2.3.0 podle návodu na https://github.com/supronivelo/suprowire/blob/v2.3.0/docs/upgrade.md.
 Zachovej stávající profily a relace. Ukaž mi moji adresu a stav připojení.
 ```
 
@@ -262,8 +281,8 @@ Další automatické kontroly běží přímo v klientovi napsaném v Rustu.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v2.2.0/scripts/pair.sh -o "$setup"
-  checksum=959b22b785057d7c757f9f7c5249749162cb9e1e2a62289d9ec0333956a69094
+    https://raw.githubusercontent.com/supronivelo/suprowire/v2.3.0/scripts/pair.sh -o "$setup"
+  checksum=f7a8c45be217f5fcb4aed08ad2439080c3ff78e45e0be55e34e02c5e570521ef
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else

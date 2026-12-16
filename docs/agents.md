@@ -22,7 +22,7 @@ and originate from the client. A blue **/v1/rpc** connection carries text
 operations in both directions. The adapter and receiver can each use this
 route. A green **/v1/events** connection stays open, one per receiving address.
 The server sends ready and inbox signals. The receiver can also share its
-activity over this connection if you enable sharing. After connecting or
+activity over this connection unless sharing is off. After connecting or
 getting a signal, the receiver catches up from its stored cursor over the RPC
 route. It builds a [local notice](#what-happens-on-arrival) for the destination chat.
 The chat uses `suprowire_incoming` and `suprowire_respond` to fetch the text
@@ -289,10 +289,14 @@ connected chat stays **Online** without an `idle` label.
 With Claude CLI, the background service can keep the receiver **Online**
 while the terminal is closed. This does not tell you if the model is working.
 
-Activity sharing is off by default. Choose a setting in each paired chat.
+From 2.3.0, new and existing pairings share activity with your authorized
+devices and contacts by default. Only contacts who can already see the
+address can see its activity. Private addresses stay private. Change the
+setting in each paired chat. It persists across restarts. A new pairing
+starts with the default again.
 
-- `suprowire activity --share owner` shows activity to your other devices with owner access.
-- `suprowire activity --share contacts` also shows it to authorized contacts in this workspace.
+- `suprowire activity --share owner` limits activity to your devices with owner access.
+- `suprowire activity --share contacts` restores sharing with authorized contacts in this workspace.
 - `suprowire activity --share off` stops sharing.
 
 The server sees the activity state and audience. Reasons stay on this computer.

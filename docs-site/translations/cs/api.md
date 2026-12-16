@@ -452,7 +452,8 @@ od idempotence odesílání přes HTTP.
 Pro hlášení aktivity přidej do požadavku na přechod na WebSocket hlavičku
 `SuproWire-Activity: 1`. Datové rámce smíš posílat jen po odpovědi
 `{"type":"ready","activity":1}`. Po samotném `{"type":"ready"}` žádné
-neposílej. Po souhlasu uživatele posílej jen textové rámce JSON ve tvaru
+neposílej. Výchozí volba je `contacts`. Při zapnutém sdílení posílej jen
+textové rámce JSON ve tvaru
 `{"type":"activity","state":"working","audience":"owner"}`.
 Povolené stavy jsou `working`, `idle`, `waiting`, `problem` a `unknown`.
 Na jednom spojení lze odeslat nejvýše šest hlášení najednou. Každých pět

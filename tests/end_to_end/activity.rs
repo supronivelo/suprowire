@@ -34,7 +34,7 @@ async fn desktop_activity_only_tracks_the_paired_live_session() {
     let expected = |state: &str, reason: &str| {
         json!({"bindings":[{
             "agent":AGENT,"client":"claude","generation":generation,
-            "activity":state,"activity_reason":reason,"sharing":"off"
+            "activity":state,"activity_reason":reason,"sharing":"contacts"
         }]})
     };
     assert_eq!(snapshot, expected("working", "unknown"));
@@ -63,9 +63,12 @@ async fn desktop_activity_is_shared_only_with_the_selected_audience() {
 
     // A new connection reports immediately. Exercise persisted preferences
     // without sleeping through a full refresh interval for each choice.
-    for sharing in ["owner", "contacts", "off"] {
-        let result = value(&mut chat(&["activity", "--share", sharing])).await;
-        assert_eq!(result, json!({"agent":AGENT,"sharing":sharing}));
+    for choice in [None, Some("owner"), Some("off"), Some("contacts")] {
+        if let Some(choice) = choice {
+            let result = value(&mut chat(&["activity", "--share", choice])).await;
+            assert_eq!(result, json!({"agent":AGENT,"sharing":choice}));
+        }
+        let sharing = choice.unwrap_or("contacts");
         let mut monitor = chat(&["monitor", "--desktop"]).spawn().unwrap();
         online(root, &session).await;
         // A busy local database can defer the initial report to the next tick.
@@ -100,6 +103,15 @@ async fn desktop_activity_is_shared_only_with_the_selected_audience() {
             expected["activity_ttl"] = contact["activity_ttl"].clone();
         }
         assert_eq!(contact, &expected);
+        // A private address of the other member cannot see this pairing.
+        let private = lab.cli("other", &["contacts"], b"").await;
+        assert!(
+            private["contacts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|c| c["agent"] != AGENT)
+        );
         monitor.kill().await.unwrap();
         timeout(WAIT, async {
             while lab.cli("qa", &["contacts"], b"").await["contacts"][0]["state"] != "offline" {

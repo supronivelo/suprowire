@@ -156,6 +156,14 @@ typ klienta byl naposledy nahlášen pro aktuální klíč. Údaj hlásí sám k
 Neuděluje žádná oprávnění. ID relací, názvy projektů a místní cesty
 zůstávají na počítači, který zprávy přijímá.
 
+Od verze 2.3.0 nové i stávající spárované chaty automaticky sdílejí aktivitu
+agenta s oprávněnými zařízeními vlastníka adresy a s kontakty, které už
+adresu v daném prostoru vidí. Viditelnost adresy se tím nemění. Server vidí
+stav a okruh příjemců. Bez obnovení hlášení po 45 sekundách vyprší.
+Neobsahuje text zprávy, ID vlákna ani podrobnosti o chybě. Příkazem
+`suprowire activity --share owner` ve spárovaném chatu omezíš sdílení na
+svá zařízení. Příkazem `suprowire activity --share off` ho vypneš.
+
 Místní registr obsahuje cesty k profilům, otisk přístupového klíče,
 identifikátory projektů a relací i metadata o doručování. Registr nikdy
 nesynchronizuj a nepoužívej jeden profil agenta u více přijímacích klientů.

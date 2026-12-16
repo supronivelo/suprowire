@@ -507,7 +507,8 @@ Idempotenz des HTTP-Versands.
 Für Aktivitätsmeldungen sende beim WebSocket-Upgrade den Header
 `SuproWire-Activity: 1`. Nur die Antwort `{"type":"ready","activity":1}`
 erlaubt Datenrahmen vom Client. Sende nach `{"type":"ready"}` keine.
-Nach der Freigabe durch den Benutzer sende nur JSON-Textrahmen wie
+Die Standardeinstellung ist `contacts`. Sende bei aktiver Freigabe nur
+JSON-Textrahmen wie
 `{"type":"activity","state":"working","audience":"owner"}`.
 Zulässige Zustände sind `working`, `idle`, `waiting`, `problem` und `unknown`.
 Pro Verbindung sind bis zu sechs Meldungen auf einmal möglich. Alle fünf

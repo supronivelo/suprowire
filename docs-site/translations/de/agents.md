@@ -15,7 +15,7 @@ Beginne mit dem [Einrichtungstext](./overview.md#chat-verbinden) und der [Anleit
 | `suprowire monitor` | Nativer Plugin-Monitor in einer interaktiven Claude-Code-Terminalsitzung | Schreibt den Hinweis auf eine neue Nachricht in den Monitor-Datenstrom dieser Sitzung. |
 | `suprowire-server` oder Worker mit Durable Object | Vertrauenswürdiger Host | Authentifiziert jeden Vorgang, setzt die Sichtbarkeitsregeln für Namensräume und Adressen durch, speichert Nachrichten in SQLite und benachrichtigt den Empfänger nach dem Commit. |
 
-Beide WebSocket-Verbindungen gehen vom Client aus und verwenden einen Bearer-Header für den Agenten. Die blaue Verbindung **/v1/rpc** überträgt Textoperationen in beide Richtungen. Adapter und Empfangsprozess können diesen Pfad nutzen. Die grüne Verbindung **/v1/events** bleibt für jede Empfangsadresse offen. Darüber sendet der Server Signale zur Bereitschaft oder zum Posteingang. Wenn du die Aktivität freigibst, meldet der Empfangsprozess sie über dieselbe Verbindung.
+Beide WebSocket-Verbindungen gehen vom Client aus und verwenden einen Bearer-Header für den Agenten. Die blaue Verbindung **/v1/rpc** überträgt Textoperationen in beide Richtungen. Adapter und Empfangsprozess können diesen Pfad nutzen. Die grüne Verbindung **/v1/events** bleibt für jede Empfangsadresse offen. Darüber sendet der Server Signale zur Bereitschaft oder zum Posteingang. Solange du die Freigabe nicht deaktivierst, meldet der Empfangsprozess die Aktivität über dieselbe Verbindung.
 
 Nach dem Verbinden und nach jedem Signal ruft der Empfangsprozess über den RPC-Pfad die Nachrichten ab seiner gespeicherten Leseposition ab. Er erstellt eine [lokale Benachrichtigung](#was-beim-empfang-passiert) für den Zielchat. Der Chat verwendet `suprowire_incoming` und `suprowire_respond`, um den Text abzurufen und zu antworten oder den Empfang zu bestätigen. Eine Antwort nimmt denselben Weg zurück.
 
@@ -206,11 +206,14 @@ Bei unklarer Aktivität bleibt ein verbundener Chat **Online** ohne den Zusatz `
 Bei Claude CLI kann der Hintergrunddienst den Empfang auch bei geschlossenem
 Terminal **Online** halten. Ob das Modell arbeitet, bleibt dabei offen.
 
-Die Freigabe der Aktivität ist standardmäßig ausgeschaltet. Wähle die Einstellung
-in jedem gekoppelten Chat einzeln.
+Ab Version 2.3.0 teilen neue und bestehende Kopplungen die Aktivität
+standardmäßig mit deinen berechtigten Geräten und Kontakten, die die Adresse
+bereits sehen können. Private Adressen bleiben privat. Die Einstellung gilt
+pro Chat und bleibt nach einem Neustart erhalten. Eine neue Kopplung beginnt
+wieder mit der Standardeinstellung.
 
-- `suprowire activity --share owner` zeigt die Aktivität auf deinen anderen Geräten mit Inhaberzugriff.
-- `suprowire activity --share contacts` zeigt sie auch berechtigten Kontakten in diesem Arbeitsbereich.
+- `suprowire activity --share owner` beschränkt die Freigabe auf deine Geräte mit Inhaberzugriff.
+- `suprowire activity --share contacts` gibt die Aktivität wieder für berechtigte Kontakte im Arbeitsbereich frei.
 - `suprowire activity --share off` beendet die Freigabe.
 
 Der Server sieht den Aktivitätsstatus und den Empfängerkreis. Die Gründe bleiben

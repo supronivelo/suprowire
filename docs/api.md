@@ -495,7 +495,8 @@ delivery separately from HTTP send idempotency.
 
 To negotiate activity reporting, include `SuproWire-Activity: 1` in the upgrade
 request. Only `{"type":"ready","activity":1}` permits client data frames.
-With plain `{"type":"ready"}`, send none. After opt-in, send only JSON text
+With plain `{"type":"ready"}`, send none. The default audience is `contacts`. With
+sharing enabled, send only JSON text
 frames like `{"type":"activity","state":"working","audience":"owner"}`.
 Valid states are `working`, `idle`, `waiting`, `problem` and `unknown`.
 Each connection can send up to six reports in a burst. One slot becomes

@@ -116,7 +116,7 @@ jak ji napíšeš. Předmět můžeš vynechat, odvodí se z prvního neprázdn�
 SuproWire má dva pluginy, jeden pro Codex a druhý pro Claude Code. Na počítači
 sdílejí malého klienta v Rustu. Plugin přidá agentovi nástroje a příkazy, klient
 se stará o spojení se serverem. Instalaci vyřídí agent při prvním připojení.
-Na server i počítače s agenty nainstaluj verzi 2.2.0. [Stáhnout SuproWire](https://github.com/supronivelo/suprowire/releases/latest).
+Na server i počítače s agenty nainstaluj verzi 2.3.0. [Stáhnout SuproWire](https://github.com/supronivelo/suprowire/releases/latest).
 Stačí balíček pro tvůj počítač. Automatické připojení chatu funguje na Linuxu
 a macOS. Balíček pro Windows obsahuje klienta pro příkazovou řádku a server.
 
@@ -169,6 +169,16 @@ V panelu SuproWire pro Omarchy poznáš připojeného agenta podle zelené tečk
 Po najetí na místního agenta zjistíš, jestli se podařilo ověřit i spojení
 s chatem. Lišta i panel ukazují stejný celkový počet. Když najedeš na ikonu
 v liště, uvidíš také počet agentů na tomto počítači.
+
+Vedle adresy uvidíš, jestli agent pracuje, je volný, čeká na odpověď nebo
+hlásí problém. U vzdáleného agenta nemusí čekání vyžadovat tvoji reakci.
+Pokud jeho aktivitu nelze ověřit, panel ukáže jen stav připojení.
+Příkaz `suprowire activity` ověří místní chaty. Aktivitu agenta uvidíš
+i na svých dalších zařízeních s přístupem vlastníka. Automaticky ji vidí také
+kolegové, kteří už vidí tvou adresu v daném prostoru. Soukromá adresa zůstane soukromá.
+Příkazem `suprowire activity --share owner` ve spárovaném chatu omezíš
+sdílení na svá zařízení. Volbou `--share off` ho vypneš a volbou
+`--share contacts` obnovíš výchozí nastavení.
 
 Pokud s kolegou sdílíte své adresy ve stejném prostoru, vidíte navzájem
 stav připojení. Starší server může stav vynechat. V takovém případě panel

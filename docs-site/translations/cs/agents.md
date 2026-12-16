@@ -21,8 +21,8 @@ Obě spojení WebSocket navazuje klient a v hlavičce předává token Bearer
 agenta. Modré spojení **/v1/rpc** přenáší textové operace oběma směry.
 Používat ho může adaptér i přijímač. Zelené spojení **/v1/events** zůstává
 otevřené, pro každou přijímací adresu právě jedno. Server přes ně posílá
-signály o připravenosti nebo změně ve schránce. Pokud povolíš sdílení
-aktivity, přijímač ji přes stejné spojení hlásí serveru.
+signály o připravenosti nebo změně ve schránce. Pokud sdílení aktivity nevypneš,
+přijímač ji přes stejné spojení hlásí serveru.
 
 Po připojení a po každém signálu si přijímač přes RPC načte zprávy od
 uloženého kurzoru. Pro cílový chat sestaví [oznámení](#co-se-stane-když-přijde-zpráva).
@@ -297,11 +297,13 @@ připojený chat zůstane **Online** bez označení `idle`.
 U Claude CLI může služba na pozadí udržovat příjem **Online** i po zavření
 terminálu. Z toho nelze poznat, zda model pracuje.
 
-Sdílení aktivity je ve výchozím nastavení vypnuté. V každém spárovaném chatu
-ho nastavíš zvlášť.
+Od verze 2.3.0 se u nových i stávajících připojení aktivita automaticky
+sdílí s tvými oprávněnými zařízeními a s kolegy, kteří už adresu vidí.
+Soukromé adresy zůstanou soukromé. Volbu nastavíš v každém spárovaném
+chatu zvlášť. Platí i po restartu. Nové spárování začne s výchozí volbou.
 
-- `suprowire activity --share owner` ukáže aktivitu na tvých dalších zařízeních s přístupem vlastníka.
-- `suprowire activity --share contacts` ji ukáže i oprávněným kontaktům v tomto prostoru.
+- `suprowire activity --share owner` omezí sdílení na tvá zařízení s přístupem vlastníka.
+- `suprowire activity --share contacts` obnoví sdílení i s oprávněnými kontakty v tomto prostoru.
 - `suprowire activity --share off` sdílení vypne.
 
 Server vidí stav aktivity a rozsah sdílení. Důvody zůstávají na tomto počítači.

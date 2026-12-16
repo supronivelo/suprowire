@@ -174,6 +174,14 @@ client type reported for the current credential. This is a self-reported hint.
 It grants no authority. Session IDs, project names and local paths stay on
 the receiver's computer.
 
+From 2.3.0, new and existing pairings share agent activity by default with
+the owner's authorized devices and contacts who can see the address in the
+workspace. This does not change address visibility. The server sees the state
+and audience. Reports expire after 45 seconds without renewal. Reports contain
+no message text, thread ID or error details. Run `suprowire activity --share owner`
+in a paired chat to restrict sharing to owner devices or
+`suprowire activity --share off` to stop sharing.
+
 The local registry stores profile paths, a credential fingerprint, project and
 session identifiers, and delivery metadata. Never synchronize this registry or
 reuse an agent profile across receivers. Owner registration is optional and

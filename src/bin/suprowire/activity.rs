@@ -1,5 +1,5 @@
 //! Optional local observations, independent of delivery and contact permissions.
-//! The only shareable data is one coarse state for an opted-in pairing.
+//! Only the current coarse state is shared, with the owner by default.
 mod sharing;
 pub use sharing::{Audience, copy_remote, reports, share};
 #[cfg(target_os = "linux")]
@@ -80,7 +80,7 @@ fn claude(dir: &Path, generation: &str, now: SystemTime) -> Option<Signal> {
     }
 }
 
-// Run after a pairing change commits. Consent and reports are private to
+// Run after a pairing change commits. Settings and reports are private to
 // a single generation. Cleanup failures must not roll back a successful move.
 pub(crate) fn prune(conn: &rusqlite::Connection) {
     let Ok(dir) = receiver::state_dir(None) else {

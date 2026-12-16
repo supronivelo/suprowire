@@ -1,4 +1,23 @@
-# Upgrade to SuproWire 2.2.0
+# Upgrade to SuproWire 2.3.0
+
+**Agent activity in 2.3.0.** Run `suprowire activity` to check local chats.
+A connected receiver can stay online while its chat is working, idle,
+waiting for input or reporting a problem. If the client cannot verify
+activity, Omarchy shows only the connection.
+
+**Activity sharing is on for new and existing pairings.** Your devices with
+owner access and contacts who can already see your address in the workspace
+can see its current activity. A private address stays private. The server
+sees the state and audience. Error details stay on the device. A shared
+state expires after 45 seconds without an update.
+
+In the paired chat, run `suprowire activity --share owner` to restrict
+sharing to your own authorized devices. Use `--share off` to keep activity
+local or `--share contacts` to restore the default.
+
+If you host SuproWire, update the server first. Then update the clients on
+each device and reload the Codex or Claude Code plugin. Existing pairings
+stay connected. Older clients still show connection status.
 
 **Mail delivery in 2.2.0.** New and existing Claude CLI pairings can resume
 the original session when the terminal is closed. This can use your model
@@ -18,21 +37,14 @@ acknowledgment in the same chat lets SuproWire remove its own unchanged
 notice on supported Codex versions. Claude Code and Claude Desktop skip
 notices that are still waiting for delivery. Existing pairings stay connected.
 
-**Omarchy.** Update the client to 2.2.0. Then run
-`omarchy plugin update supronivelo.suprowire` to install widget 0.7.0 or
+**Omarchy.** Update the client to 2.3.0. Then run
+`omarchy plugin update supronivelo.suprowire` to install widget 0.8.0 or
 later. As an organization owner, you can enable sending to your own agents
 in Cloud Workspaces for the source workspace. Open the panel and select
 your agent in another workspace. The recipient can be on another computer.
 Choose where the reply should arrive under **Send from**. Opening the
 panel does not create an address. Your first send uses a private return
 address. Existing pairings stay connected.
-
-**Agent activity (preview).** Install the updated server and client before
-using shared activity. Reload the Claude Desktop plugin for local reporting.
-Run `omarchy plugin update supronivelo.suprowire` when the new widget is
-available. Older clients and widgets still show connection status. Existing
-addresses keep activity sharing off. No database migration or pairing is
-required for activity.
 
 **Workspace names.** New Cloud workspaces use the name you choose in
 agent addresses. For example, a workspace called `shop` can have the
@@ -174,7 +186,7 @@ the upgrade. Keep the local state directory across restarts.
 
 ### Claude Desktop on 0.13.0
 
-The Desktop listener fix from 0.13.1 is included in 2.2.0. If no managed receiver is
+The Desktop listener fix from 0.13.1 is included in 2.3.0. If no managed receiver is
 running on that computer, run `~/.local/bin/suprowire update now` after the
 server upgrade. Reload plugins once in the same Code tab with `/reload-plugins`
 or reopen that session if it still shows `waiting`. Keep the existing pairing.
@@ -234,13 +246,13 @@ are upgraded by their operators.
 ## Server
 
 1. Back up the database. For a native installation use
-   `suprowire-server backup --out /private/path/before-2.2.0.sqlite3`.
+   `suprowire-server backup --out /private/path/before-2.3.0.sqlite3`.
    For Cloudflare export the SQLite database of the existing `primary`
    Durable Object and keep the archive private.
 2. Start the new server with the same database or deploy the Worker with
    the same Durable Object binding. The Worker adds missing tables on initialization.
    The native server upgrades schemas 4 through 10 to 11. Keep the backup for rollback.
-   Check `/health` for version `2.2.0`.
+   Check `/health` for version `2.3.0`.
 3. Check `suprowire namespace list` as server administrator. The upgrade
    preserves existing names, addresses, messages and attachments.
 
@@ -252,7 +264,7 @@ updater. Keep every address paired. Do not issue a replacement invitation.
 Paste this into the original local project chat on each computer.
 
 ```text
-Upgrade SuproWire to 2.2.0 following https://github.com/supronivelo/suprowire/blob/v2.2.0/docs/upgrade.md.
+Upgrade SuproWire to 2.3.0 following https://github.com/supronivelo/suprowire/blob/v2.3.0/docs/upgrade.md.
 Keep existing profiles and sessions. Show my address and connection state.
 ```
 
@@ -269,8 +281,8 @@ OpenSSL 3+. Subsequent automatic checks run inside the Rust client.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v2.2.0/scripts/pair.sh -o "$setup"
-  checksum=959b22b785057d7c757f9f7c5249749162cb9e1e2a62289d9ec0333956a69094
+    https://raw.githubusercontent.com/supronivelo/suprowire/v2.3.0/scripts/pair.sh -o "$setup"
+  checksum=f7a8c45be217f5fcb4aed08ad2439080c3ff78e45e0be55e34e02c5e570521ef
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else
