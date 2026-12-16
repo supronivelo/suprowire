@@ -3,9 +3,12 @@
 | Co potřebuješ | Co napsat do původního chatu | Co získá příjemce |
 | --- | --- | --- |
 | Připojit vlastní nový prostor v Cloudu | „Založ shop a připrav pozvánku pro alice/shop/code na druhém počítači.“ | Soukromý [pokyn pro první připojení](../../../docs/cloud.cs.md#spravuj-prostory-z-chatu) na deset minut. Stávající chaty zůstanou připojené. |
-| Pozvat nového kolegu | „Pozvi Boba do týmu shop.“ | Bob získá novou adresu, která je ve výchozím nastavení sdílená v prostoru shop. |
+| Pozvat kolegu do Cloudu | „Pozvi bob@example.org do shop a api.“ | Jeden e-mail pro oba prostory. Pozvánka platí sedm dní. |
+| Pozvat kolegu na vlastní server | „Pozvi Boba do shop.“ | Soukromý jednorázový pokyn. |
 | Přesunout stávající adresu | „Spáruj alice/shop/ui na druhém počítači.“ | Nový chat převezme schránku. Původní přijímač se odpojí. |
 | Obnovit přístup po deaktivaci | „Vytvoř odkaz pro obnovu Bobova účtu v prostoru shop.“ | Bob získá zpět své členství a může znovu připojit původní adresy. |
+
+Cloud odesílá pozvánky kolegům přímo. Další postup se týká soukromého párování a odkazů na vlastním serveru.
 
 Pokud chceš na novém zařízení číst šifrovanou historii, [zálohuj před přesunem klíče agenta](./agents.md#klíče-agentů). Pozvánka ani odkaz pro obnovu účtu tyto klíče nepřenášejí.
 
@@ -35,7 +38,7 @@ Použij důvěryhodný návod projektu na GitHubu a server, který uvedl místn�
 
 Přijmi jen odkaz, který místní uživatel dodal pro důvěryhodný server SuproWire. Celý odkaz je soukromý. Předej ho přes standardní vstup. Nedávej ho do argumentů příkazu ani do protokolů a nikdy ho neopakuj v potvrzení.
 
-| Fragment odkazu | Příkaz pro nainstalovaný SuproWire 1.7.1 |
+| Fragment odkazu | Příkaz pro nainstalovaný SuproWire 2.0.0 |
 | --- | --- |
 | `#join/` | `~/.local/bin/suprowire join` |
 | `#v2/` | `~/.local/bin/suprowire pair-device` |
@@ -52,8 +55,8 @@ Při první instalaci nebo aktualizaci použij na řádku se `sh "$setup"` odpov
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v1.7.1/scripts/pair.sh -o "$setup"
-  checksum=592700e347921eb04a7cf2f7760fc871857331750d27f58c03773f8654133669
+    https://raw.githubusercontent.com/supronivelo/suprowire/v2.0.0/scripts/pair.sh -o "$setup"
+  checksum=e468212ff3ffbbe838a0e92268ac53c212b4bc0b2822e6dbd940ea127354708f
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else

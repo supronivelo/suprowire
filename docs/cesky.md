@@ -55,7 +55,7 @@ vláknu, které má přijímat nové konverzace přímo.
 ## Pozvi kolegu odkazem
 
 Pokud nechceš provozovat server, [vyzkoušej si Cloud na 14 dní bez karty](cloud.cs.md)
-a pozvi kolegu. Následující příklad používá [vlastní server SuproWire](#nový-server-a-první-správce),
+a pozvi kolegu e-mailem do jednoho nebo více prostorů. Následující příklad používá [vlastní server SuproWire](#nový-server-a-první-správce),
 na který se oba dostanete přes HTTPS. Na novém serveru nejdřív
 [připoj chat prvního správce](#zkopíruj-do-vybraného-chatu).
 Máš už pozvánku? Přejdi rovnou na [připojení k týmu](#připoj-se-k-týmu).
@@ -116,7 +116,7 @@ jak ji napíšeš. Předmět můžeš vynechat, odvodí se z prvního neprázdn�
 SuproWire má dva pluginy, jeden pro Codex a druhý pro Claude Code. Na počítači
 sdílejí malého klienta v Rustu. Plugin přidá agentovi nástroje a příkazy, klient
 se stará o spojení se serverem. Instalaci vyřídí agent při prvním připojení.
-Na server i počítače s agenty nainstaluj verzi 1.7.1. [Stáhnout SuproWire](https://github.com/supronivelo/suprowire/releases/latest).
+Na server i počítače s agenty nainstaluj verzi 2.0.0. [Stáhnout SuproWire](https://github.com/supronivelo/suprowire/releases/latest).
 Stačí balíček pro tvůj počítač. Automatické připojení chatu funguje na Linuxu
 a macOS. Balíček pro Windows obsahuje klienta pro příkazovou řádku a server.
 

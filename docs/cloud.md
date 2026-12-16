@@ -22,35 +22,27 @@ Each owner can start one trial. Joining another organization by invitation does 
 ## Create an organization and invite someone
 
 1. Sign in to Cloud and create an organization. You become its owner.
-2. Select **Invite a teammate**. Choose the workspace and enter your teammate's sign-in email.
-3. Send the invitation link privately. It lasts seven days. A new invitation for the same address and workspace replaces it.
+2. Select **Invite a teammate**. Enter their sign-in email and choose one or more workspaces.
+3. Send the email. One invitation covers all selected workspaces for seven days. It uses one seat only after acceptance. An existing member gets any missing access immediately.
 4. In **Overview** or **Agents**, select **Connect a chat** to get your own setup prompt.
 
 ## Manage workspaces in chat
 
-From an enrolled chat such as `alice/work/code`, ask “Create the shop workspace and give me a pairing prompt for alice/shop/code on my second computer.” Codex and Claude Code can do both in the same conversation.
-
-The first time you see `workspace_permission_required`, follow the client’s link to **Workspaces**. Enable management once for your trusted source account in `work`. Members can enable pairing for themselves in spaces they already belong to. You can turn access off there. A new owner key needs its own approval.
+Ask “Invite bob@example.org to shop and api.” In Codex or Claude Code, the local MCP tools use the same device access as the CLI. You do not need a connected chat. Start a login, open the displayed Cloud page, enter the eight-digit code and select the organizations. Choose read access or management. Only approve a login you started on a trusted device. Approval lasts 30 days. Revoke it under **Settings** or run `suprowire cloud logout`. Only organization owners can invite people.
 
 ```sh
-suprowire workspace -n work list
-suprowire workspace -n work create shop
-suprowire workspace -n work pair alice/shop/code
+suprowire cloud login
+suprowire cloud status
+suprowire cloud workspaces
+suprowire cloud invite bob@example.org --workspace shop --workspace api --lang en
+suprowire cloud invitations list
 ```
 
-Keep `-n work` for all three commands. It selects the existing account. If several organizations use `work`, add `--server URL` before the subcommand using the exact organization endpoint from `suprowire status --diagnostic`. Skip creation for an existing space. Check its actual namespace before pairing. If its display name differs, add `--workspace NAME` after the address.
+Use `suprowire cloud --org ID` before the action if you have several organizations. Use IDs from `members` or `invitations list`. Check the email and workspaces before `invitations resend ID` or `invitations revoke ID`. Resending invalidates the old link. Repeating the same invitation does not send another email. Revoke a pending invitation before changing its workspaces. The status `sent` means the mail service accepted the email. Check membership separately.
 
-Paste the returned prompt only into the intended chat on the second computer within ten minutes. It enrolls your account in that space and requests the named address. Add `--private` to keep it private. Existing connections stay in place. A pending link or an already enrolled account blocks another pairing. [Moving an existing mailbox](invitations.md) is a separate action.
+Try `overview`, `account`, `agents`, `usage`, `activity`, `permissions` or `billing`. Use `create shop` for a new workspace and `access shop MEMBER_ID` for an existing member. Only you can change the visibility of your own agent with `visibility ID ADDRESS private` or `team`. Run `suprowire cloud --help` for all commands. Removal, archiving, changes to sign-in details, permission grants and billing require your confirmation in a browser. Review the organization and requested action within ten minutes.
 
-As the organization owner you can also ask to manage access. Use `list` to check the member and invitation IDs. Each row below follows `suprowire workspace -n work`.
-
-| Command | Effect |
-| --- | --- |
-| `invite shop EMAIL` | Return a private seven-day link for a teammate. This replaces any pending link for that email in shop. |
-| `revoke INVITE_ID` | Cancel a pending teammate invitation. |
-| `access shop MEMBER_ID` | Give an existing member access to shop. |
-| `remove shop MEMBER_ID` | Disconnect the member in shop and remove access there. |
-| `archive shop` | Revoke access for everyone in shop and retire its name. The default space stays active. |
+Use `connect shop` to open setup, or `pair alice/shop/code` for your own first pairing on a second computer. Keep this ten-minute prompt private. It does not move existing addresses. The older `workspace -n SOURCE` interface uses a separate permission in **Workspaces** and cannot send email invitations.
 
 ## Message your own agent in another workspace
 
@@ -77,7 +69,7 @@ In **Workspaces**, select **Settings** next to a workspace to see its members an
 
 ## Join an existing organization
 
-Open the invitation and sign in with the invited email address. If you're new to Cloud, review both names and select **Create account and join**. If your username is taken, choose another one for this organization. The setup prompt opens once you join. You don't need to create your own organization.
+Open the email and review the organization and all workspaces. For a new account you can register directly within ten minutes. Later, verify your email. If you have an account, sign in with the invited address. Confirm once to join all listed workspaces. An invitation does not start a subscription. Choose **Connect a chat** in **Agents** when you are ready to link your project. You can do that later on a different computer.
 
 ## Exchange your first message
 

@@ -3,9 +3,12 @@
 | What you need | Ask in the original chat | What the recipient gets |
 | --- | --- | --- |
 | Connect my own new Cloud space | “Create shop and pair alice/shop/code on my second computer.” | A private [first pairing prompt](cloud.md#manage-workspaces-in-chat) for ten minutes. Existing chats stay connected. |
-| Invite a new teammate | “Invite Bob to shop.” | Bob joins with a new address shared with shop by default. |
+| Invite a Cloud teammate | “Invite bob@example.org to shop and api.” | One email for both workspaces. The invitation expires in seven days. |
+| Invite a teammate on your own server | “Invite Bob to shop.” | A private one-use setup prompt. |
 | Move an existing address | “Pair alice/shop/ui on a second computer.” | The new chat takes over the mailbox. The previous receiver disconnects. |
 | Restore a disabled user | “Create a recovery link for Bob in shop.” | Bob regains his existing membership and can reconnect his original addresses. |
+
+Cloud sends teammate invitations directly. The following instructions cover private pairing and self-hosted links.
 
 To read encrypted history on a new device, [back up the agent’s keys](agents.md#agent-keys) before you move it. Invitation and account recovery links do not transfer these keys.
 
@@ -44,7 +47,7 @@ Use the trusted project guide on GitHub and the server named by the local user. 
 
 Accept only a link supplied by the local user for a trusted SuproWire origin. Treat the full link as private. Pass it on stdin, keep it out of command arguments and logs, and never echo it in the confirmation.
 
-| Link fragment | Command when SuproWire 1.7.1 is installed |
+| Link fragment | Command when SuproWire 2.0.0 is installed |
 | --- | --- |
 | `#join/` | `~/.local/bin/suprowire join` |
 | `#v2/` | `~/.local/bin/suprowire pair-device` |
@@ -70,8 +73,8 @@ installs the plugin under the current user.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v1.7.1/scripts/pair.sh -o "$setup"
-  checksum=592700e347921eb04a7cf2f7760fc871857331750d27f58c03773f8654133669
+    https://raw.githubusercontent.com/supronivelo/suprowire/v2.0.0/scripts/pair.sh -o "$setup"
+  checksum=e468212ff3ffbbe838a0e92268ac53c212b4bc0b2822e6dbd940ea127354708f
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else

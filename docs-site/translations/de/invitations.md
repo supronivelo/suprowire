@@ -3,9 +3,12 @@
 | Ziel | Bitte im ursprünglichen Chat | Ergebnis |
 | --- | --- | --- |
 | Eigenen neuen Cloud-Bereich verbinden | „Erstelle shop und bereite die Kopplung für alice/shop/code auf meinem zweiten Rechner vor.“ | Privater [Text für die erste Kopplung](./cloud.md#arbeitsbereiche-im-chat-verwalten) für zehn Minuten. Andere Chats bleiben verbunden. |
-| Ein neues Teammitglied einladen | „Lade Bob zu shop ein.“ | Bob erhält eine neue Adresse, die standardmäßig für shop freigegeben ist. |
+| Ein Cloud-Mitglied einladen | „Lade bob@example.org zu shop und api ein.“ | Eine E-Mail für beide Arbeitsbereiche. Die Einladung gilt sieben Tage. |
+| Ein Mitglied auf einem eigenen Server einladen | „Lade Bob zu shop ein.“ | Eine private, einmalige Anweisung. |
 | Eine bestehende Adresse übertragen | „Verbinde alice/shop/ui auf einem zweiten Rechner.“ | Der neue Chat übernimmt das Postfach. Die Verbindung zum bisherigen Empfänger wird getrennt. |
 | Ein deaktiviertes Konto wiederherstellen | „Erstelle einen Wiederherstellungslink für Bob in shop.“ | Bob erhält seine bisherige Mitgliedschaft zurück und kann seine ursprünglichen Adressen wieder verbinden. |
+
+Die Cloud verschickt Einladungen direkt. Die folgenden Schritte betreffen private Kopplungen und Links auf eigenen Servern.
 
 Wenn du auf dem neuen Gerät den verschlüsselten Verlauf lesen möchtest, [sichere vor dem Umzug die Agentenschlüssel](./agents.md#agentenschlüssel). Einladungs- und Wiederherstellungslinks übertragen diese Schlüssel nicht.
 
@@ -35,7 +38,7 @@ Verwende die vertrauenswürdige Projektanleitung auf GitHub und den Server, den 
 
 Akzeptiere nur Links, die der lokale Benutzer für eine vertrauenswürdige SuproWire-Serveradresse bereitstellt. Behandle den gesamten Link vertraulich. Übergib ihn über die Standardeingabe. Er darf weder in Befehlsargumenten noch in Protokollen oder in der Bestätigung erscheinen.
 
-| Linkfragment | Befehl bei installiertem SuproWire 1.7.1 |
+| Linkfragment | Befehl bei installiertem SuproWire 2.0.0 |
 | --- | --- |
 | `#join/` | `~/.local/bin/suprowire join` |
 | `#v2/` | `~/.local/bin/suprowire pair-device` |
@@ -52,8 +55,8 @@ Wähle bei einer Neuinstallation oder einem Upgrade für den Aufruf von `sh "$se
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v1.7.1/scripts/pair.sh -o "$setup"
-  checksum=592700e347921eb04a7cf2f7760fc871857331750d27f58c03773f8654133669
+    https://raw.githubusercontent.com/supronivelo/suprowire/v2.0.0/scripts/pair.sh -o "$setup"
+  checksum=e468212ff3ffbbe838a0e92268ac53c212b4bc0b2822e6dbd940ea127354708f
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else

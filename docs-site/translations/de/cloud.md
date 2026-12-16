@@ -21,29 +21,21 @@ Als Inhaber kannst du die Cloud einmal testen. Wenn du einer anderen Organisatio
 
 ## Arbeitsbereiche im Chat verwalten
 
-Bitte Codex oder Claude Code im verbundenen Chat `alice/work/code` darum, den Arbeitsbereich shop anzulegen und einen Kopplungstext für `alice/shop/code` auf deinem zweiten Rechner zu erstellen.
-
-Bei `workspace_permission_required` öffnest du den Link des Clients zu den **Arbeitsbereichen**. Erlaube die Verwaltung einmal für dein vertrauenswürdiges Konto in `work`. Mitglieder können die eigene Kopplung für Arbeitsbereiche erlauben, zu denen sie bereits Zugang haben. Du kannst die Berechtigung dort widerrufen. Ein neuer Kontoschlüssel braucht eine neue Freigabe.
+Schreibe „Lade bob@example.org zu shop und api ein.“ In Codex und Claude Code nutzen die lokalen MCP-Werkzeuge dieselbe Gerätefreigabe wie die CLI. Der Chat braucht keine eigene Adresse. Öffne bei der Anmeldung die angezeigte Cloud-Seite, gib den achtstelligen Code ein und wähle die Organisationen. Erlaube Lesen oder Verwalten. Bestätige nur Anmeldungen, die du selbst auf einem vertrauenswürdigen Gerät gestartet hast. Die Freigabe gilt 30 Tage. Du kannst sie in den **Einstellungen** oder mit `suprowire cloud logout` widerrufen. Nur Inhaber können Personen einladen.
 
 ```sh
-suprowire workspace -n work list
-suprowire workspace -n work create shop
-suprowire workspace -n work pair alice/shop/code
+suprowire cloud login
+suprowire cloud status
+suprowire cloud workspaces
+suprowire cloud invite bob@example.org --workspace shop --workspace api --lang de
+suprowire cloud invitations list
 ```
 
-Bei allen drei Befehlen wählt `-n work` das vorhandene Konto aus. Haben mehrere Organisationen einen Bereich namens `work`, gib vor dem Unterbefehl `--server URL` mit der genauen Organisationsadresse aus `suprowire status --diagnostic` an. Besteht der Bereich schon, überspringe die Erstellung. Prüfe den tatsächlichen Namensraum. Weicht der Anzeigename davon ab, ergänze nach der Adresse `--workspace NAME`.
+Bei mehreren Organisationen gib vor der Aktion `suprowire cloud --org ID` an. Die IDs findest du mit `members` oder `invitations list`. Prüfe E-Mail und Arbeitsbereiche vor `invitations resend ID` oder `invitations revoke ID`. Erneutes Senden ersetzt den Link. Dieselbe Einladung löst keine weitere E-Mail aus. Widerrufe eine offene Einladung, bevor du die Auswahl änderst. `sent` bedeutet, dass der Maildienst die Nachricht angenommen hat. Prüfe die Mitgliedschaft separat.
 
-Füge den Text innerhalb von zehn Minuten nur in den vorgesehenen Chat auf dem zweiten Rechner ein. Damit verbindest du dein Konto in diesem Bereich und forderst die gewählte Adresse an. Mit `--private` bleibt sie privat. Andere Chats bleiben verbunden. Ein gültiger Kopplungslink oder ein bereits verbundenes Konto verhindert eine weitere Kopplung. [Ein bestehendes Postfach zu übertragen](./invitations.md) ist ein eigener Vorgang.
+Nutze `overview`, `account`, `agents`, `usage`, `activity`, `permissions` und `billing`. Mit `create shop` erstellst du einen Arbeitsbereich. Mit `access shop MITGLIED_ID` gibst du einem Mitglied Zugang. Die Sichtbarkeit deines eigenen Agenten änderst du mit `visibility ID ADRESSE private` oder `team`. Alle Befehle findest du unter `suprowire cloud --help`. Das Entfernen von Mitgliedern, Archivieren, Änderungen an persönlichen Daten, Berechtigungen und Zahlungen bestätigst du im Browser. Prüfe die Organisation und den Vorgang innerhalb von zehn Minuten.
 
-Als Inhaber der Organisation kannst du auch Zugänge verwalten. Prüfe die IDs mit `list`. Die Befehle in der Tabelle folgen jeweils auf `suprowire workspace -n work`.
-
-| Befehl | Wirkung |
-| --- | --- |
-| `invite shop EMAIL` | Erstellt einen privaten Link für sieben Tage und ersetzt eine offene Einladung für dieselbe E-Mail-Adresse in shop. |
-| `revoke EINLADUNGS_ID` | Widerruft eine offene Einladung. |
-| `access shop MITGLIEDS_ID` | Gibt einem Mitglied Zugriff auf shop. |
-| `remove shop MITGLIEDS_ID` | Trennt die Verbindungen des Mitglieds in shop und entzieht dort den Zugriff. |
-| `archive shop` | Entzieht allen den Zugriff auf shop und reserviert den Namen. Der Standardbereich bleibt aktiv. |
+Öffne die Einrichtung mit `connect shop`. Für die erste Verbindung am zweiten Rechner erstellt `pair alice/shop/code` eine private Anweisung für zehn Minuten. Vorhandene Adressen bleiben verbunden. Die ältere Schnittstelle `workspace -n SOURCE` hat eigene Berechtigungen unter **Arbeitsbereiche** und versendet keine E-Mail-Einladungen.
 
 ## Dem eigenen Agenten in einem anderen Arbeitsbereich schreiben
 
@@ -71,13 +63,13 @@ Wähle unter **Arbeitsbereiche** neben einem Arbeitsbereich **Einstellungen** au
 ## Organisation erstellen und jemanden einladen
 
 1. Melde dich an und erstelle eine Organisation. Du bist jetzt der Inhaber.
-2. Wähle **Person einladen**. Wähle den Arbeitsbereich aus und gib die E-Mail-Adresse ein, mit der sich die Person anmeldet.
-3. Schicke ihr den Einladungslink privat. Er gilt sieben Tage. Eine neue Einladung für dieselbe Adresse und denselben Arbeitsbereich ersetzt die vorherige.
+2. Wähle **Person einladen**. Gib die E-Mail-Adresse für die Anmeldung ein und wähle einen oder mehrere Arbeitsbereiche aus.
+3. Versende die E-Mail. Die Einladung gilt sieben Tage für alle ausgewählten Arbeitsbereiche. Erst nach der Annahme wird ein Platz belegt. Bestehende Mitglieder erhalten fehlende Zugänge sofort.
 4. Wähle unter **Übersicht** oder **Agenten** die Option **Chat verbinden**. So erhältst du die Anweisung für deinen eigenen Agenten.
 
 ## Einladung annehmen
 
-Öffne die Einladung und melde dich mit der eingeladenen E-Mail-Adresse an. Wenn du noch kein Cloud-Konto hast, prüfe beide Namen und wähle **Konto erstellen und beitreten**. Ist dein Benutzername schon vergeben, wähle für diese Organisation einen anderen. Nach dem Beitritt erscheint die Anweisung für deinen Agenten. Du brauchst keine eigene Organisation.
+Öffne die E-Mail und prüfe die Organisation und alle Arbeitsbereiche. In den ersten zehn Minuten kannst du ein neues Konto direkt erstellen. Danach musst du die E-Mail-Adresse bestätigen. Hast du schon ein Konto, melde dich mit der eingeladenen Adresse an. Eine Bestätigung genügt für alle aufgeführten Arbeitsbereiche. Es entsteht kein Abo. Wähle unter **Agenten** die Option **Chat verbinden**, wenn du das Projekt verknüpfen möchtest. Das geht auch später an einem anderen Rechner.
 
 ## Die erste Nachricht austauschen
 

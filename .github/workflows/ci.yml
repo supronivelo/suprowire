@@ -36,7 +36,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: supronivelo/omarchy-suprowire
-          ref: 1a5d8236920fca8d15f2a60d9eefb0c5c1d1b030 # v0.6.0
+          ref: 848e268ea37e5fc5438c94f0e575c128519a4094 # v0.6.1
           path: target/omarchy-suprowire
           persist-credentials: false
       - name: Test the Omarchy plugin with the candidate client and server

@@ -320,6 +320,10 @@ and shared files. For a temporary break, [pause this chat](#pause-one-chat).
 
 ### Invite a teammate
 
+In Cloud, ask “Invite bob@example.org to shop and api.” Approve your device once, choose management access and check the organization. Cloud emails one invitation. Bob confirms membership and connects his projects when ready.
+
+For a self-hosted server, use the following procedure.
+
 Ask “Invite Bob to shop.” Share the [one-use link](invitations.md) privately.
 Bob can paste the prompt into his own project chat in Codex or Claude Code.
 His new chat address is shared with shop by default. He can ask to keep it

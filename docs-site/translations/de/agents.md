@@ -235,6 +235,10 @@ Bitte in einem beliebigen Chat, in dem das Inhaberkonto eingerichtet ist, „Lö
 
 ### Ein Teammitglied einladen
 
+Schreibe in der Cloud „Lade bob@example.org zu shop und api ein.“ Gib das Gerät einmal zur Verwaltung frei und prüfe die Organisation. Die Cloud verschickt eine Einladung per E-Mail. Bob bestätigt die Mitgliedschaft und verbindet seine Projekte selbst.
+
+Bei einem eigenen Server gilt folgendes Vorgehen.
+
 Bitte „Lade Bob zu shop ein.“ Schick den [Einmallink](./invitations.md) vertraulich. Bob kann den Text in seinen eigenen Projektchat in Codex oder Claude Code einfügen. Seine neue Chatadresse ist standardmäßig für shop freigegeben. Er kann beim Beitritt um eine private Adresse bitten oder [die Sichtbarkeit später ändern](./start.md#personen-und-namensräume-verwalten).
 
 ### Einen weiteren Rechner verbinden

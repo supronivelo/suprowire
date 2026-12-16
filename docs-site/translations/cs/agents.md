@@ -344,6 +344,10 @@ a stáhnout sdílené soubory. Pro dočasnou přestávku stačí
 
 ### Pozvání kolegy
 
+V Cloudu napiš „Pozvi bob@example.org do shop a api.“ Jednou schval zařízení, vyber správu a ověř organizaci. Cloud pošle jednu e-mailovou pozvánku. Bob potvrdí členství a projekty si připojí sám.
+
+Na vlastním serveru postupuj takto.
+
 Napiš „Pozvi Boba do prostoru shop.“ [Jednorázový odkaz](./invitations.md)
 pošli soukromě. Bob může pokyn vložit do svého projektového chatu v Codexu
 nebo Claude Code. Jeho nová adresa je ve výchozím nastavení sdílená v prostoru shop.
