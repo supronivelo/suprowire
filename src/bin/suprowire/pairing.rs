@@ -69,7 +69,7 @@ impl Host {
     }
 }
 
-fn db() -> Result<Connection> {
+pub(crate) fn db() -> Result<Connection> {
     let path = receiver::state_dir(None)?.join("bindings.db");
     files::receiver_file(&path)?;
     let mut conn = Connection::open_with_flags(
@@ -550,7 +550,7 @@ pub struct Binding {
     credential: String,
     namespace_id: Option<i64>,
     agent_id: Option<i64>,
-    paused: bool,
+    pub(crate) paused: bool,
     reporting: bool,
 }
 impl Binding {
@@ -753,8 +753,12 @@ pub async fn desktop_next(accepted: &[String], ready: bool, blocked: bool) -> Re
         tx.commit()?;
         return Ok(Value::Null);
     }
+    let mut decision = None;
     match accepted {
         [] => {}
+        [generation,id] if generation=="attention" && canonical_id(id) => {
+            decision=Some(id.as_str());
+        }
         [generation, mid] if canonical_id(generation) && canonical_id(mid) => {
             if tx.execute(
                 "UPDATE notices SET desktop_pending=0 WHERE mid=? AND generation=? AND desktop_pending=1 AND generation IN
@@ -768,18 +772,21 @@ pub async fn desktop_next(accepted: &[String], ready: bool, blocked: bool) -> Re
     }
     let next = work::pending_claude(&tx, &session)?;
     tx.commit()?;
-    match next {
-        Some((generation, mid)) if canonical_id(&generation) && canonical_id(&mid) => {
-            let Some(prompt) =
-                notice::pending(&generation, &mid, Host::Claude, &session, true).await?
-            else {
-                return Ok(Value::Null);
-            };
-            Ok(json!({"generation":generation, "message_id":mid, "prompt":prompt}))
-        }
-        Some(_) => Err(Error::invalid("desktop delivery ID")),
-        None => Ok(Value::Null),
+    let Some((generation, mid)) = next else {
+        return crate::attention::desktop_next(&session, decision);
+    };
+    if decision.is_some() {
+        // A failure in the optional local decision queue cannot block mail.
+        let _ = crate::attention::desktop_next(&session, decision);
     }
+    if !canonical_id(&generation) || !canonical_id(&mid) {
+        return Err(Error::invalid("desktop delivery ID"));
+    }
+    let Some(prompt) = notice::pending(&generation, &mid, Host::Claude, &session, true).await?
+    else {
+        return Ok(Value::Null);
+    };
+    Ok(json!({"generation":generation, "message_id":mid, "prompt":prompt}))
 }
 
 fn positive_id(value: &Value, key: &str) -> Result<i64> {
@@ -2115,6 +2122,7 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
     };
     #[cfg(unix)]
     crate::updates::watch();
+    tokio::spawn(crate::attention::supervise(host, session.clone(), desktop));
     // Only one local supervisor refreshes the account directory. Active
     // receivers also follow a rename immediately on socket reconnection.
     tokio::spawn(async {

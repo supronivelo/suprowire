@@ -8251,3 +8251,7 @@ async fn identical_addresses_stay_bound_to_their_organization_after_upgrade() {
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("Several workspaces"));
 }
+
+#[cfg(unix)]
+#[path = "end_to_end/attention.rs"]
+mod attention;

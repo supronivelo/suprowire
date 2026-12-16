@@ -19,7 +19,7 @@ fn denied() -> Error {
     )
 }
 
-pub(super) fn by_generation(conn: &Connection, generation: &str) -> Result<Binding> {
+pub(crate) fn by_generation(conn: &Connection, generation: &str) -> Result<Binding> {
     conn.query_row(
         &format!("{SELECT_ALL} WHERE generation=? AND generation IN active_receivers"),
         [generation],

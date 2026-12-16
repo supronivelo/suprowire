@@ -531,14 +531,20 @@ impl Target {
                     .await?;
                 Ok(false)
             }
-            Self::Codex { program, session } => queue(program, session, content, None).await,
+            Self::Codex { program, session } => queue(program, session, content, false, None).await,
             Self::Paired {
                 binding,
                 output: PairedOutput::Codex(program),
                 ..
             } => {
-                let confirmed =
-                    queue(program, &binding.session, content, Some((binding, mid))).await?;
+                let confirmed = queue(
+                    program,
+                    &binding.session,
+                    content,
+                    true,
+                    Some((binding, mid)),
+                )
+                .await?;
                 let _ = binding.route(if confirmed {
                     "queue_ready"
                 } else {
@@ -610,15 +616,34 @@ fn submission_id<'a>(stdout: &'a [u8], session: &str) -> Option<&'a str> {
     (thread == session && canonical_id(session) && canonical_id(id)).then_some(id)
 }
 
+pub async fn queue_decision(
+    session: &str,
+    prompt: &str,
+    claim: impl FnOnce() -> Result<bool>,
+) -> Result<bool> {
+    validate_id(session)?;
+    let program = codex_path()?;
+    #[cfg(unix)]
+    ensure_daemon(&program).await?;
+    #[cfg(unix)]
+    let _delivery = crate::updates::HANDOFF.read().await;
+    let _guard = work_lock(session)?;
+    if claim()? {
+        return queue(&program, session, prompt, true, None).await;
+    }
+    Ok(false)
+}
+
 async fn queue(
     program: &Path,
     session: &str,
     content: &str,
+    resume: bool,
     paired: Option<(&Binding, &str)>,
 ) -> Result<bool> {
     let mut command = Command::new(program);
     command.args(["queue", "--thread", session, "--message", content]);
-    if paired.is_some() {
+    if resume {
         command.arg("--resume");
         #[cfg(unix)]
         command.args(["--remote", "unix://"]);
@@ -675,7 +700,7 @@ pub async fn deliver_work(binding: &Binding, mid: &str, session: &str) -> Result
     if !work::claim_codex(binding, mid, session)? {
         return Ok(());
     }
-    let confirmed = queue(&program, session, &content, Some((binding, mid))).await?;
+    let confirmed = queue(&program, session, &content, true, Some((binding, mid))).await?;
     work::finish_codex(binding, mid, confirmed)
 }
 

@@ -1,4 +1,6 @@
 mod attachments;
+mod attention;
+mod attention_sync;
 mod client;
 mod cloud;
 mod codex_check;
@@ -162,6 +164,11 @@ enum Command {
     Cloud(cloud::Cloud),
     /// Manage SuproWire Cloud workspaces and issue first-time pairing links.
     Workspace(workspace::Workspace),
+    /// See pending decisions on this device or return to the original chat.
+    Attention {
+        #[command(subcommand)]
+        action: attention::Action,
+    },
     /// Address your own Cloud agents from an explicitly selected desktop pairing.
     Desktop(pairing::desktop::Desktop),
     /// Read a one-use membership link from stdin, install the plugin and pair this chat.
@@ -406,6 +413,12 @@ async fn run(cli: Cli, failure: &mut ExitCode) -> Result<()> {
             cloud::manage(opts).await?
         }
         Workspace(opts) => workspace::manage(opts, profile).await?,
+        Attention { action } => {
+            if profile.is_some() {
+                return Err(Error::invalid("--profile for attention"));
+            }
+            attention::run(action).await?
+        }
         Desktop(opts) => {
             if profile.is_some() {
                 return Err(Error::invalid(
@@ -625,6 +638,7 @@ async fn run_profile(
             | Namespace(_)
             | Cloud(_)
             | Workspace(_)
+            | Attention { .. }
             | Desktop(_)
             | Install { .. }
             | Setup { .. }
