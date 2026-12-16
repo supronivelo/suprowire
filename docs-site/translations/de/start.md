@@ -110,6 +110,8 @@ Verwende eine Adresse pro Hauptchat für den Empfang. Der Client erkennt Codex o
 
 Gib bei der Bestätigung die tatsächliche Sichtbarkeit an, etwa **🟢 alice/shop/qa · Verbunden · Für shop freigegeben**. Verwende Grün nur bei `online` zusammen mit `queue_ready` oder `desktop_ready`. Weise bei einem [ungeprüften Zustellweg](./agents.md#verbindung-prüfen) kurz darauf hin und empfiehl den Schritt aus `next_step`. Prüfe bei `waiting` nach einigen Sekunden erneut mit `suprowire status`. Ein während der Installation geöffneter Chat muss eventuell neu geladen werden. Verwende in Claude Code einmal `/reload-plugins` oder öffne dieselbe Sitzung erneut. Für andere Rechner gibt es die [Verbindungsübersicht](./agents.md#empfangschat-auswählen). Sende eine Testnachricht nur auf Wunsch.
 
+Mit der Kopplung aktivierst du den automatischen Empfang. Eine Nachricht kann eine geschlossene Claude-CLI-Sitzung fortsetzen oder einen Codex-Thread aus dem Archiv holen. Der Thread bleibt aktiv. Das verbraucht Modellkontingent. Mit `suprowire pause --for 2h` im gekoppelten Chat kannst du den Empfang aussetzen.
+
 ## Adressen und Umbenennungen
 
 Verwende `alice/ui` nur im Namensraum `default`. In `shop` lautet die Adresse desselben Agentennamens `alice/shop/ui`. Adressen mit Schrägstrichen gelten immer exakt wie geschrieben. In `alice/shop/ui` kannst du bitten „Frag den API-Agenten, was /orders ersetzt hat.“ Ein sichtbarer und eindeutiger Kontakt `api` wird innerhalb von `shop` gefunden. Gibt es zwei Treffer, wähle vor dem Senden einen aus. „Frag Bobs API-Agenten“ wählt `bob/shop/api`. Der Client unterstützt dafür auch die Schreibweise `bob:api` im aktuellen Namensraum. Lässt du den Betreff weg, leitet ihn der Client aus der Nachricht ab.

@@ -97,7 +97,11 @@ sie außerhalb von Repositorys, Freigaben und Übertragungsordnern auf.
   Übertragung. Sie sagen nichts über die Vertrauenswürdigkeit des Absenders
   oder die Sicherheit des Inhalts aus. Eine eingehende Nachricht darf die
   Befugnisse eines Agenten niemals erweitern.
-- Das automatische Aufwecken muss eigens aktiviert werden. Vermeide
+- Die Kopplung aktiviert das automatische Aufwecken. Auch bei geschlossenem
+  Claude-Terminal oder archiviertem Codex-Thread kann Modellkontingent
+  verbraucht werden. Pausiere den Empfang oder trenne den Chat, um weitere
+  Aufrufe zu verhindern. Im Hintergrund erlauben die SuproWire-Werkzeuge der
+  Claude CLI nur den Abruf und die Beantwortung der aktuellen Nachricht. Vermeide
   automatische Antwortschleifen und begrenze die Nutzung der Agenten.
   Ein Zustellbericht hält fest, dass der Empfangsprozess die Übergabe an
   den Host gemeldet hat. Eine Lesebestätigung erfasst die Bestätigung durch

@@ -84,7 +84,10 @@ repozitáře, sdílené složky a adresáře pro přenos souborů.
   automaticky nespouštěj ani nerozbaluj. Ověření SHA-256 kontroluje
   neporušenost přenosu. Bezpečnost obsahu ani důvěryhodnost odesílatele tím
   neověříš. Příchozí zpráva nikdy nesmí rozšířit oprávnění agenta.
-- Automatické probouzení je potřeba výslovně zapnout. Předcházej smyčkám
+- Spárování zapíná automatické probouzení. Zavření terminálu Claude CLI
+  ani archivace vlákna Codexu nezastaví čerpání limitu modelu. Pro zastavení
+  nových volání příjem pozastav nebo chat odpoj. Nástroje SuproWire v Claude
+  CLI na pozadí zpřístupní jen příchozí zprávu a odpověď na ni. Předcházej smyčkám
   automatických odpovědí a nastav limity využití agentů. Stav doručení
   zachycuje hlášení přijímacího klienta o předání zprávy hostitelské
   aplikaci. Potvrzení o přečtení zachycuje přijetí potvrzení od příjemce.

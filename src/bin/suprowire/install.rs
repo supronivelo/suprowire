@@ -164,6 +164,31 @@ fn manager(host: Host, saved: &Path, refresh: bool) -> Result<PathBuf> {
         })
 }
 
+pub fn claude_program() -> Result<PathBuf> {
+    let saved = crate::receiver::state_dir(None)?.join("claude-manager");
+    manager(Host::Claude, &saved, true)
+}
+
+// An installation with both clients shares one login service. Do not
+// restart the Codex receiver or replace its PATH when adding Claude.
+pub async fn ensure_claude_service(home: &Path) {
+    let start = async {
+        let dir = crate::receiver::state_dir(None)?;
+        let _setup = crate::receiver::lock(&dir.join("service-setup.lock"))?;
+        if crate::receiver::lock(&dir.join("daemon.lock")).is_ok() {
+            service(home).await?;
+        }
+        Ok::<_, Error>(())
+    };
+    if let Err(e) = start.await
+        && e.code != "in_use"
+    {
+        eprintln!(
+            "SuproWire: Claude CLI requires an open session until the login service is available: {e}"
+        );
+    }
+}
+
 async fn register_plugin(home: &Path, host: Host, refresh: bool) -> Result<()> {
     let saved = crate::receiver::state_dir(None)?.join(format!("{}-manager", host.key()));
     let program = manager(host, &saved, refresh)?;
@@ -447,8 +472,8 @@ fn unsupported() -> Error {
         "Automatic installation is supported on Linux with systemd and macOS.",
     )
 }
-/// Only refresh plugins that were explicitly installed before. No service,
-/// approval rules or host settings are set up by an unattended upgrade.
+/// Only refresh plugins previously installed. Existing Claude terminal
+/// pairings also need the login service on machines without Codex.
 #[cfg(unix)]
 pub async fn refresh_plugins() -> Result<Value> {
     let home = env::home_dir().ok_or_else(|| Error::invalid("home directory"))?;
@@ -468,6 +493,9 @@ pub async fn refresh_plugins() -> Result<Value> {
             "unmanaged",
             "Install a SuproWire plugin first.",
         ));
+    }
+    if found.contains(&"claude") && crate::pairing::claude_cli::has_pairing()? {
+        ensure_claude_service(&home).await;
     }
     Ok(json!({"refreshed":found}))
 }
@@ -507,6 +535,12 @@ pub async fn install(clients: Vec<Host>) -> Result<Value> {
             }
             Host::Claude => claude_permissions(&home)?,
         }
+    }
+    if clients.contains(&Host::Claude)
+        && !clients.contains(&Host::Codex)
+        && env::var("CLAUDE_CODE_ENTRYPOINT").as_deref() != Ok("claude-desktop")
+    {
+        ensure_claude_service(&home).await;
     }
     Ok(json!({
         "installed":clients.into_iter().map(Host::key).collect::<Vec<_>>(),

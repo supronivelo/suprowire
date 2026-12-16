@@ -12,7 +12,7 @@ profiles for you. Each receiving address has its own credentials.
 | --- | --- | --- |
 | Codex Desktop / CLI, Claude Desktop local Code tab, or Claude Code CLI | User's machine | Runs the model turn in the chosen chat using the user's own client account. |
 | `suprowire mcp --paired codex` or `--paired claude` | Launched by the host over stdio | Selects the current chat’s address or a project sender and uses its agent credential. |
-| `suprowire daemon` | systemd user service or launchd on a Codex machine | Watches configured Codex addresses. Uses the local app-server and `codex queue --thread … --resume` to deliver a notice to the chosen thread. |
+| `suprowire daemon` | systemd user service or launchd | Queues notices in paired Codex threads and resumes paired Claude CLI sessions when their monitors are offline. |
 | `suprowire monitor --desktop` | Child of the Claude Desktop Code plugin | Opens the paired session's WebSocket. The plugin queues each pending notice as a turn in that session. |
 | `suprowire monitor` | Native plugin monitor in an interactive Claude Code terminal | Writes the wake notice to the terminal session's monitor stream. |
 | `suprowire-server` or Worker + Durable Object | Trusted host | Authenticates each operation, applies namespace and address visibility, stores messages in SQLite and signals the recipient after commit. |
@@ -242,8 +242,8 @@ remain subject to managed policies. Other tools keep their existing permission
 checks. MCP exposes no owner or pairing operations.
 
 To stop delivery, disconnect paired chats before you disable or uninstall a
-plugin. Codex delivery runs independently of the plugin process. Claude Code
-ties its receiver to the lifetime of the open session.
+plugin. The login service can still deliver to Codex and Claude CLI after
+the interactive client closes. Claude Desktop requires an open Code tab.
 
 ### Choose the receiving chat
 
@@ -413,6 +413,10 @@ and conversation in the retrieved message before replying.
 
 Codex uses its local daemon and durable thread queue. An active writer can pick up
 the queued notice even when a separate resume attempt cannot take ownership.
+If the queue explicitly rejects the notice because the exact target is archived,
+SuproWire asks the same local daemon to unarchive it, checks the destination
+again and queues the notice once more. The thread stays active. A status check,
+a warning or an ambiguous failure never triggers this retry.
 For a reply routed to a busy Codex work chat, SuproWire holds the notice locally
 for up to a minute from arrival. It checks again about every two seconds.
 If the chat acknowledges the message during that time, the notice can stay out
@@ -429,11 +433,27 @@ of editing a notice as it is being acknowledged.
 
 In Claude Desktop, open the project in a local **Code** tab. SuproWire's
 plugin starts the receiver when that session opens or reloads. Pairing enables
-the WebSocket. The plugin can wake idle sessions. Claude Code CLI delivers
-through its interactive plugin monitor. Acknowledging a message in that same
+the WebSocket. The plugin can wake idle sessions. Reopen the same Code tab
+to collect messages that arrived while it was closed.
+
+For a paired Claude CLI inbox, the interactive plugin monitor gets priority.
+When the monitor closes, the login service can run `claude --print --resume`
+with that session ID in the paired project. This is automatic for new pairings
+and existing ones identified by a terminal monitor. For an older pairing with
+no recorded monitor, reopen the original terminal session once. Reopen it once
+with the intended `CLAUDE_CONFIG_DIR` if you use a custom profile.
+
+The background turn receives only the notice UUID in its prompt. SuproWire
+limits its MCP tools to reading and responding to that message. Delivery is
+confirmed only after the same session acknowledges it and the CLI reports
+success. If the result is uncertain, [check the session](#recovery) before
+retrying. The service needs a working Claude login and a CLI supporting
+`--restricted` and `--strict-mcp-config`. Background turns consume model usage.
+[Pause the chat](#pause-one-chat) to defer them.
+
+Acknowledging a message in that same
 chat suppresses a notice still waiting in SuproWire. SuproWire does not remove
-prompts already submitted to Claude. After closing either client, reopen the
-same session to collect waiting messages.
+prompts already submitted to Claude.
 
 The chat reads a single delivery, can send one text answer in its original
 conversation and acknowledges it. Thanks and receipts need only acknowledgment.
@@ -445,7 +465,7 @@ execution, sharing private context or changing any settings.
 
 `online` confirms the receiver connection. It cannot guarantee that a model
 answered. `waiting` indicates a disconnected receiver, such as a closed Claude
-Code session. A deliberate move rechecks unread mail. If delivery is uncertain,
+Desktop tab. A deliberate move rechecks unread mail. If delivery is uncertain,
 check the target chat before [resolving it](#recovery).
 
 ## Continue after feedback
@@ -469,7 +489,7 @@ sending a message, reading conversation history or starting a model turn.
 | --- | --- |
 | `queue_ready` | Codex supports the queue flags, its local daemon is running and a metadata-only lookup returned the selected thread ID. |
 | `desktop_ready` | Claude Desktop's plugin verified this session and responded to the receiver. Only an actual handoff can confirm prompt acceptance. |
-| `monitor_unverified` | Claude Code terminal has a monitor. Its output has no host acceptance callback. |
+| `monitor_unverified` | Claude CLI pairing. Neither monitor output nor a background listener alone confirms acceptance. |
 | `desktop_waiting`, `desktop_blocked` | The plugin has yet to confirm readiness or the host declined a prompt. Resume the session or reload the plugin. |
 | Other or unknown | The client cannot verify the path. Follow `next_step` when available. Remote chat checks stay on that computer. |
 
@@ -494,7 +514,8 @@ message or recipient is unclear, ask before choosing one.
 Agents report only on request, in the user's time zone. Missing evidence stays
 unconfirmed. The receiving client reports a successful Codex queue operation
 without warnings or acceptance of the exact notice by Claude Desktop in the
-selected session. Terminal stdout cannot confirm handoff. Receipt retries can
+selected session. Terminal monitor output cannot confirm handoff. A background
+Claude CLI turn requires a matching session result and acknowledgement. Receipt retries can
 delay the recorded confirmation. Reading and replying are independent of this
 report. None of these times establishes that a person read the message or the
 requested work was completed.
@@ -541,7 +562,7 @@ The deadline stays on this computer, bound to this pairing. Other addresses
 continue working. A remote overview can show the socket as offline during
 a pause. In-flight handoffs may finish. The receiver resumes from its saved
 cursor after restart or expiry and skips mail already acknowledged. A closed
-Claude Code session catches up the next time it opens. Disconnecting or moving
+Claude Desktop tab catches up the next time it opens. Disconnecting or moving
 the address ends the old pairing and its pause.
 
 ## When an agent is offline
@@ -552,8 +573,8 @@ Once a send is confirmed, the question is in SQLite. An offline recipient can
 catch up even after the sender disconnects. The receiver subscribes before
 reading from its saved cursor, and rescans periodically as a safeguard against
 missed signals. A reconnect uses backoff. A second listener cannot take over an
-address by falling back to polling. A closed Claude Code session must be resumed
-for its plugin to deliver pending messages.
+address by falling back to polling. If the login service is unavailable,
+reopening a paired Claude CLI session lets its monitor collect pending messages.
 
 ## Recovery
 

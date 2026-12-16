@@ -340,7 +340,7 @@ enum Command {
         #[arg(long)]
         ack_only: bool,
     },
-    /// Run the background service for paired Codex threads.
+    /// Run the background service for paired Codex and Claude CLI sessions.
     Daemon,
     /// Session-bound stdout for the Claude Code plugin monitor.
     Monitor {

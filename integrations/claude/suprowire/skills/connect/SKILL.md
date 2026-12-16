@@ -18,7 +18,7 @@ When asked about connections, label `replies_only` as receiving replies only. If
 
 Use the automatic check returned by connect, onboard, join or pair-device. Give one short line in the user's language including the returned visibility. Green requires both `online` and `route` equal to `queue_ready` or `desktop_ready`. Example “🟢 chose/vv/qa · Připojeno · Týmová v prostoru vv”. This checks readiness without sending mail or running a model. A WebSocket alone only confirms a receiver. If the route is unverified, blocked or waiting, briefly state what is known and suggest the local fix from `next_step`. For example “🟡 Přijímač běží. Terminál nepotvrzuje předání do chatu.” Recheck `status` once if still connecting. Never send a live test unless the local user explicitly asks for one.
 
-Claude Desktop starts the receiver for an open local Code tab. The terminal uses the native plugin monitor. If the tab stays waiting just after installation or an upgrade, suggest `/reload-plugins` once or reopening that same session.
+Claude Desktop starts the receiver for an open local Code tab. The terminal monitor has priority while open. The login service can automatically resume the same paired Claude CLI session after it closes, including existing terminal pairings. Background turns use the account’s model allowance. Pause reception to defer them. If the tab stays waiting just after installation or an upgrade, suggest `/reload-plugins` once or reopening that same session.
 
 ## Messages
 

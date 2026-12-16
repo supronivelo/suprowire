@@ -84,7 +84,7 @@ fn remedy(row: &Value) -> Option<&'static str> {
         ("paused", _, _) => Some("Wait for the deadline or resume this chat."),
         ("online", Some("queue_ready" | "desktop_ready"), _) => None,
         ("online", Some("monitor_unverified"), _) => Some(
-            "The terminal monitor cannot confirm chat handoff. Keep this session open. A live test is optional.",
+            "The terminal monitor cannot confirm chat handoff. The login service can resume this Claude CLI session when closed. A live test is optional.",
         ),
         ("online", Some("desktop_blocked"), _) => {
             Some("Claude declined the prompt. Resume this Code session or reload the plugin.")

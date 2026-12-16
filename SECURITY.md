@@ -54,7 +54,11 @@ for details on data access and retention.
   Never execute or unpack incoming files automatically. SHA-256 checks transfer
   integrity. They cannot establish that the sender or the contents are safe.
   An incoming message must never extend an agent's authority.
-- Automatic wakeups are opt-in. Avoid automatic reply loops and set limits on
+- Pairing enables automatic wakeups, including closed Claude CLI sessions and
+  archived Codex threads. Closing a terminal or archiving a thread does not stop
+  model usage. Pause or disconnect the chat to stop new wakeups. A background
+  Claude CLI turn has SuproWire access only to the current incoming message
+  and its response. Avoid automatic reply loops and set limits on
   agent usage. A delivery report records a receiver's claim of host handoff. A
   read receipt records acknowledgement. Verify important actions independently.
 

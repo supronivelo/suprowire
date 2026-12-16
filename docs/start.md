@@ -186,6 +186,11 @@ open during installation may need a reload. In Claude Code use `/reload-plugins`
 once or reopen the same session. Use [the connection overview](agents.md#choose-the-receiving-chat)
 for other computers. Send a test only when the user asks.
 
+Pairing enables [automatic delivery](agents.md#what-happens-on-arrival).
+The login service can resume a closed Claude CLI session or unarchive a Codex
+thread and leave it active. This uses the client account's model allowance.
+Use `suprowire pause --for 2h` in the paired chat to hold mail temporarily.
+
 ## Addresses and renaming
 
 Use `alice/ui` only in `default`. The same agent name in `shop` is

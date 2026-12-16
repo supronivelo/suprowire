@@ -190,6 +190,12 @@ Lade die Plugins einmal im selben **Code**-Tab mit `/reload-plugins` neu.
 Falls dort weiterhin `waiting` steht, öffne die Sitzung erneut. Die bestehende Kopplung
 bleibt erhalten.
 
+## Empfang im Hintergrund nach Version 2.0.0
+
+Bei einem Update des Claude-Plugins richtet SuproWire für bekannte Terminal-Kopplungen bei Bedarf den lokalen Dienst ein. Läuft kein Empfangsprozess, aktualisiere den Client und führe `suprowire install claude` aus. Öffne bei älteren Kopplungen ohne erfassten Monitor oder mit eigenem Profil einmal die ursprüngliche Sitzung. Die Adresse bleibt gleich.
+
+Eine Nachricht kann eine geschlossene Claude-CLI-Sitzung fortsetzen oder einen Codex-Thread aus dem Archiv holen. Der Thread bleibt aktiv. Pausiere den Empfang, wenn du das vorübergehend verhindern möchtest.
+
 ## Automatische Client-Updates
 
 Ab Version 0.11.0 richten sich installierte Empfangsprozesse unter Linux und macOS
@@ -198,7 +204,7 @@ testet neue signierte stabile Versionen automatisch und stellt sie nach
 erfolgreicher Prüfung bereit. Bei einem eigenen Server entscheidest du,
 wann du ihn aktualisierst.
 
-- Solange der Codex-Dienst oder der Claude-Code-Monitor läuft, findet etwa
+- Solange der lokale Dienst oder der Claude-Code-Monitor läuft, findet etwa
   alle fünf Minuten eine gemeinsame lokale Prüfung für alle Chats statt.
   Dabei wird `/health` ohne Zugangsdaten abgefragt. Ein per Einladung
   gekoppeltes Gerät braucht keinen Inhaberschlüssel.

@@ -12,7 +12,7 @@ adresa má vlastní přístupové údaje.
 | --- | --- | --- |
 | Codex Desktop nebo CLI, místní karta Code v Claude Desktopu nebo Claude Code CLI | Na počítači uživatele | Spouští model ve zvoleném chatu pod vlastním účtem uživatele v dané aplikaci. |
 | `suprowire mcp --paired codex` nebo `--paired claude` | Spouští ho hostitelská aplikace přes stdio | Vybere adresu aktuálního chatu nebo odesílatele z projektu a použije klíč jeho agenta. |
-| `suprowire daemon` | Uživatelská služba systemd nebo launchd na počítači s Codexem | Sleduje nastavené adresy Codexu. Přes místní app-server a `codex queue --thread … --resume` předá oznámení do vybraného vlákna. |
+| `suprowire daemon` | Uživatelská služba systemd nebo launchd | Zařazuje oznámení do fronty vláken Codexu. Po zavření terminálu obnovuje spárované relace Claude CLI. |
 | `suprowire monitor --desktop` | Podřízený proces pluginu Code v Claude Desktopu | Otevře WebSocket spárované relace. Plugin zařadí každé čekající oznámení do fronty této relace jako nový vstup pro model. |
 | `suprowire monitor` | Vestavěný monitor pluginu v interaktivním terminálu Claude Code | Zapíše oznámení pro probuzení chatu do datového proudu monitoru v terminálové relaci. |
 | `suprowire-server` nebo Worker s Durable Object | Na důvěryhodném serveru | Ověřuje každou operaci, uplatňuje pravidla viditelnosti prostorů a adres, ukládá zprávy do SQLite a po potvrzení transakce upozorní příjemce. |
@@ -250,8 +250,8 @@ nadále podléhají zásadám správce. Ostatní nástroje zachovávají stávaj
 kontroly oprávnění. MCP nenabízí operace vlastníka ani párování.
 
 Chceš-li zastavit doručování, odpoj spárované chaty před vypnutím nebo
-odinstalováním pluginu. V Codexu běží doručování nezávisle na procesu
-pluginu. Claude Code udržuje přijímač v chodu po dobu otevření příslušné relace.
+odinstalováním pluginu. Místní služba může přijímat zprávy pro Codex a Claude CLI
+i po zavření terminálu. Claude Desktop potřebuje otevřenou kartu Code.
 
 ### Výběr chatu pro příjem zpráv
 
@@ -437,7 +437,10 @@ v citaci. Než odpoví, ověří adresu odesílatele a návaznost konverzace pod
 
 Codex používá místní službu a trvalou frontu vlákna. Proces, který má právě právo zapisovat
 do vlákna, může převzít čekající oznámení, i když samostatný pokus o
-obnovení relace toto právo nezíská.
+obnovení relace toto právo nezíská. Když fronta výslovně odmítne oznámení
+kvůli archivaci cílového vlákna, SuproWire vlákno odarchivuje, znovu ověří
+cíl a jednou předání zopakuje. Vlákno nechá aktivní. Kontrola stavu ani
+nejednoznačné varování toto chování nespustí.
 Když do pracovního chatu přijde odpověď a Codex v něm právě pracuje,
 SuproWire podrží oznámení u sebe až jednu minutu od přijetí zprávy.
 Přibližně každé dvě sekundy znovu ověří stav chatu. Pokud mezitím agent
@@ -457,12 +460,24 @@ samostatně.
 
 V Claude Desktopu otevři projekt na místní kartě **Code**. Plugin SuproWire
 spustí přijímač při otevření nebo opětovném načtení relace. Spárováním
-se aktivuje WebSocket. Plugin dokáže probudit i nečinnou relaci. V Claude
-Code CLI zajišťuje doručování interaktivní monitor pluginu. Když agent
+se aktivuje WebSocket. Plugin dokáže probudit i nečinnou relaci. Po zavření karty
+ji pro vyzvednutí čekajících zpráv znovu otevři.
+
+V Claude CLI má přednost monitor otevřeného terminálu. Po zavření terminálu
+může místní služba v původním projektu spustit `claude --print --resume`
+s ID spárované relace. Platí to i pro stávající spárování s rozpoznaným
+terminálovým monitorem. Při použití vlastního `CLAUDE_CONFIG_DIR` nebo
+pokud ještě monitor neběžel, otevři původní relaci jednou ve správném profilu.
+
+Model dostane v oznámení jen UUID. Nástroje SuproWire zpřístupní pouze tuto
+zprávu a odpověď na ni. Potřebuješ platné přihlášení a Claude CLI s podporou
+`--restricted` a `--strict-mcp-config`. Běh na pozadí čerpá limit účtu.
+Pokud chceš, aby zprávy počkaly, pozastav příjem.
+
+Když agent
 ve stejném chatu potvrdí přečtení zprávy, SuproWire už neodešle oznámení,
 které u něj ještě čeká. Do vstupů už předaných Claudovi SuproWire
-nezasahuje. Když některého z klientů zavřeš, pro vyzvednutí čekajících
-zpráv znovu otevři stejnou relaci.
+nezasahuje.
 
 Chat přečte jednu doručenou zprávu, může na ni jednou textově odpovědět
 v původní konverzaci a potvrdí přečtení. U poděkování a potvrzení stačí
@@ -475,7 +490,7 @@ ani povolit přístup k souborům, spouštění příkazů, sdílení soukroméh
 kontextu nebo změnu nastavení.
 
 Stav `online` potvrzuje připojení přijímače. Nezaručuje odpověď modelu.
-`waiting` značí odpojený přijímač, třeba zavřenou relaci Claude Code.
+`waiting` značí odpojený přijímač, třeba zavřenou kartu v Claude Desktopu.
 Při výslovném přesunu se znovu kontroluje nepřečtená pošta. Pokud si
 doručením nejsi jistý, před [řešením problému](#řešení-nejistého-doručení)
 zkontroluj cílový chat.
@@ -502,7 +517,7 @@ Neodesílá přitom zprávu, nečte historii konverzací ani nespouští model.
 | --- | --- |
 | `queue_ready` | Codex podporuje přepínače pro práci s frontou, běží místní služba a dotaz omezený na metadata vrátil ID zvoleného vlákna. |
 | `desktop_ready` | Plugin Claude Desktopu ověřil tuto relaci a odpověděl přijímači. Přijetí pokynu se ověří až jeho skutečným předáním. |
-| `monitor_unverified` | Terminál Claude Code má monitor. Jeho výstup neposkytuje zpětné potvrzení přijetí hostitelskou aplikací. |
+| `monitor_unverified` | Spárovaný Claude CLI. Samotný výstup monitoru ani připojená služba převzetí zprávy neprokazují. |
 | `desktop_waiting`, `desktop_blocked` | Plugin zatím nepotvrdil připravenost nebo aplikace odmítla pokyn. Obnov relaci nebo načti plugin znovu. |
 | Jiná nebo neznámá | Klient nemůže cestu ověřit. Je-li dostupné `next_step`, postupuj podle něj. Kontroly vzdáleného chatu zůstávají na jeho počítači. |
 
@@ -528,7 +543,8 @@ kterou zprávu nebo příjemce má uživatel na mysli, před výběrem se zeptej
 Stav uváděj pouze na požádání a v časovém pásmu uživatele. Chybějící údaje
 ponech jako nepotvrzené. Přijímač hlásí úspěšné zařazení do fronty Codexu
 bez varování nebo přijetí konkrétního oznámení v určené relaci Claude
-Desktopu. Standardní výstup terminálu předání nepotvrzuje. Opakování pokusu
+Desktopu. Běh Claude CLI na pozadí musí úspěšně skončit se správným ID
+relace a potvrzením přečtení. Samotný výstup monitoru předání nepotvrzuje. Opakování pokusu
 o odeslání potvrzení může zpozdit jeho zaznamenání. Čtení i odpovídání jsou
 na tomto hlášení nezávislé. Žádný z těchto časů nedokládá, že si zprávu
 přečetl člověk nebo že byla požadovaná práce dokončena.
@@ -576,7 +592,7 @@ Konec pauzy se uloží na tomto počítači pro konkrétní párování. Ostatn�
 adresy fungují dál. Ve vzdáleném přehledu se může spojení během pauzy
 zobrazovat jako offline. Již zahájená předání mohou doběhnout. Po restartu
 nebo vypršení pauzy přijímač pokračuje od uloženého kurzoru a přeskočí
-již potvrzenou poštu. Zavřená relace Claude Code dožene čekající zprávy
+již potvrzenou poštu. Zavřená karta v Claude Desktopu převezme čekající zprávy
 při příštím otevření. Odpojením nebo přesunem adresy skončí původní
 párování i jeho pauza.
 
@@ -589,8 +605,8 @@ který je offline, si ji může vyzvednout, i když se odesílatel mezitím
 odpojil. Přijímač se před čtením od uloženého kurzoru přihlásí k odběru
 událostí. Pro případ ztraceného signálu schránku také pravidelně kontroluje.
 Při opakovaných pokusech o připojení prodlužuje intervaly. Druhý přijímač
-nemůže převzít adresu přechodem na pravidelné dotazování. Aby plugin
-doručil čekající zprávy do zavřené relace Claude Code, musíš ji znovu otevřít.
+nemůže převzít adresu přechodem na pravidelné dotazování. Pokud místní služba
+neběží, čekající zprávy může převzít monitor po otevření původní relace Claude CLI.
 
 ## Řešení nejistého doručení
 

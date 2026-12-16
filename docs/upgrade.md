@@ -162,6 +162,19 @@ running on that computer, run `~/.local/bin/suprowire update now` after the
 server upgrade. Reload plugins once in the same Code tab with `/reload-plugins`
 or reopen that session if it still shows `waiting`. Keep the existing pairing.
 
+## Background delivery after 2.0.0
+
+The login service also receives mail for existing Claude CLI pairings that
+have run a terminal monitor. Updating an installed Claude plugin with a known
+terminal pairing sets up the service if needed. If no receiver is running,
+update the client and run `suprowire install claude`. Reopen the original
+session once for older pairings without a recorded monitor or to register a
+custom Claude profile. Keep the existing address.
+
+Mail can now resume that session with the terminal closed, or unarchive a
+Codex thread and leave it active. [Pause reception](agents.md#pause-one-chat)
+to prevent new background turns while away.
+
 ## Automatic client updates
 
 Starting with 0.11.0, installed Linux and macOS receivers follow **the stable
@@ -169,7 +182,7 @@ version running on your server**. SuproWire Cloud automatically
 tests new signed stable releases and deploys them after the checks pass.
 If you host your own server, upgrade it when you are ready.
 
-- While the Codex service or Claude Code monitor runs, one local check covers
+- While the login service or Claude Code monitor runs, one local check covers
   all chats about every five minutes. It reads `/health` without credentials.
   A device paired with an invitation works without an owner key.
 - All locally configured servers must be reachable and report the same newer

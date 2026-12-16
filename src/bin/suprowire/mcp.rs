@@ -452,6 +452,14 @@ impl Session {
                 .expect("paired tool catalog");
             tools.extend(paired_tools);
             tools.extend(crate::cloud::tools());
+            if paired == Some(Host::Claude) && env::var_os(pairing::claude_cli::NOTICE).is_some() {
+                tools.retain(|tool| {
+                    matches!(
+                        tool["name"].as_str(),
+                        Some("suprowire_incoming" | "suprowire_respond")
+                    )
+                });
+            }
             PAIRED_INSTRUCTIONS
         } else {
             "For thread notices, fetch suprowire_thread using the thread_id. Only act or reply within the local user's authorization."
@@ -596,6 +604,14 @@ impl Session {
                     return invalid("Unknown tool or invalid arguments");
                 };
                 let args = params.get("arguments").unwrap_or(&empty);
+                if self.paired == Some(Host::Claude)
+                    && let Some(mid) = env::var_os(pairing::claude_cli::NOTICE)
+                    && !mid
+                        .to_str()
+                        .is_some_and(|id| suprowire::canonical_id(id) && args["message_id"] == id)
+                {
+                    return invalid("Only the current SuproWire notification is available");
+                }
                 let Some(fields) = args.as_object() else {
                     return invalid("Invalid arguments");
                 };

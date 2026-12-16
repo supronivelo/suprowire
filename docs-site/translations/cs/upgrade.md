@@ -163,6 +163,12 @@ serveru `~/.local/bin/suprowire update now`. Na stejné kartě **Code**
 jednou načti pluginy znovu příkazem `/reload-plugins`. Pokud pořád vidíš
 `waiting`, otevři stejnou relaci znovu. Původní párování zachovej.
 
+## Příjem na pozadí po verzi 2.0.0
+
+Při aktualizaci pluginu Claude se pro známá terminálová spárování nastaví místní služba. Pokud žádný přijímač neběží, aktualizuj klienta a spusť `suprowire install claude`. U staršího spárování bez záznamu o monitoru nebo s vlastním profilem jednou otevři původní relaci. Adresa se nemění.
+
+Příchozí zpráva může obnovit zavřenou relaci Claude CLI nebo odarchivovat vlákno Codexu a nechat ho aktivní. Chceš-li tomu dočasně zabránit, pozastav příjem.
+
 ## Automatické aktualizace
 
 Od verze 0.11.0 se nainstalované přijímače na Linuxu a macOS řídí
@@ -171,7 +177,7 @@ automaticky otestuje novou podepsanou stabilní verzi a po úspěšných
 kontrolách ji nasadí. Pokud provozuješ vlastní server, termín aktualizace
 si zvolíš sám.
 
-- Dokud běží služba Codexu nebo monitor v Claude Code, proběhne zhruba
+- Dokud běží místní služba nebo monitor v Claude Code, proběhne zhruba
   každých pět minut jedna společná místní kontrola pro všechny chaty.
   Klient se bez přihlašovacích údajů dotáže na `/health`. Zařízení
   spárované přes pozvánku se obejde bez klíče vlastníka.

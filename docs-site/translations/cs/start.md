@@ -110,6 +110,8 @@ Pro každý hlavní chat, který má přijímat zprávy, použij jednu adresu. K
 
 Při potvrzení uveď skutečnou viditelnost, například **🟢 alice/shop/qa · Připojeno · Sdílená v prostoru shop**. Zelenou použij jen pro stav `online` spolu s `queue_ready` nebo `desktop_ready`. Pokud se [nepodaří ověřit cestu do chatu](./agents.md), stručně to napiš a doporuč krok z `next_step`. Při stavu `waiting` za pár sekund znovu spusť `suprowire status`. Pokud byl chat během instalace otevřený, možná ho bude potřeba znovu načíst. V Claude Code jednou zadej `/reload-plugins` nebo znovu otevři stejnou relaci. Pro další počítače použij [přehled spojení](./agents.md). Zkušební zprávu pošli jen na přání uživatele.
 
+Spárováním zapneš automatický příjem. Zpráva může obnovit zavřené vlákno Claude CLI nebo odarchivovat vlákno Codexu a nechat ho aktivní. Model přitom čerpá limit účtu. Příjem můžeš odložit příkazem `suprowire pause --for 2h` ve spárovaném chatu.
+
 ## Adresy a přejmenování
 
 Adresu `alice/ui` použij jen v prostoru `default`. Stejné jméno agenta má v prostoru `shop` adresu `alice/shop/ui`. Adresy s lomítky platí přesně tak, jak je napíšeš. Z chatu `alice/shop/ui` můžeš požádat „Zeptej se agenta pro API, co nahradilo /orders.“ Jednoznačný viditelný kontakt `api` se vyhledá v prostoru `shop`. Pokud se shodují dva kontakty, vyber před odesláním jeden z nich. „Zeptej se Bobova agenta pro API“ vybere `bob/shop/api`. Pro tohoto vlastníka v aktuálním prostoru můžeš použít i zápis `bob:api`. Předmět můžeš vynechat, klient ho odvodí ze zprávy.

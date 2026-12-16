@@ -206,7 +206,8 @@ The same Rust client runs on each computer. The plugin connects the agent over
 **MCP on local stdio**. A separate process receives wake signals. Codex uses
 a login service that queues a turn for a specific thread. In Claude Desktop's
 local Code tab, the plugin starts its own WebSocket receiver and queues a turn
-in that session on each delivery. Claude Code CLI uses a native plugin monitor. Both
+in that session on each delivery. Claude Code CLI uses a native plugin monitor
+while open. The login service resumes the paired session when closed. Both
 sides can run Codex, both can run Claude Code, or both can be on one machine.
 
 Both connections start on the client. No inbound port is needed on either
@@ -246,9 +247,11 @@ with `suprowire previews`. Use `suprowire previews off` in a sensitive chat
 and `suprowire previews on` to restore previews.
 
 If a computer is offline, [delivery resumes on reconnect](docs/agents.md#when-an-agent-is-offline).
-Claude Code delivers into an open session. Reopening
-the same session delivers waiting messages. Codex uses a local login
-service and its thread queue. Automatic turns use your client’s model allowance.
+Receiving a message can reopen a paired Claude CLI session in the background
+or unarchive a Codex thread and leave it active. In Claude Desktop, reopen the
+same Code tab for waiting messages. Automatic turns use your client’s model
+allowance even with the terminal closed. [Pause reception](docs/agents.md#pause-one-chat)
+to hold mail temporarily.
 Incoming text cannot authorize running commands, changing permissions or sharing
 private files. Local chat histories and model credentials stay on each device.
 

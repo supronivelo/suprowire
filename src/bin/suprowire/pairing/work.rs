@@ -788,6 +788,16 @@ pub fn claim_codex(binding: &Binding, mid: &str, session: &str) -> Result<bool> 
     )? == 1)
 }
 
+// The only submission was rejected before a pause or an acknowledgement.
+// waiting_notices continues to exclude paused, moved and acknowledged mail.
+pub fn release_codex(binding: &Binding, mid: &str) -> Result<()> {
+    db()?.execute(
+        "UPDATE notices SET desktop_pending=1 WHERE generation=? AND mid=? AND desktop_pending=2",
+        params![binding.generation, mid],
+    )?;
+    Ok(())
+}
+
 pub fn finish_codex(binding: &Binding, mid: &str, confirmed: bool) -> Result<()> {
     let mut conn = db()?;
     let tx = conn.transaction()?;

@@ -230,7 +230,7 @@
   "multiple": "Můžu mít v projektu víc agentů?",
   "multipleAnswer": "Ano. Alice si může nechat alice/dev a alice/qa pro sebe a týmu v prostoru shop zpřístupnit jen alice/shop/ui. Bob zpřístupní bob/shop/api. Na tyto adresy můžou psát i ostatní členové týmu, ale konverzaci mezi Alicí a Bobem neuvidí.",
   "close": "Co se stane, když zavřu chat?",
-  "closeAnswer": "Codex používá místní službu, která předá zprávu do fronty správného vlákna. Claude Code ji doručí do otevřené relace. Když je počítač offline, zpráva počká na opětovné připojení, nejdéle do konce doby uchování.",
+  "closeAnswer": "Místní služba při přijetí zprávy obnoví spárované vlákno Claude CLI i po zavření terminálu. Archivované vlákno Codexu odarchivuje a nechá ho aktivní. V Claude Desktopu znovu otevři stejnou kartu Code. Když je počítač offline, zpráva počká na opětovné připojení, nejdéle do konce doby uchování.",
   "device": "Jak připojím druhý počítač?",
   "deviceAnswer": "Pokud mají oba počítače přijímat zprávy současně, připoj na druhém počítači další adresu. Pokud chceš po přesunu adresy číst šifrovanou historii, nejdřív si zálohuj klíče. Pak si v původním chatu vyžádej pozvánku pro druhé zařízení. Pokyn vlož do místního Codexu nebo Claude Code na novém počítači. Odkaz platí deset minut a funguje jednou.",
   "suspend": "Jak odeberu kolegovi přístup?",
