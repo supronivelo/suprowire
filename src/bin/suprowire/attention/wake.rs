@@ -3,7 +3,7 @@
 use super::{Record, TTL, db, now, records};
 use crate::{
     pairing::{self, Host},
-    receiver,
+    receiver::{self, QueueStatus},
 };
 use rusqlite::params;
 use serde_json::{Value, json};
@@ -26,6 +26,10 @@ async fn launch(program: &str, args: &[&str]) -> bool {
 }
 
 pub(super) async fn notify() {
+    toast("A chat needs your decision.").await;
+}
+
+async fn toast(message: &'static str) {
     // Normal priority respects the desktop notification service's Do Not
     // Disturb policy. Never show sensitive content on a locked screen.
     if std::env::var("SUPROWIRE_DND").as_deref() == Ok("1") {
@@ -38,7 +42,7 @@ pub(super) async fn notify() {
             "--app-name=SuproWire",
             "--urgency=normal",
             "SuproWire",
-            "A chat needs your decision.",
+            message,
         ],
     )
     .await;
@@ -47,7 +51,7 @@ pub(super) async fn notify() {
         "osascript",
         &[
             "-e",
-            r#"display notification "A chat needs your decision." with title "SuproWire""#,
+            &format!(r#"display notification "{message}" with title "SuproWire""#),
         ],
     )
     .await;
@@ -143,25 +147,52 @@ pub fn desktop_next(session: &str, accepted: Option<&str>) -> Result<Value> {
     Ok(next)
 }
 
+fn write_monitor(out: &mut impl Write, id: &str) -> QueueStatus {
+    let line = format!("{}\n", prompt(id));
+    match out.write(line.as_bytes()) {
+        // Write::write guarantees no bytes were written on Err. A partial
+        // write or a failed flush may already be visible to the monitor.
+        Err(_) | Ok(0) => QueueStatus::Refused,
+        Ok(n) if n == line.len() && out.flush().is_ok() => QueueStatus::Accepted,
+        _ => QueueStatus::Uncertain,
+    }
+}
+
 async fn wake(host: Host, session: Option<&str>, desktop: bool) -> Result<()> {
     for row in pending(host, session)? {
-        match host {
+        let status = match host {
             Host::Codex => {
-                if matches!(
-                    receiver::queue_decision(&row.session, &prompt(&row.id), || claim(&row)).await,
-                    Ok(true)
-                ) {
-                    handed_off(&row)?;
-                }
+                let Ok(Some(outcome)) =
+                    receiver::queue_decision(&row.session, &prompt(&row.id), || claim(&row)).await
+                else {
+                    // Preflight failed or this chat no longer owns the claim.
+                    continue;
+                };
+                outcome
             }
             Host::Claude if desktop => return receiver::desktop_signal(),
-            Host::Claude if claim(&row)? => {
-                let mut out = std::io::stdout().lock();
-                writeln!(out, "{}", prompt(&row.id))?;
-                out.flush()?;
-                handed_off(&row)?;
+            Host::Claude if claim(&row)? => write_monitor(&mut std::io::stdout().lock(), &row.id),
+            _ => continue,
+        };
+        match status {
+            QueueStatus::Accepted => handed_off(&row)?,
+            QueueStatus::Refused => {
+                // Only a known failure can release the claim. A simultaneous
+                // local resolution wins and must never be reopened.
+                db()?.execute(
+                    "UPDATE questions SET notified=0 WHERE id=? AND notified=2 AND resolved=0",
+                    [&row.id],
+                )?;
             }
-            _ => {}
+            QueueStatus::Warning | QueueStatus::Uncertain => {
+                // Preserve notified=2 across restarts. The CLI still shows a
+                // generic recovery entry, even with notifications disabled.
+                if row.binding(&pairing::db()?)?.is_some_and(|b|!b.paused)
+                    && db()?.prepare("SELECT 1 FROM questions WHERE id=? AND notified=2 AND resolved=0 AND created_at>?")?
+                        .exists(params![row.id,now()-TTL])? {
+                    toast("A mobile answer is ready. Check SuproWire in the original chat.").await;
+                }
+            }
         }
     }
     Ok(())
@@ -190,10 +221,21 @@ pub async fn supervise(host: Host, session: Option<String>, desktop: bool) {
             }
         }
     });
-    let mut poll = interval(Duration::from_secs(3));
-    poll.set_missed_tick_behavior(MissedTickBehavior::Skip);
     loop {
-        poll.tick().await;
         let _ = wake(host, session.as_deref(), desktop).await;
+        // Always delay after an attempt, including slow failures. An interval
+        // with a missed tick could otherwise retry immediately.
+        tokio::time::sleep(Duration::from_secs(3)).await;
     }
+}
+
+#[test]
+fn decision_monitor_requires_a_full_write() {
+    let id = uuid::Uuid::new_v4().to_string();
+    assert_eq!(write_monitor(&mut &mut [][..], &id), QueueStatus::Refused);
+    assert_eq!(
+        write_monitor(&mut &mut [0u8; 2][..], &id),
+        QueueStatus::Uncertain
+    );
+    assert_eq!(write_monitor(&mut Vec::new(), &id), QueueStatus::Accepted);
 }

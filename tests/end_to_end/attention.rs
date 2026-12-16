@@ -335,3 +335,190 @@ async fn attention_claude_monitor_wakes_with_only_an_opaque_identifier() {
     assert!(next.is_null());
     mcp.close().await;
 }
+
+#[tokio::test]
+async fn attention_retries_a_refusal_but_never_a_resume_warning() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let session = Uuid::new_v4().to_string();
+    value(&mut session_cmd(
+        root,
+        "codex",
+        &session,
+        &["connect", "--profile", "code"],
+    ))
+    .await;
+    let mut mcp = codex_reader(root, &[&session]).await;
+    let mut ids = vec![];
+    for question in ["Retry the first question?", "Check a secret?"] {
+        let q = mcp
+            .call(
+                "tools/call",
+                tool(&session, "suprowire_ask_user", json!({"question":question})),
+            )
+            .await;
+        let id = q["result"]["structuredContent"]["id"].as_str().unwrap();
+        phone(root, id, "Private answer");
+        ids.push(id.to_owned());
+    }
+    stub(root, "notify-send", "fallback");
+    stub(root, "osascript", "fallback");
+    let bin = root.join("test-bin/codex");
+    fs::write(
+        &bin,
+        r#"#!/bin/sh
+set -eu
+case "$1:$2" in
+  app-server:daemon) echo '{"status":"running"}' ;;
+  queue:--help) echo '--thread --message --resume --remote' ;;
+  queue:--thread)
+    case "$5" in
+      *"$RETRY_ID"*)
+        if [ ! -e refused ]; then echo rejected > refused; exit 9; fi
+        echo accepted >> retried ;;
+      *) echo uncertain >> warned; echo 'Warning: resume failed' >&2 ;;
+    esac ;;
+  *) exit 1 ;;
+esac
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&bin, fs::Permissions::from_mode(0o700)).unwrap();
+    let daemon = || {
+        command(CLI, root)
+            .env("RETRY_ID", &ids[0])
+            .env_remove("SUPROWIRE_DND")
+            .arg("daemon")
+            .spawn()
+            .unwrap()
+    };
+    let mut child = daemon();
+    let state = |id: &str| {
+        rusqlite::Connection::open(root.join("state/attention.db"))
+            .unwrap()
+            .query_row("SELECT notified FROM questions WHERE id=?", [id], |r| {
+                r.get::<_, i64>(0)
+            })
+            .unwrap()
+    };
+    timeout(WAIT, async {
+        while !root.join("refused").exists() || !root.join("fallback").exists() {
+            tokio::time::sleep(Duration::from_millis(40)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(state(&ids[0]), 0);
+    assert_eq!(state(&ids[1]), 2);
+    assert!(!root.join("retried").exists());
+    timeout(WAIT, async {
+        while state(&ids[0]) != 1 {
+            tokio::time::sleep(Duration::from_millis(40)).await;
+        }
+    })
+    .await
+    .unwrap();
+    child.kill().await.unwrap();
+    let _next = daemon();
+    online(root, &session).await;
+    assert_eq!(
+        fs::read_to_string(root.join("retried")).unwrap(),
+        "accepted\n"
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("warned")).unwrap(),
+        "uncertain\n"
+    );
+    let notice = fs::read_to_string(root.join("fallback")).unwrap();
+    assert_eq!(notice.lines().count(), 1);
+    assert!(notice.contains("mobile answer"));
+    assert!(
+        !notice.contains("secret")
+            && !notice.contains("Private")
+            && !notice.contains(&session)
+            && !notice.contains(&ids[1])
+    );
+    let rows = value(command(CLI, root).args(["attention", "list"])).await;
+    assert_eq!(rows["questions"].as_array().unwrap().len(), 1);
+    assert_eq!(rows["questions"][0]["id"], ids[1]);
+    mcp.close().await;
+}
+
+#[tokio::test]
+async fn attention_waits_for_the_original_archived_thread_to_be_restored() {
+    use futures_util::SinkExt;
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    };
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let session = Uuid::new_v4().to_string();
+    value(&mut session_cmd(
+        root,
+        "codex",
+        &session,
+        &["connect", "--profile", "code"],
+    ))
+    .await;
+    let mut mcp = codex_reader(root, &[&session]).await;
+    let q = mcp
+        .call(
+            "tools/call",
+            tool(&session, "suprowire_ask_user", json!({"question":"When?"})),
+        )
+        .await;
+    let id = q["result"]["structuredContent"]["id"].as_str().unwrap();
+    phone(root, id, "Tomorrow");
+    let listener = tokio::net::UnixListener::bind(root.join("codex.sock")).unwrap();
+    let archived = Arc::new(AtomicBool::new(true));
+    let state = archived.clone();
+    let (observed, mut probes) = tokio::sync::mpsc::unbounded_channel();
+    let rpc = tokio::spawn(async move {
+        loop {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut socket = tokio_tungstenite::accept_async(stream).await.unwrap();
+            while let Some(Ok(Message::Text(text))) = socket.next().await {
+                let req: Value = serde_json::from_str(&text).unwrap();
+                let result = match req["method"].as_str().unwrap() {
+                    "initialize" => json!({}),
+                    "initialized" => continue,
+                    "thread/read" => {
+                        let id = &req["params"]["threadId"];
+                        let archived = state.load(Ordering::Acquire);
+                        observed.send(id.clone()).unwrap();
+                        json!({"thread":{"id":id,"archived":archived}})
+                    }
+                    method => panic!("Unexpected call {method}"),
+                };
+                socket
+                    .send(Message::text(
+                        json!({"id":req["id"],"result":result}).to_string(),
+                    ))
+                    .await
+                    .unwrap();
+            }
+        }
+    });
+    let _daemon = fake_codex(root);
+    // Both the mailbox monitor and the separate wake-up inspect the thread.
+    for _ in 0..2 {
+        assert_eq!(
+            timeout(WAIT, probes.recv()).await.unwrap().unwrap(),
+            session
+        );
+    }
+    let log = root.join(format!("{session}.log"));
+    assert!(!log.exists());
+    archived.store(false, Ordering::Release);
+    timeout(WAIT, async {
+        while !fs::read_to_string(&log).unwrap_or_default().contains(id) {
+            tokio::time::sleep(Duration::from_millis(40)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(fs::read_to_string(log).unwrap().lines().count(), 1);
+    rpc.abort();
+    mcp.close().await;
+}

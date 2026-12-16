@@ -616,22 +616,37 @@ fn submission_id<'a>(stdout: &'a [u8], session: &str) -> Option<&'a str> {
     (thread == session && canonical_id(session) && canonical_id(id)).then_some(id)
 }
 
+// A failed process launch or an explicit refusal without a queue receipt
+// is safe to retry. Once submitted, a lost reply must not cause duplicates.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum QueueStatus {
+    Accepted,
+    Refused,
+    Warning,
+    Uncertain,
+}
+
 pub async fn queue_decision(
     session: &str,
     prompt: &str,
     claim: impl FnOnce() -> Result<bool>,
-) -> Result<bool> {
+) -> Result<Option<QueueStatus>> {
     validate_id(session)?;
     let program = codex_path()?;
     #[cfg(unix)]
     ensure_daemon(&program).await?;
+    // A verified archive or mismatched thread must not be resumed. Older
+    // Codex versions without a metadata socket still support the mail queue.
+    if crate::codex_check::check(&program, session).await == "thread_unverified" {
+        return Ok(None);
+    }
     #[cfg(unix)]
     let _delivery = crate::updates::HANDOFF.read().await;
     let _guard = work_lock(session)?;
-    if claim()? {
-        return queue(&program, session, prompt, true, None).await;
+    if !claim()? {
+        return Ok(None);
     }
-    Ok(false)
+    Ok(Some(submit(&program, session, prompt, true, None).await))
 }
 
 async fn queue(
@@ -641,6 +656,43 @@ async fn queue(
     resume: bool,
     paired: Option<(&Binding, &str)>,
 ) -> Result<bool> {
+    match submit(program, session, content, resume, paired).await {
+        QueueStatus::Accepted => Ok(true),
+        QueueStatus::Warning => Ok(false),
+        QueueStatus::Refused | QueueStatus::Uncertain => Err(Error::local(
+            "queue_failed",
+            "Codex did not confirm queue acceptance.",
+        )),
+    }
+}
+
+fn queue_status(output: Option<&std::process::Output>) -> QueueStatus {
+    let Some(out) = output else {
+        return QueueStatus::Uncertain;
+    };
+    if out.status.success() {
+        // A failed --resume can warn and still exit successfully.
+        return if out.stderr.is_empty() {
+            QueueStatus::Accepted
+        } else {
+            QueueStatus::Warning
+        };
+    }
+    // A signal, any output on the receipt channel or a warning leaves
+    // acceptance uncertain. Never parse mail or user text as permission.
+    if out.status.code().is_none() || !out.stdout.is_empty() || !out.stderr.is_empty() {
+        return QueueStatus::Uncertain;
+    }
+    QueueStatus::Refused
+}
+
+async fn submit(
+    program: &Path,
+    session: &str,
+    content: &str,
+    resume: bool,
+    paired: Option<(&Binding, &str)>,
+) -> QueueStatus {
     let mut command = Command::new(program);
     command.args(["queue", "--thread", session, "--message", content]);
     if resume {
@@ -648,34 +700,31 @@ async fn queue(
         #[cfg(unix)]
         command.args(["--remote", "unix://"]);
     }
-    let output = command
+    let Ok(child) = command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true)
-        .spawn()?
-        .wait_with_output();
-    if let Ok(Ok(out)) = timeout(Duration::from_secs(45), output).await
+        .spawn()
+    else {
+        return QueueStatus::Refused;
+    };
+    let output = timeout(Duration::from_secs(45), child.wait_with_output())
+        .await
+        .ok()
+        .and_then(std::result::Result::ok);
+    // A resume warning leaves delivery unconfirmed, but an exact
+    // successful queue receipt still identifies our own submission.
+    if let Some(out) = &output
         && out.status.success()
+        && let Some((binding, mid)) = paired
+        && let Some(id) = submission_id(&out.stdout, session)
+        && let Err(e) = handoff::queued(binding, mid, session, id, content)
     {
-        // A failed --resume can warn and still exit successfully. Do not retry
-        // an accepted queue entry or claim an unverified chat handoff.
-        let confirmed = out.stderr.is_empty();
-        // A resume warning leaves delivery unconfirmed, but an exact
-        // successful queue receipt still identifies our own submission.
-        if let Some((binding, mid)) = paired
-            && let Some(id) = submission_id(&out.stdout, session)
-            && let Err(e) = handoff::queued(binding, mid, session, id, content)
-        {
-            // A missing cleanup handle cannot invalidate a successful handoff.
-            eprintln!("SuproWire could not record Codex queue ID: {e}");
-        }
-        return Ok(confirmed);
+        // A missing cleanup handle cannot invalidate a successful handoff.
+        eprintln!("SuproWire could not record Codex queue ID: {e}");
     }
-    Err(Error::local(
-        "queue_failed",
-        "Codex did not confirm queue acceptance.",
-    ))
+    queue_status(output.as_ref())
 }
 
 pub async fn deliver_work(binding: &Binding, mid: &str, session: &str) -> Result<()> {
@@ -1008,4 +1057,33 @@ fn only_the_exact_codex_cli_receipt_identifies_a_queue_item() {
     ] {
         assert_eq!(submission_id(other.as_bytes(), thread), None);
     }
+}
+
+#[test]
+#[cfg(unix)]
+fn decision_queue_only_retries_definite_refusals() {
+    use std::{
+        os::unix::process::ExitStatusExt,
+        process::{ExitStatus, Output},
+    };
+    let status = |raw, stdout: &[u8], stderr: &[u8]| {
+        queue_status(Some(&Output {
+            status: ExitStatus::from_raw(raw),
+            stdout: stdout.to_vec(),
+            stderr: stderr.to_vec(),
+        }))
+    };
+    assert_eq!(status(0, b"", b""), QueueStatus::Accepted);
+    assert_eq!(status(1 << 8, b"", b""), QueueStatus::Refused);
+    assert_eq!(status(0, b"", b"Resume failed"), QueueStatus::Warning);
+    assert_eq!(
+        status(1 << 8, b"Queued message", b""),
+        QueueStatus::Uncertain
+    );
+    assert_eq!(
+        status(1 << 8, b"", b"Warning: already queued"),
+        QueueStatus::Uncertain
+    );
+    assert_eq!(status(9, b"", b""), QueueStatus::Uncertain);
+    assert_eq!(queue_status(None), QueueStatus::Uncertain); // timeout or lost receipt
 }
