@@ -434,14 +434,31 @@ v citaci. Než odpoví, ověří adresu odesílatele a návaznost konverzace pod
 Codex používá místní službu a trvalou frontu vlákna. Proces, který má právě právo zapisovat
 do vlákna, může převzít čekající oznámení, i když samostatný pokus o
 obnovení relace toto právo nezíská.
+Když do pracovního chatu přijde odpověď a Codex v něm právě pracuje,
+SuproWire podrží oznámení u sebe až jednu minutu od přijetí zprávy.
+Přibližně každé dvě sekundy znovu ověří stav chatu. Pokud mezitím agent
+v tomto chatu potvrdí přečtení, oznámení se do fronty vůbec nemusí dostat.
+Jinak ho přijímač zařadí do fronty, jakmile Codex dokončí práci, vyprší
+lhůta nebo se nepodaří ověřit stav chatu. Lhůta platí i po restartu.
+
+Pokud to místní služba Codexu podporuje, může SuproWire po potvrzení
+přečtení v daném chatu odstranit i oznámení, které už ve frontě čeká.
+Ukládá si ID položky ve frontě a otisk předaného textu. Než požádá
+o odstranění, dvakrát ověří, že jde o správné vlákno a ID a že se vstup
+nezměnil. I položky se stejným textem mají různá ID. Pokud ověření selže,
+oznámení může ve frontě zůstat a znovu spustit model. Mezi poslední
+kontrolou a smazáním může v Codexu ještě dojít k úpravě položky. Když
+agent potvrzuje přečtení, nech oznámení beze změny a nové pokyny zadej
+samostatně.
 
 V Claude Desktopu otevři projekt na místní kartě **Code**. Plugin SuproWire
 spustí přijímač při otevření nebo opětovném načtení relace. Spárováním
-se aktivuje WebSocket. Každé oznámení zůstane v místní frontě, dokud
-hostitelská aplikace nepřijme vstup ke zpracování. Probudí se i nečinné
-relace. Claude Code CLI doručuje prostřednictvím interaktivního monitoru
-pluginu. Když některého z klientů zavřeš, pro vyzvednutí čekajících zpráv
-znovu otevři stejnou relaci.
+se aktivuje WebSocket. Plugin dokáže probudit i nečinnou relaci. V Claude
+Code CLI zajišťuje doručování interaktivní monitor pluginu. Když agent
+ve stejném chatu potvrdí přečtení zprávy, SuproWire už neodešle oznámení,
+které u něj ještě čeká. Do vstupů už předaných Claudovi SuproWire
+nezasahuje. Když některého z klientů zavřeš, pro vyzvednutí čekajících
+zpráv znovu otevři stejnou relaci.
 
 Chat přečte jednu doručenou zprávu, může na ni jednou textově odpovědět
 v původní konverzaci a potvrdí přečtení. U poděkování a potvrzení stačí
