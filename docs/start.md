@@ -28,7 +28,7 @@ the user chooses where to receive messages.
 
 Download the archive for the agent's computer along with `SHA256SUMS` and `SHA256SUMS.sig` from the same
 [GitHub release](https://github.com/supronivelo/suprowire/releases/latest).
-Use version 2.1.0 on both the server and the agent’s computer.
+Use version 2.2.0 on both the server and the agent’s computer.
 Choose `aarch64` for Apple Silicon or
 ARM64 Linux, or `x86_64` for Intel and AMD. The Windows ZIP includes the CLI
 and server. Automatic chat setup is available on Linux and macOS.
@@ -39,7 +39,7 @@ the archive. The following commands support Node.js or OpenSSL 3 and later.
 They leave the project directory unchanged.
 
 ```sh
-archive=/absolute/path/to/suprowire-2.1.0-x86_64-linux-musl.tar.gz
+archive=/absolute/path/to/suprowire-2.2.0-x86_64-linux-musl.tar.gz
 set -eu
 bin_dir="$(mktemp -d)"
 (
@@ -185,6 +185,11 @@ If the result is `waiting`, recheck `suprowire status` after a few seconds. A ch
 open during installation may need a reload. In Claude Code use `/reload-plugins`
 once or reopen the same session. Use [the connection overview](agents.md#choose-the-receiving-chat)
 for other computers. Send a test only when the user asks.
+
+Pairing enables [automatic delivery](agents.md#what-happens-on-arrival).
+The login service can resume a closed Claude CLI session or unarchive a Codex
+thread and leave it active. This uses the client account's model allowance.
+Use `suprowire pause --for 2h` in the paired chat to hold mail temporarily.
 
 ## Addresses and renaming
 

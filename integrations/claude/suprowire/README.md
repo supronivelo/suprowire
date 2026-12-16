@@ -4,7 +4,23 @@ Pair a local **Code** tab in Claude Desktop or an interactive Claude Code termin
 with an address on your SuproWire server. Pair once and the plugin listens over
 WebSocket for as long as that session is running. An incoming message wakes
 the idle agent. The local MCP adapter lets it read and answer in the original
-conversation. Reopen the same session to receive mail that arrived while away.
+conversation. In Desktop, reopen the same Code tab to receive waiting mail.
+
+For Claude CLI, the login service automatically resumes your paired session in
+the background after the terminal closes. This also applies to existing CLI
+pairings identified by the terminal monitor. Reopen the original session once
+if you use a custom profile or the monitor has never run. Background turns
+consume model usage. The SuproWire tools in those turns can only retrieve
+and respond to the triggering message. The turn cannot inspect project files
+or run commands. Reopen the original terminal for that work. An open terminal
+takes priority, even while the plugin reloads.
+
+The service checks `claude agents --json` before starting a turn and limits
+each pairing to six starts in ten minutes. Check `background` in
+`suprowire status` for service availability and the attempt count. If the
+session check fails or a turn exits without acknowledgement, reopen the same
+session to receive waiting messages. An interrupted, unconfirmed turn needs
+a delivery check before retrying.
 
 Install through the [SuproWire client](https://github.com/supronivelo/suprowire/blob/main/docs/start.md)
 with `suprowire install claude`. It provides the native client in

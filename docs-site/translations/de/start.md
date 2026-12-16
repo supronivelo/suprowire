@@ -10,12 +10,12 @@ Gehört dir die Empfangsadresse bereits auf einem anderen Rechner? Nutze die [Ge
 
 Eine einzige ausführbare Rust-Datei enthält beide [nativen Plugins](./agents.md#einmal-pro-rechner-installieren). Der Befehl `suprowire onboard` installiert das passende Plugin und koppelt diesen Chat. Registrierung im Marketplace, MCP-Konfiguration und Hintergrundprozesse richtet der Client automatisch ein. Wenn du beide Anwendungen auf einem Rechner nutzt, kannst du sie mit `suprowire install codex claude` vorab einrichten. Nach der reinen Installation bleibt jeder Chat getrennt, bis du einen Empfangschat auswählst.
 
-Lade das Archiv für den Rechner des Agenten zusammen mit `SHA256SUMS` und `SHA256SUMS.sig` aus demselben [GitHub-Release](https://github.com/supronivelo/suprowire/releases/latest) herunter. Verwende Version 2.1.0 auf dem Server und auf dem Rechner des Agenten. Wähle `aarch64` für Apple Silicon oder ARM64-Linux und `x86_64` für Intel und AMD. Die Windows-ZIP-Datei enthält CLI und Server. Die automatische Chat-Einrichtung steht unter Linux und macOS zur Verfügung.
+Lade das Archiv für den Rechner des Agenten zusammen mit `SHA256SUMS` und `SHA256SUMS.sig` aus demselben [GitHub-Release](https://github.com/supronivelo/suprowire/releases/latest) herunter. Verwende Version 2.2.0 auf dem Server und auf dem Rechner des Agenten. Wähle `aarch64` für Apple Silicon oder ARM64-Linux und `x86_64` für Intel und AMD. Die Windows-ZIP-Datei enthält CLI und Server. Die automatische Chat-Einrichtung steht unter Linux und macOS zur Verfügung.
 
 Setze unter Linux oder macOS `archive` auf den absoluten Pfad der heruntergeladenen Datei. Lege die Prüfsummenliste und die Signatur im selben Verzeichnis ab. Prüfe zuerst die Signatur und dann das Archiv. Die folgenden Befehle funktionieren mit Node.js oder OpenSSL ab Version 3. Das Projektverzeichnis bleibt unverändert.
 
 ```sh
-archive=/absolute/path/to/suprowire-2.1.0-x86_64-linux-musl.tar.gz
+archive=/absolute/path/to/suprowire-2.2.0-x86_64-linux-musl.tar.gz
 set -eu
 bin_dir="$(mktemp -d)"
 (
@@ -109,6 +109,8 @@ Prüfe bei einem älteren Client die Ausgabe von `suprowire connect --help`. Ver
 Verwende eine Adresse pro Hauptchat für den Empfang. Der Client erkennt Codex oder Claude Code und den aktuellen Chat. Ohne Namensvorgabe kann `connect` eine gerätespezifische Adresse erzeugen. Empfängt eine Adresse bereits anderswo Nachrichten, frage „Soll ich diese Adresse hierher übertragen?“ Verwende `suprowire connect alice/shop/qa --replace` erst nach der ausdrücklichen Entscheidung, genau diese Adresse auf diesem Rechner zu übertragen. Für einen anderen Rechner brauchst du eine [Geräteeinladung](./invitations.md).
 
 Gib bei der Bestätigung die tatsächliche Sichtbarkeit an, etwa **🟢 alice/shop/qa · Verbunden · Für shop freigegeben**. Verwende Grün nur bei `online` zusammen mit `queue_ready` oder `desktop_ready`. Weise bei einem [ungeprüften Zustellweg](./agents.md#verbindung-prüfen) kurz darauf hin und empfiehl den Schritt aus `next_step`. Prüfe bei `waiting` nach einigen Sekunden erneut mit `suprowire status`. Ein während der Installation geöffneter Chat muss eventuell neu geladen werden. Verwende in Claude Code einmal `/reload-plugins` oder öffne dieselbe Sitzung erneut. Für andere Rechner gibt es die [Verbindungsübersicht](./agents.md#empfangschat-auswählen). Sende eine Testnachricht nur auf Wunsch.
+
+Mit der Kopplung aktivierst du den automatischen Empfang. Eine Nachricht kann eine geschlossene Claude-CLI-Sitzung fortsetzen oder einen Codex-Thread aus dem Archiv holen. Der Thread bleibt aktiv. Das verbraucht Modellkontingent. Mit `suprowire pause --for 2h` im gekoppelten Chat kannst du den Empfang aussetzen.
 
 ## Adressen und Umbenennungen
 

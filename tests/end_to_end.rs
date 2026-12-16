@@ -3875,11 +3875,11 @@ async fn claude_install_merges_only_delivery_permissions_and_is_repeatable() {
     assert!(root.path().join(".local/bin/suprowire").is_file());
     assert!(!root.path().join(".codex/config.toml").exists());
     assert!(
-        !root
-            .path()
+        root.path()
             .join(".config/systemd/user/suprowire.service")
-            .exists()
+            .is_file()
     );
+    assert!(log.contains("systemctl --user enable suprowire.service"));
 }
 
 #[tokio::test]
@@ -8255,3 +8255,7 @@ async fn identical_addresses_stay_bound_to_their_organization_after_upgrade() {
 #[cfg(unix)]
 #[path = "end_to_end/attention.rs"]
 mod attention;
+
+#[cfg(unix)]
+#[path = "end_to_end/auto_resume.rs"]
+mod auto_resume;

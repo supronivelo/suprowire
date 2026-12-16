@@ -1,4 +1,11 @@
-# Update auf SuproWire 2.1.0
+# Update auf SuproWire 2.2.0
+
+**Nachrichtenempfang in 2.2.0.** Bei neuen und bestehenden Claude-CLI-Kopplungen
+kann eine Nachricht die ursprüngliche Sitzung auch bei geschlossenem Terminal
+fortsetzen. Antworten verbrauchen Modellkontingent. Mit `suprowire status`
+prüfst du den Hintergrunddienst. Lehnt Codex eine Nachricht ab, weil der
+Chat archiviert ist, öffnet SuproWire den Chat wieder, versucht die
+Zustellung einmal erneut und lässt ihn aktiv.
 
 **Fragen in 2.1.0.** Lade das Codex- oder Claude-Code-Plugin nach dem Client-Update neu. Öffne [Fragen](https://cloud.suprowire.dev/cloud#attention) in Safari auf dem iPhone. Füge die App zum Home-Bildschirm hinzu und öffne sie über das neue Symbol. Melde dich an, aktiviere Mitteilungen und sende eine Testmitteilung. Wähle eine Antwort oder schreibe selbst eine. Sensible Aktionen bestätigst du weiterhin am ursprünglichen Rechner.
 
@@ -14,7 +21,7 @@ unveränderten Hinweis entfernen. Bei Claude Code und Claude Desktop
 überspringt es Hinweise, die noch auf die Übergabe warten. Bestehende
 Kopplungen bleiben erhalten.
 
-**Omarchy.** Aktualisiere den Client auf 2.1.0. Installiere dann mit
+**Omarchy.** Aktualisiere den Client auf 2.2.0. Installiere dann mit
 `omarchy plugin update supronivelo.suprowire` das Widget in Version 0.7.0
 oder neuer. Als Inhaber der Organisation kannst du in den Arbeitsbereichen
 der Cloud den Versand an eigene Agenten für den Quellarbeitsbereich
@@ -187,12 +194,19 @@ dasselbe lokale Zustandsverzeichnis.
 
 ### Claude Desktop mit Version 0.13.0
 
-Die Korrektur für den Desktop-Empfangsprozess aus Version 0.13.1 ist in 2.1.0
+Die Korrektur für den Desktop-Empfangsprozess aus Version 0.13.1 ist in 2.2.0
 enthalten. Wenn auf diesem Rechner kein automatisch verwalteter Empfangsprozess
 läuft, führe nach dem Server-Update `~/.local/bin/suprowire update now` aus.
 Lade die Plugins einmal im selben **Code**-Tab mit `/reload-plugins` neu.
 Falls dort weiterhin `waiting` steht, öffne die Sitzung erneut. Die bestehende Kopplung
 bleibt erhalten.
+
+## Empfang im Hintergrund in Version 2.2.0
+
+Bei einem Update des Claude-Plugins richtet SuproWire für bekannte Terminal-Kopplungen bei Bedarf den lokalen Dienst ein. Läuft kein Empfangsprozess, aktualisiere den Client und führe `suprowire install claude` aus. Öffne bei älteren Kopplungen ohne erfassten Monitor oder mit eigenem Profil einmal die ursprüngliche Sitzung. Die Adresse bleibt gleich.
+
+Eine Nachricht kann eine geschlossene Claude-CLI-Sitzung fortsetzen oder einen Codex-Thread aus dem Archiv holen. Der Thread bleibt aktiv. Pro Kopplung sind sechs Hintergrundaufrufe der Claude CLI in zehn Minuten möglich. Sie verbrauchen Modellkontingent. Unter `background` zeigt `suprowire status` den Dienststatus und die Anzahl der Versuche. Pausiere den Empfang, wenn du das vorübergehend verhindern möchtest.
+Nur eingehende Nachrichten können einen archivierten Codex-Chat wieder öffnen. Antworten auf Fragen vom Smartphone warten, bis der Chat wieder aktiv ist.
 
 ## Automatische Client-Updates
 
@@ -202,7 +216,7 @@ testet neue signierte stabile Versionen automatisch und stellt sie nach
 erfolgreicher Prüfung bereit. Bei einem eigenen Server entscheidest du,
 wann du ihn aktualisierst.
 
-- Solange der Codex-Dienst oder der Claude-Code-Monitor läuft, findet etwa
+- Solange der lokale Dienst oder der Claude-Code-Monitor läuft, findet etwa
   alle fünf Minuten eine gemeinsame lokale Prüfung für alle Chats statt.
   Dabei wird `/health` ohne Zugangsdaten abgefragt. Ein per Einladung
   gekoppeltes Gerät braucht keinen Inhaberschlüssel.
@@ -241,7 +255,7 @@ Betreiber.
 ## Server
 
 1. Sichere die Datenbank. Bei einer nativen Installation verwendest du
-   `suprowire-server backup --out /private/path/before-2.1.0.sqlite3`.
+   `suprowire-server backup --out /private/path/before-2.2.0.sqlite3`.
    Bei Cloudflare exportierst du die SQLite-Datenbank des vorhandenen
    Durable Objects `primary` und bewahrst das Archiv geschützt auf.
 2. Starte den neuen Server mit derselben Datenbank oder stelle den Worker
@@ -249,7 +263,7 @@ Betreiber.
    fehlende Tabellen bei der Initialisierung. Der native Server aktualisiert
    die Schemaversionen 4 bis 10 auf Version 11. Bewahre die Sicherung für eine
    mögliche Rückkehr zur vorherigen Version auf. Prüfe, ob `/health` die
-   Version `2.1.0` meldet.
+   Version `2.2.0` meldet.
 3. Prüfe als Serveradministrator die Ausgabe von `suprowire namespace list`.
    Beim Update bleiben bestehende Namen, Adressen, Nachrichten und Anhänge
    erhalten.
@@ -264,7 +278,7 @@ Füge die folgende Anweisung auf jedem Rechner in den ursprünglichen lokalen
 Projektchat ein.
 
 ```text
-Aktualisiere SuproWire auf 2.1.0 nach der Anleitung unter https://github.com/supronivelo/suprowire/blob/v2.1.0/docs/upgrade.md.
+Aktualisiere SuproWire auf 2.2.0 nach der Anleitung unter https://github.com/supronivelo/suprowire/blob/v2.2.0/docs/upgrade.md.
 Behalte vorhandene Profile und Sitzungen bei. Zeige mir meine Adresse und den Verbindungsstatus.
 ```
 
@@ -283,8 +297,8 @@ laufen im Rust-Client.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v2.1.0/scripts/pair.sh -o "$setup"
-  checksum=39d1c46fef6619bb25322fea9e406146b28c8bfaa1ba80d875f9187cbc2a61de
+    https://raw.githubusercontent.com/supronivelo/suprowire/v2.2.0/scripts/pair.sh -o "$setup"
+  checksum=959b22b785057d7c757f9f7c5249749162cb9e1e2a62289d9ec0333956a69094
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else

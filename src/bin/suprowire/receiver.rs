@@ -3,7 +3,7 @@ use crate::{
     client::{Client, bad_response},
     mcp::Output,
     pairing::{
-        Binding, Host, handoff, notice as paired,
+        Binding, Host, claude_cli, handoff, notice as paired,
         work::{self, Destination},
     },
 };
@@ -353,6 +353,7 @@ impl Ledger {
         tid: &str,
         seq: i64,
     ) -> Result<bool> {
+        let mut wake = None;
         let content = if let Target::Paired {
             binding, output, ..
         } = target
@@ -379,6 +380,13 @@ impl Ledger {
                     return Ok(false);
                 }
                 Destination::Main => match output {
+                    PairedOutput::Spool if claude_cli::terminal(binding)? => {
+                        let Some(turn) = claude_cli::Wake::prepare(binding, mid).await? else {
+                            binding.record(mid, tid, seq, true)?;
+                            return Ok(false);
+                        };
+                        wake = Some((turn, binding));
+                    }
                     PairedOutput::Desktop | PairedOutput::Spool => {
                         binding.record(mid, tid, seq, true)?;
                         return target.deliver(mid, tid, "").await;
@@ -391,7 +399,11 @@ impl Ledger {
                 },
             }
             binding.record(mid, tid, seq, false)?;
-            paired::direct(binding, mid, item)?
+            if wake.is_some() {
+                String::new()
+            } else {
+                paired::direct(binding, mid, item)?
+            }
         } else {
             if item.get("return_id").is_some() {
                 return Ok(false);
@@ -404,9 +416,18 @@ impl Ledger {
             "UPDATE progress SET pending_id=?,pending_seq=? WHERE id=1",
             params![mid, seq],
         )?;
-        let result = target.deliver(mid, tid, &content).await;
-        if result.is_err() {
-            self.cursor()?;
+        let result = match wake {
+            Some((turn, binding)) => turn.run(binding, mid).await,
+            None => target.deliver(mid, tid, &content).await,
+        };
+        if let Err(e) = &result {
+            // Stopped here means Claude never started, or Codex explicitly
+            // rejected the only attempt. Keep the cursor for the next resume.
+            if e.code == "receiver_stopped" {
+                self.resolve(mid, true)?;
+            } else {
+                self.cursor()?;
+            }
         }
         result
     }
@@ -646,7 +667,19 @@ pub async fn queue_decision(
     if !claim()? {
         return Ok(None);
     }
-    Ok(Some(submit(&program, session, prompt, true, None).await))
+    submit(&program, session, prompt, true, None)
+        .await
+        .map(Some)
+}
+
+// Only this rejection from queue/add proves that nothing was inserted.
+// In particular, a --resume warning can follow a successful insertion.
+#[cfg(unix)]
+fn archive_rejection(out: &std::process::Output, session: &str) -> bool {
+    out.status.code() == Some(1) && out.stdout.is_empty() && canonical_id(session)
+        && out.stderr == format!(
+            "Error: failed to queue session message: thread/queue/add failed: session {session} is archived. Run `codex unarchive {session}` to unarchive it first. (code -32600)\n"
+        ).as_bytes()
 }
 
 async fn queue(
@@ -656,7 +689,7 @@ async fn queue(
     resume: bool,
     paired: Option<(&Binding, &str)>,
 ) -> Result<bool> {
-    match submit(program, session, content, resume, paired).await {
+    match submit(program, session, content, resume, paired).await? {
         QueueStatus::Accepted => Ok(true),
         QueueStatus::Warning => Ok(false),
         QueueStatus::Refused | QueueStatus::Uncertain => Err(Error::local(
@@ -692,7 +725,7 @@ async fn submit(
     content: &str,
     resume: bool,
     paired: Option<(&Binding, &str)>,
-) -> QueueStatus {
+) -> Result<QueueStatus> {
     let mut command = Command::new(program);
     command.args(["queue", "--thread", session, "--message", content]);
     if resume {
@@ -700,19 +733,40 @@ async fn submit(
         #[cfg(unix)]
         command.args(["--remote", "unix://"]);
     }
-    let Ok(child) = command
+    command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()
-    else {
-        return QueueStatus::Refused;
+        .kill_on_drop(true);
+    // Only paired mail can restore an archive. Mobile decisions and direct
+    // queue calls retain their own refusal and recovery behavior.
+    #[cfg(unix)]
+    let mut restore = paired;
+    let output = loop {
+        let Ok(child) = command.spawn() else {
+            return Ok(QueueStatus::Refused);
+        };
+        let output = timeout(Duration::from_secs(45), child.wait_with_output())
+            .await
+            .ok()
+            .and_then(std::result::Result::ok);
+        #[cfg(unix)]
+        if let Some((binding, mid)) = restore.take()
+            && let Some(out) = &output
+            && archive_rejection(out, session)
+        {
+            if !binding.can_deliver(mid, Host::Codex, session)? {
+                return Err(crate::pairing::stopped());
+            }
+            if crate::codex_check::unarchive(program, session).await {
+                if !binding.can_deliver(mid, Host::Codex, session)? {
+                    return Err(crate::pairing::stopped());
+                }
+                continue;
+            }
+        }
+        break output;
     };
-    let output = timeout(Duration::from_secs(45), child.wait_with_output())
-        .await
-        .ok()
-        .and_then(std::result::Result::ok);
     // A resume warning leaves delivery unconfirmed, but an exact
     // successful queue receipt still identifies our own submission.
     if let Some(out) = &output
@@ -724,7 +778,7 @@ async fn submit(
         // A missing cleanup handle cannot invalidate a successful handoff.
         eprintln!("SuproWire could not record Codex queue ID: {e}");
     }
-    queue_status(output.as_ref())
+    Ok(queue_status(output.as_ref()))
 }
 
 pub async fn deliver_work(binding: &Binding, mid: &str, session: &str) -> Result<()> {
@@ -749,8 +803,11 @@ pub async fn deliver_work(binding: &Binding, mid: &str, session: &str) -> Result
     if !work::claim_codex(binding, mid, session)? {
         return Ok(());
     }
-    let confirmed = queue(&program, session, &content, true, Some((binding, mid))).await?;
-    work::finish_codex(binding, mid, confirmed)
+    match queue(&program, session, &content, true, Some((binding, mid))).await {
+        Ok(confirmed) => work::finish_codex(binding, mid, confirmed),
+        Err(e) if e.code == "receiver_stopped" => work::release_codex(binding, mid),
+        Err(e) => Err(e),
+    }
 }
 
 pub fn work_lock(session: &str) -> Result<File> {
@@ -895,10 +952,13 @@ pub async fn watch(client: Client, target: Target, dir: Option<PathBuf>) -> Resu
             |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
         tx.commit()?;
-        if let (Some(mid), Some(seq)) = pending
-            && work::isolate_legacy(binding, &mid, seq)?
-        {
-            ledger.resolve(&mid, false)?;
+        if let (Some(mid), Some(seq)) = pending {
+            if binding.host == Host::Claude && claude_cli::acknowledged(binding, &mid)? {
+                binding.confirmed(&mid)?;
+                ledger.resolve(&mid, false)?;
+            } else if work::isolate_legacy(binding, &mid, seq)? {
+                ledger.resolve(&mid, false)?;
+            }
         }
     }
     ledger.cursor()?;
@@ -992,7 +1052,9 @@ pub async fn paired(
             PairedOutput::Codex(program)
         }
         Host::Claude if spool => {
-            binding.route("desktop_waiting")?;
+            if !claude_cli::terminal(binding)? {
+                binding.route("desktop_waiting")?;
+            }
             PairedOutput::Spool
         }
         Host::Claude if desktop => {
@@ -1038,6 +1100,34 @@ pub async fn receive(client: Client, session: String, dir: Option<PathBuf>) -> R
         result = receiver => result,
         _ = tokio::signal::ctrl_c() => Ok(()),
     }
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn only_an_unambiguous_archive_rejection_allows_resubmission() {
+    use std::{
+        os::unix::process::ExitStatusExt,
+        process::{ExitStatus, Output},
+    };
+    let id = "01aa0011-0000-7000-8000-000000000001";
+    let mut out = Output {
+        status: ExitStatus::from_raw(1 << 8),
+        stdout: vec![],
+        stderr: format!("Error: failed to queue session message: thread/queue/add failed: session {id} is archived. Run `codex unarchive {id}` to unarchive it first. (code -32600)\n").into_bytes(),
+    };
+    assert!(archive_rejection(&out, id));
+    assert!(!archive_rejection(
+        &out,
+        "01aa0011-0000-7000-8000-000000000002"
+    ));
+    out.status = ExitStatus::from_raw(0);
+    assert!(!archive_rejection(&out, id));
+    out.status = ExitStatus::from_raw(1 << 8);
+    out.stdout = b"Queued message\n".to_vec();
+    assert!(!archive_rejection(&out, id));
+    out.stdout.clear();
+    out.stderr.extend_from_slice(b"warning\n");
+    assert!(!archive_rejection(&out, id));
 }
 
 #[test]

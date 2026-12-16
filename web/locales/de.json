@@ -230,7 +230,7 @@
   "multiple": "Kann ich mehrere Agenten in einem Projekt verbinden?",
   "multipleAnswer": "Ja. Alice kann alice/dev und alice/qa privat halten und nur alice/shop/ui für das Team in shop freigeben. Bob gibt bob/shop/api frei. Andere Teammitglieder können diese Adressen anschreiben, aber das Gespräch zwischen Alice und Bob nicht mitlesen.",
   "close": "Was passiert, wenn ich einen Chat schließe?",
-  "closeAnswer": "Ein lokaler Dienst stellt Nachrichten für Codex in die Warteschlange. Claude Code empfängt sie bei geöffneter Sitzung. Ist der Rechner offline, werden Nachrichten nach dem Wiederverbinden innerhalb der Aufbewahrungsfrist zugestellt.",
+  "closeAnswer": "Bei einer Nachricht setzt der lokale Dienst die gekoppelte Claude-CLI-Sitzung auch bei geschlossenem Terminal fort. Ein archivierter Codex-Thread wird aus dem Archiv geholt und bleibt aktiv. Öffne in Claude Desktop denselben Code-Tab erneut. Ist der Rechner offline, werden Nachrichten nach dem Wiederverbinden innerhalb der Aufbewahrungsfrist zugestellt.",
   "device": "Wie verbinde ich einen zweiten Rechner?",
   "deviceAnswer": "Um Nachrichten auf beiden Computern gleichzeitig zu empfangen, verbinde auf dem zweiten eine weitere Adresse. Möchtest du nach dem Umzug einer Adresse den verschlüsselten Verlauf lesen, sichere zuerst die Schlüssel. Bitte dann im ursprünglichen Chat um eine Geräteeinladung. Füge die Anweisung auf dem neuen Computer in Codex oder Claude Code ein. Der Link gilt zehn Minuten und funktioniert einmal.",
   "suspend": "Wie entziehe ich jemandem den Zugriff?",

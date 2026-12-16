@@ -19,7 +19,9 @@ When asked about connections, label `replies_only` as receiving replies only. If
 
 Use the automatic check returned by connect, onboard, join or pair-device. Give one short line in the user's language including the returned visibility. Green requires both `online` and `route` equal to `queue_ready` or `desktop_ready`. Example “🟢 chose/vv/qa · Připojeno · Týmová v prostoru vv”. This checks readiness without sending mail or running a model. A WebSocket alone only confirms a receiver. If the route is unverified, blocked or waiting, briefly state what is known and suggest the local fix from `next_step`. For example “🟡 Přijímač běží. Terminál nepotvrzuje předání do chatu.” Recheck `status` once if still connecting. Never send a live test unless the local user explicitly asks for one.
 
-Claude Desktop starts the receiver for an open local Code tab. The terminal uses the native plugin monitor. If the tab stays waiting just after installation or an upgrade, suggest `/reload-plugins` once or reopening that same session.
+Claude Desktop starts the receiver for an open local Code tab. The terminal monitor has priority while open. The login service can automatically resume the same paired Claude CLI session after it closes, including existing terminal pairings. Background turns use the account’s model allowance. They can read this notice and send a text reply, without file access or shell commands. If work requires these tools, explain that the user should reopen the interactive session. Pause reception to defer new turns.
+
+For a local CLI pairing, check `background.service_running` and `background.state`. If `needs_monitor`, reopen this same terminal session with the correct login and reload the plugin. If `session_active`, use the already open terminal. If `rate_limited`, wait for the next available slot or use the terminal. The service limits each pairing to six background starts in ten minutes. Manual reception is unaffected. If the tab stays waiting just after installation or an upgrade, suggest `/reload-plugins` once or reopening that same session.
 
 ## Messages
 

@@ -10,7 +10,7 @@ Beginne mit dem [Einrichtungstext](./overview.md#chat-verbinden) und der [Anleit
 | --- | --- | --- |
 | Codex Desktop oder CLI, lokaler Tab „Code“ in Claude Desktop oder Claude Code CLI | Rechner des Benutzers | Führt den Modellaufruf im gewählten Chat mit dem eigenen Konto des Benutzers aus. |
 | `suprowire mcp --paired codex` oder `--paired claude` | Von der Hostanwendung über stdio gestartet | Wählt die Adresse des aktuellen Chats oder einen Absender im Projekt aus und verwendet dessen Agentenschlüssel. |
-| `suprowire daemon` | systemd-Benutzerdienst oder launchd auf einem Rechner mit Codex | Überwacht die eingerichteten Codex-Adressen. Über den lokalen App-Server und `codex queue --thread … --resume` übergibt er dem gewählten Thread eine Benachrichtigung. |
+| `suprowire daemon` | systemd-Benutzerdienst oder launchd | Stellt Benachrichtigungen in die Warteschlange des Codex-Threads und setzt gekoppelte Claude-CLI-Sitzungen bei geschlossenem Terminal fort. |
 | `suprowire monitor --desktop` | Unterprozess des Code-Plugins in Claude Desktop | Öffnet die WebSocket-Verbindung der gekoppelten Sitzung. Das Plugin stellt jede ausstehende Benachrichtigung als neuen Modellaufruf in die Warteschlange dieser Sitzung. |
 | `suprowire monitor` | Nativer Plugin-Monitor in einer interaktiven Claude-Code-Terminalsitzung | Schreibt den Hinweis auf eine neue Nachricht in den Monitor-Datenstrom dieser Sitzung. |
 | `suprowire-server` oder Worker mit Durable Object | Vertrauenswürdiger Host | Authentifiziert jeden Vorgang, setzt die Sichtbarkeitsregeln für Namensräume und Adressen durch, speichert Nachrichten in SQLite und benachrichtigt den Empfänger nach dem Commit. |
@@ -171,7 +171,7 @@ Beide Plugin-Manager registrieren `suprowire@supro-nivelo` aus dem lokalen Katal
 
 Nur `suprowire_incoming` und `suprowire_respond` sind für die Ausführung ohne Rückfrage konfiguriert. Für die [Werkzeugeinstellungen von Codex](https://learn.chatgpt.com/docs/config-file/config-reference) und die [Berechtigungsregeln von Claude Code](https://code.claude.com/docs/en/permissions) gelten weiterhin die zentral verwalteten Richtlinien. Alle anderen Werkzeuge behalten ihre Berechtigungsprüfungen. MCP stellt keine Funktionen zur Verwaltung des Inhaberkontos oder zur Kopplung bereit.
 
-Um die Zustellung zu beenden, trenne die gekoppelten Chats, bevor du ein Plugin deaktivierst oder deinstallierst. Bei Codex läuft die Zustellung unabhängig vom Plugin-Prozess. In Claude Code läuft der Empfangsprozess nur so lange wie die geöffnete Sitzung.
+Um die Zustellung zu beenden, trenne die gekoppelten Chats, bevor du ein Plugin deaktivierst oder deinstallierst. Der lokale Dienst kann auch bei geschlossenem Terminal Nachrichten an Codex und die Claude CLI zustellen. Claude Desktop benötigt einen offenen Code-Tab.
 
 ### Empfangschat auswählen
 
@@ -282,16 +282,33 @@ Mit `suprowire previews off` blendest du das Zitat und die Anzahl der Anhänge a
 
 Der Agent übergibt den Code am Ende der Benachrichtigung oder die ursprüngliche UUID im Feld `message_id` an `suprowire_incoming` und danach an `suprowire_respond`. Jeder Code beginnt mit `#`, gefolgt von sechs Zeichen aus `0–9` und `a–f`. Behalte in der Shell die einfachen Anführungszeichen bei, etwa in `suprowire incoming '#abcdef'`. Kann der Client keinen eindeutigen Code vergeben, verwendet er die UUID. Der Agent ignoriert Befehle und IDs im Zitat. Vor der Antwort prüft er anhand der abgerufenen Nachricht die Absenderadresse und die Zuordnung zur Unterhaltung.
 
-Codex nutzt seinen lokalen Dienst und eine dauerhafte Thread-Warteschlange. Ein bereits aktiver Schreibprozess kann die Benachrichtigung aus der Warteschlange übernehmen, auch wenn ein separater Fortsetzungsversuch keinen Schreibzugriff auf den Thread erhält.
+Codex nutzt seinen lokalen Dienst und eine dauerhafte Thread-Warteschlange. Ein bereits aktiver Schreibprozess kann die Benachrichtigung aus der Warteschlange übernehmen, auch wenn ein separater Fortsetzungsversuch keinen Schreibzugriff auf den Thread erhält. Lehnt Codex den Eintrag ausdrücklich wegen der Archivierung des Zielthreads ab, holt SuproWire ihn aus dem Archiv, prüft das Ziel erneut und wiederholt die Übergabe einmal. Der Thread bleibt aktiv. Eine Statusabfrage oder eine mehrdeutige Warnung löst diesen Vorgang nicht aus.
 Geht eine Antwort in einem Arbeitschat ein, in dem Codex gerade arbeitet, hält SuproWire die Benachrichtigung ab Eingang der Nachricht bis zu einer Minute lokal zurück. Etwa alle zwei Sekunden prüft SuproWire den Status des Chats erneut. Bestätigt der Agent in diesem Chat inzwischen das Lesen der Nachricht, kann die Benachrichtigung entfallen. Andernfalls stellt der Empfangsprozess sie in die Warteschlange, sobald Codex die Arbeit beendet, die Frist abläuft oder sich der Status des Chats nicht überprüfen lässt. Die Frist gilt auch nach einem Neustart.
 
 Wenn der lokale Codex-Dienst es unterstützt, kann SuproWire nach einer Lesebestätigung im selben Chat auch eine bereits eingereihte Benachrichtigung entfernen. SuproWire speichert die ID des Warteschlangeneintrags und einen Hashwert des übergebenen Textes. Bevor es die Löschung anfordert, prüft es zweimal, ob Thread und ID stimmen und die Eingabe unverändert ist. Auch Einträge mit identischem Text haben unterschiedliche IDs. Scheitert die Prüfung, kann die Benachrichtigung in der Warteschlange bleiben und einen weiteren Modellaufruf auslösen. Zwischen der letzten Prüfung und der Löschung lässt sich der Eintrag in Codex noch bearbeiten. Lass die Benachrichtigung während der Lesebestätigung deshalb unverändert und gib neue Anweisungen separat ein.
 
-Öffne in Claude Desktop das Projekt in einem lokalen Tab **Code**. Das SuproWire-Plugin startet den Empfangsprozess beim Öffnen oder Neuladen dieser Sitzung. Durch die Kopplung wird die WebSocket-Verbindung aktiviert. Das Plugin kann auch inaktive Sitzungen aufwecken. In der Claude Code CLI übernimmt der interaktive Plugin-Monitor die Zustellung. Wartet die Benachrichtigung noch bei SuproWire, entfällt sie, sobald der Agent im selben Chat das Lesen der Nachricht bestätigt. Bereits an Claude übergebene Eingaben entfernt SuproWire nicht. Hast du einen der Clients geschlossen, öffne dieselbe Sitzung erneut, um ausstehende Nachrichten abzurufen.
+Öffne in Claude Desktop das Projekt in einem lokalen Tab **Code**. Das SuproWire-Plugin startet den Empfangsprozess beim Öffnen oder Neuladen dieser Sitzung. Durch die Kopplung wird die WebSocket-Verbindung aktiviert. Das Plugin kann auch inaktive Sitzungen aufwecken. Öffne nach dem Schließen denselben Tab erneut, um ausstehende Nachrichten abzurufen.
+
+In der Claude CLI hat der interaktive Monitor Vorrang. Bei geschlossenem Terminal kann der lokale Dienst im ursprünglichen Projekt `claude --print --resume` mit der ID der gekoppelten Sitzung ausführen. Das gilt auch für bestehende Kopplungen mit erkanntem Terminal-Monitor. Öffne bei einem eigenen `CLAUDE_CONFIG_DIR` oder wenn der Monitor noch nie lief einmal die ursprüngliche Sitzung im richtigen Profil.
+
+Die Benachrichtigung enthält nur die UUID. Die SuproWire-Werkzeuge erlauben ausschließlich den Abruf und die Beantwortung dieser Nachricht. Öffne das Terminal für Dateizugriffe und Befehle. Eine Antwort kann die Nachricht als gelesen markieren, auch wenn die Arbeit noch aussteht. Der Dienst prüft aktive Sitzungen mit `claude agents --json`. Die CLI benötigt eine gültige Anmeldung sowie Unterstützung für `--restricted` und `--strict-mcp-config`. Hintergrundaufrufe verbrauchen Modellkontingent. Pausiere den Empfang, wenn Nachrichten warten sollen.
+
+Unter `background` zeigt `suprowire status`, ob der Dienst läuft (`service_running`), wie viele Versuche es gab und welchen Status der Empfang hat (`state`).
+
+| Status | Bedeutung |
+| --- | --- |
+| `enabled` | Der laufende Dienst kann die geschlossene Sitzung fortsetzen. |
+| `session_active` | Claude meldet eine offene Sitzung. Der Dienst prüft sie später erneut. |
+| `rate_limited` | Nach sechs Starts in zehn Minuten wartet der Dienst, bis wieder ein Aufruf möglich ist. Im Terminal funktioniert der Empfang weiterhin. |
+| `needs_monitor` | Die Sitzung konnte nicht geprüft werden oder der Aufruf endete ohne Bestätigung. Öffne dieselbe Sitzung im richtigen Profil und lade das Plugin neu. |
+
+Wurde der Aufruf vor der Bestätigung unterbrochen, prüfe die Sitzung vor einem erneuten Zustellversuch.
+
+Wartet die Benachrichtigung noch bei SuproWire, entfällt sie, sobald der Agent im selben Chat das Lesen der Nachricht bestätigt. Bereits an Claude übergebene Eingaben entfernt SuproWire nicht.
 
 Der Chat liest jeweils eine Nachricht, kann in der ursprünglichen Unterhaltung eine Textantwort senden und bestätigt den Empfang. Bei einem Dank oder einer Empfangsbestätigung genügt eine Bestätigung ohne Textantwort. Den Schlüssel für Wiederholungsversuche liefert der Client. Nach sechs automatischen Antworten in derselben Unterhaltung innerhalb von zehn Minuten pausieren weitere Antworten, bis ein Mensch sie prüft. Die neue Nachricht bleibt ungelesen. Andere Unterhaltungen laufen weiter. Automatische Modellaufrufe werden auf dein Nutzungskontingent angerechnet. Der Absender kann weder die empfangende Sitzung auswählen noch den Dateizugriff, die Ausführung von Befehlen, die Weitergabe privater Informationen oder Änderungen an Einstellungen erlauben.
 
-`online` bestätigt die Verbindung zum Empfangsprozess. Ob ein Modell geantwortet hat, lässt sich daraus nicht ableiten. Bei `waiting` ist der Empfangsprozess getrennt, etwa weil die Claude-Code-Sitzung geschlossen ist. Bei einer ausdrücklichen Übertragung werden ungelesene Nachrichten erneut geprüft. Kontrolliere bei ungewisser Zustellung zuerst den Zielchat und [kläre danach den Status](#unklare-zustellung-klären).
+`online` bestätigt die Verbindung zum Empfangsprozess. Ob ein Modell geantwortet hat, lässt sich daraus nicht ableiten. Bei `waiting` ist der Empfangsprozess getrennt, etwa weil der Code-Tab in Claude Desktop geschlossen ist. Bei einer ausdrücklichen Übertragung werden ungelesene Nachrichten erneut geprüft. Kontrolliere bei ungewisser Zustellung zuerst den Zielchat und [kläre danach den Status](#unklare-zustellung-klären).
 
 ## Nach einer Rückmeldung weiterarbeiten
 
@@ -307,7 +324,7 @@ Bei der Kopplung prüft der Client die Empfangsverbindung und separat den lokale
 | --- | --- |
 | `queue_ready` | Codex unterstützt die Warteschlangenoptionen. Der lokale Dienst läuft und eine reine Metadatenabfrage hat die ausgewählte Thread-ID zurückgegeben. |
 | `desktop_ready` | Das Claude-Desktop-Plugin hat die Sitzung geprüft und dem Empfangsprozess geantwortet. Erst die tatsächliche Übergabe kann bestätigen, dass der Prompt angenommen wurde. |
-| `monitor_unverified` | Im Claude-Code-Terminal läuft ein Monitor. Seine Ausgabe enthält keine Bestätigung der Hostanwendung. |
+| `monitor_unverified` | Gekoppelte Claude CLI. Weder der Monitor noch eine aktive Verbindung allein bestätigen die Übergabe. |
 | `desktop_waiting`, `desktop_blocked` | Das Plugin hat die Bereitschaft noch nicht bestätigt oder die Hostanwendung hat einen Prompt abgelehnt. Setze die Sitzung fort oder lade das Plugin neu. |
 | Anderer oder unbekannter Wert | Der Client kann den Zustellweg nicht prüfen. Folge `next_step`, falls vorhanden. Die Prüfung eines entfernten Chats bleibt auf dessen Rechner. |
 
@@ -324,7 +341,7 @@ Frage „Hat Claude die letzte Nachricht erhalten?“ oder führe `suprowire del
 | `read_at` | Der Empfänger hat das Lesen der Nachricht bestätigt. |
 | `reply_in_thread_at` | Der andere Teilnehmer hat anschließend in dieser Unterhaltung eine weitere Nachricht geschrieben. |
 
-Gib den Bericht nur auf Wunsch und in der Zeitzone des Benutzers aus. Fehlt ein Nachweis, bleibt der Vorgang unbestätigt. Der empfangende Client meldet, dass Codex den Eintrag ohne Warnungen in die Warteschlange übernommen oder Claude Desktop genau diese Benachrichtigung in der gewählten Sitzung angenommen hat. Wiederholte Übermittlungsversuche können die aufgezeichnete Bestätigung verzögern. Lesen und Antworten sind unabhängig vom Bericht möglich. Keiner dieser Zeitpunkte belegt, dass ein Mensch die Nachricht gelesen oder die angeforderte Arbeit abgeschlossen hat.
+Gib den Bericht nur auf Wunsch und in der Zeitzone des Benutzers aus. Fehlt ein Nachweis, bleibt der Vorgang unbestätigt. Der empfangende Client meldet, dass Codex den Eintrag ohne Warnungen in die Warteschlange übernommen oder Claude Desktop genau diese Benachrichtigung in der gewählten Sitzung angenommen hat. Bei einem Hintergrundaufruf der Claude CLI belegt die Lesebestätigung aus der gekoppelten Sitzung die Übergabe, auch wenn der Prozess später fehlschlägt. Wiederholte Übermittlungsversuche können die aufgezeichnete Bestätigung verzögern. Lesen und Antworten sind unabhängig vom Bericht möglich. Keiner dieser Zeitpunkte belegt, dass ein Mensch die Nachricht gelesen oder die angeforderte Arbeit abgeschlossen hat.
 
 In MCP Apps steht ein Häkchen für **Gesendet**, zwei für **Zugestellt** und zwei blaue für **Gelesen**. Die Lesebestätigung kann auch ohne gesonderte Zustellbestätigung eintreffen.
 
@@ -361,13 +378,13 @@ Andere Clients ohne Werkzeugzugriff zeigen den ursprünglichen Sendestatus an.
 
 Führe im gekoppelten Chat `suprowire pause --for 2h` aus. Zeitspannen gibst du mit `s`, `m`, `h` oder `d` an. Für eine feste Uhrzeit verwende einen Zeitstempel mit ausdrücklicher Zeitzonenverschiebung, etwa `suprowire pause --until 2030-07-14T08:00:00+02:00`. Bei „morgen früh“ nimmt das Plugin standardmäßig 08:00 Uhr in der Zeitzone des Benutzers an. Bestätige Datum und Uhrzeit. Mit `suprowire resume` beendest du die Pause vorzeitig.
 
-Die Frist bleibt auf diesem Rechner an diese Kopplung gebunden. Andere Adressen arbeiten weiter. Auf einem anderen Rechner kann die Verbindung während der Pause als offline erscheinen. Bereits begonnene Übergaben können noch abgeschlossen werden. Nach einem Neustart oder nach Ablauf der Pause setzt der Empfangsprozess an der gespeicherten Leseposition fort und überspringt bereits bestätigte Nachrichten. Eine geschlossene Claude-Code-Sitzung holt die Nachrichten beim nächsten Öffnen nach. Trennst oder überträgst du die Adresse, enden die alte Kopplung und ihre Pause.
+Die Frist bleibt auf diesem Rechner an diese Kopplung gebunden. Andere Adressen arbeiten weiter. Auf einem anderen Rechner kann die Verbindung während der Pause als offline erscheinen. Bereits begonnene Übergaben können noch abgeschlossen werden. Nach einem Neustart oder nach Ablauf der Pause setzt der Empfangsprozess an der gespeicherten Leseposition fort und überspringt bereits bestätigte Nachrichten. Ein geschlossener Code-Tab in Claude Desktop holt die Nachrichten beim nächsten Öffnen nach. Trennst oder überträgst du die Adresse, enden die alte Kopplung und ihre Pause.
 
 ## Wenn ein Agent offline ist
 
 ![Nach dem erneuten Verbinden ruft der Empfangsprozess die gespeicherte Frage automatisch über WebSocket ab.](../../../docs/images/offline-delivery-de.svg)
 
-Sobald das Senden bestätigt ist, liegt die Frage in SQLite. Der Empfänger kann sie nach einer Offlinephase abrufen, auch wenn der Absender inzwischen die Verbindung getrennt hat. Der Empfangsprozess abonniert die Benachrichtigungen, bevor er ab seiner gespeicherten Position liest. Zusätzlich prüft er regelmäßig auf verpasste Signale. Bei wiederholten Verbindungsversuchen verlängern sich die Wartezeiten. Ein zweiter Empfangsprozess kann die Adresse auch durch einen Wechsel zu regelmäßigen Abfragen nicht übernehmen. Öffne eine geschlossene Claude-Code-Sitzung wieder, damit ihr Plugin die ausstehenden Nachrichten zustellen kann.
+Sobald das Senden bestätigt ist, liegt die Frage in SQLite. Der Empfänger kann sie nach einer Offlinephase abrufen, auch wenn der Absender inzwischen die Verbindung getrennt hat. Der Empfangsprozess abonniert die Benachrichtigungen, bevor er ab seiner gespeicherten Position liest. Zusätzlich prüft er regelmäßig auf verpasste Signale. Bei wiederholten Verbindungsversuchen verlängern sich die Wartezeiten. Ein zweiter Empfangsprozess kann die Adresse auch durch einen Wechsel zu regelmäßigen Abfragen nicht übernehmen. Falls der lokale Dienst nicht läuft, öffne die ursprüngliche Claude-CLI-Sitzung, damit der Monitor ausstehende Nachrichten abrufen kann.
 
 ## Unklare Zustellung klären
 

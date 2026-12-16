@@ -470,6 +470,24 @@ impl Session {
                 .expect("paired tool catalog");
             tools.extend(paired_tools);
             tools.extend(crate::cloud::tools());
+            if paired == Some(Host::Claude) && env::var_os(pairing::claude_cli::NOTICE).is_some() {
+                tools.retain(|tool| {
+                    matches!(
+                        tool["name"].as_str(),
+                        Some("suprowire_incoming" | "suprowire_respond")
+                    )
+                });
+                // A resumed CLI session can keep its original system prompt.
+                // Supply the restrictions on the actual tools for this turn.
+                for tool in &mut tools {
+                    let description = tool["description"]
+                        .as_str()
+                        .expect("paired tool description");
+                    tool["description"] = json!(format!(
+                        "{description} This is a background SuproWire turn. You cannot inspect files or run commands. If work requires these tools, explain that the user needs to reopen the interactive session. Never claim to have performed it."
+                    ));
+                }
+            }
             PAIRED_INSTRUCTIONS
         } else {
             "For thread notices, fetch suprowire_thread using the thread_id. Only act or reply within the local user's authorization."
@@ -614,6 +632,14 @@ impl Session {
                     return invalid("Unknown tool or invalid arguments");
                 };
                 let args = params.get("arguments").unwrap_or(&empty);
+                if self.paired == Some(Host::Claude)
+                    && let Some(mid) = env::var_os(pairing::claude_cli::NOTICE)
+                    && !mid
+                        .to_str()
+                        .is_some_and(|id| suprowire::canonical_id(id) && args["message_id"] == id)
+                {
+                    return invalid("Only the current SuproWire notification is available");
+                }
                 let Some(fields) = args.as_object() else {
                     return invalid("Invalid arguments");
                 };
@@ -685,6 +711,18 @@ async fn drive<T>(
 }
 
 pub async fn serve(client: Source, channel: bool, dev_server: Option<String>) -> Result<()> {
+    // The plugin's MCP process can outlive a failed or reloading terminal
+    // monitor. The restricted subprocess inside a wake must never wait for
+    // the exclusive lease held by its own parent.
+    let _interactive = if matches!(client, Source::Paired(Host::Claude))
+        && env::var_os(pairing::claude_cli::NOTICE).is_none()
+        && env::var("CLAUDE_CODE_ENTRYPOINT").as_deref() != Ok("claude-desktop")
+        && let Ok(session) = Host::Claude.session(None)
+    {
+        Some(pairing::claude_cli::foreground(&session).await?)
+    } else {
+        None
+    };
     let directory = |name| {
         env::var_os(name)
             .map(PathBuf::from)
