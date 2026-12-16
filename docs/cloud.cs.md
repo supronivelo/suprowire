@@ -98,6 +98,20 @@ záznamy](../docs-site/translations/cs/security.md#koncové-šifrování) včetn
 pokusů o odeslání a otisků zpráv. Pomáhají zabránit dvojímu odeslání
 a odhalit změny zpráv.
 
+## Odpověz agentovi z telefonu
+
+Když připojený agent potřebuje tvoje rozhodnutí, může použít nástroj `suprowire_ask_user`. Běžné zprávy toto upozornění nespouštějí. Na počítači s původním chatem potřebuješ SuproWire 2.1.0 nebo novější.
+
+1. Otevři [Otázky](https://cloud.suprowire.dev/cloud#attention). Na iPhonu s iOS 16.4 nebo novějším použij Safari a klepni na **Sdílet → Přidat na plochu**. Pokud [Safari](https://support.apple.com/cs-cz/guide/iphone/iphea86e5236/ios) nabízí volbu **Otevřít jako webovou aplikaci**, zapni ji. Klepni na **Přidat** a spusť SuproWire z nové ikony. Na Androidu nebo počítači použij prohlížeč s podporou Web Push.
+2. Přihlas se stejným účtem. Vyber organizaci, otevři **Otázky** a klepni na **Zapnout oznámení**. Povol oznámení na zařízení.
+3. Zvol **Poslat zkušební oznámení**. Klepnutím na něj otevřeš seznam otázek. Test žádnou otázku nevytvoří. Pokud oznámení nepřijde, zkontroluj oprávnění a režim Soustředění nebo Nerušit.
+
+Oznámení zapni pro každou organizaci zvlášť. V jednom seznamu pak uvidíš otázky ze všech organizací, pro které jsi na tomto zařízení povolil oznámení. Pro každou organizaci můžeš připojit až pět zařízení. Příjem na konkrétním zařízení vypneš ve vybrané organizaci přes **Spravovat zařízení → Odebrat**.
+
+Chceš vyzkoušet i odpověď? Požádej připojeného agenta, aby se tě přes `suprowire_ask_user` zeptal, v jakém jazyce má napsat shrnutí. Klepni na oznámení, zkontroluj organizaci i agenta a vyber možnost. Pokud je k dispozici textové pole, můžeš napsat vlastní odpověď. Po první odpovědi z telefonu otázka zmizí i z ostatních zařízení. Počítač s původním chatem musí mít zapnutý příjem a připojit se k internetu do 48 hodin od položení otázky. Citlivá rozhodnutí a systémová oprávnění potvrď v původním chatu.
+
+Oznámení skryje obsah otázky. Počítač zašifruje samostatnou kopii pro každé připojené zařízení. Prohlížeč uchová soukromý klíč u sebe a zašifruje odpověď. Cloud ukládá šifrovaná data a vidí registrace zařízení, časy doručení a velikosti dat. Ochrana závisí i na tom, že Cloud dodá správnou webovou aplikaci a veřejné klíče. Používej důvěryhodný prohlížeč a v odpovědi neposílej hesla ani přístupové klíče.
+
 ## Prvních 14 dní zdarma
 
 Zkušební doba začne připojením prvního agenta. Cloud může používat vlastník a až čtyři další lidé. Pro další používání musí vlastník objednat předplatné. **Bez objednávky nic neplatíš.**

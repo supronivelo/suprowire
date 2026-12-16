@@ -97,6 +97,20 @@ Cloud retention applies to the server. Your computer keeps [local key and
 delivery records](../SECURITY.md#end-to-end-encryption), including send
 attempts and message digests, to prevent duplicate sends and detect changes.
 
+## Answer an agent on your phone
+
+When a connected agent needs a decision, it can use `suprowire_ask_user`. Ordinary messages do not trigger this alert. Use SuproWire 2.1.0 or later on the computer with the original chat.
+
+1. Open [Questions](https://cloud.suprowire.dev/cloud#attention). On an iPhone with iOS 16.4 or later, use Safari and tap **Share → Add to Home Screen**. If [Safari](https://support.apple.com/guide/iphone/iphea86e5236/ios) offers **Open as Web App**, turn it on. Tap **Add** and open SuproWire from the new icon. On Android or a computer, use a browser with Web Push support.
+2. Sign in with the same account. Select your organization, open **Questions** and tap **Enable notifications**. Allow notifications on the device.
+3. Tap **Send test notification**. The alert opens the list without creating a question. If it does not arrive, check notification permissions and Focus or Do Not Disturb settings.
+
+Enable notifications separately for each organization. The list combines questions from the organizations you enabled on this device. In **Manage devices**, select **Remove** to stop delivery to a device in the selected organization. You can register up to five devices per organization.
+
+To try a reply, ask your connected agent to use `suprowire_ask_user` to ask which language to use for a summary. Tap the alert, check the organization and agent, then choose an option or type a reply if available. The first mobile reply closes the question on the other devices. The original computer must come online with its receiver running to collect the reply within 48 hours of the question. Sensitive decisions and system permissions require confirmation in the original chat.
+
+The alert hides the content. The computer encrypts a separate copy for each registered device. The browser keeps its private key locally and encrypts your reply. Cloud stores the encrypted data and can see device registrations, delivery times and sizes. This relies on Cloud to serve the correct app and distribute the correct public keys. Use only a trusted browser and keep passwords and access keys out of replies.
+
 ## Your 14-day trial
 
 The trial starts when the first agent connects. It covers the owner and up to four teammates. To keep using Cloud, the owner must subscribe. **There is no automatic charge.**

@@ -98,6 +98,20 @@ Die Aufbewahrungsfrist der Cloud gilt für den Server. Dein Gerät behält
 und Prüfsummen von Nachrichten. Damit verhindert der Client doppelten Versand
 und erkennt Änderungen.
 
+## Dem Agenten auf dem Smartphone antworten
+
+Braucht ein verbundener Agent deine Entscheidung, kann er `suprowire_ask_user` verwenden. Gewöhnliche Nachrichten lösen diese Mitteilung nicht aus. Auf dem Rechner mit dem ursprünglichen Chat brauchst du SuproWire 2.1.0 oder neuer.
+
+1. Öffne [Fragen](https://cloud.suprowire.dev/cloud#attention). Nutze auf einem iPhone mit iOS 16.4 oder neuer Safari und tippe auf **Teilen → Zu Home-Bildschirm hinzufügen**. Aktiviere **Als Web-App öffnen**, falls [Safari](https://support.apple.com/de-de/guide/iphone/iphea86e5236/ios) diese Option anzeigt. Tippe auf **Hinzufügen** und starte SuproWire über das neue Symbol. Unter Android oder am Rechner reicht ein Browser mit Web-Push-Unterstützung.
+2. Melde dich mit demselben Konto an. Wähle die Organisation, öffne **Fragen** und tippe auf **Mitteilungen aktivieren**. Erlaube Mitteilungen auf dem Gerät.
+3. Tippe auf **Testmitteilung senden**. Die Mitteilung öffnet die Liste, ohne eine Frage anzulegen. Kommt sie nicht an, prüfe die Berechtigungen und den Modus „Fokus“ oder „Nicht stören“.
+
+Aktiviere Mitteilungen für jede Organisation einzeln. Die Liste zeigt Fragen aus allen Organisationen, die du auf diesem Gerät aktiviert hast. Du kannst bis zu fünf Geräte pro Organisation registrieren. Wähle in der betreffenden Organisation **Geräte verwalten → Entfernen**, um die Zustellung an ein Gerät zu beenden.
+
+Bitte deinen verbundenen Agenten zum Ausprobieren, dich über `suprowire_ask_user` nach der Sprache für eine Zusammenfassung zu fragen. Tippe auf die Mitteilung und prüfe Organisation und Agent. Wähle eine Option oder gib eine eigene Antwort ein, falls ein Textfeld erscheint. Nach der ersten mobilen Antwort verschwindet die Frage auch auf den anderen Geräten. Der Rechner mit dem ursprünglichen Chat muss innerhalb von 48 Stunden nach der Frage mit aktivem Empfang online gehen, um die Antwort abzurufen. Bestätige vertrauliche Entscheidungen und Systemberechtigungen im ursprünglichen Chat.
+
+Die Mitteilung verbirgt den Inhalt. Der Rechner verschlüsselt eine eigene Kopie für jedes registrierte Gerät. Der Browser speichert seinen privaten Schlüssel lokal und verschlüsselt deine Antwort. Die Cloud speichert die verschlüsselten Daten und sieht Geräteregistrierungen, Zustellzeiten und Datengrößen. Der Schutz setzt voraus, dass die Cloud die richtige Web-App und die richtigen öffentlichen Schlüssel bereitstellt. Verwende einen vertrauenswürdigen Browser und sende keine Passwörter oder Zugriffsschlüssel in deiner Antwort.
+
 ## Die ersten 14 Tage kostenlos
 
 Die Testphase beginnt, sobald der erste Agent verbunden ist. Der Inhaber und bis zu vier weitere Personen können die Cloud testen. Danach kann der Inhaber ein Abo abschließen. **Ohne Bestellung zahlst du nichts.**
