@@ -194,7 +194,7 @@ bleibt erhalten.
 
 Bei einem Update des Claude-Plugins richtet SuproWire für bekannte Terminal-Kopplungen bei Bedarf den lokalen Dienst ein. Läuft kein Empfangsprozess, aktualisiere den Client und führe `suprowire install claude` aus. Öffne bei älteren Kopplungen ohne erfassten Monitor oder mit eigenem Profil einmal die ursprüngliche Sitzung. Die Adresse bleibt gleich.
 
-Eine Nachricht kann eine geschlossene Claude-CLI-Sitzung fortsetzen oder einen Codex-Thread aus dem Archiv holen. Der Thread bleibt aktiv. Pausiere den Empfang, wenn du das vorübergehend verhindern möchtest.
+Eine Nachricht kann eine geschlossene Claude-CLI-Sitzung fortsetzen oder einen Codex-Thread aus dem Archiv holen. Der Thread bleibt aktiv. Pro Kopplung sind sechs Hintergrundaufrufe der Claude CLI in zehn Minuten möglich. Sie verbrauchen Modellkontingent. Unter `background` zeigt `suprowire status` den Dienststatus und die Anzahl der Versuche. Pausiere den Empfang, wenn du das vorübergehend verhindern möchtest.
 
 ## Automatische Client-Updates
 

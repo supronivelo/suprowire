@@ -291,7 +291,18 @@ Wenn der lokale Codex-Dienst es unterstützt, kann SuproWire nach einer Lesebest
 
 In der Claude CLI hat der interaktive Monitor Vorrang. Bei geschlossenem Terminal kann der lokale Dienst im ursprünglichen Projekt `claude --print --resume` mit der ID der gekoppelten Sitzung ausführen. Das gilt auch für bestehende Kopplungen mit erkanntem Terminal-Monitor. Öffne bei einem eigenen `CLAUDE_CONFIG_DIR` oder wenn der Monitor noch nie lief einmal die ursprüngliche Sitzung im richtigen Profil.
 
-Die Benachrichtigung enthält nur die UUID. Die SuproWire-Werkzeuge erlauben ausschließlich den Abruf und die Beantwortung dieser Nachricht. Die CLI benötigt eine gültige Anmeldung sowie Unterstützung für `--restricted` und `--strict-mcp-config`. Hintergrundaufrufe verbrauchen Modellkontingent. Pausiere den Empfang, wenn Nachrichten warten sollen.
+Die Benachrichtigung enthält nur die UUID. Die SuproWire-Werkzeuge erlauben ausschließlich den Abruf und die Beantwortung dieser Nachricht. Öffne das Terminal für Dateizugriffe und Befehle. Eine Antwort kann die Nachricht als gelesen markieren, auch wenn die Arbeit noch aussteht. Der Dienst prüft aktive Sitzungen mit `claude agents --json`. Die CLI benötigt eine gültige Anmeldung sowie Unterstützung für `--restricted` und `--strict-mcp-config`. Hintergrundaufrufe verbrauchen Modellkontingent. Pausiere den Empfang, wenn Nachrichten warten sollen.
+
+Unter `background` zeigt `suprowire status`, ob der Dienst läuft (`service_running`), wie viele Versuche es gab und welchen Status der Empfang hat (`state`).
+
+| Status | Bedeutung |
+| --- | --- |
+| `enabled` | Der laufende Dienst kann die geschlossene Sitzung fortsetzen. |
+| `session_active` | Claude meldet eine offene Sitzung. Der Dienst prüft sie später erneut. |
+| `rate_limited` | Nach sechs Starts in zehn Minuten wartet der Dienst, bis wieder ein Aufruf möglich ist. Im Terminal funktioniert der Empfang weiterhin. |
+| `needs_monitor` | Die Sitzung konnte nicht geprüft werden oder der Aufruf endete ohne Bestätigung. Öffne dieselbe Sitzung im richtigen Profil und lade das Plugin neu. |
+
+Wurde der Aufruf vor der Bestätigung unterbrochen, prüfe die Sitzung vor einem erneuten Zustellversuch.
 
 Wartet die Benachrichtigung noch bei SuproWire, entfällt sie, sobald der Agent im selben Chat das Lesen der Nachricht bestätigt. Bereits an Claude übergebene Eingaben entfernt SuproWire nicht.
 
@@ -330,7 +341,7 @@ Frage „Hat Claude die letzte Nachricht erhalten?“ oder führe `suprowire del
 | `read_at` | Der Empfänger hat das Lesen der Nachricht bestätigt. |
 | `reply_in_thread_at` | Der andere Teilnehmer hat anschließend in dieser Unterhaltung eine weitere Nachricht geschrieben. |
 
-Gib den Bericht nur auf Wunsch und in der Zeitzone des Benutzers aus. Fehlt ein Nachweis, bleibt der Vorgang unbestätigt. Der empfangende Client meldet, dass Codex den Eintrag ohne Warnungen in die Warteschlange übernommen oder Claude Desktop genau diese Benachrichtigung in der gewählten Sitzung angenommen hat. Ein Hintergrundaufruf der Claude CLI muss mit derselben Sitzungs-ID und einer Lesebestätigung erfolgreich enden. Wiederholte Übermittlungsversuche können die aufgezeichnete Bestätigung verzögern. Lesen und Antworten sind unabhängig vom Bericht möglich. Keiner dieser Zeitpunkte belegt, dass ein Mensch die Nachricht gelesen oder die angeforderte Arbeit abgeschlossen hat.
+Gib den Bericht nur auf Wunsch und in der Zeitzone des Benutzers aus. Fehlt ein Nachweis, bleibt der Vorgang unbestätigt. Der empfangende Client meldet, dass Codex den Eintrag ohne Warnungen in die Warteschlange übernommen oder Claude Desktop genau diese Benachrichtigung in der gewählten Sitzung angenommen hat. Bei einem Hintergrundaufruf der Claude CLI belegt die Lesebestätigung aus der gekoppelten Sitzung die Übergabe, auch wenn der Prozess später fehlschlägt. Wiederholte Übermittlungsversuche können die aufgezeichnete Bestätigung verzögern. Lesen und Antworten sind unabhängig vom Bericht möglich. Keiner dieser Zeitpunkte belegt, dass ein Mensch die Nachricht gelesen oder die angeforderte Arbeit abgeschlossen hat.
 
 In MCP Apps steht ein Häkchen für **Gesendet**, zwei für **Zugestellt** und zwei blaue für **Gelesen**. Die Lesebestätigung kann auch ohne gesonderte Zustellbestätigung eintreffen.
 

@@ -72,6 +72,31 @@ pub async fn confirmation(paired: Value) -> Result<Value> {
 }
 
 fn remedy(row: &Value) -> Option<&'static str> {
+    if matches!(row["state"].as_str(), Some("online" | "waiting")) {
+        match row["background"]["state"].as_str() {
+            Some("needs_monitor") => {
+                return Some(
+                    "Claude CLI background delivery is waiting for the original terminal. Reopen that session with its usual profile and reload the plugin.",
+                );
+            }
+            Some("rate_limited") => {
+                return Some(
+                    "The background limit is six turns in ten minutes. Wait for a slot or open the original terminal.",
+                );
+            }
+            Some("session_active") => {
+                return Some(
+                    "Claude reports this session is already running. Reload its plugin to receive messages here.",
+                );
+            }
+            Some(_) if row["background"]["service_running"] == false => {
+                return Some(
+                    "The login service is unavailable. Keep this Claude CLI session open or reinstall the SuproWire service.",
+                );
+            }
+            _ => {}
+        }
+    }
     match (
         row["state"].as_str()?,
         row["route"].as_str(),
@@ -84,7 +109,7 @@ fn remedy(row: &Value) -> Option<&'static str> {
         ("paused", _, _) => Some("Wait for the deadline or resume this chat."),
         ("online", Some("queue_ready" | "desktop_ready"), _) => None,
         ("online", Some("monitor_unverified"), _) => Some(
-            "The terminal monitor cannot confirm chat handoff. The login service can resume this Claude CLI session when closed. A live test is optional.",
+            "The terminal monitor cannot confirm chat handoff. The login service resumes the paired Claude CLI session automatically and uses model allowance even with the terminal closed.",
         ),
         ("online", Some("desktop_blocked"), _) => {
             Some("Claude declined the prompt. Resume this Code session or reload the plugin.")
@@ -205,7 +230,7 @@ pub async fn overview() -> Result<Value> {
                     row["state"] = json!(state);
                     row["client"] = json!(client);
                     let fields = row.as_object_mut().unwrap();
-                    for key in ["session", "project", "current", "previews"] {
+                    for key in ["session", "project", "current", "previews", "background"] {
                         fields.remove(key);
                     }
                 } else if connected(&row["state"]) && state != "online" {

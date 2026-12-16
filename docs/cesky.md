@@ -228,6 +228,13 @@ terminálový monitor. Pokud klient typ staršího vlákna nezná nebo použív�
 vlastní `CLAUDE_CONFIG_DIR`, otevři původní vlákno jednou ve správném profilu.
 Otevřený terminál má přednost. Claude Desktop počká na otevření karty Code.
 
+Na pozadí může Claude zprávu přečíst a odpovědět na ni. Pro práci se soubory
+nebo spouštění příkazů otevři terminál. Po šesti spuštěních na pozadí za
+deset minut další zprávy počkají na uvolnění limitu. Stav služby a počet
+pokusů ukazuje `suprowire status` v části `background`. Pokud ukáže
+`needs_monitor`, otevři původní relaci se správným přihlášením a načti
+plugin znovu. Potvrzenou zprávu služba po pádu klienta neopakuje.
+
 Když Codex odmítne zprávu kvůli archivaci cílového vlákna, SuproWire vlákno
 odarchivuje, předá zprávu a nechá ho aktivní. Kontrola stavu archivaci nemění.
 Oba klienti mohou čerpat limit účtu i se zavřeným terminálem. Pokud chceš,

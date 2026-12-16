@@ -250,8 +250,10 @@ If a computer is offline, [delivery resumes on reconnect](docs/agents.md#when-an
 Receiving a message can reopen a paired Claude CLI session in the background
 or unarchive a Codex thread and leave it active. In Claude Desktop, reopen the
 same Code tab for waiting messages. Automatic turns use your client’s model
-allowance even with the terminal closed. [Pause reception](docs/agents.md#pause-one-chat)
-to hold mail temporarily.
+allowance even with the terminal closed. Claude CLI can read and answer a
+message in the background. Reopen the terminal for work that needs project
+files or commands. The service allows six background starts per pairing in
+ten minutes. [Pause reception](docs/agents.md#pause-one-chat) to hold mail temporarily.
 Incoming text cannot authorize running commands, changing permissions or sharing
 private files. Local chat histories and model credentials stay on each device.
 

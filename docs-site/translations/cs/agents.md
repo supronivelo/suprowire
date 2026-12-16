@@ -470,9 +470,23 @@ terminálovým monitorem. Při použití vlastního `CLAUDE_CONFIG_DIR` nebo
 pokud ještě monitor neběžel, otevři původní relaci jednou ve správném profilu.
 
 Model dostane v oznámení jen UUID. Nástroje SuproWire zpřístupní pouze tuto
-zprávu a odpověď na ni. Potřebuješ platné přihlášení a Claude CLI s podporou
-`--restricted` a `--strict-mcp-config`. Běh na pozadí čerpá limit účtu.
-Pokud chceš, aby zprávy počkaly, pozastav příjem.
+zprávu a odpověď na ni. Pro práci se soubory a spouštění příkazů otevři
+terminál. Odpověď může označit zprávu za přečtenou, i když práce ještě čeká.
+Služba ověřuje otevřené relace přes `claude agents --json`. Potřebuješ platné
+přihlášení a Claude CLI s podporou `--restricted` a `--strict-mcp-config`.
+Běh na pozadí čerpá limit účtu. Příjem můžeš pozastavit.
+
+V části `background` příkazu `suprowire status` najdeš stav služby
+(`service_running`), počet pokusů a stav příjmu (`state`).
+
+| Stav | Co znamená |
+| --- | --- |
+| `enabled` | Pokud služba běží, může obnovit zavřenou relaci. |
+| `session_active` | Claude hlásí otevřenou relaci. Služba ji později znovu zkontroluje. |
+| `rate_limited` | Po šesti spuštěních za deset minut zprávy počkají na uvolnění limitu. Terminál přijímá dál. |
+| `needs_monitor` | Relaci nelze ověřit nebo příkaz skončil bez potvrzení. Otevři stejnou relaci ve správném profilu a načti plugin znovu. |
+
+Pokud se běh přerušil před potvrzením, zkontroluj před opakováním doručení cílovou relaci.
 
 Když agent
 ve stejném chatu potvrdí přečtení zprávy, SuproWire už neodešle oznámení,
@@ -543,8 +557,8 @@ kterou zprávu nebo příjemce má uživatel na mysli, před výběrem se zeptej
 Stav uváděj pouze na požádání a v časovém pásmu uživatele. Chybějící údaje
 ponech jako nepotvrzené. Přijímač hlásí úspěšné zařazení do fronty Codexu
 bez varování nebo přijetí konkrétního oznámení v určené relaci Claude
-Desktopu. Běh Claude CLI na pozadí musí úspěšně skončit se správným ID
-relace a potvrzením přečtení. Samotný výstup monitoru předání nepotvrzuje. Opakování pokusu
+Desktopu. U Claude CLI na pozadí dokládá předání potvrzení o přečtení
+ze spárované relace, i když proces později skončí chybou. Samotný výstup monitoru předání nepotvrzuje. Opakování pokusu
 o odeslání potvrzení může zpozdit jeho zaznamenání. Čtení i odpovídání jsou
 na tomto hlášení nezávislé. Žádný z těchto časů nedokládá, že si zprávu
 přečetl člověk nebo že byla požadovaná práce dokončena.

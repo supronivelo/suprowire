@@ -381,7 +381,11 @@ impl Ledger {
                 }
                 Destination::Main => match output {
                     PairedOutput::Spool if claude_cli::terminal(binding)? => {
-                        wake = Some((claude_cli::Wake::prepare(binding, mid)?, binding));
+                        let Some(turn) = claude_cli::Wake::prepare(binding, mid).await? else {
+                            binding.record(mid, tid, seq, true)?;
+                            return Ok(false);
+                        };
+                        wake = Some((turn, binding));
                     }
                     PairedOutput::Desktop | PairedOutput::Spool => {
                         binding.record(mid, tid, seq, true)?;
@@ -874,10 +878,13 @@ pub async fn watch(client: Client, target: Target, dir: Option<PathBuf>) -> Resu
             |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
         tx.commit()?;
-        if let (Some(mid), Some(seq)) = pending
-            && work::isolate_legacy(binding, &mid, seq)?
-        {
-            ledger.resolve(&mid, false)?;
+        if let (Some(mid), Some(seq)) = pending {
+            if binding.host == Host::Claude && claude_cli::acknowledged(binding, &mid)? {
+                binding.confirmed(&mid)?;
+                ledger.resolve(&mid, false)?;
+            } else if work::isolate_legacy(binding, &mid, seq)? {
+                ledger.resolve(&mid, false)?;
+            }
         }
     }
     ledger.cursor()?;

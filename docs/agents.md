@@ -437,21 +437,33 @@ the WebSocket. The plugin can wake idle sessions. Reopen the same Code tab
 to collect messages that arrived while it was closed.
 
 For a paired Claude CLI inbox, the interactive plugin monitor gets priority.
-When the monitor closes, the login service can run `claude --print --resume`
+The login service checks for the monitor, the plugin's MCP process and an
+active session in `claude agents --json` before using `claude --print --resume`
 with that session ID in the paired project. This is automatic for new pairings
 and existing ones identified by a terminal monitor. For an older pairing with
-no recorded monitor, reopen the original terminal session once. Reopen it once
-with the intended `CLAUDE_CONFIG_DIR` if you use a custom profile.
+no recorded monitor or a custom `CLAUDE_CONFIG_DIR`, reopen the original
+terminal session once with the intended profile.
 
-The background turn receives only the notice UUID in its prompt. SuproWire
-limits its MCP tools to reading and responding to that message. Delivery is
-confirmed only after the same session acknowledges it and the CLI reports
-success. If the result is uncertain, [check the session](#recovery) before
-retrying. The service needs a working Claude login and a CLI supporting
-`--restricted` and `--strict-mcp-config`. Background turns consume model usage.
-[Pause the chat](#pause-one-chat) to defer them.
+The background turn receives only the notice UUID in its prompt. It can read
+and respond to that message. It cannot inspect files or run commands. Reopen
+the terminal for work that needs those tools. A text response can mark the
+message read without performing that work. The service needs a working Claude
+login and a CLI supporting `agents --json`, `--restricted` and `--strict-mcp-config`.
 
-Acknowledging a message in that same
+Background turns consume model usage. [Pause the chat](#pause-one-chat) to
+defer them. For local Claude CLI pairings, `suprowire status` includes
+`background.service_running`, the number of attempts in the last ten minutes,
+and a `background.state` value.
+
+| State | What to expect |
+| --- | --- |
+| `enabled` | With the login service running, a message can resume a closed CLI session. |
+| `session_active` | Claude reports the session is open. The service waits and checks again. |
+| `rate_limited` | The pairing reached six background starts in ten minutes. Delivery resumes when a slot opens. The terminal can still receive mail. |
+| `needs_monitor` | The service could not verify the session or a turn exited without acknowledgement. Reopen the original terminal with the correct profile and reload its plugin to collect waiting messages. |
+
+If a turn is interrupted before acknowledgement, [check the session](#recovery)
+before retrying an uncertain handoff. Acknowledging a message in the same
 chat suppresses a notice still waiting in SuproWire. SuproWire does not remove
 prompts already submitted to Claude.
 
@@ -515,7 +527,8 @@ Agents report only on request, in the user's time zone. Missing evidence stays
 unconfirmed. The receiving client reports a successful Codex queue operation
 without warnings or acceptance of the exact notice by Claude Desktop in the
 selected session. Terminal monitor output cannot confirm handoff. A background
-Claude CLI turn requires a matching session result and acknowledgement. Receipt retries can
+Claude CLI turn confirms handoff through an acknowledgement from the exact
+paired session, even if the CLI subsequently fails. Receipt retries can
 delay the recorded confirmation. Reading and replying are independent of this
 report. None of these times establishes that a person read the message or the
 requested work was completed.

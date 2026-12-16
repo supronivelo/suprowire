@@ -172,8 +172,10 @@ session once for older pairings without a recorded monitor or to register a
 custom Claude profile. Keep the existing address.
 
 Mail can now resume that session with the terminal closed, or unarchive a
-Codex thread and leave it active. [Pause reception](agents.md#pause-one-chat)
-to prevent new background turns while away.
+Codex thread and leave it active. A Claude CLI pairing can use up to six
+background turns per ten minutes. These turns use your model allowance.
+Check the login service and attempts under `background` in `suprowire status`.
+[Pause reception](agents.md#pause-one-chat) to prevent new turns while away.
 
 ## Automatic client updates
 

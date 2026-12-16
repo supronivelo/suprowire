@@ -171,22 +171,13 @@ pub fn claude_program() -> Result<PathBuf> {
 
 // An installation with both clients shares one login service. Do not
 // restart the Codex receiver or replace its PATH when adding Claude.
-pub async fn ensure_claude_service(home: &Path) {
-    let start = async {
-        let dir = crate::receiver::state_dir(None)?;
-        let _setup = crate::receiver::lock(&dir.join("service-setup.lock"))?;
-        if crate::receiver::lock(&dir.join("daemon.lock")).is_ok() {
-            service(home).await?;
-        }
-        Ok::<_, Error>(())
-    };
-    if let Err(e) = start.await
-        && e.code != "in_use"
-    {
-        eprintln!(
-            "SuproWire: Claude CLI requires an open session until the login service is available: {e}"
-        );
+pub async fn ensure_claude_service(home: &Path) -> Result<()> {
+    let dir = crate::receiver::state_dir(None)?;
+    let _setup = crate::receiver::lock(&dir.join("service-setup.lock"))?;
+    if crate::receiver::lock(&dir.join("daemon.lock")).is_ok() {
+        service(home).await?;
     }
+    Ok(())
 }
 
 async fn register_plugin(home: &Path, host: Host, refresh: bool) -> Result<()> {
@@ -495,7 +486,7 @@ pub async fn refresh_plugins() -> Result<Value> {
         ));
     }
     if found.contains(&"claude") && crate::pairing::claude_cli::has_pairing()? {
-        ensure_claude_service(&home).await;
+        let _ = ensure_claude_service(&home).await;
     }
     Ok(json!({"refreshed":found}))
 }
@@ -539,8 +530,12 @@ pub async fn install(clients: Vec<Host>) -> Result<Value> {
     if clients.contains(&Host::Claude)
         && !clients.contains(&Host::Codex)
         && env::var("CLAUDE_CODE_ENTRYPOINT").as_deref() != Ok("claude-desktop")
+        && let Err(e) = ensure_claude_service(&home).await
+        && e.code != "in_use"
     {
-        ensure_claude_service(&home).await;
+        eprintln!(
+            "SuproWire: Claude CLI requires an open session until the login service is available: {e}"
+        );
     }
     Ok(json!({
         "installed":clients.into_iter().map(Host::key).collect::<Vec<_>>(),

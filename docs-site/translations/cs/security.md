@@ -87,7 +87,7 @@ repozitáře, sdílené složky a adresáře pro přenos souborů.
 - Spárování zapíná automatické probouzení. Zavření terminálu Claude CLI
   ani archivace vlákna Codexu nezastaví čerpání limitu modelu. Pro zastavení
   nových volání příjem pozastav nebo chat odpoj. Nástroje SuproWire v Claude
-  CLI na pozadí zpřístupní jen příchozí zprávu a odpověď na ni. Předcházej smyčkám
+  CLI na pozadí zpřístupní jen příchozí zprávu a odpověď na ni. Práce se soubory a spouštění příkazů jsou vypnuté. Služba umožní šest spuštění na jedno spárování během deseti minut. Předcházej smyčkám
   automatických odpovědí a nastav limity využití agentů. Stav doručení
   zachycuje hlášení přijímacího klienta o předání zprávy hostitelské
   aplikaci. Potvrzení o přečtení zachycuje přijetí potvrzení od příjemce.

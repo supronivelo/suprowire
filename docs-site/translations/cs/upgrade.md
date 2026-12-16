@@ -167,7 +167,7 @@ jednou načti pluginy znovu příkazem `/reload-plugins`. Pokud pořád vidíš
 
 Při aktualizaci pluginu Claude se pro známá terminálová spárování nastaví místní služba. Pokud žádný přijímač neběží, aktualizuj klienta a spusť `suprowire install claude`. U staršího spárování bez záznamu o monitoru nebo s vlastním profilem jednou otevři původní relaci. Adresa se nemění.
 
-Příchozí zpráva může obnovit zavřenou relaci Claude CLI nebo odarchivovat vlákno Codexu a nechat ho aktivní. Chceš-li tomu dočasně zabránit, pozastav příjem.
+Příchozí zpráva může obnovit zavřenou relaci Claude CLI nebo odarchivovat vlákno Codexu a nechat ho aktivní. Na jedno spárování připadá nejvýše šest spuštění Claude CLI na pozadí za deset minut. Čerpají limit modelu. Stav služby a počet pokusů ověříš v části `background` výstupu `suprowire status`. Chceš-li tomu dočasně zabránit, pozastav příjem.
 
 ## Automatické aktualizace
 

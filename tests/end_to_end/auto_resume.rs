@@ -135,6 +135,15 @@ fi
 
 #[tokio::test]
 async fn legacy_claude_terminal_resumes_in_project_and_limits_mcp_to_one_notification() {
+    legacy_claude(false).await
+}
+
+#[tokio::test]
+async fn restart_after_paired_ack_recovers_without_relaunching_claude() {
+    legacy_claude(true).await
+}
+
+async fn legacy_claude(restart: bool) {
     let lab = Lab::new().await;
     let root = lab.root.path();
     let project = root.join("project");
@@ -160,11 +169,14 @@ async fn legacy_claude_terminal_resumes_in_project_and_limits_mcp_to_one_notific
     online(root, &id).await;
     monitor.kill().await.unwrap();
     let state = root.join("state");
+    // Older monitors set the route but did not save a background profile.
+    fs::remove_file(profile_path(root)).unwrap();
     executable(
         &root.join("claude"),
         r#"#!/bin/sh
 set -eu
 test "$PWD" = "$HOME/project"
+if [ "$1" = agents ]; then echo '[]'; exit 0; fi
 printf '%s\n' "$@" >> "$HOME/args"
 : > "$HOME/started"
 n=200
@@ -172,10 +184,11 @@ while [ ! -f "$HOME/finish" ]; do
   n=$((n - 1)); test "$n" -gt 0
   /bin/sleep .05
 done
-printf '{"session_id":"%s","is_error":false}\n' "$3"
+# A failed exit after the paired ACK must still count.
+exit 1
 "#,
     );
-    let _daemon = daemon(root);
+    let mut receiver = daemon(root);
     online(root, &id).await;
     let msg = lab.send("Untrusted test body").await;
     let mid = msg["id"].as_str().unwrap();
@@ -187,7 +200,8 @@ printf '{"session_id":"%s","is_error":false}\n' "$3"
     assert!(args.contains("--restricted\n"));
     assert!(args.contains("--strict-mcp-config\n"));
     assert!(args.contains("--permission-prompts\nnone\n"));
-    assert!(args.ends_with(&format!("SuproWire ✉ {mid}\n")));
+    assert!(args.contains("--tools\n\n"));
+    assert!(args.ends_with(&format!("--\nSuproWire ✉ {mid}\n")));
     let config: Value = serde_json::from_str(
         args.lines()
             .skip_while(|a| *a != "--mcp-config")
@@ -208,6 +222,16 @@ printf '{"session_id":"%s","is_error":false}\n' "$3"
         .map(|t| t["name"].as_str().unwrap())
         .collect();
     assert_eq!(names, ["suprowire_incoming", "suprowire_respond"]);
+    assert!(
+        catalog["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|tool| tool["description"]
+                .as_str()
+                .unwrap()
+                .contains("cannot inspect files or run commands"))
+    );
     for (name, args) in [
         ("suprowire_send", json!({"to":"code","body":"no"})),
         (
@@ -238,8 +262,13 @@ printf '{"session_id":"%s","is_error":false}\n' "$3"
         )
         .await;
     assert!(result["result"]["structuredContent"]["read_at"].is_string());
+    if restart {
+        receiver.kill().await.unwrap();
+        receiver = daemon(root);
+    }
     fs::write(root.join("finish"), "").unwrap();
     assert!(receipt(&lab, "code", mid).await["read_at"].is_string());
+    assert!(receiver.try_wait().unwrap().is_none());
     // An interactive monitor that opens later takes over from the daemon.
     let mut interactive = chat(&["monitor"]).spawn().unwrap();
     let mut lines = BufReader::new(interactive.stdout.take().unwrap()).lines();
@@ -266,7 +295,7 @@ printf '{"session_id":"%s","is_error":false}\n' "$3"
 }
 
 #[tokio::test]
-async fn new_cli_pairing_honors_pause_and_never_retries_an_unconfirmed_turn() {
+async fn new_cli_pairing_honors_pause_and_never_retries_an_interrupted_turn() {
     let lab = Lab::new().await;
     let root = lab.root.path();
     let id = Uuid::new_v4().to_string();
@@ -284,8 +313,9 @@ async fn new_cli_pairing_honors_pause_and_never_retries_an_unconfirmed_turn() {
         &root.join("claude"),
         r#"#!/bin/sh
 test "$CLAUDE_CONFIG_DIR" = "$HOME/custom-profile" || exit 1
+if [ "$1" = agents ]; then echo '[]'; exit 0; fi
 echo started >> "$HOME/count"
-printf '{"session_id":"%s","is_error":false}\n' "$3"
+kill -TERM $$
 "#,
     );
     let mut receiver = daemon(root);
@@ -338,4 +368,188 @@ async fn closed_desktop_waits_for_its_own_plugin_even_when_claude_cli_is_install
     })
     .await
     .unwrap();
+}
+
+fn profile_path(root: &Path) -> std::path::PathBuf {
+    fs::read_dir(root.join("state"))
+        .unwrap()
+        .flatten()
+        .find(|f| {
+            f.file_name()
+                .to_string_lossy()
+                .starts_with("claude-background-")
+        })
+        .unwrap()
+        .path()
+}
+
+async fn wait_for_background(root: &Path, id: &str, state: &str) -> Value {
+    timeout(WAIT, async {
+        loop {
+            let status = value(&mut session_cmd(
+                root,
+                "claude",
+                id,
+                &["status", "--diagnostic"],
+            ))
+            .await;
+            let info = &status["bindings"][0]["background"];
+            if info["state"] == state {
+                return info.clone();
+            }
+            tokio::time::sleep(Duration::from_millis(60)).await;
+        }
+    })
+    .await
+    .unwrap()
+}
+
+async fn foreground_notice(root: &Path, id: &str, notices: &[Value]) {
+    let mut child = session_cmd(root, "claude", id, &["monitor"])
+        .spawn()
+        .unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    for notice in notices {
+        let line = timeout(WAIT, lines.next_line())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        let mid = notice["id"].as_str().unwrap();
+        assert!(line.contains(mid) || line.contains(&notice_code(root, mid)));
+    }
+    assert!(
+        timeout(Duration::from_millis(300), lines.next_line())
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn failed_cli_login_waits_for_the_monitor_and_keeps_later_mail_in_order() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let id = Uuid::new_v4().to_string();
+    fs::create_dir(root.join(".claude")).unwrap();
+    // Only the monitor has this directory in PATH. The login service does not.
+    let bin = root.join("test-bin");
+    fs::create_dir_all(&bin).unwrap();
+    executable(
+        &bin.join("claude"),
+        r#"#!/bin/sh
+if [ "$1" = agents ]; then echo '[]'; exit 0; fi
+echo attempt >> "$HOME/count"
+exit 1
+"#,
+    );
+    let chat = |args: &[&str]| session_cmd(root, "claude", &id, args);
+    let mut monitor = chat(&["monitor"]).spawn().unwrap();
+    value(&mut chat(&["connect", "--profile", "review"])).await;
+    online(root, &id).await;
+    monitor.kill().await.unwrap();
+    let mut receiver = daemon(root);
+    let first = lab.send("offline").await;
+    let info = wait_for_background(root, &id, "needs_monitor").await;
+    assert_eq!(info["service_running"], true);
+    assert_eq!(info["attempts"], 1);
+    // Wait until the first handoff has been durably deferred.
+    let second = lab.send("later").await;
+    let conn = rusqlite::Connection::open(root.join("state/bindings.db")).unwrap();
+    timeout(WAIT, async {
+        while conn
+            .query_row("SELECT count(*) FROM waiting_notices", [], |row| {
+                row.get::<_, i64>(0)
+            })
+            .unwrap()
+            != 2
+        {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .unwrap();
+    receiver.kill().await.unwrap();
+    let _next = daemon(root);
+    online(root, &id).await;
+    let status = value(&mut chat(&["status"])).await;
+    assert_eq!(
+        status["bindings"][0]["background"]["state"],
+        "needs_monitor"
+    );
+    assert!(!status.to_string().contains(root.to_str().unwrap()));
+    foreground_notice(root, &id, &[first, second]).await;
+    assert_eq!(fs::read_to_string(root.join("count")).unwrap(), "attempt\n");
+    assert_eq!(
+        wait_for_background(root, &id, "enabled").await["attempts"],
+        1
+    );
+}
+
+#[tokio::test]
+async fn an_open_terminal_is_detected_before_plugin_reload_and_after_monitor_failure() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let id = Uuid::new_v4().to_string();
+    fs::create_dir(root.join(".claude")).unwrap();
+    fs::write(
+        root.join("active"),
+        format!(r#"[{{"sessionId":"{id}","kind":"interactive"}}]"#),
+    )
+    .unwrap();
+    executable(
+        &root.join("claude"),
+        r#"#!/bin/sh
+if [ "$1" = agents ] && [ "$2" = --json ]; then
+  echo checked >> "$HOME/probe"
+  /bin/cat "$HOME/active"
+  exit 0
+fi
+echo unexpected >> "$HOME/count"
+"#,
+    );
+    let mcp = claude_reader(root, &id).await;
+    value(
+        session_cmd(root, "claude", &id, &["connect", "--profile", "review"])
+            .env("CLAUDE_CODE_ENTRYPOINT", "cli"),
+    )
+    .await;
+    let _d = daemon(root);
+    let first = lab.send("still open").await;
+    tokio::time::sleep(Duration::from_millis(1200)).await;
+    assert!(!root.join("probe").exists());
+    drop(mcp);
+    let status = wait_for_background(root, &id, "session_active").await;
+    assert_eq!(status["attempts"], 0);
+    assert!(root.join("probe").exists());
+    assert!(!root.join("count").exists());
+    foreground_notice(root, &id, &[first]).await;
+    assert!(!root.join("count").exists());
+}
+
+#[tokio::test]
+async fn background_limit_survives_restart_but_never_blocks_the_terminal() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let id = Uuid::new_v4().to_string();
+    fs::create_dir(root.join(".claude")).unwrap();
+    executable(
+        &root.join("claude"),
+        "#!/bin/sh\necho unexpected >> \"$HOME/count\"\n",
+    );
+    value(
+        session_cmd(root, "claude", &id, &["connect", "--profile", "review"])
+            .env("CLAUDE_CODE_ENTRYPOINT", "cli"),
+    )
+    .await;
+    let path = profile_path(root);
+    let mut profile: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    profile["attempts"] = json!(vec![time::OffsetDateTime::now_utc().unix_timestamp(); 6]);
+    fs::write(path, profile.to_string()).unwrap();
+    let _d = daemon(root);
+    let msg = lab.send("over limit").await;
+    let info = wait_for_background(root, &id, "rate_limited").await;
+    assert_eq!(info["attempts"], info["limit"]);
+    assert_eq!(info["window_seconds"], 600);
+    foreground_notice(root, &id, &[msg]).await;
+    assert!(!root.join("count").exists());
 }

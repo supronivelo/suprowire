@@ -58,7 +58,9 @@ for details on data access and retention.
   archived Codex threads. Closing a terminal or archiving a thread does not stop
   model usage. Pause or disconnect the chat to stop new wakeups. A background
   Claude CLI turn has SuproWire access only to the current incoming message
-  and its response. Avoid automatic reply loops and set limits on
+  and its response. The client disables file and command tools and limits
+  background starts to six per pairing in ten minutes. Avoid automatic reply
+  loops and set limits on
   agent usage. A delivery report records a receiver's claim of host handoff. A
   read receipt records acknowledgement. Verify important actions independently.
 

@@ -1,8 +1,9 @@
-//! Only a terminal monitor identifies a Claude CLI pairing. Desktop, work
-//! senders and unknown legacy sessions never opt in by absence of a process.
+//! A CLI pairing requires an explicit terminal entrypoint or a known monitor.
+//! Desktop and unknown sessions never opt in by absence of a process.
 use super::{Binding, Host, db, receiver, stopped};
 use crate::install;
 use rusqlite::params;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
     env,
@@ -16,6 +17,12 @@ use suprowire::{Error, Result, canonical_id, files};
 use tokio::{process::Command, time::timeout};
 
 pub const NOTICE: &str = "SUPROWIRE_CLAUDE_NOTICE";
+const LIMIT: usize = 6;
+const WINDOW: i64 = 600;
+
+fn now() -> i64 {
+    time::OffsetDateTime::now_utc().unix_timestamp()
+}
 
 pub fn has_pairing() -> Result<bool> {
     Ok(db()?
@@ -36,24 +43,94 @@ pub fn terminal(binding: &Binding) -> Result<bool> {
         .exists(params![binding.generation, binding.session])?)
 }
 
-fn settings(binding: &Binding) -> Result<PathBuf> {
-    if !canonical_id(&binding.generation) {
+fn settings(generation: &str) -> Result<PathBuf> {
+    if !canonical_id(generation) {
         return Err(Error::invalid("binding generation"));
     }
-    Ok(receiver::state_dir(None)?.join(format!("claude-config-{}", binding.generation)))
+    Ok(receiver::state_dir(None)?.join(format!("claude-background-{generation}.json")))
+}
+
+// Bound to a single pairing generation. Never persist credentials, prompts
+// or CLI output. The CLI pairing, monitor and exclusive wake lease write here.
+#[derive(Default, Deserialize, Serialize)]
+struct Profile {
+    config: Option<PathBuf>,
+    program: Option<PathBuf>,
+    wait_for_monitor: bool,
+    busy_until: i64,
+    attempts: Vec<i64>,
+}
+
+impl Profile {
+    fn load(generation: &str) -> Result<Self> {
+        let path = settings(generation)?;
+        if !path.try_exists()? {
+            return Ok(Self::default());
+        }
+        let mut profile: Self = serde_json::from_reader(files::open(&path, false)?.take(32768))
+            .map_err(|_| Error::invalid("Claude background profile"))?;
+        profile.expire(now());
+        Ok(profile)
+    }
+
+    fn expire(&mut self, time: i64) {
+        self.attempts.retain(|t| *t > time - WINDOW && *t <= time);
+        if !(time..=time + 10).contains(&self.busy_until) {
+            self.busy_until = 0;
+        }
+    }
+
+    fn save(&self, binding: &Binding) -> Result<()> {
+        let body =
+            serde_json::to_string(self).map_err(|_| Error::invalid("Claude profile path"))?;
+        install::text(&settings(&binding.generation)?, &body)
+    }
+
+    fn hold(&mut self, binding: &Binding) -> Result<()> {
+        self.wait_for_monitor = true;
+        self.save(binding)
+    }
+
+    fn deferred(&self) -> bool {
+        !self.wait_for_monitor && (self.attempts.len() >= LIMIT || self.busy_until > now())
+    }
+}
+
+pub fn deferred(binding: &Binding) -> bool {
+    Profile::load(&binding.generation).is_ok_and(|p| p.deferred())
+}
+
+pub fn status(generation: &str) -> Result<Value> {
+    let profile = Profile::load(generation)?;
+    let state = if profile.wait_for_monitor {
+        "needs_monitor"
+    } else if profile.attempts.len() >= LIMIT {
+        "rate_limited"
+    } else if profile.busy_until > now() {
+        "session_active"
+    } else {
+        "enabled"
+    };
+    let path = receiver::state_dir(None)?.join("daemon.lock");
+    let service = files::open(&path, false)
+        .is_ok_and(|lock| matches!(lock.try_lock_shared(), Err(TryLockError::WouldBlock)));
+    Ok(
+        json!({"state":state, "service_running":service, "attempts":profile.attempts.len(),
+        "limit":LIMIT, "window_seconds":WINDOW}),
+    )
 }
 
 pub fn remember(conn: &rusqlite::Connection, binding: &Binding) -> Result<()> {
     // Preserve custom CLI profiles independently of the login service's
     // environment. A plain installation uses the user's normal Claude home.
     let config = env::var_os("CLAUDE_CONFIG_DIR").filter(|dir| !dir.is_empty());
-    let path = settings(binding)?;
-    if let Some(dir) = config {
-        let dir = std::path::absolute(dir)?;
-        install::text(&path, super::path_str(&dir)?)?;
-    } else if path.try_exists()? {
-        std::fs::remove_file(path)?;
-    }
+    let mut profile = Profile::load(&binding.generation)?;
+    profile.config = config.map(std::path::absolute).transpose()?;
+    // A login service installed by Codex may have a much shorter PATH.
+    profile.program = install::claude_program().ok().or(profile.program);
+    profile.wait_for_monitor = false;
+    profile.busy_until = 0;
+    profile.save(binding)?;
     binding.set_route(conn, "monitor_unverified")
 }
 
@@ -92,17 +169,40 @@ pub fn occupied(session: &str) -> Result<bool> {
     })
 }
 
+pub fn acknowledged(binding: &Binding, mid: &str) -> Result<bool> {
+    Ok(db()?
+        .prepare(
+            "SELECT 1 FROM notice_handoffs WHERE generation=? AND mid=?
+          AND host='claude' AND session=? AND acknowledged=1",
+        )?
+        .exists(params![binding.generation, mid, binding.session])?)
+}
+
+#[derive(Deserialize)]
+struct Session {
+    #[serde(rename = "sessionId")]
+    id: String,
+}
+
 pub struct Wake {
     _lease: File,
     command: Command,
+    profile: Profile,
 }
 
 impl Wake {
-    pub fn prepare(binding: &Binding, mid: &str) -> Result<Self> {
+    pub async fn prepare(binding: &Binding, mid: &str) -> Result<Option<Self>> {
         let session = &binding.session;
         let file = lease(session)?;
         file.try_lock().map_err(|_| stopped())?;
         if !canonical_id(mid) || !terminal(binding)? {
+            return Err(stopped());
+        }
+        let mut profile = Profile::load(&binding.generation)?;
+        if profile.wait_for_monitor {
+            return Ok(None);
+        }
+        if profile.deferred() {
             return Err(stopped());
         }
         let project = PathBuf::from(db()?.query_row(
@@ -110,20 +210,60 @@ impl Wake {
             params![binding.generation, session],
             |row| row.get::<_, String>(0),
         )?);
-        if !project.is_absolute() || !project.is_dir() || project.canonicalize()? != project {
-            return Err(Error::invalid("Claude project directory"));
-        }
-        let mut command = Command::new(install::claude_program()?);
-        let path = settings(binding)?;
-        if path.try_exists()? {
-            let mut config = String::new();
-            files::open(&path, false)?.read_to_string(&mut config)?;
-            let dir = PathBuf::from(config);
-            if !dir.is_absolute() || !dir.is_dir() {
-                return Err(Error::invalid("Claude configuration directory"));
+        let program = profile
+            .program
+            .as_ref()
+            .filter(|p| p.is_absolute() && p.is_file())
+            .cloned()
+            .or_else(|| install::claude_program().ok());
+        let Some(program) = program.filter(|_| {
+            project.is_absolute()
+                && project.is_dir()
+                && project.canonicalize().is_ok_and(|p| p == project)
+                && profile
+                    .config
+                    .as_ref()
+                    .is_none_or(|p| p.is_absolute() && p.is_dir())
+        }) else {
+            profile.hold(binding)?;
+            return Ok(None);
+        };
+        let cli = || {
+            let mut command = Command::new(&program);
+            if let Some(dir) = &profile.config {
+                command.env("CLAUDE_CONFIG_DIR", dir);
             }
-            command.env("CLAUDE_CONFIG_DIR", dir);
+            command
+                .current_dir(&project)
+                .env_remove("CLAUDE_CODE_SESSION_ID")
+                .env_remove("CLAUDE_CODE_ENTRYPOINT")
+                .env_remove("CLAUDECODE")
+                .env_remove("CODEX_THREAD_ID")
+                .stdin(Stdio::null())
+                .stderr(Stdio::null())
+                .kill_on_drop(true);
+            command
+        };
+        // A terminal can still be open before the first plugin reload or
+        // after both plugin children exited. Ask Claude in the same profile.
+        let mut probe = cli();
+        probe.args(["agents", "--json", "--restricted"]);
+        let active = timeout(Duration::from_secs(8), probe.output())
+            .await
+            .ok()
+            .and_then(|result| result.ok())
+            .filter(|out| out.status.success())
+            .and_then(|out| serde_json::from_slice::<Vec<Session>>(&out.stdout).ok());
+        let Some(active) = active else {
+            profile.hold(binding)?;
+            return Ok(None);
+        };
+        if active.iter().any(|s| s.id == *session) {
+            profile.busy_until = now() + 10;
+            profile.save(binding)?;
+            return Err(stopped());
         }
+        let mut command = cli();
         // Never put a sender, subject, preview or body on the command line.
         // Use the host-supplied session identity in MCP, never a spoofed ID.
         let config = json!({"mcpServers":{"plugin_suprowire_suprowire":{
@@ -131,11 +271,6 @@ impl Wake {
             "env":{(NOTICE):mid, "SUPROWIRE_STATE_DIR":receiver::state_dir(None)?}
         }}});
         command
-            .current_dir(project)
-            .env_remove("CLAUDE_CODE_SESSION_ID")
-            .env_remove("CLAUDE_CODE_ENTRYPOINT")
-            .env_remove("CLAUDECODE")
-            .env_remove("CODEX_THREAD_ID")
             .args([
                 "--print",
                 "--resume",
@@ -154,45 +289,72 @@ impl Wake {
                 "--allowedTools",
                 "mcp__plugin_suprowire_suprowire__suprowire_incoming,mcp__plugin_suprowire_suprowire__suprowire_respond",
                 "--disallowedTools",
-                "mcp__claude-artifacts,Advisor",
-                "--output-format",
-                "json",
+                "mcp__claude-artifacts",
+                // End the variadic tool list before the positional notice.
+                "--",
             ])
             .arg(format!("SuproWire ✉ {mid}"))
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .kill_on_drop(true);
-        Ok(Self {
+            .stdout(Stdio::null());
+        Ok(Some(Self {
             _lease: file,
             command,
-        })
+            profile,
+        }))
     }
 
     pub async fn run(mut self, binding: &Binding, mid: &str) -> Result<bool> {
         if !binding.can_deliver(mid, Host::Claude, &binding.session)? || !terminal(binding)? {
             return Err(stopped());
         }
-        let output = timeout(Duration::from_secs(120), self.command.output()).await;
-        // A CLI exit status alone is not a handoff. Require both the original
-        // session ID and an actual acknowledgement through the paired tool.
-        if let Ok(Ok(out)) = output
-            && out.status.success()
-            && let Ok(result) = serde_json::from_slice::<Value>(&out.stdout)
-            && result["session_id"] == binding.session
-            && result["is_error"] == false
-            && db()?
-                .prepare(
-                    "SELECT 1 FROM notice_handoffs WHERE generation=? AND mid=?
-                    AND host='claude' AND session=? AND acknowledged=1",
-                )?
-                .exists(params![binding.generation, mid, binding.session])?
-        {
+        self.profile.attempts.push(now());
+        // Failure to reserve a slot is still before the process boundary.
+        // Leave the notice pending for a future attempt, never uncertain.
+        if self.profile.save(binding).is_err() {
+            return Err(stopped());
+        }
+        let finished = match self.command.spawn() {
+            Err(_) => true, // No process was started.
+            Ok(mut child) => match timeout(Duration::from_secs(120), child.wait()).await {
+                Ok(Ok(status)) => status.code().is_some(),
+                _ => {
+                    let _ = child.kill().await;
+                    false
+                }
+            },
+        };
+        // The authenticated paired tool knows the actual host session. An
+        // ACK survives a later Claude failure, timeout or lost result.
+        if acknowledged(binding, mid)? {
             return Ok(true);
         }
-        Err(Error::local(
-            "claude_resume_failed",
-            "Claude did not confirm processing in the paired session.",
-        ))
+        if !finished {
+            return Err(Error::local(
+                "claude_resume_failed",
+                "Claude was interrupted before confirming the notice.",
+            ));
+        }
+        // The child is gone. Keep this and subsequent notices for the
+        // interactive monitor without starting another background turn.
+        self.profile.hold(binding)?;
+        db()?.execute(
+            "UPDATE notices SET desktop_pending=1 WHERE generation=? AND mid=?
+             AND EXISTS (SELECT 1 FROM notice_targets WHERE generation=?1 AND mid=?2
+                         AND host='claude' AND session=?3 AND return_id IS NULL)",
+            params![binding.generation, mid, binding.session],
+        )?;
+        Ok(false)
     }
+}
+
+#[test]
+fn background_window_releases_the_oldest_slot_without_resetting_other_attempts() {
+    let mut profile = Profile {
+        attempts: (100..100 + LIMIT as i64).collect(),
+        ..Default::default()
+    };
+    profile.expire(100 + WINDOW - 1);
+    assert!(profile.deferred());
+    profile.expire(100 + WINDOW);
+    assert!(!profile.deferred());
+    assert_eq!(profile.attempts.len(), LIMIT - 1);
 }

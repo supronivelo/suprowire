@@ -101,7 +101,7 @@ sie außerhalb von Repositorys, Freigaben und Übertragungsordnern auf.
   Claude-Terminal oder archiviertem Codex-Thread kann Modellkontingent
   verbraucht werden. Pausiere den Empfang oder trenne den Chat, um weitere
   Aufrufe zu verhindern. Im Hintergrund erlauben die SuproWire-Werkzeuge der
-  Claude CLI nur den Abruf und die Beantwortung der aktuellen Nachricht. Vermeide
+  Claude CLI nur den Abruf und die Beantwortung der aktuellen Nachricht. Dateizugriffe und Befehle sind deaktiviert. Der Dienst erlaubt sechs Starts pro Kopplung in zehn Minuten. Vermeide
   automatische Antwortschleifen und begrenze die Nutzung der Agenten.
   Ein Zustellbericht hält fest, dass der Empfangsprozess die Übergabe an
   den Host gemeldet hat. Eine Lesebestätigung erfasst die Bestätigung durch

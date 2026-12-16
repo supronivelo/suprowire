@@ -1071,6 +1071,13 @@ pub fn status() -> Result<Value> {
         if session.is_some() {
             item["previews"] = json!(row.get::<_, bool>(13)?);
         }
+        if host == "claude"
+            && session.is_some()
+            && row.get::<_, Option<String>>(10)?.as_deref() == Some("monitor_unverified")
+            && let Ok(background) = claude_cli::status(&generation)
+        {
+            item["background"] = background;
+        }
         if state == "paused" {
             item["paused_until"] = json!(until);
         }
@@ -2270,6 +2277,9 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
                 }
                 continue;
             }
+            if spool && !tasks.contains_key(&binding.generation) && claude_cli::deferred(&binding) {
+                continue;
+            }
             if binding.host == Host::Claude
                 && !spool
                 && !desktop
@@ -2280,7 +2290,11 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
                 if let Some(home) = env::home_dir()
                     && env::current_exe()? == home.join(".local/bin/suprowire")
                 {
-                    tokio::spawn(async move { crate::install::ensure_claude_service(&home).await });
+                    // Report service availability through status. Do not write
+                    // setup diagnostics into the terminal at every reload.
+                    tokio::spawn(async move {
+                        let _ = crate::install::ensure_claude_service(&home).await;
+                    });
                 }
             }
             tasks.entry(binding.generation.clone()).or_insert_with(|| {
