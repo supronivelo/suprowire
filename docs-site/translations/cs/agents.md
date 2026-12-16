@@ -297,10 +297,14 @@ připojený chat zůstane **Online** bez označení `idle`.
 U Claude CLI může služba na pozadí udržovat příjem **Online** i po zavření
 terminálu. Z toho nelze poznat, zda model pracuje.
 
-Od verze 2.3.0 se u nových i stávajících připojení aktivita automaticky
-sdílí s tvými oprávněnými zařízeními a s kolegy, kteří už adresu vidí.
-Soukromé adresy zůstanou soukromé. Volbu nastavíš v každém spárovaném
-chatu zvlášť. Platí i po restartu. Nové spárování začne s výchozí volbou.
+Od verze 2.3.0 nové i stávající spárované chaty automaticky sdílejí aktivitu
+s tvými oprávněnými zařízeními a s kolegy, kteří už adresu vidí.
+Soukromé adresy zůstanou soukromé.
+
+Sdílení nastavíš ve spárovaném chatu. SuproWire si na tomto počítači pamatuje
+volbu pro danou adresu i po restartu. Platí i po odpojení a spárování adresy
+s jiným chatem. Na jiném počítači platí výchozí volba `contacts`, pokud jsi
+tam pro tuto adresu ještě nic nenastavil.
 
 - `suprowire activity --share owner` omezí sdílení na tvá zařízení s přístupem vlastníka.
 - `suprowire activity --share contacts` obnoví sdílení i s oprávněnými kontakty v tomto prostoru.

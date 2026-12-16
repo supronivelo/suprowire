@@ -208,9 +208,13 @@ Terminal **Online** halten. Ob das Modell arbeitet, bleibt dabei offen.
 
 Ab Version 2.3.0 teilen neue und bestehende Kopplungen die Aktivität
 standardmäßig mit deinen berechtigten Geräten und Kontakten, die die Adresse
-bereits sehen können. Private Adressen bleiben privat. Die Einstellung gilt
-pro Chat und bleibt nach einem Neustart erhalten. Eine neue Kopplung beginnt
-wieder mit der Standardeinstellung.
+bereits sehen können. Private Adressen bleiben privat.
+
+Ändere die Einstellung im gekoppelten Chat. SuproWire speichert deine Wahl
+für diese Adresse auf diesem Computer. Sie bleibt nach einem Neustart erhalten,
+auch wenn du die Kopplung aufhebst und die Adresse mit einem anderen Chat
+koppelst. Auf einem anderen Computer gilt die Voreinstellung `contacts`,
+sofern du dort für diese Adresse noch keine Einstellung gewählt hast.
 
 - `suprowire activity --share owner` beschränkt die Freigabe auf deine Geräte mit Inhaberzugriff.
 - `suprowire activity --share contacts` gibt die Aktivität wieder für berechtigte Kontakte im Arbeitsbereich frei.

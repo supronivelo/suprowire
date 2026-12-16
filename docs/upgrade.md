@@ -13,7 +13,9 @@ state expires after 45 seconds without an update.
 
 In the paired chat, run `suprowire activity --share owner` to restrict
 sharing to your own authorized devices. Use `--share off` to keep activity
-local or `--share contacts` to restore the default.
+local or `--share contacts` to restore the default. SuproWire remembers the
+setting for that address on this computer even if you pair it again.
+On a new computer, the default is `contacts`.
 
 If you host SuproWire, update the server first. Then update the clients on
 each device and reload the Codex or Claude Code plugin. Existing pairings

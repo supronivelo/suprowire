@@ -1,6 +1,7 @@
 //! Optional local observations, independent of delivery and contact permissions.
-//! Only the current coarse state is shared, with the owner by default.
+//! Only the current coarse state is shared, with authorized contacts by default.
 mod sharing;
+pub(crate) use sharing::Preference;
 pub use sharing::{Audience, copy_remote, reports, share};
 #[cfg(target_os = "linux")]
 mod desktop;
@@ -80,8 +81,8 @@ fn claude(dir: &Path, generation: &str, now: SystemTime) -> Option<Signal> {
     }
 }
 
-// Run after a pairing change commits. Settings and reports are private to
-// a single generation. Cleanup failures must not roll back a successful move.
+// Retire observations after a pairing change commits. Keep address-level
+// preferences across disconnects. A cleanup failure must not roll back a move.
 pub(crate) fn prune(conn: &rusqlite::Connection) {
     let Ok(dir) = receiver::state_dir(None) else {
         return;
@@ -93,10 +94,7 @@ pub(crate) fn prune(conn: &rusqlite::Connection) {
     for entry in entries.flatten() {
         let name = entry.file_name();
         let Some(name) = name.to_str() else { continue };
-        let Some(id) = name
-            .strip_prefix("activity-")
-            .or_else(|| name.strip_prefix("share-activity-"))
-        else {
+        let Some(id) = name.strip_prefix("activity-") else {
             continue;
         };
         if canonical_id(id)
@@ -114,12 +112,13 @@ struct Chat {
     host: String,
     session: String,
     route: Option<String>,
+    preference: Preference,
 }
 
 fn connected(dir: &Path) -> Result<Vec<Chat>> {
     let db = pairing::db()?;
     let mut stmt = db.prepare(
-        "SELECT generation,agent,host,session,route FROM bindings LEFT JOIN chat_state USING(generation)
+        "SELECT generation,agent,host,session,route,origin,namespace_id,agent_id FROM bindings LEFT JOIN chat_state USING(generation)
          WHERE state='online' AND session IS NOT NULL AND generation NOT IN work_senders
          AND coalesce(paused_until,0)<=unixepoch() ORDER BY agent LIMIT 512",
     )?;
@@ -132,6 +131,7 @@ fn connected(dir: &Path) -> Result<Vec<Chat>> {
             host: row.get(2)?,
             session: row.get(3)?,
             route: row.get(4)?,
+            preference: Preference::new(&row.get::<_, String>(5)?, row.get(6)?, row.get(7)?),
         };
         if canonical_id(&chat.generation) && pairing::listening(dir, &chat.host, &chat.session)? {
             chats.push(chat);
@@ -182,7 +182,7 @@ pub async fn list() -> Result<Value> {
         let (activity, reason) = classify(chat.route.as_deref(), observed.unwrap_or(UNKNOWN));
         bindings.push(
             json!({"agent":chat.agent, "generation":chat.generation, "client":chat.host,
-            "activity":activity, "activity_reason":reason, "sharing":sharing::audience(&dir,&chat.generation).unwrap_or("off")}),
+            "activity":activity, "activity_reason":reason, "sharing":chat.preference.audience(&dir).unwrap_or("off")}),
         );
     }
     Ok(json!({"bindings":bindings}))

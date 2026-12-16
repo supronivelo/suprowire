@@ -230,7 +230,15 @@ pub async fn overview() -> Result<Value> {
                     row["state"] = json!(state);
                     row["client"] = json!(client);
                     let fields = row.as_object_mut().unwrap();
-                    for key in ["session", "project", "current", "previews", "background"] {
+                    for key in [
+                        "session",
+                        "project",
+                        "current",
+                        "previews",
+                        "background",
+                        "activity_sharing",
+                        "activity_notice",
+                    ] {
                         fields.remove(key);
                     }
                     crate::activity::copy_remote(row, agent);

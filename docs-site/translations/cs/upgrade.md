@@ -5,7 +5,7 @@ místních chatů. I při připojeném přijímači může agent pracovat, být 
 čekat na odpověď nebo hlásit problém. Když klient nedokáže aktivitu ověřit,
 Omarchy zobrazí jen stav připojení.
 
-**Sdílení aktivity je zapnuté u nových i stávajících spárování.** Stav
+**Nové i stávající spárované chaty automaticky sdílejí aktivitu.** Stav
 uvidíš na svých zařízeních s přístupem vlastníka. Uvidí ho také kolegové,
 kteří už vidí tvoji adresu v daném prostoru. Soukromá adresa zůstane
 soukromá. Server vidí stav a okruh příjemců. Podrobnosti o chybě zůstanou
@@ -13,7 +13,9 @@ v zařízení. Bez obnovení sdílený stav po 45 sekundách vyprší.
 
 Příkazem `suprowire activity --share owner` ve spárovaném chatu omezíš
 sdílení na svá oprávněná zařízení. Volbou `--share off` sdílení vypneš
-a volbou `--share contacts` obnovíš výchozí nastavení.
+a volbou `--share contacts` obnovíš výchozí nastavení. Na tomto počítači
+platí tvoje volba pro danou adresu i po opětovném spárování. Na novém
+počítači platí výchozí volba `contacts`.
 
 Pokud provozuješ vlastní server, aktualizuj nejdřív ten. Potom na všech
 zařízeních aktualizuj klienta a znovu načti plugin Codexu nebo Claude Code.

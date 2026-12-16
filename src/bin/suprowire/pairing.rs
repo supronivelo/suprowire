@@ -556,6 +556,9 @@ pub struct Binding {
     reporting: bool,
 }
 impl Binding {
+    pub(crate) fn activity_preference(&self) -> crate::activity::Preference {
+        crate::activity::Preference::new(&self.origin, self.namespace_id, self.agent_id)
+    }
     fn row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
         Ok(Self {
             host: if row.get::<_, String>(0)? == "codex" {
@@ -1037,7 +1040,7 @@ pub fn status() -> Result<Value> {
         "SELECT project,host,session,visibility,namespace,agent,origin,state,agent_id,
         CASE WHEN paused_until>unixepoch() THEN strftime('%Y-%m-%dT%H:%M:%SZ',paused_until,'unixepoch') END,route,generation,generation IN work_senders,
         NOT EXISTS(SELECT 1 FROM hidden_previews h WHERE h.host=bindings.host AND h.session=bindings.session),
-        creation_type
+        creation_type,namespace_id
         FROM bindings LEFT JOIN chat_state USING(generation) ORDER BY namespace,project,host,agent",
     )?;
     let dir = receiver::state_dir(None)?;
@@ -1087,6 +1090,14 @@ pub fn status() -> Result<Value> {
         }
         if session.is_some() {
             item["previews"] = json!(row.get::<_, bool>(13)?);
+            let preference = crate::activity::Preference::new(&server, row.get(15)?, agent_id);
+            let sharing = preference.audience(&dir).unwrap_or("off");
+            item["activity_sharing"] = json!(sharing);
+            if here && sharing == "contacts" {
+                item["activity_notice"] = json!(
+                    "Activity is shared with devices and contacts that can see this address. To stop sharing, run 'suprowire activity --share off' in this chat."
+                );
+            }
         }
         if host == "claude"
             && session.is_some()

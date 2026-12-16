@@ -112,6 +112,30 @@ async fn desktop_activity_is_shared_only_with_the_selected_audience() {
                 .iter()
                 .all(|c| c["agent"] != AGENT)
         );
+        if choice == Some("contacts") {
+            lab.cli(
+                "owner",
+                &["namespace", "visibility", "code", "private"],
+                b"",
+            )
+            .await;
+            let shared = lab.cli("qa", &["contacts"], b"").await;
+            assert!(
+                shared["contacts"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|c| c["agent"] != AGENT)
+            );
+            let directory = lab.cli("owner", &["namespace", "agents"], b"").await;
+            assert_eq!(directory["agents"][0]["activity"], "working");
+            lab.cli(
+                "owner",
+                &["namespace", "visibility", "code", "namespace"],
+                b"",
+            )
+            .await;
+        }
         monitor.kill().await.unwrap();
         timeout(WAIT, async {
             while lab.cli("qa", &["contacts"], b"").await["contacts"][0]["state"] != "offline" {
@@ -124,7 +148,7 @@ async fn desktop_activity_is_shared_only_with_the_selected_audience() {
 }
 
 #[tokio::test]
-async fn retired_activity_is_removed_only_after_change_of_pairing() {
+async fn replacing_a_chat_preserves_the_audience_but_removes_observations() {
     let lab = Lab::new().await;
     let root = lab.root.path();
     let state = root.join("state");
@@ -137,26 +161,63 @@ async fn retired_activity_is_removed_only_after_change_of_pairing() {
             .filter(|f| {
                 f.file_name()
                     .to_str()
-                    .is_some_and(|s| s.contains("activity-") && s != "activity-not-a-pairing")
+                    .is_some_and(|s| s.starts_with("activity-") && s != "activity-not-a-pairing")
             })
             .count()
     };
-    value(&mut chat(&first, &["connect", "--profile", "code"])).await;
+    let initial = value(&mut chat(&first, &["connect", "--profile", "code"])).await;
+    assert_eq!(initial["activity_sharing"], "contacts");
+    assert!(
+        initial["activity_notice"]
+            .as_str()
+            .unwrap()
+            .contains("--share off")
+    );
     std::fs::write(state.join("activity-not-a-pairing"), "keep").unwrap();
     value(&mut chat(&first, &["activity", "--share", "owner"])).await;
     value(&mut chat(&first, &["desktop-activity", "working"])).await;
     value(&mut chat(&first, &["connect", "--profile", "code"])).await;
-    assert_eq!(saved(), 2);
-    value(&mut chat(
+    assert_eq!(saved(), 1);
+    let moved = value(&mut chat(
         &second,
         &["connect", "--profile", "code", "--replace"],
     ))
     .await;
     assert_eq!(saved(), 0);
-    value(&mut chat(&second, &["activity", "--share", "contacts"])).await;
+    assert_eq!(moved["activity_sharing"], "owner");
+    assert!(moved.get("activity_notice").is_none());
+    value(&mut chat(&second, &["activity", "--share", "off"])).await;
     value(&mut chat(&second, &["desktop-activity", "idle"])).await;
-    assert_eq!(saved(), 2);
+    assert_eq!(saved(), 1);
     value(&mut chat(&second, &["disconnect"])).await;
     assert_eq!(saved(), 0);
+    let restored = value(&mut chat(&first, &["connect", "--profile", "code"])).await;
+    assert_eq!(restored["activity_sharing"], "off");
+    let status = value(&mut chat(&first, &["status", "--diagnostic"])).await;
+    assert_eq!(status["bindings"][0]["activity_sharing"], "off");
+    assert_eq!(saved(), 0);
     assert!(state.join("activity-not-a-pairing").exists());
+}
+
+#[tokio::test]
+async fn a_remote_receiver_does_not_inherit_the_local_sharing_label() {
+    let lab = Lab::new().await;
+    lab.cli("owner", &["setup"], b"").await;
+    let session = Uuid::new_v4().to_string();
+    let chat = |args: &[&str]| session_cmd(lab.root.path(), "claude", &session, args);
+    let initial = value(&mut chat(&["connect", "--profile", "code"])).await;
+    assert_eq!(initial["activity_sharing"], "contacts");
+    let (mut socket, _) = connect_async(lab.ws("code")).await.unwrap();
+    assert!(socket.next().await.unwrap().is_ok());
+    let remote = value(&mut chat(&["status"])).await;
+    let row = remote["bindings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["agent"] == AGENT)
+        .unwrap();
+    assert_eq!(row["state"], "online");
+    assert!(row.get("activity_sharing").is_none());
+    assert!(row.get("activity_notice").is_none());
+    socket.close(None).await.unwrap();
 }

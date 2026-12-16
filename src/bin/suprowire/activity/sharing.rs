@@ -19,51 +19,68 @@ pub enum Audience {
     Contacts,
 }
 
-fn configure(dir: &Path, generation: &str, choice: Audience) -> Result<&'static str> {
-    if !canonical_id(generation) {
-        return Err(suprowire::Error::invalid("binding"));
+// A preference belongs to the stable address on this computer. A change of
+// session or credentials must not opt a user back into sharing with colleagues.
+// Older bindings without confirmed IDs cannot publish until identity sync.
+pub(crate) struct Preference(Option<String>);
+
+impl Preference {
+    pub(crate) fn new(origin: &str, namespace_id: Option<i64>, agent_id: Option<i64>) -> Self {
+        Self(match (namespace_id, agent_id) {
+            (Some(ns), Some(agent)) if ns > 0 && agent > 0 && !origin.is_empty() => {
+                let key = suprowire::fingerprint(&json!([origin, ns, agent]));
+                Some(format!("share-activity-{key}"))
+            }
+            _ => None,
+        })
     }
-    let path = dir.join(format!("share-activity-{generation}"));
-    let value = match choice {
-        Audience::Off => "off",
-        Audience::Owner => "owner",
-        Audience::Contacts => "contacts",
-    };
-    let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
-    tmp.write_all(value.as_bytes())?;
-    tmp.persist(path).map_err(|e| e.error)?;
-    Ok(value)
+
+    fn configure(&self, dir: &Path, choice: Audience) -> Result<&'static str> {
+        let path = dir.join(
+            self.0
+                .as_ref()
+                .ok_or_else(|| suprowire::Error::invalid("binding"))?,
+        );
+        let value = match choice {
+            Audience::Off => "off",
+            Audience::Owner => "owner",
+            Audience::Contacts => "contacts",
+        };
+        let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+        tmp.write_all(value.as_bytes())?;
+        tmp.persist(path).map_err(|e| e.error)?;
+        Ok(value)
+    }
+
+    pub(crate) fn audience(&self, dir: &Path) -> Option<&'static str> {
+        let path = dir.join(self.0.as_ref()?);
+        // Only a missing preference selects the default. Never treat a broken
+        // link, invalid file or read failure as authorization to share.
+        match path.symlink_metadata() {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some("contacts"),
+            Ok(_) => {}
+            Err(_) => return None,
+        }
+        let mut value = String::new();
+        files::open(&path, false)
+            .ok()?
+            .take(9)
+            .read_to_string(&mut value)
+            .ok()?;
+        match value.as_str() {
+            "owner" => Some("owner"),
+            "contacts" => Some("contacts"),
+            _ => None,
+        }
+    }
 }
 
 pub fn share(host: Host, choice: Audience) -> Result<Value> {
     let chat = pairing::current(host, None)?;
-    let value = configure(&receiver::state_dir(None)?, &chat.generation, choice)?;
+    let value = chat
+        .activity_preference()
+        .configure(&receiver::state_dir(None)?, choice)?;
     Ok(json!({"agent":chat.agent, "sharing":value}))
-}
-
-pub(super) fn audience(dir: &Path, generation: &str) -> Option<&'static str> {
-    if !canonical_id(generation) {
-        return None;
-    }
-    let path = dir.join(format!("share-activity-{generation}"));
-    // Only a missing preference selects the default. Never treat a broken
-    // link, invalid file or read failure as authorization to share.
-    match path.symlink_metadata() {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some("contacts"),
-        Ok(_) => {}
-        Err(_) => return None,
-    }
-    let mut value = String::new();
-    files::open(&path, false)
-        .ok()?
-        .take(9)
-        .read_to_string(&mut value)
-        .ok()?;
-    match value.as_str() {
-        "owner" => Some("owner"),
-        "contacts" => Some("contacts"),
-        _ => None,
-    }
 }
 
 pub fn copy_remote(row: &mut Value, source: &Value) {
@@ -83,7 +100,8 @@ type Report = (&'static str, &'static str);
 const CLEAR: Report = ("owner", "unknown");
 
 async fn observe(dir: &Path, chat: &pairing::Binding) -> Report {
-    let Some(to) = audience(dir, &chat.generation) else {
+    let preference = chat.activity_preference();
+    let Some(to) = preference.audience(dir) else {
         return CLEAR;
     };
     let signal = match chat.host {
@@ -94,7 +112,7 @@ async fn observe(dir: &Path, chat: &pairing::Binding) -> Report {
         Host::Claude => super::claude(dir, &chat.generation, SystemTime::now()),
     };
     // A move, pause, or audience change during a host query invalidates it.
-    if audience(dir, &chat.generation) != Some(to) {
+    if preference.audience(dir) != Some(to) {
         return CLEAR;
     }
     let route = pairing::db().and_then(|db| {
@@ -151,30 +169,38 @@ pub fn reports(target: &receiver::Target) -> impl Stream<Item = String> + '_ {
 }
 
 #[test]
-fn sharing_is_scoped_to_one_pairing_and_can_be_revoked() {
+fn sharing_is_scoped_to_one_address_and_can_be_revoked() {
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();
-    let a = uuid::Uuid::new_v4().to_string();
-    let b = uuid::Uuid::new_v4().to_string();
-    assert_eq!(audience(dir, &a), Some("contacts"));
+    let a = Preference::new("one", Some(1), Some(2));
+    let b = Preference::new("one", Some(1), Some(3));
+    assert_eq!(a.audience(dir), Some("contacts"));
     for mode in [Audience::Owner, Audience::Contacts] {
-        let value = configure(dir, &a, mode).unwrap();
-        assert_eq!(audience(dir, &a), Some(value));
-        assert_eq!(audience(dir, &b), Some("contacts"));
+        let value = a.configure(dir, mode).unwrap();
+        assert_eq!(a.audience(dir), Some(value));
+        assert_eq!(b.audience(dir), Some("contacts"));
     }
-    configure(dir, &a, Audience::Off).unwrap();
-    assert_eq!(audience(dir, &a), None);
-    let saved = dir.join(format!("share-activity-{a}"));
+    a.configure(dir, Audience::Off).unwrap();
+    assert_eq!(a.audience(dir), None);
+    for other in [
+        Preference::new("two", Some(1), Some(2)),
+        Preference::new("one", Some(2), Some(2)),
+    ] {
+        assert_eq!(other.audience(dir), Some("contacts"));
+    }
+    let saved = dir.join(a.0.as_ref().unwrap());
     assert_eq!(std::fs::read_to_string(&saved).unwrap(), "off");
     std::fs::write(&saved, "broken").unwrap();
-    assert_eq!(audience(dir, &a), None);
+    assert_eq!(a.audience(dir), None);
     #[cfg(unix)]
     {
         std::fs::remove_file(&saved).unwrap();
         std::os::unix::fs::symlink(dir.join("missing"), &saved).unwrap();
-        assert_eq!(audience(dir, &a), None);
+        assert_eq!(a.audience(dir), None);
     }
-    assert!(configure(dir, "../unsafe", Audience::Owner).is_err());
+    let unknown = Preference::new("one", None, Some(2));
+    assert_eq!(unknown.audience(dir), None);
+    assert!(unknown.configure(dir, Audience::Owner).is_err());
 }
 
 #[test]

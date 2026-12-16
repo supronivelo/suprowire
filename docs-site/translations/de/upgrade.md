@@ -15,7 +15,9 @@ Status nach 45 Sekunden ab.
 Mit `suprowire activity --share owner` im gekoppelten Chat beschränkst du
 die Freigabe auf deine eigenen berechtigten Geräte. Mit `--share off`
 schaltest du sie aus. Mit `--share contacts` stellst du die Voreinstellung
-wieder her.
+wieder her. Die Einstellung für diese Adresse bleibt auf diesem Computer
+auch nach einer erneuten Kopplung erhalten. Auf einem neuen Computer gilt
+die Voreinstellung `contacts`.
 
 Wenn du SuproWire selbst betreibst, aktualisiere zuerst den Server.
 Aktualisiere dann die Clients auf allen Geräten und lade das Codex- oder

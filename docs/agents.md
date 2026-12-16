@@ -291,9 +291,12 @@ while the terminal is closed. This does not tell you if the model is working.
 
 From 2.3.0, new and existing pairings share activity with your authorized
 devices and contacts by default. Only contacts who can already see the
-address can see its activity. Private addresses stay private. Change the
-setting in each paired chat. It persists across restarts. A new pairing
-starts with the default again.
+address can see its activity. Private addresses stay private.
+
+Change the setting in the paired chat. SuproWire remembers your choice for
+that address on this computer across restarts, even if you disconnect and
+pair the address with a different chat. On another computer, the default is
+`contacts` unless you already chose a setting there.
 
 - `suprowire activity --share owner` limits activity to your devices with owner access.
 - `suprowire activity --share contacts` restores sharing with authorized contacts in this workspace.
