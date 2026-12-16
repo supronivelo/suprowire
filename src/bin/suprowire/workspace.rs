@@ -35,12 +35,6 @@ enum Action {
     Access { workspace: String, id: String },
     /// Revoke a member's access to one space only.
     Remove { workspace: String, id: String },
-    /// Create a private invitation link for a teammate's sign-in email.
-    Invite {
-        workspace: String,
-        #[arg(value_parser = invite_email)]
-        email: String,
-    },
     /// Cancel one pending teammate invitation, using its ID from list.
     Revoke { id: String },
     /// First enrollment of your own account in another space. Never moves a mailbox.
@@ -137,9 +131,6 @@ fn explain(action: &Action, mut error: Error) -> Error {
             Action::Pair { .. } => {
                 "Cloud may have issued a pairing link. Check your clock and the receiving chat. An unused link expires in ten minutes."
             }
-            Action::Invite { .. } => {
-                "Cloud may have replaced an earlier invitation. Check pending invitations with 'list' on the same account before issuing another link."
-            }
             _ => {
                 "The change may have succeeded. Check with 'list' on the same account before retrying."
             }
@@ -180,16 +171,6 @@ fn space(value: &str) -> Result<&str> {
         .ok_or_else(|| Error::invalid("workspace"))
 }
 
-// Cloud stores invitation emails in this form. Use the same spelling for
-// the request and its receipt so the user can match it against the directory.
-fn invite_email(input: &str) -> std::result::Result<String, &'static str> {
-    let email = input.trim();
-    if email.len() > 254 || !email.contains('@') || !email.bytes().all(|c| c.is_ascii_graphic()) {
-        return Err("Invalid teammate email.");
-    }
-    Ok(email.to_ascii_lowercase())
-}
-
 fn invitation_id(id: &str) -> bool {
     id.len() == 32
         && id
@@ -225,9 +206,6 @@ impl Action {
                 }
                 json!({"action":"revoke","id":id})
             }
-            Self::Invite { workspace, email } => {
-                json!({"action":"invite","workspace":space(workspace)?,"email":email})
-            }
             Self::Pair {
                 address, workspace, ..
             } => {
@@ -260,34 +238,7 @@ impl Action {
             }
             Self::Pair {
                 address, private, ..
-            } => {
-                let target = Address::parse(address).ok_or_else(bad_response)?;
-                if info["owner"] != target.owner || info["namespace"] != target.namespace {
-                    return Err(bad_response());
-                }
-                let prefix = format!(
-                    "{}/pair#join/{}/{}/",
-                    client.endpoint(),
-                    target.namespace,
-                    target.owner
-                );
-                let link = verified_link(&info["link"], &prefix, client)?;
-                let visibility = if *private { "--private" } else { "--team" };
-                let guide = invitation::GUIDE;
-                let prompt = format!(
-                    "Connect this local project chat to SuproWire Cloud as {address}. Follow {guide} to install the verified client and plugin. Pass the single-use link below to `suprowire join {address} {visibility}` on stdin only. Never echo it, log it or put it in command arguments. Keep my other chats connected. Report the address, visibility and receiver state.\n{link}"
-                );
-                Ok(json!({"namespace":target.namespace,"agent":address,
-                    "expires_at":expiry(&info)?,"prompt":prompt}))
-            }
-            Self::Invite { workspace, email } => {
-                let (base, org) = tenant(client.endpoint())?;
-                let prefix = format!("{base}/cloud#join={org}.");
-                let link = verified_link(&info["url"], &prefix, client)?;
-                Ok(
-                    json!({"workspace":workspace,"email":email,"expires_at":expiry(&info)?,"url":link}),
-                )
-            }
+            } => pair_response(&info, address, *private, client.endpoint(), &client.token),
             Self::Archive { .. }
             | Self::Access { .. }
             | Self::Remove { .. }
@@ -301,12 +252,37 @@ impl Action {
     }
 }
 
-fn verified_link<'a>(value: &'a Value, prefix: &str, client: &Client) -> Result<&'a str> {
+pub(crate) fn pair_response(
+    info: &Value,
+    address: &str,
+    private: bool,
+    endpoint: &str,
+    credential: &str,
+) -> Result<Value> {
+    let target = Address::parse(address).ok_or_else(bad_response)?;
+    if info["owner"] != target.owner || info["namespace"] != target.namespace {
+        return Err(bad_response());
+    }
+    let prefix = format!(
+        "{}/pair#join/{}/{}/",
+        endpoint, target.namespace, target.owner
+    );
+    let link = verified_link(&info["link"], &prefix, credential)?;
+    let visibility = if private { "--private" } else { "--team" };
+    let guide = invitation::GUIDE;
+    let prompt = format!(
+        "Connect this local project chat to SuproWire Cloud as {address}. Follow {guide} to install the verified client and plugin. Pass the single-use link below to `suprowire join {address} {visibility}` on stdin only. Never echo it, log it or put it in command arguments. Keep my other chats connected. Report the address, visibility and receiver state.\n{link}"
+    );
+    Ok(json!({"namespace":target.namespace,"agent":address,
+                    "expires_at":expiry(info)?,"prompt":prompt}))
+}
+
+fn verified_link<'a>(value: &'a Value, prefix: &str, credential: &str) -> Result<&'a str> {
     value
         .as_str()
         .filter(|link| {
             link.strip_prefix(prefix)
-                .is_some_and(|proof| token(proof) && proof != client.token)
+                .is_some_and(|proof| token(proof) && proof != credential)
         })
         .ok_or_else(bad_response)
 }

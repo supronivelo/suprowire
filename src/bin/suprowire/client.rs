@@ -71,6 +71,89 @@ fn transport(url: &str) -> Result<Transport> {
     Ok(http)
 }
 
+fn authorization(key: &str) -> Result<header::HeaderValue> {
+    let mut header =
+        header::HeaderValue::from_str(&format!("Bearer {key}")).map_err(|_| bad_response())?;
+    header.set_sensitive(true);
+    Ok(header)
+}
+
+impl Transport {
+    async fn post(&self, req: Request<Full<Bytes>>) -> Result<Response<Incoming>> {
+        let res = match self {
+            Transport::Local(http) => http.request(req).await,
+            Transport::Tls(http) => http.request(req).await,
+        }
+        .map_err(|_| network())?;
+        let status = res.status();
+        if status.is_redirection() {
+            return Err(Error::new(
+                status.as_u16(),
+                "redirect",
+                "SuproWire redirects are disabled.",
+            ));
+        }
+        if !status.is_success() {
+            let error = json_response(res).await?;
+            return Err(rejection(status.as_u16(), &error));
+        }
+        Ok(res)
+    }
+}
+
+// Cloud account management has its own credential and fixed paths. Neither
+// mailbox profiles nor command arguments can supply a remote destination.
+pub(crate) struct CloudConnection {
+    base: String,
+    http: Transport,
+}
+
+impl CloudConnection {
+    pub fn new(dev_server: Option<&str>) -> Result<Self> {
+        let base = match dev_server {
+            None => "https://cloud.suprowire.dev".to_owned(),
+            Some(value) => {
+                let address = value
+                    .strip_prefix("http://")
+                    .and_then(|host| host.parse::<std::net::SocketAddr>().ok())
+                    .filter(|addr| addr.ip().is_loopback() && addr.port() != 0)
+                    .ok_or_else(|| {
+                        Error::invalid("Cloud test server (use http://127.0.0.1:PORT)")
+                    })?;
+                format!("http://{address}")
+            }
+        };
+        Ok(Self {
+            http: transport(&base)?,
+            base,
+        })
+    }
+
+    pub fn base(&self) -> &str {
+        &self.base
+    }
+
+    pub async fn post(&self, key: Option<&str>, args: Value) -> Result<Value> {
+        let path = if key.is_some() { "command" } else { "start" };
+        let mut req = Request::post(format!("{}/api/cli/{path}", self.base))
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::ACCEPT_ENCODING, "identity")
+            .header(header::CACHE_CONTROL, "no-store");
+        if let Some(key) = key {
+            req = req.header(header::AUTHORIZATION, authorization(key)?);
+        }
+        let body = serde_json::to_vec(&args).map_err(|_| Error::invalid("Cloud request"))?;
+        let req = req
+            .body(Full::new(Bytes::from(body)))
+            .map_err(|_| network())?;
+        timeout(Duration::from_secs(45), async {
+            json_response(self.http.post(req).await?).await
+        })
+        .await
+        .map_err(|_| network())?
+    }
+}
+
 #[cfg(unix)]
 pub async fn health(origin_url: &str) -> Result<Value> {
     let source = origin(origin_url)?;
@@ -130,11 +213,7 @@ impl Client {
     }
 
     fn authorization(&self) -> Result<header::HeaderValue> {
-        let key = &self.token;
-        let mut header =
-            header::HeaderValue::from_str(&format!("Bearer {key}")).map_err(|_| bad_response())?;
-        header.set_sensitive(true);
-        Ok(header)
+        authorization(&self.token)
     }
 
     pub async fn call(&self, action: &str, args: Value) -> Result<Value> {
@@ -359,24 +438,7 @@ impl Client {
         let req = request
             .body(Full::new(body.into()))
             .map_err(|_| network())?;
-        let res = match self.http.as_ref() {
-            Transport::Local(http) => http.request(req).await,
-            Transport::Tls(http) => http.request(req).await,
-        }
-        .map_err(|_| network())?;
-        let status = res.status();
-        if status.is_redirection() {
-            return Err(Error::new(
-                status.as_u16(),
-                "redirect",
-                "SuproWire redirects are disabled.",
-            ));
-        }
-        if !status.is_success() {
-            let error = json_response(res).await?;
-            return Err(rejection(status.as_u16(), &error));
-        }
-        Ok(res)
+        self.http.post(req).await
     }
 
     // One in-flight RPC per connection. Taking the socket out of the pool

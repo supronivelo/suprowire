@@ -1,5 +1,6 @@
 mod attachments;
 mod client;
+mod cloud;
 mod codex_check;
 mod cutover;
 mod device;
@@ -157,6 +158,8 @@ enum Command {
     PairDevice(device::PairDevice),
     /// Create namespaces, invite people or delegate administration.
     Namespace(onboarding::Namespace),
+    /// Manage SuproWire Cloud with a browser-approved device. No paired mailbox required.
+    Cloud(cloud::Cloud),
     /// Manage SuproWire Cloud workspaces and issue first-time pairing links.
     Workspace(workspace::Workspace),
     /// Address your own Cloud agents from an explicitly selected desktop pairing.
@@ -362,6 +365,9 @@ enum Command {
         /// Resolve the calling session on each tool call instead of using a fixed profile.
         #[arg(long,conflicts_with_all=["channel","profile"])]
         paired: Option<Host>,
+        /// Separate Cloud development session. Only HTTP loopback is supported.
+        #[arg(long, requires = "paired", hide = true)]
+        dev_server: Option<String>,
     },
     /// Queue metadata-only notices in a pinned Codex CLI session.
     Receive {
@@ -393,6 +399,12 @@ async fn run(cli: Cli, failure: &mut ExitCode) -> Result<()> {
         Restore(opts) => invitation::restore(opts, profile).await?,
         PairDevice(opts) => device::pair(opts).await?,
         Namespace(opts) => onboarding::manage(opts, profile).await?,
+        Cloud(opts) => {
+            if profile.is_some() {
+                return Err(Error::invalid("--profile for Cloud management"));
+            }
+            cloud::manage(opts).await?
+        }
         Workspace(opts) => workspace::manage(opts, profile).await?,
         Desktop(opts) => {
             if profile.is_some() {
@@ -466,8 +478,10 @@ async fn run(cli: Cli, failure: &mut ExitCode) -> Result<()> {
             blocked,
         } => pairing::desktop_next(&accepted, ready, blocked).await?,
         Mcp {
-            paired: Some(host), ..
-        } => return mcp::serve(mcp::Source::Paired(host), false).await,
+            paired: Some(host),
+            dev_server,
+            ..
+        } => return mcp::serve(mcp::Source::Paired(host), false, dev_server).await,
         mut command => {
             // Validate before a first send can allocate an address. Read stdin only once.
             match &mut command {
@@ -609,6 +623,7 @@ async fn run_profile(
             | Onboard(_)
             | PairDevice(_)
             | Namespace(_)
+            | Cloud(_)
             | Workspace(_)
             | Desktop(_)
             | Install { .. }
@@ -624,7 +639,9 @@ async fn run_profile(
             | Daemon
             | Monitor { .. }
             | DesktopNext { .. } => unreachable!(),
-            Mcp { channel, .. } => return mcp::serve(mcp::Source::Fixed(client), channel).await,
+            Mcp { channel, .. } => {
+                return mcp::serve(mcp::Source::Fixed(client), channel, None).await;
+            }
             Receive { thread, state_dir } => {
                 return receiver::receive(client, thread, state_dir).await;
             }

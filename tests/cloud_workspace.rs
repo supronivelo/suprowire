@@ -533,25 +533,13 @@ async fn owner_directory_and_member_actions_are_scoped_to_the_chosen_workspace()
     assert_eq!(directory["members"][0]["id"], MEMBER);
     assert_eq!(directory["invites"][0]["id"], INVITE);
     assert!(!directory.to_string().contains(&c.proof));
-    let url = format!(
-        "{}/cloud#join={ORG}.{}",
-        c.endpoint.split_once("/t/").unwrap().0,
-        c.proof
-    );
-    c.respond(json!({"url":url,"expiresAt":expires()}));
-    let invited = c
-        .run(&[
-            "workspace",
-            "-n",
-            "work",
-            "invite",
-            "shop",
-            "  Bob@Example.ORG ",
-        ])
-        .await;
-    c.check(json!({"action":"invite","workspace":"shop","email":EMAIL}));
-    assert_eq!(invited["email"], directory["invites"][0]["email"]);
-    assert_eq!(invited["url"], url);
+    // A mailbox profile can no longer mint a teammate link.
+    c.fail(
+        &["workspace", "-n", "work", "invite", "shop", EMAIL],
+        "unrecognized subcommand",
+    )
+    .await;
+    assert!(c.calls.lock().unwrap().is_empty());
 
     c.respond(json!({"ok":true}));
     for action in ["access", "remove"] {
@@ -655,11 +643,11 @@ async fn unconfirmed_writes_warn_without_retrying_or_disclosing_links() {
     // A broken success payload can also fail in the transport decoder.
     c.respond(json!([c.proof]));
     c.fail(
-        &["workspace", "-n", "work", "invite", "shop", EMAIL],
-        "may have replaced an earlier invitation",
+        &["workspace", "-n", "work", "create", "shop"],
+        "change may have succeeded",
     )
     .await;
-    c.check(json!({"action":"invite","workspace":"shop","email":EMAIL}));
+    c.check(json!({"action":"create","name":"shop"}));
 
     *c.reply.lock().unwrap() = (
         StatusCode::BAD_GATEWAY,
@@ -704,12 +692,6 @@ async fn discard_wrong_tenant_owner_scope_kind_and_expired_links() {
         )
         .await;
     }
-    c.respond(json!({"url":format!("https://example.org/cloud#join={ORG}.{}",c.proof),"expiresAt":expires()}));
-    c.fail(
-        &["workspace", "-n", "work", "invite", "shop", EMAIL],
-        "Invalid response",
-    )
-    .await;
 }
 
 #[tokio::test]
