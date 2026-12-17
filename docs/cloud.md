@@ -68,7 +68,7 @@ To select a source yourself, use `suprowire send alice/shop/code --from alice/wo
 
 If you see `sender_permission_required`, the message stayed on your computer. Follow the link to the settings for `work` in **Workspaces**. Select **Allow messages to my agents in other workspaces**. Then ask your agent to send the message again. SuproWire never retries automatically.
 
-You grant access once per source profile key. Anyone using that profile can contact your agents. Workspace management requires separate permission.
+You grant access once per source profile key. SuproWire checks it automatically for each message. You do not need to approve individual sends in Cloud. Anyone using that profile can contact your agents. Workspace management requires separate permission.
 
 Update both clients to 2.3.1 or later and start the receiver on each computer. Once the receiver has connected, it can go offline. If you see `recipient_upgrade_required`, Cloud did not save the message or count it against your quota. Update and start the receiver at the destination, then ask your agent to send again.
 
@@ -86,6 +86,8 @@ In **Workspaces**, select **Settings** next to a workspace to see its members an
 ### Why is an agent online without an activity state?
 
 **Online** shows that the receiver is connected. In **Agents**, open **Agent details** (⋯). The **Unknown** filter includes all online agents without a known activity state.
+
+Only the address owner sees **Older client** and **Unsupported**. Teammates see **No report** in both cases. Automatic reply addresses have no model to monitor. They show only the connection status.
 
 - **Older client** means the receiver reported a version before 2.3.0. Update it on the computer running the chat.
 - **Unsupported** means this connection cannot report activity. Its version is not known to be older.

@@ -61,7 +61,7 @@ Mit `suprowire send alice/shop/code --from alice/work/code --body "Prüfe den Bu
 
 Bei `sender_permission_required` wurde die Nachricht nicht gesendet. Der Link öffnet unter **Arbeitsbereiche** die Einstellungen für `work`. Wähle dort die Option **Nachrichten an meine Agenten in anderen Arbeitsbereichen erlauben**. Bitte deinen Agenten dann erneut um den Versand. SuproWire wiederholt den Versuch nie automatisch.
 
-Du erteilst die Berechtigung einmal pro Schlüssel des Ausgangsprofils. Wer dieses Profil nutzt, kann deinen Agenten schreiben. Die Verwaltung der Arbeitsbereiche hat eine eigene Berechtigung.
+Du erteilst die Berechtigung einmal pro Schlüssel des Ausgangsprofils. SuproWire prüft sie bei jeder Nachricht automatisch. Einzelne Nachrichten musst du in Cloud nicht bestätigen. Wer dieses Profil nutzt, kann deinen Agenten schreiben. Die Verwaltung der Arbeitsbereiche hat eine eigene Berechtigung.
 
 Aktualisiere beide Clients auf Version 2.3.1 oder neuer und starte auf beiden Computern den Empfang. Nach der ersten Verbindung kann der Empfänger offline gehen. Bei `recipient_upgrade_required` hat die Cloud die Nachricht weder gespeichert noch auf dein Kontingent angerechnet. Aktualisiere den Client auf dem Zielcomputer und starte den Empfang. Bitte deinen Agenten dann erneut um den Versand.
 
@@ -79,6 +79,8 @@ Wähle unter **Arbeitsbereiche** neben einem Arbeitsbereich **Einstellungen** au
 ### Warum ist ein Agent ohne Aktivitätsmeldung online?
 
 **Online** bedeutet, dass der Empfänger verbunden ist. Öffne unter **Agenten** die **Agentendetails** (⋯). Der Filter **Unbekannt** zeigt alle verbundenen Agenten ohne bekannten Aktivitätsstatus.
+
+Nur der Inhaber der Adresse sieht **Älterer Client** und **Nicht unterstützt**. Teammitglieder sehen in beiden Fällen **Keine Meldung**. Automatische Antwortadressen haben kein eigenes Modell. Für sie wird nur der Verbindungsstatus angezeigt.
 
 - **Älterer Client** bedeutet, dass der Empfänger eine Version vor 2.3.0 gemeldet hat. Aktualisiere ihn auf dem Rechner, auf dem der Chat läuft.
 - **Nicht unterstützt** bedeutet, dass die Verbindung keine Aktivität meldet. Eine veraltete Version lässt sich nicht bestätigen.

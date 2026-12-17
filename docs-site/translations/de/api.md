@@ -529,8 +529,10 @@ den Wert `1` haben, darf der Client zwei weitere Zustände im bisherigen
 Format mit drei Feldern senden.
 
 - `unavailable` bedeutet, dass der Client den Modellstatus nicht ermitteln
-  kann. Verwende den eingestellten Empfängerkreis und erneuere die Meldung
-  regelmäßig. Sende keine Sitzungs-ID, Projektpfade oder Fehlermeldungen.
+  kann. Verwende den eingestellten Empfängerkreis. Sende die Meldung einmal
+  pro Verbindung oder Änderung von Status oder Empfängerkreis. Sie gilt bis
+  zur nächsten Meldung oder zur Trennung. Prüfe den Status weiter lokal.
+  Sende keine Sitzungs-ID, Projektpfade oder Fehlermeldungen.
 - `off` mit `audience` auf `owner` bedeutet, dass der Nutzer die Freigabe
   ausdrücklich deaktiviert hat. Sende diese Meldung einmal beim Verbinden
   oder bei einer Änderung der Einstellung. Sie ersetzt die vorherige Meldung

@@ -181,11 +181,13 @@ async fn observe(dir: &Path, chat: &pairing::Binding, feed: Feed, previous: Repo
 }
 
 fn due(report: Report, previous: Report, elapsed: Duration) -> bool {
-    report != previous || (report != CLEAR && report != OFF && elapsed >= Duration::from_secs(30))
+    report != previous
+        || (matches!(report.1, "working" | "idle" | "waiting" | "problem")
+            && elapsed >= Duration::from_secs(30))
 }
 
-// Reports are scoped to one live, negotiated socket. A clear or explicit
-// opt-out replaces the previous report once, without periodic heartbeats.
+// Only model states need renewal. Keep observing locally so a change in
+// availability or audience replaces a socket's diagnostic on the next probe.
 pub fn reports<'a>(
     target: &'a receiver::Target,
     ready: &Value,
@@ -288,6 +290,7 @@ fn diagnostics_require_both_capabilities_and_respect_the_audience() {
         "https://cloud.suprowire.dev.example.org/t/0123456789abcdef0123456789abcdef",
         "https://cloud.suprowire.dev",
         "http://127.0.0.1:8000",
+        "http://example.org/t/0123456789abcdef0123456789abcdef",
     ] {
         assert_eq!(Feed::negotiated(&offer, untrusted), Some(Feed::Basic));
     }
@@ -308,16 +311,25 @@ fn diagnostics_require_both_capabilities_and_respect_the_audience() {
 }
 
 #[test]
-fn unavailable_renews_but_clears_and_opt_out_are_one_shot() {
-    let unavailable = ("contacts", "unavailable");
-    assert!(!due(CLEAR, CLEAR, Duration::ZERO));
-    assert!(due(OFF, CLEAR, Duration::ZERO));
-    assert!(due(unavailable, OFF, Duration::ZERO));
-    assert!(!due(unavailable, unavailable, Duration::from_secs(29)));
-    assert!(due(unavailable, unavailable, Duration::from_secs(30)));
-    for signal in [CLEAR, OFF] {
-        assert!(due(signal, unavailable, Duration::ZERO));
-        assert!(!due(signal, signal, Duration::from_secs(60)));
+fn only_live_model_states_renew_and_all_changes_send_immediately() {
+    let diagnostics = [
+        CLEAR,
+        OFF,
+        ("owner", "unavailable"),
+        ("contacts", "unavailable"),
+    ];
+    for signal in diagnostics {
+        for previous in diagnostics {
+            assert_eq!(due(signal, previous, Duration::ZERO), signal != previous);
+        }
+        assert!(!due(signal, signal, Duration::from_secs(86400)));
+        for state in ["working", "idle", "waiting", "problem"] {
+            let live = ("contacts", state);
+            assert!(due(signal, live, Duration::ZERO));
+            assert!(due(live, signal, Duration::ZERO));
+            assert!(!due(live, live, Duration::from_secs(29)));
+            assert!(due(live, live, Duration::from_secs(30)));
+        }
     }
 }
 

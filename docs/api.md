@@ -515,8 +515,9 @@ and `activity_info` must be `1` in the same `ready` response before sending
 either of these additional states in the existing three-field frame.
 
 - `unavailable` means the client cannot determine model activity. Use the
-  configured audience and renew as for an activity report. Do not send a
-  session ID, a project path or an error message.
+  configured audience. Send this once per connection or change of state
+  or audience. It lasts until the next report or disconnect. Keep checking
+  the model locally. Do not send a session ID, project path or error message.
 - `off` with `audience` set to `owner` indicates an explicit local opt-out.
   It replaces the last report once per connection or setting change.
   It does not contain model activity. It lasts until the next report or

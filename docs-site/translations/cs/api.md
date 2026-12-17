@@ -472,8 +472,9 @@ dva stavy může poslat ve stejném formátu se třemi poli, jen když jedna
 odpověď `ready` obsahuje `activity` i `activity_info` s hodnotou `1`.
 
 - `unavailable` znamená, že klient nedokáže zjistit stav modelu. Použij
-  nastavený rozsah sdílení a hlášení pravidelně obnovuj. Neposílej
-  identifikátor relace, cestu k projektu ani text chyby.
+  nastavený rozsah sdílení. Hlášení pošli jednou při připojení nebo změně
+  stavu či rozsahu sdílení. Platí do dalšího hlášení nebo odpojení. Stav
+  dál ověřuj místně. Neposílej identifikátor relace, cestu k projektu ani text chyby.
 - `off` s `audience` nastaveným na `owner` znamená, že uživatel výslovně
   vypnul sdílení. Pošli ho jednou při připojení nebo při změně nastavení.
   Nahradí předchozí hlášení až do dalšího hlášení nebo odpojení. Neobsahuje

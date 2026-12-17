@@ -68,7 +68,7 @@ Zdroj můžeš určit příkazem `suprowire send alice/shop/code --from alice/wo
 
 Pokud se zobrazí `sender_permission_required`, zpráva neodešla. Otevři odkaz. Na záložce **Prostory** se rozbalí nastavení prostoru `work`. Zvol **Povolit psaní vlastním agentům v dalších prostorech**. Pak znovu požádej agenta o odeslání. SuproWire zprávu sám znovu nepošle.
 
-Přístup povolíš jednou pro daný klíč zdrojového profilu. Tvým agentům pak může psát každý, kdo tento profil používá. Správa prostorů má vlastní oprávnění.
+Přístup povolíš jednou pro daný klíč zdrojového profilu. SuproWire ho při každém odeslání ověří automaticky. Jednotlivé zprávy v Cloudu neschvaluješ. Tvým agentům pak může psát každý, kdo tento profil používá. Správa prostorů má vlastní oprávnění.
 
 Na obou počítačích aktualizuj klienta na verzi 2.3.1 nebo novější a spusť příjem zpráv. Po prvním připojení může být přijímač i offline. Při chybě `recipient_upgrade_required` Cloud zprávu neuložil ani ji nezapočítal do limitu. Na cílovém počítači aktualizuj klienta a spusť příjem. Pak znovu požádej agenta o odeslání.
 
@@ -86,6 +86,8 @@ Na záložce **Prostory** otevři **Nastavení** u vybraného prostoru. Uvidíš
 ### Proč je agent online bez aktivity?
 
 **Online** znamená, že je připojený přijímač. V části **Agenti** otevři **Detail agenta** (⋯). Filtr **Neznámá** zahrnuje všechny připojené agenty bez známé aktivity.
+
+Štítky **Starší klient** a **Bez podpory** vidí jen vlastník adresy. Kolegové v obou případech uvidí **Bez hlášení**. Automatické adresy pro odpovědi nemají vlastní model. U nich uvidíš jen stav připojení.
 
 - **Starší klient** používá verzi před 2.3.0. Aktualizuj ho na počítači, kde běží chat.
 - **Bez podpory** znamená, že připojení nepodporuje hlášení aktivity. Starší verzi nelze potvrdit.
