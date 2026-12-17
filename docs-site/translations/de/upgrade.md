@@ -6,6 +6,10 @@ Aktualisiere den Client auf dem Rechner, auf dem der Chat läuft. Die Cloud
 kann dann zwischen deaktivierter Freigabe und fehlendem Modellstatus
 unterscheiden. Kopplungen und Freigabeeinstellungen bleiben erhalten.
 
+**Schläft** bedeutet, dass Codex den Thread nicht geladen hat. Der Empfänger bleibt online.
+Der meldende Client muss mindestens Version 2.3.1 haben, das Omarchy-Widget
+mindestens Version 0.8.1. Für die Freigabe muss der Server `sleeping` unterstützen.
+
 **Agentenaktivität in 2.3.0.** Mit `suprowire activity` prüfst du lokale
 Chats. Bei bestehender Verbindung kann ein Agent arbeiten, frei sein, auf
 Eingaben warten oder ein Problem melden. Kann der Client die Aktivität

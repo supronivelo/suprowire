@@ -100,7 +100,7 @@ pub fn copy_remote(row: &mut Value, source: &Value) {
     if row["state"] == "online"
         && matches!(
             source["activity"].as_str(),
-            Some("working" | "idle" | "problem" | "waiting")
+            Some("working" | "idle" | "sleeping" | "problem" | "waiting")
         )
         && matches!(source["activity_ttl"].as_u64(), Some(1..=45))
     {
@@ -114,30 +114,32 @@ const CLEAR: Report = ("owner", "unknown");
 const OFF: Report = ("owner", "off");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Feed {
-    Basic,
-    Diagnostics,
+struct Feed {
+    diagnostics: bool,
+    sleeping: bool,
 }
 
 impl Feed {
     fn negotiated(ready: &Value, endpoint: &str) -> Option<Self> {
-        if ready["activity"] != 1 {
-            None
-        } else if ready["activity_info"] == 1 && crate::workspace::tenant(endpoint).is_ok() {
-            Some(Self::Diagnostics)
-        } else {
-            Some(Self::Basic)
-        }
+        (ready["activity"] == 1).then(|| Self {
+            diagnostics: ready["activity_info"] == 1 && crate::workspace::tenant(endpoint).is_ok(),
+            sleeping: ready["activity_sleeping"] == 1,
+        })
     }
 
     fn report(self, audience: Audience, state: &'static str) -> Report {
-        match (audience, state, self) {
-            (Audience::Off, _, Self::Diagnostics) => OFF,
-            (Audience::Off, _, _) => CLEAR,
-            (_, "unknown", Self::Diagnostics) => (audience.label(), "unavailable"),
-            (_, "unknown", _) => CLEAR,
-            _ => (audience.label(), state),
+        // An older event server closes the receiver on an unrecognized state.
+        if audience == Audience::Off {
+            return if self.diagnostics { OFF } else { CLEAR };
         }
+        if state == "unknown" || (state == "sleeping" && !self.sleeping) {
+            return if self.diagnostics {
+                (audience.label(), "unavailable")
+            } else {
+                CLEAR
+            };
+        }
+        (audience.label(), state)
     }
 }
 
@@ -182,8 +184,10 @@ async fn observe(dir: &Path, chat: &pairing::Binding, feed: Feed, previous: Repo
 
 fn due(report: Report, previous: Report, elapsed: Duration) -> bool {
     report != previous
-        || (matches!(report.1, "working" | "idle" | "waiting" | "problem")
-            && elapsed >= Duration::from_secs(30))
+        || (matches!(
+            report.1,
+            "working" | "idle" | "sleeping" | "waiting" | "problem"
+        ) && elapsed >= Duration::from_secs(30))
 }
 
 // Only model states need renewal. Keep observing locally so a change in
@@ -277,13 +281,19 @@ fn diagnostics_require_both_capabilities_and_respect_the_audience() {
     ] {
         assert_eq!(Feed::negotiated(&offer, endpoint), None);
     }
+    let basic = Feed {
+        diagnostics: false,
+        sleeping: false,
+    };
     for offer in [
         json!({"activity":1}),
+        json!({"activity":1,"activity_sleeping":"1"}),
+        json!({"activity":1,"activity_sleeping":true}),
         json!({"activity":1,"activity_info":true}),
         json!({"activity":1,"activity_info":"1"}),
         json!({"activity":1,"activity_info":2}),
     ] {
-        assert_eq!(Feed::negotiated(&offer, endpoint), Some(Feed::Basic));
+        assert_eq!(Feed::negotiated(&offer, endpoint), Some(basic));
     }
     let offer = json!({"activity":1,"activity_info":1});
     for untrusted in [
@@ -292,20 +302,45 @@ fn diagnostics_require_both_capabilities_and_respect_the_audience() {
         "http://127.0.0.1:8000",
         "http://example.org/t/0123456789abcdef0123456789abcdef",
     ] {
-        assert_eq!(Feed::negotiated(&offer, untrusted), Some(Feed::Basic));
+        assert_eq!(Feed::negotiated(&offer, untrusted), Some(basic));
     }
     let info = Feed::negotiated(&offer, endpoint).unwrap();
-    assert_eq!(info, Feed::Diagnostics);
+    assert_eq!(
+        info,
+        Feed {
+            diagnostics: true,
+            sleeping: false
+        }
+    );
     for mode in [Audience::Owner, Audience::Contacts] {
-        assert_eq!(Feed::Basic.report(mode, "unknown"), CLEAR);
+        assert_eq!(basic.report(mode, "unknown"), CLEAR);
         assert_eq!(info.report(mode, "unknown"), (mode.label(), "unavailable"));
         for state in ["working", "waiting", "idle", "problem"] {
             assert_eq!(info.report(mode, state), (mode.label(), state));
-            assert_eq!(Feed::Basic.report(mode, state), (mode.label(), state));
+            assert_eq!(basic.report(mode, state), (mode.label(), state));
         }
     }
+    for diagnostics in [false, true] {
+        let offer =
+            json!({"activity":1, "activity_sleeping":1, "activity_info":u8::from(diagnostics)});
+        let current = Feed::negotiated(&offer, endpoint).unwrap();
+        let legacy = if diagnostics { info } else { basic };
+        for mode in [Audience::Owner, Audience::Contacts, Audience::Off] {
+            assert_eq!(
+                legacy.report(mode, "sleeping"),
+                legacy.report(mode, "unknown")
+            );
+            let expected = if mode == Audience::Off {
+                legacy.report(mode, "unknown")
+            } else {
+                (mode.label(), "sleeping")
+            };
+            assert_eq!(current.report(mode, "sleeping"), expected);
+        }
+    }
+    assert!(Feed::negotiated(&json!({"activity_sleeping":1}), endpoint).is_none());
     for state in ["unknown", "working", "problem"] {
-        assert_eq!(Feed::Basic.report(Audience::Off, state), CLEAR);
+        assert_eq!(basic.report(Audience::Off, state), CLEAR);
         assert_eq!(info.report(Audience::Off, state), OFF);
     }
 }
@@ -323,7 +358,7 @@ fn only_live_model_states_renew_and_all_changes_send_immediately() {
             assert_eq!(due(signal, previous, Duration::ZERO), signal != previous);
         }
         assert!(!due(signal, signal, Duration::from_secs(86400)));
-        for state in ["working", "idle", "waiting", "problem"] {
+        for state in ["working", "idle", "sleeping", "waiting", "problem"] {
             let live = ("contacts", state);
             assert!(due(signal, live, Duration::ZERO));
             assert!(due(live, signal, Duration::ZERO));
@@ -341,12 +376,14 @@ fn remote_activity_requires_a_bounded_live_report_and_never_copies_details() {
         ("online", 46, false),
         ("offline", 20, false),
     ] {
-        let mut row = json!({"state":state});
-        copy_remote(
-            &mut row,
-            &json!({"activity":"problem","activity_ttl":ttl,"activity_reason":"private"}),
-        );
-        assert_eq!(row.get("activity").is_some(), valid);
-        assert!(row.get("activity_reason").is_none());
+        for signal in ["problem", "sleeping"] {
+            let mut row = json!({"state":state});
+            copy_remote(
+                &mut row,
+                &json!({"activity":signal,"activity_ttl":ttl,"activity_reason":"private"}),
+            );
+            assert_eq!(row.get("activity").is_some(), valid);
+            assert!(row.get("activity_reason").is_none());
+        }
     }
 }

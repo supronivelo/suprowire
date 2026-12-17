@@ -499,6 +499,9 @@ request. Send client data frames only if the `ready` message includes
 sharing enabled, send only JSON text
 frames like `{"type":"activity","state":"working","audience":"owner"}`.
 The basic states are `working`, `idle`, `waiting`, `problem` and `unknown`.
+Send `sleeping` only if the same `ready` also contains `"activity_sleeping":1`
+and Codex reports the thread is unloaded. Otherwise handle an unloaded thread
+like a missing observation. A timeout alone cannot indicate `sleeping`.
 Each connection can send up to six reports in a burst. One slot becomes
 available every five seconds. Exceeding this limit closes the connection.
 

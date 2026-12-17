@@ -258,8 +258,8 @@ test("activity stays on one live event socket, scoped to owner or authorized con
     const ws = res.webSocket;
     const ready = route === "events" && event(ws, "message");
     ws.accept();
-    if (ready) assert.equal((await ready).data, flag !== "1" ? '{"type":"ready"}' :
-      info === "1" ? '{"type":"ready","activity":1,"activity_info":1}' : '{"type":"ready","activity":1}');
+    if (ready) assert.deepEqual(JSON.parse((await ready).data), flag !== "1" ? { type: "ready" } :
+      { type: "ready", activity: 1, activity_sleeping: 1, ...(info === "1" && { activity_info: 1 }) });
     return ws;
   };
   const rpc = await connect("rpc");
@@ -349,6 +349,12 @@ test("activity stays on one live event socket, scoped to owner or authorized con
   assert.equal((await limited).code, 1008);
   await contacts(undefined, "offline");
   receiver = await connect();
+  await publish("sleeping", "owner");
+  await contacts(undefined);
+  await publish("sleeping", "contacts");
+  await contacts("sleeping");
+  assert.deepEqual(await probe({ age: 45000 }), {});
+  await contacts(undefined);
   await publish("idle", "owner");
   const done = event(receiver, "close");
   receiver.close();

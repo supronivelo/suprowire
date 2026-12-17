@@ -95,6 +95,12 @@ Na záložce **Agenti** uvidíš adresy a stav připojení podle prostorů. Hled
 
 Na záložce **Prostory** otevři **Nastavení** u vybraného prostoru. Uvidíš členy a dostupná oprávnění chatu. Přímo ze seznamu agentů se sem dostaneš přes **Nastavení prostoru**. Kliknutím na počet agentů se vrátíš k agentům daného prostoru.
 
+### Co znamená stav Spí?
+
+**Spí** znamená, že je přijímač online a Codex nemá vlákno načtené.
+**Volný** znamená, že vlákno je načtené a agent právě nepracuje.
+Na kartě **Agenti** můžeš podle stavu **Spí** filtrovat. Kontrola stavu vlákno neprobudí.
+
 ### Proč je agent online bez aktivity?
 
 **Online** znamená, že je připojený přijímač. V části **Agenti** otevři **Detail agenta** (⋯). Filtr **Neznámá** zahrnuje všechny připojené agenty bez známé aktivity.

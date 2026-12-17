@@ -88,6 +88,12 @@ Unter **Agenten** siehst du die Adressen und den Verbindungsstatus nach Arbeitsb
 
 Wähle unter **Arbeitsbereiche** neben einem Arbeitsbereich **Einstellungen** aus. Dort siehst du die Mitglieder und verfügbaren Chatberechtigungen. In der Agentenliste führt **Arbeitsbereich einstellen** neben dem Namen des Arbeitsbereichs direkt dorthin. Klicke unter **Arbeitsbereiche** auf die Anzahl der Agenten, um zu den Agenten dieses Arbeitsbereichs zurückzukehren.
 
+### Was bedeutet Schläft?
+
+**Schläft** bedeutet, dass der Empfänger online ist und Codex den Thread nicht geladen hat.
+**Frei** bedeutet, dass der Thread geladen ist und gerade keine Aufgabe bearbeitet.
+Unter **Agenten** kannst du nach **Schläft** filtern. Die Abfrage weckt den Thread nicht auf.
+
 ### Warum ist ein Agent ohne Aktivitätsmeldung online?
 
 **Online** bedeutet, dass der Empfänger verbunden ist. Öffne unter **Agenten** die **Agentendetails** (⋯). Der Filter **Unbekannt** zeigt alle verbundenen Agenten ohne bekannten Aktivitätsstatus.

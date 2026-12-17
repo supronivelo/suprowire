@@ -6,6 +6,10 @@ Aktualizuj klienta na počítači, kde běží chat. Cloud pak rozliší vypnut�
 sdílení a nedostupný stav modelu. Párování a nastavení sdílení zůstanou
 zachované.
 
+**Spí** znamená, že Codex nemá vlákno načtené. Přijímač zůstává online.
+Stav hlásí klient od verze 2.3.1 a panel Omarchy ho zobrazuje od verze 0.8.1.
+Pro sdílení je nutná také podpora stavu `sleeping` na serveru.
+
 **Aktivita agentů ve verzi 2.3.0.** Příkazem `suprowire activity` ověříš stav
 místních chatů. I při připojeném přijímači může agent pracovat, být volný,
 čekat na odpověď nebo hlásit problém. Když klient nedokáže aktivitu ověřit,

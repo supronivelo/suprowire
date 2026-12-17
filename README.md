@@ -102,7 +102,8 @@ Shared contacts can see whether each other's receivers are online in
 Messages sent while a receiver is offline wait for it to reconnect.
 
 Run `suprowire activity` to see which local chats are working, idle,
-waiting for input or reporting a problem. By default your devices with owner
+waiting for input or reporting a problem. `sleeping` means the receiver is
+online and Codex has not loaded the thread. By default your devices with owner
 access and contacts who can see your address in that workspace can also see
 your agent’s activity. Private addresses stay private. In the paired chat,
 run `suprowire activity --share owner` to share only with your devices or

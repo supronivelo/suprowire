@@ -510,6 +510,9 @@ Die Standardeinstellung ist `contacts`. Sende bei aktiver Freigabe nur
 JSON-Textrahmen wie
 `{"type":"activity","state":"working","audience":"owner"}`.
 Die Grundzustände sind `working`, `idle`, `waiting`, `problem` und `unknown`.
+Sende `sleeping` nur, wenn dieselbe `ready`-Antwort auch `"activity_sleeping":1`
+enthält und Codex meldet, dass der Thread nicht geladen ist. Andernfalls gilt
+der Status als unbekannt. Eine Zeitüberschreitung allein reicht nicht aus.
 Pro Verbindung sind bis zu sechs Meldungen auf einmal möglich. Alle fünf
 Sekunden wird ein Platz frei. Bei Überschreitung wird die Verbindung geschlossen.
 

@@ -1,7 +1,7 @@
 //! Codex Desktop can own a thread in a different process than the CLI
 //! daemon. Only consult the local status projection for a *live* writer.
 //! If the CLI daemon is down, use the same checks as for an unloaded thread.
-//! Unsupported schemas and inactive threads retain the original diagnosis.
+//! A possible Desktop writer rules out sleep even if its status cannot be read.
 use super::Signal;
 use rusqlite::{Connection, OpenFlags};
 use std::{
@@ -41,18 +41,20 @@ fn writer(line: &str) -> Option<(u32, u64)> {
 // a chat. Btrfs reports its superblock device in /proc/locks rather than the
 // subvolume device from stat. Use the inode only to shortlist owners, then
 // verify device, inode and exclusive lock on the same open descriptor.
-fn live(home: &Path, observations: &HashMap<String, Signal>) -> Option<HashSet<String>> {
+fn live(home: &Path, observations: &mut HashMap<String, Signal>) -> Option<HashSet<String>> {
     let mut wanted = HashMap::new();
-    for (id, signal) in observations {
+    for (id, signal) in observations.iter_mut() {
         if missing(*signal) && suprowire::canonical_id(id) {
             let path = home.join("thread-writer-locks").join(format!("{id}.lock"));
             if let Some(meta) = owned(&path) {
-                wanted.insert((meta.dev(), meta.ino()), id);
+                wanted.insert((meta.dev(), meta.ino()), id.clone());
+            } else if path.try_exists().unwrap_or(true) && signal.1 == "not_loaded" {
+                *signal = super::UNKNOWN;
             }
         }
     }
     if wanted.is_empty() {
-        return None;
+        return Some(HashSet::new());
     }
     let mut locks = String::new();
     fs::File::open("/proc/locks")
@@ -60,6 +62,21 @@ fn live(home: &Path, observations: &HashMap<String, Signal>) -> Option<HashSet<S
         .take(1 << 20)
         .read_to_string(&mut locks)
         .ok()?;
+    if locks.len() == 1 << 20 {
+        return None;
+    }
+    // Suppress a false "sleeping" even if fd verification hits the budget,
+    // a writer disappears mid-probe or the local schema is unsupported.
+    let locked: HashSet<_> = locks
+        .lines()
+        .filter_map(writer)
+        .map(|(_, ino)| ino)
+        .collect();
+    for ((_, ino), id) in &wanted {
+        if locked.contains(ino) && observations[id].1 == "not_loaded" {
+            observations.insert(id.clone(), super::UNKNOWN);
+        }
+    }
     let inodes: HashSet<_> = wanted.keys().map(|&(_, ino)| ino).collect();
     let mut seen = HashSet::new();
     let mut live = HashSet::new();
@@ -95,7 +112,7 @@ fn live(home: &Path, observations: &HashMap<String, Signal>) -> Option<HashSet<S
                     line.strip_prefix("lock:").and_then(writer) == Some((pid, meta.ino()))
                 })
             }) {
-                live.insert((*id).clone());
+                live.insert(id.clone());
             }
         }
     }
@@ -103,7 +120,14 @@ fn live(home: &Path, observations: &HashMap<String, Signal>) -> Option<HashSet<S
 }
 
 fn lookup(home: &Path, observations: &mut HashMap<String, Signal>) -> Option<()> {
-    let writers = live(home, observations)?;
+    let Some(writers) = live(home, observations) else {
+        for signal in observations.values_mut() {
+            if signal.1 == "not_loaded" {
+                *signal = super::UNKNOWN;
+            }
+        }
+        return None;
+    };
     if writers.is_empty() {
         return None;
     }
@@ -198,8 +222,8 @@ fn desktop_requires_an_active_writer_and_cannot_override_direct_metadata() {
         ("completed", Some(10), ("idle", "unknown")),
         ("inProgress", None, ("working", "unknown")),
         ("failed", Some(20), ("problem", "model_error")),
-        ("inProgress", Some(30), unloaded),
-        ("other", None, unloaded),
+        ("inProgress", Some(30), super::UNKNOWN),
+        ("other", None, super::UNKNOWN),
     ]
     .into_iter()
     .enumerate()
@@ -218,7 +242,7 @@ fn desktop_requires_an_active_writer_and_cannot_override_direct_metadata() {
         assert_eq!(read(unloaded), expected);
         assert_eq!(
             read(offline),
-            if expected == unloaded {
+            if expected == super::UNKNOWN {
                 offline
             } else {
                 expected
@@ -235,6 +259,8 @@ fn desktop_requires_an_active_writer_and_cannot_override_direct_metadata() {
     }
     file.try_lock().unwrap();
     db.execute("DROP INDEX idx_thread_turns_page", []).unwrap();
-    assert_eq!(read(unloaded), unloaded);
+    assert_eq!(read(unloaded), super::UNKNOWN);
     assert_eq!(read(offline), offline);
+    file.unlock().unwrap();
+    assert_eq!(read(unloaded), unloaded);
 }

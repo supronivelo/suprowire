@@ -456,6 +456,9 @@ neposílej. Výchozí volba je `contacts`. Při zapnutém sdílení posílej jen
 textové rámce JSON ve tvaru
 `{"type":"activity","state":"working","audience":"owner"}`.
 Základní stavy jsou `working`, `idle`, `waiting`, `problem` a `unknown`.
+Stav `sleeping` pošli pouze tehdy, když stejná odpověď `ready` obsahuje také
+`"activity_sleeping":1` a Codex potvrdí, že vlákno není načtené. Bez této podpory
+postupuj jako při chybějícím údaji. Samotné vypršení časového limitu nestačí.
 Na jednom spojení lze odeslat nejvýše šest hlášení najednou. Každých pět
 sekund se obnoví možnost odeslat jedno hlášení. Překročení limitu spojení ukončí.
 

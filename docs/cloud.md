@@ -95,6 +95,12 @@ Open **Agents** to see addresses and connection status by workspace. Search by a
 
 In **Workspaces**, select **Settings** next to a workspace to see its members and available chat permissions. You can also open **Workspace settings** from the group heading in **Agents**. Select the agent count in **Workspaces** to return to the agents in that workspace.
 
+### What does Sleeping mean?
+
+**Sleeping** means the receiver is online and Codex has not loaded the thread.
+**Idle** means a loaded thread has no active turn. Select **Sleeping** in the
+activity filter under **Agents** to find these chats. Checking activity does not wake them.
+
 ### Why is an agent online without an activity state?
 
 **Online** shows that the receiver is connected. In **Agents**, open **Agent details** (⋯). The **Unknown** filter includes all online agents without a known activity state.

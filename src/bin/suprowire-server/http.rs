@@ -61,9 +61,11 @@ impl Activity {
         if frame.as_object()?.len() != 3 || frame["type"] != "activity" {
             return None;
         }
-        let state = ["working", "idle", "waiting", "problem", "unknown"]
-            .into_iter()
-            .find(|s| frame["state"] == *s)?;
+        let state = [
+            "working", "idle", "sleeping", "waiting", "problem", "unknown",
+        ]
+        .into_iter()
+        .find(|s| frame["state"] == *s)?;
         let contacts = match frame["audience"].as_str()? {
             "owner" => false,
             "contacts" => true,
@@ -596,7 +598,7 @@ impl Reservation {
             listener.ready = true;
         }
         let ready = if activity {
-            r#"{"type":"ready","activity":1}"#
+            r#"{"type":"ready","activity":1,"activity_sleeping":1}"#
         } else {
             r#"{"type":"ready"}"#
         };

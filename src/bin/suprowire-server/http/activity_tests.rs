@@ -105,7 +105,7 @@ impl Lab {
         let mut ws = self.connect(key, &["1"]).await.unwrap();
         assert_eq!(
             next(&mut ws).await,
-            Frame::text(r#"{"type":"ready","activity":1}"#)
+            Frame::text(r#"{"type":"ready","activity":1,"activity_sleeping":1}"#)
         );
         ws
     }
@@ -149,6 +149,22 @@ fn activity_budget_refills_gradually_and_never_banks_extra_idle_time() {
         assert!(charge_activity(&mut budget, now + Duration::from_secs(5)));
         assert!(!charge_activity(&mut budget, now + Duration::from_secs(5)));
     }
+}
+
+#[tokio::test]
+async fn sleeping_is_online_and_respects_the_current_audience() {
+    let lab = Lab::new().await;
+    let mut ws = lab.supported(&lab.agent).await;
+    publish(&mut ws, "sleeping", "owner").await;
+    assert_eq!(lab.owner_row()["activity"], "sleeping");
+    absent(&lab.contact(&lab.other));
+    publish(&mut ws, "sleeping", "contacts").await;
+    let contact = lab.contact(&lab.other);
+    assert_eq!(contact["state"], "online");
+    assert_eq!(contact["activity"], "sleeping");
+    assert!((1..=45).contains(&contact["activity_ttl"].as_u64().unwrap()));
+    publish(&mut ws, "idle", "contacts").await;
+    assert_eq!(lab.contact(&lab.other)["activity"], "idle");
 }
 
 #[tokio::test]

@@ -151,6 +151,9 @@ fn classify(route: Option<&str>, observed: Signal) -> Signal {
         _ if observed.0 == "unknown" && route == Some("thread_unverified") => {
             ("problem", "thread_unavailable")
         }
+        // The daemon may report notLoaded for a thread running in Desktop.
+        // Classify only after the Desktop probe and delivery checks.
+        _ if observed == ("unknown", "not_loaded") => ("sleeping", "not_loaded"),
         _ => observed,
     }
 }
@@ -215,6 +218,24 @@ mod tests {
         record(dir, ID, DesktopState::Unknown).unwrap();
         assert_eq!(claude(dir, ID, SystemTime::now()), None);
         assert!(record(dir, "../x", DesktopState::Idle).is_err());
+    }
+
+    #[test]
+    fn only_a_confirmed_unloaded_thread_can_sleep() {
+        let unloaded = ("unknown", "not_loaded");
+        for route in [None, Some("queue_ready"), Some("desktop_ready")] {
+            assert_eq!(classify(route, unloaded), ("sleeping", "not_loaded"));
+            for other in [
+                UNKNOWN,
+                ("unknown", "host_unavailable"),
+                ("idle", "unknown"),
+            ] {
+                assert_eq!(classify(route, other), other);
+            }
+        }
+        for route in ["queue_unavailable", "desktop_blocked", "thread_unverified"] {
+            assert_eq!(classify(Some(route), unloaded).0, "problem");
+        }
     }
 
     #[test]

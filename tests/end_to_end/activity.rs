@@ -1,7 +1,86 @@
-//! Simulate Claude Desktop with its real monitor and session-bound hook commands.
+//! Simulate local Codex and Claude Desktop status with real SuproWire receivers.
 use super::*;
 
 const AGENT: &str = "alice/team/code";
+
+#[cfg(unix)]
+#[tokio::test]
+async fn sleeping_codex_stays_online_and_wakes_on_the_same_connection() {
+    use futures_util::SinkExt;
+    use std::{cell::Cell, os::unix::fs::PermissionsExt};
+
+    let lab = team_with_private_and_shared_contacts().await;
+    let root = lab.root.path();
+    let session = Uuid::new_v4().to_string();
+    let home = root.join(".codex/app-server-control");
+    fs::create_dir_all(&home).unwrap();
+    let path = home.join("app-server-control.sock");
+    let listener = tokio::net::UnixListener::bind(&path).unwrap();
+    fs::set_permissions(path, fs::Permissions::from_mode(0o600)).unwrap();
+    let status = Cell::new("notLoaded");
+    let host = async {
+        loop {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut socket = tokio_tungstenite::accept_async(stream).await.unwrap();
+            while let Some(Ok(Message::Text(frame))) = socket.next().await {
+                let req: Value = serde_json::from_str(&frame).unwrap();
+                let result = match req["method"].as_str().unwrap() {
+                    "initialize" => json!({}),
+                    "initialized" => continue,
+                    "thread/read" => {
+                        assert_eq!(
+                            req["params"],
+                            json!({"threadId":session,"includeTurns":false})
+                        );
+                        json!({"thread":{"id":session,"status":{"type":status.get()}}})
+                    }
+                    method => panic!("unexpected Codex method: {method}"),
+                };
+                let reply = json!({"id": req["id"], "result":result});
+                socket.send(Message::text(reply.to_string())).await.unwrap();
+            }
+        }
+    };
+    let check = async {
+        let _daemon = fake_codex(root);
+        value(&mut session_cmd(
+            root,
+            "codex",
+            &session,
+            &["connect", "--profile", "code"],
+        ))
+        .await;
+        online(root, &session).await;
+        for (signal, reason) in [("sleeping", "not_loaded"), ("idle", "unknown")] {
+            let local = value(command(CLI, root).arg("activity")).await;
+            let row = &local["bindings"][0];
+            assert_eq!(row["agent"], AGENT);
+            assert_eq!(row["activity"], signal);
+            assert_eq!(row["activity_reason"], reason);
+            timeout(WAIT + Duration::from_secs(12), async {
+                loop {
+                    let contacts = lab.cli("qa", &["contacts"], b"").await;
+                    let peer = &contacts["contacts"][0];
+                    assert_eq!(peer["agent"], AGENT);
+                    assert_eq!(peer["state"], "online");
+                    assert!(peer.get("activity_reason").is_none());
+                    if peer["activity"] == signal {
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_millis(250)).await;
+                }
+            })
+            .await
+            .expect("missing shared Codex status");
+            status.set("idle");
+        }
+        assert!(!root.join(format!("{session}.log")).exists());
+    };
+    tokio::select! {
+        _ = host => unreachable!(),
+        _ = check => {}
+    }
+}
 
 #[tokio::test]
 async fn desktop_activity_only_tracks_the_paired_live_session() {

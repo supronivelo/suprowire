@@ -6,6 +6,10 @@ Update the client on the computer running the chat so Cloud can distinguish
 disabled sharing from an unavailable model state. You can keep your
 pairings and sharing settings.
 
+**Sleeping** means Codex has not loaded the thread. The receiver is still online.
+This label requires client 2.3.1 on the reporting computer and Omarchy widget
+0.8.1 for the panel. Shared reports also need a server that supports `sleeping`.
+
 **Agent activity in 2.3.0.** Run `suprowire activity` to check local chats.
 A connected receiver can stay online while its chat is working, idle,
 waiting for input or reporting a problem. If the client cannot verify

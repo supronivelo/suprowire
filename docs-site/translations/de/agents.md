@@ -258,6 +258,8 @@ des Benutzers verbunden sein.
 an den SuproWire-Server. Der Befehl nutzt Statusmeldungen von Codex und Claude
 Desktop. Unter Linux kann er auch lokale Metadaten von Codex Desktop nutzen.
 Bei unklarer Aktivität bleibt ein verbundener Chat **Online** ohne den Zusatz `idle`.
+Wenn Codex meldet, dass der Thread nicht geladen ist, zeigt der Client `sleeping`
+(**Schläft**) an. Die Statusabfrage weckt den Thread nicht auf.
 Bei Claude CLI kann der Hintergrunddienst den Empfang auch bei geschlossenem
 Terminal **Online** halten. Ob das Modell arbeitet, bleibt dabei offen.
 

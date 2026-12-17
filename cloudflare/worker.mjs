@@ -8,7 +8,7 @@ const metadata = "suprowire-attachment";
 const receiverVersion = version();
 const receiverTag = "receiver:" + receiverVersion;
 const MiB = 1024 * 1024;
-const activities = new Set(["working", "idle", "waiting", "problem"]);
+const activities = new Set(["working", "idle", "sleeping", "waiting", "problem"]);
 
 // Only canonical release versions below 2.3.0 predate activity reporting.
 // The lack of a negotiated activity feed alone proves no version.
@@ -283,7 +283,7 @@ export class Mailbox extends DurableObject {
     }
     this.ctx.acceptWebSocket(server, tags);
     server.serializeAttachment(activity ? { events: key, ...(info && { activityInfo: true }) } : key);
-    server.send(JSON.stringify({ type: "ready", ...(activity && { activity: 1 }), ...(info && { activity_info: 1 }) }));
+    server.send(JSON.stringify({ type: "ready", ...(activity && { activity: 1, activity_sleeping: 1 }), ...(info && { activity_info: 1 }) }));
     return new Response(null, { status: 101, webSocket: client, headers });
   }
 
@@ -336,7 +336,7 @@ export class Mailbox extends DurableObject {
     try {
       const frame = JSON.parse(message);
       // These assertions are for the managed dashboard only. Keep them out
-      // of the four-state allowlist used by every public directory.
+      // of the activity allowlist used by every public directory.
       const diagnostic = attachment.activityInfo === true &&
         (frame?.state === "unavailable" || (frame?.state === "off" && frame.audience === "owner"));
       // Exactly three enum fields. None contains a colon, so counting separators
