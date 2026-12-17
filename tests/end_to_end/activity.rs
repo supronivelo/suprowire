@@ -3,7 +3,7 @@ use super::*;
 
 const AGENT: &str = "alice/team/code";
 
-#[cfg(unix)]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 #[tokio::test]
 async fn sleeping_codex_stays_online_and_wakes_on_the_same_connection() {
     use futures_util::SinkExt;
@@ -103,7 +103,6 @@ async fn sleeping_codex_stays_online_and_wakes_on_the_same_connection() {
             .expect("missing shared Codex status");
         };
         verify("sleeping", "not_loaded").await;
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
         {
             // The CLI daemon still says notLoaded. Desktop owns this exact
             // thread in a different process from both SuproWire clients.

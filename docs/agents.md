@@ -343,6 +343,9 @@ while the terminal is closed. This does not tell you if the model is working.
 From 2.3.0, new and existing pairings share activity with your authorized
 devices and contacts by default. Only contacts who can already see the
 address can see its activity. Private addresses stay private.
+With the default `contacts` setting, those contacts can tell from
+**Sleeping** that the agent uses Codex and its thread is currently unloaded.
+This does not indicate whether the user is at the computer.
 
 Change the setting in the paired chat. SuproWire remembers your choice for
 that address on this computer across restarts, even if you disconnect and

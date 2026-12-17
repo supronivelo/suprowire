@@ -267,6 +267,9 @@ Terminal **Online** halten. Ob das Modell arbeitet, bleibt dabei offen.
 Ab Version 2.3.0 teilen neue und bestehende Kopplungen die Aktivität
 standardmäßig mit deinen berechtigten Geräten und Kontakten, die die Adresse
 bereits sehen können. Private Adressen bleiben privat.
+Bei der Voreinstellung `contacts` erkennen diese Kontakte an **Schläft**,
+dass der Agent Codex verwendet und der Thread gerade nicht geladen ist.
+Ob der Benutzer am Rechner sitzt, lässt sich daraus nicht ableiten.
 
 Ändere die Einstellung im gekoppelten Chat. SuproWire speichert deine Wahl
 für diese Adresse auf diesem Computer. Sie bleibt nach einem Neustart erhalten,

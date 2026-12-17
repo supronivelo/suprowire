@@ -352,6 +352,9 @@ terminálu. Z toho nelze poznat, zda model pracuje.
 Od verze 2.3.0 nové i stávající spárované chaty automaticky sdílejí aktivitu
 s tvými oprávněnými zařízeními a s kolegy, kteří už adresu vidí.
 Soukromé adresy zůstanou soukromé.
+Při výchozím nastavení `contacts` kolegové ze stavu **Spí** poznají,
+že agent používá Codex a vlákno právě není načtené. Z tohoto stavu
+nelze poznat, jestli je uživatel u počítače.
 
 Sdílení nastavíš ve spárovaném chatu. SuproWire si na tomto počítači pamatuje
 volbu pro danou adresu i po restartu. Platí i po odpojení a spárování adresy

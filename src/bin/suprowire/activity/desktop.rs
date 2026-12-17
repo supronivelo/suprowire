@@ -56,10 +56,13 @@ fn live(home: &Path, observations: &mut HashMap<String, Signal>) -> Option<HashS
     for (id, signal) in observations.iter_mut() {
         if missing(*signal) && suprowire::canonical_id(id) {
             let path = home.join("thread-writer-locks").join(format!("{id}.lock"));
-            if let Some(meta) = owned(&path) {
-                wanted.insert((meta.dev(), meta.ino()), id.clone());
-            } else if path.try_exists().unwrap_or(true) && signal.1 == "not_loaded" {
-                *signal = super::UNKNOWN;
+            match path.symlink_metadata() {
+                Ok(meta) if meta.is_file() && trusted(&meta) && meta.nlink() == 1 => {
+                    wanted.insert((meta.dev(), meta.ino()), id.clone());
+                }
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+                _ if signal.1 == "not_loaded" => *signal = super::UNKNOWN,
+                _ => {}
             }
         }
     }
@@ -130,14 +133,18 @@ fn live(home: &Path, observations: &mut HashMap<String, Signal>) -> Option<HashS
 }
 
 fn lookup(home: &Path, observations: &mut HashMap<String, Signal>) -> Option<()> {
-    let Some(writers) = live(home, observations) else {
-        for signal in observations.values_mut() {
-            if signal.1 == "not_loaded" {
-                *signal = super::UNKNOWN;
-            }
+    let writers = live(home, observations)?;
+    // The CLI daemon cannot see every Desktop thread. Only this probe can
+    // confirm sleep. A skipped or failed probe leaves not_loaded unknown.
+    // live() clears not_loaded for every possible or unverified writer.
+    for (id, signal) in observations.iter_mut() {
+        if *signal == ("unknown", "not_loaded")
+            && suprowire::canonical_id(id)
+            && !writers.contains(id)
+        {
+            *signal = ("sleeping", "not_loaded");
         }
-        return None;
-    };
+    }
     if writers.is_empty() {
         return None;
     }
@@ -225,6 +232,7 @@ fn desktop_requires_an_active_writer_and_cannot_override_direct_metadata() {
     )
     .unwrap();
     let unloaded = ("unknown", "not_loaded");
+    let sleeping = ("sleeping", "not_loaded");
     let offline = ("unknown", "host_unavailable");
     let read = |prior: Signal| {
         let mut map = HashMap::from([(id.clone(), prior)]);
@@ -246,10 +254,10 @@ fn desktop_requires_an_active_writer_and_cannot_override_direct_metadata() {
             rusqlite::params![id, n as i64, status, done],
         )
         .unwrap();
-        assert_eq!(read(unloaded), unloaded);
+        assert_eq!(read(unloaded), sleeping);
         assert_eq!(read(offline), offline);
         file.try_lock_shared().unwrap();
-        assert_eq!(read(unloaded), unloaded);
+        assert_eq!(read(unloaded), sleeping);
         file.unlock().unwrap();
         file.try_lock().unwrap();
         assert_eq!(read(unloaded), expected);
@@ -275,5 +283,29 @@ fn desktop_requires_an_active_writer_and_cannot_override_direct_metadata() {
     assert_eq!(read(unloaded), super::UNKNOWN);
     assert_eq!(read(offline), offline);
     file.unlock().unwrap();
-    assert_eq!(read(unloaded), unloaded);
+    assert_eq!(read(unloaded), sleeping);
+}
+
+#[test]
+fn desktop_proof_is_specific_to_each_thread() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().join("thread-writer-locks");
+    fs::create_dir(&dir).unwrap();
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
+    let [absent, broken, first, second] = std::array::from_fn(|_| uuid::Uuid::new_v4().to_string());
+    let path = |id: &str| dir.join(format!("{id}.lock"));
+    symlink(path(&absent), path(&broken)).unwrap();
+    let file = fs::File::create(path(&first)).unwrap();
+    file.try_lock().unwrap();
+    fs::hard_link(path(&first), path(&second)).unwrap();
+    let mut map = [&absent, &broken, &first, &second]
+        .into_iter()
+        .map(|id| (id.clone(), ("unknown", "not_loaded")))
+        .collect();
+    lookup(temp.path(), &mut map);
+    assert_eq!(map[&absent], ("sleeping", "not_loaded"));
+    for id in [&broken, &first, &second] {
+        assert_eq!(map[id], super::UNKNOWN);
+    }
 }
