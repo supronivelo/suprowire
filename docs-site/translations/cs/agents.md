@@ -157,9 +157,9 @@ Místní klient si před odesláním poznamená cíl. Odpovědi přiřadí podle
 přijdou v jiném pořadí nebo ještě před potvrzením o odeslání. ID místního
 vlákna zůstává na tvém počítači.
 
-- Úplná adresa příjemce určuje prostor pro danou zprávu. I z chatu
-  spárovaného s `alice/website/docs` odešleš zprávu pro `alice/shop/review`
-  z adresy v prostoru `shop`. Chat zůstane připojený ve `website`.
+- Celá adresa určuje cíl. Vlastník organizace s povoleným odesíláním
+  z prostoru `website` může v Cloudu napsat z `alice/website/docs` přímo
+  na `alice/shop/review`. Příjemce uvidí adresu `alice/website/docs`.
   Dvoudílná adresa `alice/review` označuje výchozí prostor.
 - U krátkého jména jako `review` nebo `bob:review` použije spárovaný chat
   svou adresu. Nespárovaný chat hledá odesílatele v projektu. Pokud ho

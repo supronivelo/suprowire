@@ -42,6 +42,9 @@ pub struct Client {
     identity: String,
     endpoint: String,
     pub token: String,
+    // Set only by a credential-checked local chat binding. A standalone
+    // profile or an address supplied by the caller grants no extra access.
+    pub(crate) paired_address: Option<String>,
     http: Arc<Transport>,
     rpc: Arc<tokio::sync::Mutex<Option<(Events, Instant)>>>,
 }
@@ -194,6 +197,7 @@ impl Client {
             identity: url,
             endpoint,
             token: key,
+            paired_address: None,
             http: Arc::new(http),
             rpc: Default::default(),
         })
@@ -227,8 +231,48 @@ impl Client {
         }
     }
 
+    // Never put owner credentials in RPC frames, message arguments,
+    // persisted retries, or uploads. Authenticate both principals on the
+    // same pinned HTTP origin. Replies use their thread's participant IDs.
+    fn direct_source<'a>(&'a self, action: &str, args: &Value) -> Option<&'a str> {
+        if !matches!(
+            action,
+            "suprowire_keys" | "suprowire_send" | "suprowire_delivery"
+        ) || crate::workspace::tenant(self.endpoint()).is_err()
+        {
+            return None;
+        }
+        let source = suprowire::Address::parse(self.paired_address.as_deref()?)?;
+        let target = suprowire::Address::parse(args["to"].as_str()?)?;
+        (target.owner == source.owner && source.namespace != target.namespace)
+            .then_some(source.namespace)
+    }
+
+    fn owner_header(&self, source: &str) -> Result<header::HeaderValue> {
+        let missing = || {
+            Error::local(
+                "no_project_sender",
+                format!("Connect the owner profile for source workspace {source} on this device."),
+            )
+        };
+        let path = crate::pairing::owner_path_for(Some(source), Some(self.identity()))
+            .map_err(|e| if e.code == "no_owner" { missing() } else { e })?;
+        if !path.try_exists()? {
+            return Err(missing());
+        }
+        let owner = crate::profile::load(&path)?;
+        if owner.identity() != self.identity() || owner.endpoint() != self.endpoint() {
+            return Err(missing());
+        }
+        let mut value = header::HeaderValue::from_str(&owner.token).map_err(|_| missing())?;
+        value.set_sensitive(true);
+        Ok(value)
+    }
+
     pub async fn raw_call(&self, action: &str, args: Value) -> Result<Value> {
-        if suprowire::realtime(action)
+        let source = self.direct_source(action, &args);
+        if source.is_none()
+            && suprowire::realtime(action)
             && let Some(data) = timeout(Duration::from_secs(45), self.exchange(action, &args))
                 .await
                 .map_err(|_| network())??
@@ -238,8 +282,17 @@ impl Client {
         let body = serde_json::to_vec(&args).map_err(|_| Error::invalid("request"))?;
         drop(args);
         timeout(Duration::from_secs(45), async {
-            let response = self.post(action, body, None).await?;
-            json_response(response).await
+            let proof = source.map(|s| self.owner_header(s)).transpose()?;
+            let result = self.post(action, body, None, proof).await;
+            if let (Some(ws), Err(e)) = (source, &result)
+                && e.status == 403 && e.code == "sender_permission_required"
+            {
+                let (base, org) = crate::workspace::tenant(self.endpoint())?;
+                return Err(Error::new(403, "sender_permission_required", format!(
+                    "Enable sending to your own agents from {ws} at {base}/cloud?team={org}&workspace={ws}&permission=sender#workspaces."
+                )));
+            }
+            json_response(result?).await
         })
         .await
         .map_err(|_| network())?
@@ -327,7 +380,12 @@ impl Client {
         loop {
             let result = timeout(TRANSFER_TIMEOUT, async {
                 let res = self
-                    .post("suprowire_upload_file", bytes.clone(), Some(header.clone()))
+                    .post(
+                        "suprowire_upload_file",
+                        bytes.clone(),
+                        Some(header.clone()),
+                        None,
+                    )
                     .await?;
                 json_response(res).await
             })
@@ -375,7 +433,7 @@ impl Client {
             loop {
                 let result = timeout(TRANSFER_TIMEOUT, async {
                     let res = self
-                        .post("suprowire_get_file", args.to_string(), None)
+                        .post("suprowire_get_file", args.to_string(), None, None)
                         .await?;
                     let header = file_header(&res)?;
                     if header["id"] != id
@@ -421,6 +479,7 @@ impl Client {
         action: &str,
         body: impl Into<Bytes>,
         meta: Option<String>,
+        proof: Option<header::HeaderValue>,
     ) -> Result<Response<Incoming>> {
         if action.is_empty() || !action.bytes().all(|b| b.is_ascii_lowercase() || b == b'_') {
             return Err(Error::invalid("action"));
@@ -434,6 +493,12 @@ impl Client {
         } else {
             request.header(header::CONTENT_TYPE, "application/json")
         };
+        if action == "suprowire_inbox" && crate::workspace::tenant(self.endpoint()).is_ok() {
+            request = request.header("suprowire-direct", "1");
+        }
+        if let Some(value) = proof {
+            request = request.header("suprowire-owner", value);
+        }
         request = request.header(header::AUTHORIZATION, self.authorization()?);
         let req = request
             .body(Full::new(body.into()))
@@ -502,6 +567,10 @@ impl Client {
         let mut req = url.into_client_request().map_err(|_| network())?;
         req.headers_mut()
             .insert(header::AUTHORIZATION, self.authorization()?);
+        if route == "rpc" && crate::workspace::tenant(self.endpoint()).is_ok() {
+            req.headers_mut()
+                .insert("suprowire-direct", header::HeaderValue::from_static("1"));
+        }
         if let Some(kind) = client {
             if self.endpoint.starts_with(cutover::CLOUD) {
                 req.headers_mut().insert(
@@ -586,6 +655,8 @@ fn rejection(status: u16, error: &Value) -> Error {
         "pairing_unavailable" => "No confirmed chat for this address. Check the address and let the updated receiver connect.".to_owned(),
         "pairing_changed" => "The chat changed. Verify the current pairing before granting access.".to_owned(),
         "namespace_admin_required" => "The chat must belong to an active namespace administrator.".to_owned(),
+        "upgrade_required" => "Update SuproWire on this device to receive messages between Cloud workspaces.".to_owned(),
+        "sender_owner_required" => "Use a paired chat and its matching organization owner profile to send across workspaces.".to_owned(),
         "invalid_recipient" => "No available contact matches this address.".to_owned(),
         "invalid_invitation" => "The link is invalid, expired or already used.".to_owned(),
         _ => format!("SuproWire rejected the request ({status}, {code})."),
@@ -652,6 +723,36 @@ async fn json_response(res: Response<Incoming>) -> Result<Value> {
 mod endpoint_tests {
     use super::*;
 
+    #[test]
+    fn only_a_paired_chat_can_use_owner_proof_for_its_exact_remote_recipient() {
+        let cloud = format!("{}{}", cutover::CLOUD, "a".repeat(32));
+        let mut c = Client::new(&cloud, suprowire::new_token().unwrap()).unwrap();
+        let to = json!({"to":"alice/shop/code"});
+        assert_eq!(c.direct_source("suprowire_send", &to), None);
+        c.paired_address = Some("alice/work/code".into());
+        for action in ["suprowire_send", "suprowire_keys", "suprowire_delivery"] {
+            assert_eq!(c.direct_source(action, &to), Some("work"));
+            assert_eq!(
+                c.direct_source(action, &json!({"to":"alice/code"})),
+                Some("work")
+            );
+            for target in ["bob/shop/code", "alice/work/dev", "code", "alice:code"] {
+                assert_eq!(c.direct_source(action, &json!({"to":target})), None);
+            }
+            assert_eq!(c.direct_source(action, &json!({"thread_id":"x"})), None);
+        }
+        for action in [
+            "suprowire_reply",
+            "suprowire_inbox",
+            "register",
+            "suprowire_upload_file",
+        ] {
+            assert_eq!(c.direct_source(action, &to), None);
+        }
+        c.simulate_cutover("https://server.example.org");
+        assert_eq!(c.direct_source("suprowire_send", &to), None);
+    }
+
     #[tokio::test]
     async fn cloud_connections_and_invitations_use_the_wire_endpoint_only() {
         let cloud = format!("{}{}", cutover::CLOUD, "a".repeat(32));
@@ -667,6 +768,8 @@ mod endpoint_tests {
         assert_eq!(rpc.uri().to_string(), format!("{ws}/v1/rpc"));
         assert_eq!(event.headers()["suprowire-version"], suprowire::VERSION);
         assert!(!rpc.headers().contains_key("suprowire-version"));
+        assert_eq!(rpc.headers()["suprowire-direct"], "1");
+        assert!(!rpc.headers().contains_key("suprowire-owner"));
         let paired = client
             .socket_request("events", Some("codex"), Some("digest"))
             .unwrap();

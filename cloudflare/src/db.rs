@@ -5,7 +5,7 @@ use suprowire::Error;
 use wasm_bindgen::{JsCast, JsValue};
 
 pub const CHUNK: usize = 512 * 1024;
-pub struct Connection(pub Function);
+pub struct Connection(pub Function, pub Option<Function>);
 pub enum DbError {
     Empty,
     Storage,
@@ -162,6 +162,46 @@ pub struct Statement<'a> {
 }
 
 impl Connection {
+    // The policy is scoped to this request. A standalone installation has
+    // no authority to connect identities across independent namespaces.
+    pub fn direct_recipient(
+        &self,
+        sender: i64,
+        address: &str,
+        thread: Option<&str>,
+    ) -> suprowire::Result<Option<i64>> {
+        let Some(authorize) = &self.1 else {
+            return Ok(None);
+        };
+        let value = authorize
+            .call3(
+                &JsValue::NULL,
+                &sender.bind(),
+                &address.into(),
+                &thread.into(),
+            )
+            .map_err(|error| {
+                // Never turn an internal exception into a wire error.
+                if let Some(text) = error.as_string()
+                    && let Ok(value) = serde_json::from_str::<serde_json::Value>(&text)
+                    && let (Some(status), Some(code), Some(message)) = (
+                        value["status"].as_u64(),
+                        value["error"]["code"].as_str(),
+                        value["error"]["message"].as_str(),
+                    )
+                    && matches!(
+                        (status, code),
+                        (403, "sender_permission_required" | "sender_owner_required")
+                            | (404, "invalid_recipient")
+                    )
+                {
+                    return Error::new(status as u16, code, message);
+                }
+                Error::from(DbError::Storage)
+            })?;
+        Ok(Some(i64::read(value)?))
+    }
+
     fn run(&self, sql: &str, values: impl Params) -> Result<Array> {
         self.0
             .call2(&JsValue::NULL, &sql.into(), &values.bindings())

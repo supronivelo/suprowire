@@ -48,30 +48,12 @@ pub(super) fn missing_sender(reason: &str) -> Error {
     )
 }
 
-#[derive(Clone, Copy, Default)]
-pub(super) enum Source<'a> {
-    #[default]
-    Project,
-    Paired(&'a Binding),
-    Explicit(&'a Binding),
-}
-
-impl<'a> Source<'a> {
-    pub(super) fn chat(self) -> Option<&'a Binding> {
-        match self {
-            Self::Project => None,
-            Self::Paired(chat) | Self::Explicit(chat) => Some(chat),
-        }
-    }
-}
-
 pub(super) fn project_sender(
     conn: &Connection,
     host: Host,
     from: Option<&str>,
     to: Option<&str>,
     origin: Option<&str>,
-    source: Source<'_>,
     root: Option<&Path>,
 ) -> Result<Binding> {
     let target = to.and_then(Address::parse);
@@ -83,7 +65,7 @@ pub(super) fn project_sender(
         return Err(Error::invalid("full sender address"));
     }
     let scope = Scope::selected(conn, root)?;
-    let mut candidates = conn
+    let candidates = conn
         .prepare(&format!(
             "{SELECT_ALL}
         WHERE generation IN (SELECT value FROM json_each(?1)) AND generation IN active_receivers
@@ -96,15 +78,17 @@ pub(super) fn project_sender(
             Binding::row,
         )?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    if let Source::Explicit(source) = source {
-        let mut matching = Vec::new();
-        for binding in candidates {
-            if uses_source(&binding, source, to)? {
-                matching.push(binding);
-            }
+    // A legacy cross-workspace profile may service its old threads and
+    // retries, but must never become the source of a new conversation.
+    let mut eligible = Vec::new();
+    for candidate in candidates {
+        if !candidate.session.is_empty()
+            || super::automatic::source_workspace(&candidate)?.is_none()
+        {
+            eligible.push(candidate);
         }
-        candidates = matching;
     }
+    let candidates = eligible;
     // Host, reply-only and checkout preferences must never break a tie
     // between different organizations with an identical workspace name.
     if candidates.iter().enumerate().any(|(i, a)| {
@@ -122,15 +106,15 @@ pub(super) fn project_sender(
             format!("Choose the organization with server. Available senders: {options}"),
         ));
     }
-    // Choose the grant before the host. Even a single private route may
-    // belong to a different source. An exact route named by from stays pinned.
-    if from.is_none()
-        && !matches!(source, Source::Explicit(_))
-        && target.is_some()
-        && let Some(to) = to
-    {
-        super::automatic::prefer_route(conn, host, to, source.chat(), &mut candidates)?;
-    }
+    select_sender(candidates, host, &scope, target)
+}
+
+fn select_sender(
+    mut candidates: Vec<Binding>,
+    host: Host,
+    scope: &Scope,
+    target: Option<Address<'_>>,
+) -> Result<Binding> {
     // A main chat in another app must not replace this app's existing
     // reply-only sender when the two checkouts start sharing a repository.
     if candidates.iter().any(|b| b.host == host) {
@@ -174,8 +158,176 @@ pub(super) fn project_sender(
     }
 }
 
-// A from address in a different workspace identifies the owner profile
-// authorizing a private return route. It is never the on-wire sender.
+fn cloud(binding: &Binding) -> bool {
+    crate::workspace::tenant(&crate::cutover::endpoint(&binding.origin)).is_ok()
+}
+
+// An unpaired work chat borrows a real main chat in its repository. Never
+// let an installed destination owner or a prior return route stand in for it.
+fn cloud_project(
+    conn: &Connection,
+    host: Host,
+    target: Address<'_>,
+    origin: Option<&str>,
+    root: Option<&Path>,
+) -> Result<Option<Binding>> {
+    let scope = Scope::selected(conn, root)?;
+    let mut candidates = conn
+        .prepare(&format!(
+            "{SELECT_ALL}
+         WHERE generation IN (SELECT value FROM json_each(?1)) AND generation IN active_receivers
+           AND session IS NOT NULL AND agent GLOB ?2||'/*' AND agent<>?3
+           AND (?4 IS NULL OR origin=?4) ORDER BY agent,origin"
+        ))?
+        .query_map(
+            params![
+                scope.generations(),
+                target.owner,
+                target.to_string(),
+                origin
+            ],
+            Binding::row,
+        )?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    candidates.retain(cloud);
+    let Some(first) = candidates.first() else {
+        return Ok(None);
+    };
+    if candidates.iter().any(|b| b.origin != first.origin) {
+        return Err(Error::local(
+            "ambiguous_account",
+            "Several organizations can send to your own addresses. Select one with --server.",
+        ));
+    }
+    if candidates.iter().any(|b| b.namespace == target.namespace) {
+        // A main pairing already in the destination can send normally.
+        return Ok(None);
+    }
+    let selected = select_sender(candidates, host, &scope, None)?;
+    if origin.is_none() {
+        super::unique_origin(conn, &selected.namespace)?;
+    }
+    Ok(Some(selected))
+}
+
+fn direct_source(
+    conn: &Connection,
+    host: Host,
+    paired: Option<&Binding>,
+    from: Option<&str>,
+    target: Address<'_>,
+    origin: Option<&str>,
+    root: Option<&Path>,
+) -> Result<Option<Binding>> {
+    // A selector can narrow project candidates. It cannot transfer this
+    // pairing's identity to a lookalike address in another Cloud tenant.
+    if let (Some(chat), Some(other)) = (paired, origin)
+        && chat.origin != other
+        && chat.namespace != target.namespace
+        && cloud(chat)
+        && crate::workspace::tenant(&crate::cutover::endpoint(other)).is_ok()
+    {
+        return Err(denied());
+    }
+    let paired = paired.filter(|b| origin.is_none_or(|o| o == b.origin));
+    let source = if let Some(chat) = paired.filter(|b| cloud(b) && b.namespace != target.namespace)
+    {
+        if from.is_some_and(|s| s != chat.agent) {
+            return Err(missing_sender(
+                "Use this chat's paired address as the source.",
+            ));
+        }
+        if !conn
+            .prepare("SELECT 1 FROM active_receivers WHERE generation=?")?
+            .exists([&chat.generation])?
+            || (from.is_some() && !Scope::selected(conn, root)?.contains(&chat.generation))
+        {
+            return Err(missing_sender(
+                "No authorized sender for this recipient in this project.",
+            ));
+        }
+        chat.clone()
+    } else if let Some(address) = from.and_then(Address::parse)
+        && address.namespace != target.namespace
+    {
+        if paired.is_some() {
+            return Err(missing_sender(
+                "Use this chat's paired address as the source.",
+            ));
+        }
+        let source = project_sender(conn, host, from, None, origin, root)?;
+        if source.session.is_empty() {
+            return Err(missing_sender(
+                "Use a paired project chat as the source, not a reply-only address.",
+            ));
+        }
+        if !cloud(&source) {
+            return Err(missing_sender(
+                "Cross-workspace sending requires a Cloud source.",
+            ));
+        }
+        source
+    } else if paired.is_none()
+        && from.is_none()
+        && let Some(chat) = cloud_project(conn, host, target, origin, root)?
+    {
+        chat
+    } else {
+        return Ok(None);
+    };
+    if !Address::parse(&source.agent)
+        .is_some_and(|a| a.owner == target.owner && a.namespace == source.namespace)
+    {
+        return Err(missing_sender(
+            "Cross-workspace sending is limited to your own agents.",
+        ));
+    }
+    if origin.is_none() {
+        check_target_origin(conn, target, &source.origin)?;
+    }
+    if conn
+        .prepare("SELECT 1 FROM accounts WHERE origin=? AND namespace=? AND username<>?")?
+        .exists(params![source.origin, target.namespace, target.owner])?
+    {
+        return Err(super::wrong_identity());
+    }
+    let source_id = conn
+        .query_row(
+            "SELECT namespace_id FROM accounts
+             WHERE origin=? AND namespace=? AND username=? AND owner IS NOT NULL",
+            params![source.origin, source.namespace, target.owner],
+            |r| r.get::<_, Option<i64>>(0),
+        )
+        .optional()?
+        .ok_or_else(|| {
+            missing_sender(&format!(
+                "Connect the owner profile for source workspace {} on this device.",
+                source.namespace
+            ))
+        })?;
+    if source_id
+        .zip(source.namespace_id)
+        .is_some_and(|(a, b)| a != b)
+    {
+        return Err(missing_sender(&format!(
+            "The source workspace IDs for {} disagree. Run 'suprowire status' to sync.",
+            source.namespace
+        )));
+    }
+    Ok(Some(source))
+}
+
+fn check_target_origin(conn: &Connection, target: Address<'_>, source: &str) -> Result<()> {
+    if super::unique_origin(conn, target.namespace)?.is_some_and(|url| url != source) {
+        return Err(Error::local(
+            "ambiguous_account",
+            "This workspace is configured on a different server. Select the organization from 'suprowire status --diagnostic' with --server.",
+        ));
+    }
+    Ok(())
+}
+
+// Legacy cross-workspace sends used a private mailbox in the destination.
 pub(super) fn uses_source(binding: &Binding, source: &Binding, to: Option<&str>) -> Result<bool> {
     Ok(binding.session.is_empty()
         && binding.origin == source.origin
@@ -349,7 +501,11 @@ pub(super) async fn resolve_at(
     if tool == "suprowire_delivery"
         && let Some(to) = args["to"].as_str()
         && paired.as_ref().is_none_or(|b| {
-            Address::parse(to).is_some_and(|target| target.namespace != b.namespace)
+            Address::parse(to).is_some_and(|target| {
+                target.namespace != b.namespace
+                    && !(cloud(b)
+                        && Address::parse(&b.agent).is_some_and(|a| a.owner == target.owner))
+            })
         })
     {
         if args.get("message_id").is_some() {
@@ -416,49 +572,17 @@ pub(super) async fn resolve_at(
         }
         return Ok(sender);
     }
-    let via = if (sending || targeted_upload)
-        && let Some(src) = from.and_then(Address::parse)
-        && let Some(dest) = to.and_then(Address::parse)
-        && src.namespace != dest.namespace
+    if (sending || targeted_upload)
+        && let Some(target) = to.and_then(Address::parse)
+        && let Some(binding) =
+            direct_source(&conn, host, paired.as_ref(), from, target, origin, root)?
     {
-        if src.owner != dest.owner {
-            return Err(missing_sender(
-                "Cross-workspace sending is limited to your own agents.",
-            ));
-        }
-        let source_origin = origin.or_else(|| paired.as_ref().map(|b| b.origin.as_str()));
-        let source = project_sender(
-            &conn,
-            host,
-            from,
-            None,
-            source_origin,
-            Source::Project,
-            root,
-        )?;
-        if source.session.is_empty() {
-            return Err(missing_sender(
-                "Use a paired project chat as the source, not a reply-only address.",
-            ));
-        }
-        if paired
-            .as_ref()
-            .is_some_and(|p| p.generation != source.generation)
-        {
-            return Err(missing_sender(
-                "Use this chat's paired address as the source.",
-            ));
-        }
-        if crate::workspace::tenant(&crate::cutover::endpoint(&source.origin)).is_err() {
-            return Err(missing_sender(
-                "Cross-workspace sending requires a Cloud source.",
-            ));
-        }
-        Some(source)
-    } else {
-        None
-    };
-    let from = from.filter(|_| via.is_none());
+        let direct = binding.host == host && binding.session == session;
+        return Ok(Sender {
+            binding,
+            work: (!direct).then_some((host, session)),
+        });
+    }
     let project_tool = matches!(
         tool,
         "suprowire_identity"
@@ -483,26 +607,12 @@ pub(super) async fn resolve_at(
     if !project_tool {
         return Err(not_paired());
     }
-    // A Cloud chat can reach its other workspaces without a local account
-    // there. A matching account or project binding on another server cannot
-    // disambiguate that request. Pin both lookups, even across a racing setup.
-    let source = match (&via, &paired) {
-        (Some(chat), _) => Source::Explicit(chat),
-        (None, Some(chat)) => Source::Paired(chat),
-        (None, None) => Source::Project,
-    };
     let origin = if origin.is_none()
-        && let Some(source) = source.chat().map(|b| &b.origin)
+        && let Some(chat) = paired.as_ref().filter(|b| cloud(b))
         && let Some(target) = requested
-        && crate::workspace::tenant(&crate::cutover::endpoint(source)).is_ok()
     {
-        if super::unique_origin(&conn, target.namespace)?.is_some_and(|url| url != *source) {
-            return Err(Error::local(
-                "ambiguous_account",
-                "This workspace is configured on a different server. Select the organization from 'suprowire status --diagnostic' with --server.",
-            ));
-        }
-        Some(source.as_str())
+        check_target_origin(&conn, target, &chat.origin)?;
+        Some(chat.origin.as_str())
     } else {
         origin
     };
@@ -510,15 +620,7 @@ pub(super) async fn resolve_at(
     let attached = args
         .get("attachment_ids")
         .is_some_and(|ids| ids.as_array().is_none_or(|a| !a.is_empty()));
-    let mut selected = project_sender(&conn, host, from, to, origin, source, root);
-    if automatic
-        && !attached
-        && let Ok(binding) = &selected
-        && let Err(error) = super::automatic::check_project(binding).await
-    {
-        selected = Err(error);
-    }
-    let binding = match selected {
+    let binding = match project_sender(&conn, host, from, to, origin, root) {
         Err(e) if e.code == "no_project_sender" && automatic => {
             if attached {
                 // A new sender cannot own a previously uploaded attachment.
@@ -528,7 +630,6 @@ pub(super) async fn resolve_at(
                 host,
                 to.ok_or_else(|| Error::invalid("recipient"))?,
                 origin,
-                source,
                 root,
             )
             .await?

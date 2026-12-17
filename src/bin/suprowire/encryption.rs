@@ -35,13 +35,25 @@ fn own(vault: &Vault, record: &Value) -> Result<i64> {
     Ok(id)
 }
 
-fn contact<'a>(record: &'a Value, target: Option<&str>) -> Result<(i64, &'a str, &'a str)> {
+fn contact<'a>(
+    client: &Client,
+    record: &'a Value,
+    target: Option<&str>,
+) -> Result<(i64, &'a str, &'a str)> {
     let peer = &record["peer"];
     let id = number(peer, "agent_id")?;
     let name = string(peer, "agent")?;
     let address = Address::parse(name).ok_or_else(bad_response)?;
     let me = Address::parse(string(record, "agent")?).ok_or_else(bad_response)?;
-    if address.namespace != me.namespace
+    // A cross-workspace peer is valid only on Cloud, for the same owner.
+    // Never expand a shorthand name outside the current workspace.
+    let direct = address.namespace != me.namespace;
+    if (direct
+        && (crate::workspace::tenant(client.endpoint()).is_err()
+            || address.owner != me.owner
+            || target.is_some_and(|s| {
+                s != name || client.paired_address.as_deref() != record["agent"].as_str()
+            })))
         || address == me
         || record["agent_id"] == id
         || target.is_some_and(|s| {
@@ -161,8 +173,8 @@ fn open_message(vault: &mut Vault, m: &mut Value, view: View) -> Result<()> {
     let current_to = Address::parse(string(m, "recipient")?).ok_or_else(bad_response)?;
     if from.owner != current_from.owner
         || to.owner != current_to.owner
-        || from.namespace != to.namespace
-        || current_from.namespace != current_to.namespace
+        || (from.namespace != to.namespace) != (current_from.namespace != current_to.namespace)
+        || (from.namespace != to.namespace && (!vault.cloud || from.owner != to.owner))
         || from == to
         || current_from == current_to
         || m["address_hash"] != suprowire::address_hash(&letter.sender, &letter.recipient)
@@ -356,7 +368,7 @@ async fn prepare(c: &Client, v: &mut Vault, new: bool, args: &Value) -> Result<V
     };
     let record = directory(c, v, lookup).await?;
     let sender = number(&record, "agent_id")?;
-    let (peer, address, key) = contact(&record, to)?;
+    let (peer, address, key) = contact(c, &record, to)?;
     let tag = args["return_id"].as_str();
     if tag.is_some_and(|s| !canonical_id(s)) {
         return Err(Error::invalid("return_id"));
@@ -524,6 +536,27 @@ mod tests {
     }
 
     #[test]
+    fn direct_key_lookup_needs_the_exact_cloud_source_and_destination() {
+        let mut c = mailbox();
+        let mut record = json!({"agent":"alice/work/code","agent_id":1,
+            "peer":{"agent":"alice/shop/code","agent_id":2,"public_key":Vault::open(&mailbox()).unwrap().me.public}});
+        let exact = Some("alice/shop/code");
+        c.paired_address = Some("alice/work/code".into());
+        assert!(contact(&c, &record, exact).is_err());
+        assert!(contact(&c, &record, None).is_err());
+        c.simulate_cutover(&format!("{}{}", crate::cutover::CLOUD, "a".repeat(32)));
+        assert!(contact(&c, &record, exact).is_ok());
+        assert!(contact(&c, &record, None).is_ok()); // a reply with a known thread
+        for to in ["code", "alice:code", "alice/other/code"] {
+            assert!(contact(&c, &record, Some(to)).is_err());
+        }
+        record["agent"] = json!("alice/work/other");
+        assert!(contact(&c, &record, exact).is_err());
+        record["agent"] = json!("bob/work/code");
+        assert!(contact(&c, &record, None).is_err());
+    }
+
+    #[test]
     fn sibling_cannot_sign_as_a_different_agent_or_reserve_a_retired_name() {
         let author = Vault::open(&mailbox()).unwrap();
         let mut reader = Vault::open(&mailbox()).unwrap();
@@ -552,6 +585,15 @@ mod tests {
         for bad in [&mut forged, &mut foreign] {
             assert!(open_message(&mut reader, bad, View::Inbox).is_err());
         }
+        let mut remote = letter(&reader, "alice/work/author", "alice/work/author");
+        remote["address_hash"] = json!(suprowire::address_hash("alice/work/author", peer));
+        assert!(open_message(&mut reader, &mut remote, View::Inbox).is_err());
+        reader.cloud = true;
+        assert!(open_message(&mut reader, &mut foreign, View::Inbox).is_err());
+        let mut other = letter(&reader, "bob/work/author", "bob/work/author");
+        other["address_hash"] = json!(suprowire::address_hash("bob/work/author", peer));
+        assert!(open_message(&mut reader, &mut other, View::Inbox).is_err());
+        reader.cloud = false;
         let mut protected = Vault::open(&mailbox()).unwrap();
         protected.pin(88, snapshot, "another key", false).unwrap();
         let mut impersonation = letter(&protected, snapshot, "alice/team/writer");

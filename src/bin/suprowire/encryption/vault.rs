@@ -11,6 +11,7 @@ use suprowire::{files, fingerprint, sha256};
 pub struct Vault {
     pub db: Connection,
     pub me: Identity,
+    pub cloud: bool,
 }
 
 fn database_path(client: &Client) -> Result<std::path::PathBuf> {
@@ -97,7 +98,11 @@ impl Vault {
             save(&tx, &Secret::new(crypto::random()?), true)?
         };
         tx.commit()?;
-        Ok(Self { db, me })
+        Ok(Self {
+            db,
+            me,
+            cloud: crate::workspace::tenant(c.endpoint()).is_ok(),
+        })
     }
 
     pub fn archived(&self, pk: &str) -> Result<Identity> {
@@ -384,7 +389,7 @@ pub async fn manage(c: &Client, action: Keys) -> Result<Value> {
     let record = c.raw_call("suprowire_keys", args).await?;
     own(&vault, &record)?;
     if let Some(to) = address {
-        let (id, addr, pk) = contact(&record, Some(to))?;
+        let (id, addr, pk) = contact(c, &record, Some(to))?;
         let digest = sha256(pk);
         let approve = if let Keys::Trust { fingerprint, .. } = &action {
             if fingerprint != &digest {

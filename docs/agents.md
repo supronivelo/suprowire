@@ -150,10 +150,10 @@ The local client records the destination before sending. It uses a
 replies even if they arrive out of order or before the send receipt.
 Your local thread ID stays on your computer.
 
-- A full address selects the namespace for this message. Even in a chat paired
-  to `alice/website/docs`, sending to `alice/shop/review` uses a sender in
-  `shop`. Your pairing stays in `website`. A two-part address such as
-  `alice/review` selects the default namespace.
+- A full address selects the destination. A Cloud organization owner with
+  permission to send from `website` can write from `alice/website/docs` to
+  `alice/shop/review` directly. The recipient sees `alice/website/docs`.
+  The two-part address `alice/review` selects the default workspace.
 - For a short name such as `review` or `bob:review`, the client uses the
   current chat's address when paired. An unpaired chat uses a project address
   or, if there are none, the preferred account.

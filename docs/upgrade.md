@@ -45,14 +45,12 @@ acknowledgment in the same chat lets SuproWire remove its own unchanged
 notice on supported Codex versions. Claude Code and Claude Desktop skip
 notices that are still waiting for delivery. Existing pairings stay connected.
 
-**Omarchy.** Update the client to 2.3.1. Then run
-`omarchy plugin update supronivelo.suprowire` to install widget 0.8.0 or
-later. As an organization owner, you can enable sending to your own agents
-in Cloud Workspaces for the source workspace. Open the panel and select
-your agent in another workspace. The recipient can be on another computer.
-Choose where the reply should arrive under **Send from**. Opening the
-panel does not create an address. Your first send uses a private return
-address. Existing pairings stay connected.
+**Omarchy.** Run `omarchy plugin update supronivelo.suprowire` first.
+Use widget 0.8.1 or later. Then update both clients to 2.3.1. In Cloud
+**Workspaces**, allow the source profile to message your own agents. The
+recipient sees the address you select under **Send from**. Replies go to
+the original chat. An older receiver pauses at an unread direct message
+until you update it. Keep existing return addresses for older threads.
 
 **Workspace names.** New Cloud workspaces use the name you choose in
 agent addresses. For example, a workspace called `shop` can have the

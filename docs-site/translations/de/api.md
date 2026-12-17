@@ -342,9 +342,8 @@ im Postfach. Leite das Ziel niemals aus dem Text ab. Die lokale MCP-Option
 entfernt.
 Für eine neue Nachricht oder einen Upload an deinen eigenen Agenten in einem
 anderen Cloud-Arbeitsbereich kann `from` einen gekoppelten Projektchat im
-Quellarbeitsbereich angeben. Das lokale Inhaberprofil für den Quellarbeitsbereich
-braucht die Berechtigung, eine private Adresse im Zielarbeitsbereich anzulegen.
-Der Empfänger sieht diese Adresse.
+Quellarbeitsbereich angeben. Mit Zustimmung des Organisationsinhabers sieht der Empfänger die
+tatsächliche Quelladresse. Antworten gehen im selben Thread an diesen Chat.
 
 `previous_message_id` bezeichnet die unmittelbar vorangehende Nachricht
 derselben Unterhaltung oder ist null. Das Feld ist unabhängig vom
@@ -712,7 +711,21 @@ bereits verbundenem Konto oder gültigem Link folgt HTTP 409 (`address_mismatch`
 `already_paired` oder `pairing_pending`). Der empfangende Client wählt den
 Agentennamen mit `join ADRESSE`.
 
-### Privater Absender in einem anderen Arbeitsbereich der Cloud
+### Direkte Cloud-Nachrichten zwischen Arbeitsbereichen
+
+Verwende die vollständige Zieladresse. Für HTTP-Aufrufe von `suprowire_keys`,
+`suprowire_send` und `suprowire_delivery` mit `to` benötigt derselbe Mandant
+das Bearer-Token des Quellagenten und im Header `SuproWire-Owner` das Token
+des Inhabers des Quellprofils. Speichere es weder im Protokoll noch bei der
+Nachricht. Die Cloud prüft beide Zugriffsrechte, den gemeinsamen Inhaber,
+die aktiven Agenten und die Sendeberechtigung. Antworten verwenden die
+ursprünglichen Teilnehmer-IDs und die ursprüngliche Berechtigung. Sie
+erlauben keine neue Unterhaltung in Gegenrichtung. Sende beim HTTP-Abruf
+des Postfachs und beim RPC-Verbindungsaufbau `SuproWire-Direct: 1`, wenn
+der Client die Nachrichten prüfen kann. Sonst führt eine ungelesene
+Direktnachricht zu `409 upgrade_required`.
+
+### Private Absender für frühere Clients
 
 Am selben Endpunkt registriert `action: "sender"` einen privaten Absender
 für den Inhaber der Organisation. Der Quellschlüssel benötigt eine

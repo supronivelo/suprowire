@@ -1,18 +1,12 @@
 //! A desktop picker explicitly selects a main pairing. Keep session IDs,
 //! project roots and owner credentials inside the client. Never inherit the
 //! terminal's current chat or make a reply-only address a selectable source.
-use super::{
-    Binding, bad_response, db, profile, projects::Scope, unique_origin, work, wrong_identity,
-};
+use super::{Binding, bad_response, db, profile, unique_origin, work, wrong_identity};
 use crate::{Message, mcp, workspace};
 use clap::{Args, Subcommand};
 use rusqlite::{OptionalExtension, params};
 use serde_json::{Value, json};
-use std::{
-    collections::HashSet,
-    path::{Path, PathBuf},
-    process::ExitCode,
-};
+use std::{collections::HashSet, path::PathBuf, process::ExitCode};
 use suprowire::{Address, Error, Result, canonical_id};
 
 #[derive(Args)]
@@ -27,7 +21,7 @@ pub struct Desktop {
 enum Action {
     /// List this pairing's own remote Cloud contacts. Does not create senders.
     Contacts,
-    /// Send to an exact personal Cloud contact via a private reply address.
+    /// Send directly from this chat to an exact personal Cloud contact.
     Send {
         to: String,
         #[arg(long)]
@@ -79,7 +73,7 @@ fn check_source(chat: &Binding) -> Result<()> {
     Ok(())
 }
 
-async fn contacts(chat: &Binding, root: &Path, listing: bool) -> Result<Value> {
+async fn contacts(chat: &Binding, listing: bool) -> Result<Value> {
     let mut result = json!({"agent":chat.agent, "namespace":chat.namespace,
         "agent_id":chat.agent_id, "namespace_id":chat.namespace_id,
         "contacts":[], "truncated":false});
@@ -154,22 +148,7 @@ async fn contacts(chat: &Binding, root: &Path, listing: bool) -> Result<Value> {
             r.get::<_, String>(0)
         })?
         .collect::<rusqlite::Result<HashSet<_>>>()?;
-    // A disconnected address prevents provisioning, but an existing private
-    // route through this exact source is still usable. Match the send resolver.
-    let disconnected = conn
-        .prepare(
-            "SELECT DISTINCT namespace FROM bindings WHERE origin=? AND host=?
-         AND state IN ('off','disabled') AND generation IN (SELECT value FROM json_each(?))",
-        )?
-        .query_map(
-            params![
-                chat.origin,
-                chat.host.key(),
-                Scope::at(&conn, root)?.generations()
-            ],
-            |r| r.get::<_, String>(0),
-        )?
-        .collect::<rusqlite::Result<HashSet<_>>>()?;
+    // A retired helper in another workspace cannot disable this chat.
     let mut accepted = Vec::new();
     for row in rows {
         let address = row["agent"]
@@ -180,23 +159,6 @@ async fn contacts(chat: &Binding, root: &Path, listing: bool) -> Result<Value> {
             return Err(bad_response());
         }
         if blocked.contains(address.namespace) {
-            continue;
-        }
-        if listing
-            && disconnected.contains(address.namespace)
-            && let Err(error) = work::project_sender(
-                &conn,
-                chat.host,
-                None,
-                row["agent"].as_str(),
-                Some(&chat.origin),
-                work::Source::Explicit(chat),
-                Some(root),
-            )
-        {
-            if error.code != "no_project_sender" {
-                return Err(error);
-            }
             continue;
         }
         let state = row["state"]
@@ -248,7 +210,7 @@ async fn execute(options: Desktop, preparing: &mut bool) -> Result<Value> {
     }
     let session = Some(chat.session.as_str());
     match options.action {
-        Action::Contacts => contacts(&chat, &root, true).await,
+        Action::Contacts => contacts(&chat, true).await,
         Action::Send {
             from,
             to,
@@ -263,7 +225,7 @@ async fn execute(options: Desktop, preparing: &mut bool) -> Result<Value> {
                 .as_deref()
                 .filter(|k| canonical_id(k))
                 .ok_or_else(|| Error::invalid("idempotency_key"))?;
-            if !contacts(&chat, &root, false).await?["contacts"]
+            if !contacts(&chat, false).await?["contacts"]
                 .as_array()
                 .ok_or_else(bad_response)?
                 .iter()
@@ -286,7 +248,9 @@ async fn execute(options: Desktop, preparing: &mut bool) -> Result<Value> {
             let sender =
                 work::resolve_at(chat.host, session, "suprowire_send", &mut args, Some(&root))
                     .await?;
-            if !work::uses_source(&sender.binding, &chat, Some(&to))? {
+            if sender.binding.generation != chat.generation
+                && !work::uses_source(&sender.binding, &chat, Some(&to))?
+            {
                 return Err(wrong_identity());
             }
             check_source(&chat)?;
@@ -318,6 +282,23 @@ async fn execute(options: Desktop, preparing: &mut bool) -> Result<Value> {
                 Some(&root),
             )
             .await?;
+            if sender.binding.generation == chat.generation {
+                // A direct send has no work_sent row. The server verifies that
+                // this mailbox sent the message. Keep the desktop result scoped
+                // to this owner's other workspaces.
+                check_source(&chat)?;
+                let result = chat.client()?.call("suprowire_delivery", args).await?;
+                let source = Address::parse(&chat.agent).ok_or_else(wrong_identity)?;
+                if result["message_id"] != message_id
+                    || result["recipient"]
+                        .as_str()
+                        .and_then(Address::parse)
+                        .is_none_or(|a| a.owner != source.owner || a.namespace == source.namespace)
+                {
+                    return Err(wrong_identity());
+                }
+                return Ok(result);
+            }
             let to: String = db()?
                 .query_row(
                     "SELECT recipient FROM work_sent WHERE generation=? AND mid=?",

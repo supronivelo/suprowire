@@ -35,6 +35,21 @@ function wrongKey() {
   return failure(401, "unauthorized", "Valid credentials for this operation are required.");
 }
 
+function namespaceOf(address) {
+  const parts = address.split("/");
+  return parts.length === 2 ? "default" : parts[1];
+}
+
+// Older receivers mark a cross-workspace envelope as unverified, then
+// advance past it. Refuse that inbox page until a capable client reads it.
+function checkInbox(page) {
+  if (page.messages.some(m => m.read_at === null && namespaceOf(m.sender) !== namespaceOf(m.recipient))) {
+    throw JSON.stringify({ status: 409, error: {
+      code: "upgrade_required", message: "Update SuproWire to receive messages between workspaces.",
+    } });
+  }
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -126,6 +141,15 @@ export class Mailbox extends DurableObject {
       }
       const route = path.slice("/v1/".length);
       const key = await digest(req.headers.get("authorization").slice(7));
+      // Only a new direct route uses a second credential. A reply is
+      // authorized from the original thread, including over an RPC socket.
+      let ownerDigest;
+      if (req.headers.has("suprowire-owner")) {
+        const owner = req.headers.get("suprowire-owner");
+        if (!this.directRecipient || !["suprowire_keys", "suprowire_send", "suprowire_delivery"].includes(route)
+            || !/^[A-Za-z0-9_-]{43}$/.test(owner)) return wrongKey();
+        ownerDigest = await digest(owner);
+      }
       if (route === "events" || route === "rpc") return this.subscribe(req, key, route);
       const isUpload = route === "suprowire_upload_file";
       const isDownload = route === "suprowire_get_file";
@@ -148,7 +172,10 @@ export class Mailbox extends DurableObject {
           return new Response(bytes, { headers: { ...headers, [metadata]: info,
             "content-type": binary, "content-disposition": "attachment" } });
         }
-        const result = tx(() => this.checkResult(JSON.parse(request(this.query, key, route, body)), route));
+        const result = tx(() => this.checkResult(JSON.parse(
+          request(this.query, key, route, body, this.directRecipient?.(ownerDigest))), route));
+        if (route === "suprowire_inbox" && this.managed && this.directRecipient &&
+            req.headers.get("suprowire-direct") !== "1") checkInbox(result.data);
         if (route === "disable_member") this.closeRevoked();
         this.hints(result);
         if (route === "agents") {
@@ -231,7 +258,8 @@ export class Mailbox extends DurableObject {
     if (route === "rpc") {
       const [client, server] = Object.values(new WebSocketPair());
       this.ctx.acceptWebSocket(server);
-      server.serializeAttachment({ rpc: key });
+      const direct = this.managed && req.headers.get("suprowire-direct") === "1";
+      server.serializeAttachment({ rpc: key, ...(direct && { direct: true }) });
       return new Response(null, { status: 101, webSocket: client, headers });
     }
     if (this.ctx.getWebSockets(tag).some(socket => socket.readyState === WebSocket.OPEN)) {
@@ -334,7 +362,8 @@ export class Mailbox extends DurableObject {
     const bytes = new TextEncoder().encode(message);
     try {
       const result = this.ctx.storage.transactionSync(() =>
-        this.checkResult(JSON.parse(rpc(this.query, key, bytes)), "rpc"));
+        this.checkResult(JSON.parse(rpc(this.query, key, bytes, this.directRecipient?.())), "rpc"));
+      if (result.inbox && this.managed && this.directRecipient && attachment.direct !== true) checkInbox(result.data);
       this.hints(result);
       if (result.identity) this.#addContactStates(result.data);
       ws.send(JSON.stringify({ data: result.data }));

@@ -580,10 +580,13 @@ impl Binding {
         })
     }
     pub fn client(&self) -> Result<Client> {
-        let client = profile::load(&self.profile)?;
+        let mut client = profile::load(&self.profile)?;
         if client.identity() != self.origin || fingerprint(&json!(client.token)) != self.credential
         {
             return Err(wrong_identity());
+        }
+        if !self.session.is_empty() {
+            client.paired_address = Some(self.agent.clone());
         }
         Ok(client)
     }

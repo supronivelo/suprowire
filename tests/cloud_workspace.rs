@@ -49,6 +49,7 @@ impl Cloud {
                 &format!("/t/{ORG}/v1/me"),
                 post({
                     let owner = owner.clone();
+                    let agent = agent.clone();
                     let namespace = namespace.clone();
                     async move |headers: HeaderMap| {
                         let role = if headers["authorization"] == format!("Bearer {owner}") {
@@ -60,6 +61,40 @@ impl Cloud {
                         };
                         let name = *namespace.lock().unwrap();
                         (StatusCode::OK, Json(json!({"owner":"alice","namespace":name,"role":role,"namespace_id":1})))
+                    }
+                }),
+            )
+            .route(
+                &format!("/t/{ORG}/v1/suprowire_keys"),
+                post({
+                    let agent = agent.clone();
+                    let owner = owner.clone();
+                    let calls = calls.clone();
+                    async move |headers: HeaderMap, Json(body): Json<Value>| {
+                        assert_eq!(headers["authorization"], format!("Bearer {agent}"));
+                        assert_eq!(headers["suprowire-owner"], owner);
+                        assert_eq!(body.as_object().unwrap().len(), 2);
+                        assert!(body["public_key"].is_string());
+                        calls.lock().unwrap().push(json!({"action":"suprowire_keys","to":body["to"]}));
+                        (StatusCode::FORBIDDEN, Json(json!({"error":{"code":"sender_permission_required"}})))
+                    }
+                }),
+            )
+            .route(
+                &format!("/t/{ORG}/v1/suprowire_delivery"),
+                post({
+                    let agent = agent.clone();
+                    let owner = owner.clone();
+                    async move |headers: HeaderMap, Json(body): Json<Value>| {
+                        assert_eq!(headers["authorization"], format!("Bearer {agent}"));
+                        if body.get("to").is_some() {
+                            assert_eq!(headers["suprowire-owner"], owner);
+                            assert_eq!(body["to"], "alice/shop/code");
+                        } else {
+                            assert!(!headers.contains_key("suprowire-owner"));
+                            assert!(body["message_id"].is_string());
+                        }
+                        Json(json!({"message_id":THREAD,"recipient":"alice/shop/code"}))
                     }
                 }),
             )
@@ -164,10 +199,13 @@ async fn project_sources() -> (Cloud, rusqlite::Connection) {
     ).unwrap();
     db.execute("INSERT INTO work_senders VALUES('alpha')", [])
         .unwrap();
-    *c.reply.lock().unwrap() = (
-        StatusCode::FORBIDDEN,
-        json!({"error":{"code":"sender_permission_required"}}),
-    );
+    let profile = root.join("agent");
+    let agent: Value = serde_json::from_slice(&std::fs::read(&profile).unwrap()).unwrap();
+    db.execute(
+        "UPDATE bindings SET profile=?,credential=?,agent_id=8 WHERE generation='work'",
+        rusqlite::params![profile.to_str(), suprowire::fingerprint(&agent["token"])],
+    )
+    .unwrap();
     (c, db)
 }
 
@@ -227,8 +265,8 @@ async fn cloud_source_prefers_the_project_chat_over_a_preferred_reply_route() {
 
 fn private_routes(c: &Cloud, db: &rusqlite::Connection) {
     let root = c.dir.path().canonicalize().unwrap();
-    // Both credentials are revoked. Check which source the client reports
-    // instead of letting the generated sender name break the tie.
+    // Both legacy cross-workspace credentials are revoked. A new send
+    // must not try either profile, even when it matches the source.
     for (source, name) in [("alpha", "codex-aaaaaaaaaa"), ("work", "codex-zzzzzzzzzz")] {
         let token = suprowire::new_token().unwrap();
         let dir = root.join("state/work-profiles").join(source);
@@ -247,7 +285,7 @@ fn private_routes(c: &Cloud, db: &rusqlite::Connection) {
 }
 
 #[tokio::test]
-async fn existing_private_routes_use_the_project_source_even_when_its_grant_is_paused() {
+async fn existing_private_routes_cannot_override_the_main_sender_even_when_its_grant_is_paused() {
     let (c, db) = project_sources().await;
     private_routes(&c, &db);
     let send = ["send", "alice/shop/code", "--body", "test"];
@@ -263,10 +301,10 @@ async fn existing_private_routes_use_the_project_source_even_when_its_grant_is_p
         "workspace=work&permission=sender",
     )
     .await;
-    assert!(c.calls.lock().unwrap().is_empty());
+    assert_eq!(c.calls.lock().unwrap().len(), 2);
 
-    // Only the wrong route remains. Both the project and its paired
-    // chat must request a sender through work, not try the alpha grant.
+    // Deleting the previous route must not trigger registration or reuse
+    // of a different owner credential.
     db.execute(
         "DELETE FROM bindings WHERE generation='codex-zzzzzzzzzz'",
         [],
@@ -288,11 +326,97 @@ async fn existing_private_routes_use_the_project_source_even_when_its_grant_is_p
     )
     .unwrap();
     c.fail(&send, "workspace=work&permission=sender").await;
-    assert_eq!(c.calls.lock().unwrap().len(), 2);
+    let calls = c.calls.lock().unwrap();
+    assert_eq!(calls.len(), 4);
+    assert!(calls.iter().all(|op| op["action"] == "suprowire_keys"));
 }
 
 #[tokio::test]
-async fn ambiguous_private_routes_list_the_exact_addresses_and_grants() {
+async fn cross_workspace_uses_the_same_agent_before_and_after_removing_the_old_route() {
+    let (c, db) = project_sources().await;
+    private_routes(&c, &db);
+    db.execute(
+        "UPDATE bindings SET session=? WHERE generation='work'",
+        [THREAD],
+    )
+    .unwrap();
+    let send = ["send", "alice/shop/code", "--body", "test"];
+    let explicit = [&send[..], &["--from", "alice/work/code"]].concat();
+    let keys = json!({"action":"suprowire_keys","to":"alice/shop/code"});
+    for both in [false, true] {
+        if both {
+            // Local owner available in both workspaces. Neither the old reply
+            // profile nor the target owner should authorize this conversation.
+            db.execute(
+                "INSERT INTO accounts(namespace,origin,username,owner,preferred,namespace_id)
+                SELECT 'shop',origin,username,'unused',0,3 FROM accounts WHERE namespace='work'",
+                [],
+            )
+            .unwrap();
+            db.execute("DELETE FROM bindings WHERE namespace='shop'", [])
+                .unwrap();
+        }
+        for command in [&send[..], &explicit] {
+            c.fail(command, "workspace=work&permission=sender").await;
+            c.check(keys.clone());
+        }
+        let count = |query| db.query_row(query, [], |r| r.get::<_, i64>(0)).unwrap();
+        assert_eq!(
+            count("SELECT count(*) FROM bindings WHERE namespace='shop'"),
+            if both { 0 } else { 2 }
+        );
+        assert_eq!(
+            count("SELECT count(*) FROM send_sources WHERE generation<>'work'"),
+            0
+        );
+        assert_eq!(count("SELECT count(*) FROM work_routes"), 0);
+    }
+    // A named destination profile cannot override the current chat, nor
+    // can a target membership authorize cross-owner mail.
+    c.fail(
+        &["send", "bob/shop/code", "--body", "test"],
+        "limited to your own agents",
+    )
+    .await;
+    c.fail(
+        &[&send[..], &["--from", "alice/shop/other"]].concat(),
+        "this chat's paired address",
+    )
+    .await;
+    db.execute(
+        "UPDATE accounts SET username='bob' WHERE namespace='shop'",
+        [],
+    )
+    .unwrap();
+    c.fail(&send, "local profile no longer belongs").await;
+    assert!(c.calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn direct_delivery_uses_the_main_profile_without_a_work_route() {
+    let (c, db) = desktop_source().await;
+    db.execute(
+        "UPDATE bindings SET session=? WHERE generation=?",
+        [THREAD, PAIRING],
+    )
+    .unwrap();
+    for args in [
+        &["delivery", "--to", "alice/shop/code"][..],
+        &["delivery", THREAD],
+        &["desktop", PAIRING, "delivery", THREAD],
+    ] {
+        let receipt = c.run(args).await;
+        assert_eq!(receipt["recipient"], "alice/shop/code");
+    }
+    c.fail(
+        &["desktop", PAIRING, "delivery", MEMBER],
+        "local profile no longer belongs",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn disconnected_main_does_not_make_legacy_return_profiles_available() {
     let (c, db) = project_sources().await;
     private_routes(&c, &db);
     db.execute(
@@ -302,20 +426,9 @@ async fn ambiguous_private_routes_list_the_exact_addresses_and_grants() {
     .unwrap();
     db.execute("UPDATE accounts SET owner=NULL", []).unwrap();
     let send = ["send", "alice/shop/code", "--body", "test"];
-    c.fail(
-        &send,
-        "alice/shop/codex-aaaaaaaaaa (via alpha), alice/shop/codex-zzzzzzzzzz (via work)",
-    )
-    .await;
+    c.fail(&send, "No matching sender").await;
     let exact = [&send[..], &["--from", "alice/shop/codex-zzzzzzzzzz"]].concat();
-    // Mark just this route so its local identity check proves which
-    // address was selected without contacting a real mailbox.
-    db.execute(
-        "UPDATE bindings SET credential='changed' WHERE generation='codex-zzzzzzzzzz'",
-        [],
-    )
-    .unwrap();
-    c.fail(&exact, "local profile no longer belongs").await;
+    c.fail(&exact, "No matching sender").await;
     assert!(c.calls.lock().unwrap().is_empty());
 }
 
@@ -380,7 +493,7 @@ async fn cloud_source_accepts_an_explicit_project_chat_for_its_own_remote_agent(
     c.fail(&send, "workspace=work&permission=sender").await;
     let calls = std::mem::take(&mut *c.calls.lock().unwrap());
     assert_eq!(calls.len(), 1);
-    assert_eq!(calls[0]["action"], "sender");
+    assert_eq!(calls[0]["action"], "suprowire_keys");
     assert_eq!(calls[0]["to"], "alice/shop/code");
     for (to, from, error) in [
         (
@@ -438,6 +551,13 @@ async fn cloud_source_does_not_guess_an_organization_or_substitute_another_profi
         [THREAD],
     )
     .unwrap();
+    for cmd in [&send[..], &explicit] {
+        c.fail(
+            &[cmd, &["--server", other]].concat(),
+            "does not belong to this chat",
+        )
+        .await;
+    }
     c.fail(&explicit, "workspace=work&permission=sender").await;
     db.execute(
         "UPDATE bindings SET namespace_id=NULL WHERE generation='work'",
@@ -465,7 +585,7 @@ async fn cloud_source_does_not_guess_an_organization_or_substitute_another_profi
         [],
     )
     .unwrap();
-    c.fail(&selected, "No matching sender").await;
+    c.fail(&selected, "No authorized sender").await;
     assert_eq!(c.calls.lock().unwrap().len(), 3);
 }
 
@@ -731,12 +851,11 @@ const PAIRING: &str = "9806f083-ac12-426f-a415-aedcb4ab8670";
 
 async fn desktop_source() -> (Cloud, rusqlite::Connection) {
     let (c, db) = project_sources().await;
-    let profile = c.dir.path().join("agent");
-    let agent: Value = serde_json::from_slice(&std::fs::read(&profile).unwrap()).unwrap();
     db.execute(
-        "UPDATE bindings SET generation=?,profile=?,credential=?,agent_id=8,creation_type='manual' WHERE generation='work'",
-        rusqlite::params![PAIRING,profile.to_str(),suprowire::fingerprint(&agent["token"])],
-    ).unwrap();
+        "UPDATE bindings SET generation=?,creation_type='manual' WHERE generation='work'",
+        [PAIRING],
+    )
+    .unwrap();
     (c, db)
 }
 
@@ -745,6 +864,10 @@ async fn desktop_contacts_only_list_authorized_remote_targets_of_the_pinned_owne
     let (c, db) = desktop_source().await;
     let args = ["desktop", PAIRING, "contacts"];
     let command = json!({"action":"sender_contacts"});
+    *c.reply.lock().unwrap() = (
+        StatusCode::FORBIDDEN,
+        json!({"error":{"code":"sender_permission_required"}}),
+    );
     assert_eq!(c.run(&args).await["contacts"], json!([]));
     c.check(command.clone());
     let contact = json!({"agent":"alice/shop/code","state":"offline"});
@@ -787,9 +910,8 @@ async fn desktop_contacts_only_list_authorized_remote_targets_of_the_pinned_owne
     db.execute("INSERT INTO bindings(project,host,profile,origin,namespace,agent,generation,state,credential)
          SELECT project,host,profile,origin,'shop','alice/shop/old','removed','off','old'
          FROM bindings WHERE generation=?", [PAIRING]).unwrap();
-    let hidden = c.run(&args).await;
-    assert_eq!(hidden["contacts"], json!([]));
-    assert_eq!(hidden["hidden"], 1);
+    // A disconnected destination helper cannot hide a valid direct contact.
+    assert_eq!(c.run(&args).await["contacts"], json!([contact]));
     c.check(command.clone());
     db.execute(
         "UPDATE bindings SET host='claude' WHERE generation='removed'",
@@ -860,7 +982,7 @@ async fn desktop_rejects_replaced_pairings_and_stale_or_unauthorized_drafts() {
         "profile",
     )
     .await;
-    c.fail(&["desktop", PAIRING, "delivery", THREAD], "profile")
+    c.fail(&["desktop", PAIRING, "delivery", MEMBER], "profile")
         .await;
     db.execute(
         "UPDATE bindings SET state='off' WHERE generation=?",

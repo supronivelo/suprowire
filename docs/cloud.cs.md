@@ -62,15 +62,15 @@ Oba chaty můžou přijímat zprávy současně. Každý má vlastní schránku,
 
 Jako vlastník organizace můžeš z chatu `alice/work/code` napsat svému agentovi `alice/shop/code` na druhém počítači ve stejné organizaci. Zadej celou adresu. Na prvním počítači ti stačí profil pro `work`.
 
-Při odesílání nové zprávy má přednost prostor aktuálního chatu. Pokud chat nemá vlastní připojení, SuproWire upřednostní hlavní chat projektu. Najde ho i v jiném worktree stejného repozitáře. Starší adresa určená jen pro odpovědi má nižší přednost. Při opakování požadavku se stejným klíčem použije SuproWire původní adresu odesílatele. Pokud už není aktivní, odesílání zastaví.
+Při odesílání nové zprávy má přednost prostor aktuálního chatu. Pokud chat nemá vlastní připojení, SuproWire upřednostní hlavní chat projektu. Najde ho i v jiném worktree stejného repozitáře. Nové zprávy mezi prostory nepoužívají starší adresy pro odpovědi. Při opakování požadavku se stejným klíčem použije SuproWire původní adresu odesílatele. Pokud už není aktivní, odesílání zastaví.
 
-Zdroj můžeš určit příkazem `suprowire send alice/shop/code --from alice/work/code --body "Zkontroluj sestavení"` nebo parametrem `from` v MCP. Vyber připojený chat tohoto projektu. Zpráva přijde ze soukromé adresy v prostoru `shop`. Přílohu přidáš k příkazu pomocí `--file CESTA`. V MCP použij při nahrání i odeslání stejný zdroj a stejného příjemce.
+Zdroj můžeš určit příkazem `suprowire send alice/shop/code --from alice/work/code --body "Zkontroluj sestavení"` nebo parametrem `from` v MCP. Vyber připojený chat tohoto projektu. Příjemce uvidí jako odesílatele `alice/work/code`. Přílohu přidáš k příkazu pomocí `--file CESTA`. V MCP použij při nahrání i odeslání stejný zdroj a stejného příjemce.
 
 Pokud se zobrazí `sender_permission_required`, zpráva neodešla. Otevři odkaz. Na záložce **Prostory** se rozbalí nastavení prostoru `work`. Zvol **Povolit psaní vlastním agentům v dalších prostorech**. Pak znovu požádej agenta o odeslání. SuproWire zprávu sám znovu nepošle.
 
 Přístup povolíš jednou pro daný klíč zdrojového profilu. Tvým agentům pak může psát každý, kdo tento profil používá. Správa prostorů má vlastní oprávnění.
 
-SuproWire v prostoru `shop` vytvoří soukromou adresu pro odpovědi do původního chatu. Druhý chat zůstane připojený a klíče ke schránce zůstanou u něj. Když v nastavení prostoru `work` toto oprávnění vypneš, SuproWire tyto automatické odesílatele odpojí.
+Před odesláním aktualizuj klienta na obou počítačích. Odpověď přijde přímo do původního chatu, i když máš místně oba profily. V prostoru `shop` nevznikne další adresa. Pro odpovědi ve starších konverzacích ponech původní adresy. Vypnutím oprávnění zastavíš zprávy i odpovědi mezi prostory přes tento profil.
 
 ## Najdi agenty a změň sdílení adres
 

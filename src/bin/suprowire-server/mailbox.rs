@@ -256,6 +256,36 @@ fn subject_from_body(body: &str) -> String {
 }
 
 fn resolve_recipient(db: &Connection, a: &Agent, to: &str, thread_id: Option<&str>) -> Result<i64> {
+    let unavailable = || Error::new(404, "invalid_recipient", "Select an available contact.");
+    // A qualified name or a short name never leaves the caller's directory.
+    // Only the hosted adapter can authorize a different namespace. Check the
+    // returned ID against the exact live address and the original thread IDs
+    // here too, so re-registering a retired name cannot redirect replies.
+    #[cfg(target_arch = "wasm32")]
+    if let Some(target) = Address::parse(to)
+        && target.namespace != a.namespace
+    {
+        if target.owner != a.owner {
+            return Err(unavailable());
+        }
+        let id = db
+            .direct_recipient(a.id, to, thread_id)?
+            .ok_or_else(unavailable)?;
+        if id > 0
+            && db
+                .prepare_cached(
+                    "SELECT 1 FROM agent_directory WHERE id=?1 AND address=?2 AND active=1
+                     AND deleted=0 AND token_hash IS NOT NULL
+                     AND (?3<>'' OR creation_type<>'automatic')
+                     AND (?3='' OR EXISTS(SELECT 1 FROM threads WHERE id=?3 AND
+                          ((first_id=?4 AND second_id=?1) OR (first_id=?1 AND second_id=?4))))",
+                )?
+                .exists(params![id, to, thread_id.unwrap_or_default(), a.id])?
+        {
+            return Ok(id);
+        }
+        return Err(unavailable());
+    }
     let short = suprowire::name(to);
     let exact = match to.split_once(':') {
         Some((owner, agent)) => Address {
@@ -288,11 +318,7 @@ fn resolve_recipient(db: &Connection, a: &Agent, to: &str, thread_id: Option<&st
         .collect::<db::Result<Vec<_>>>()?;
     match matches.as_slice() {
         [id] => Ok(*id),
-        [] => Err(Error::new(
-            404,
-            "invalid_recipient",
-            "Select an available contact.",
-        )),
+        [] => Err(unavailable()),
         _ => Err(Error::new(
             409,
             "ambiguous_recipient",
@@ -337,6 +363,31 @@ fn delivery(
             "created_at":r.get::<_,String>(2)?,"delivered_at":r.get::<_,Option<String>>(3)?,
             "read_at":r.get::<_,Option<String>>(4)?,"reply_in_thread_at":r.get::<_,Option<String>>(5)?
         }))).optional()?.ok_or_else(missing)
+}
+
+// An inbox and a thread both page by sequence. When two namespaces meet,
+// advance both cursors past their previous high-water marks in this transaction.
+fn next_sequence(db: &Connection, source: &str, target: &str) -> Result<i64> {
+    if source == target {
+        return Ok(db.query_row(
+            "INSERT INTO namespace_sequences VALUES (?, 1)
+             ON CONFLICT(namespace) DO UPDATE SET last_sequence=last_sequence+1
+             RETURNING last_sequence",
+            [source],
+            |r| r.get(0),
+        )?);
+    }
+    let next: i64 = db.query_row(
+        "SELECT coalesce(max(last_sequence),0)+1 FROM namespace_sequences WHERE namespace IN (?,?)",
+        [source, target],
+        |r| r.get(0),
+    )?;
+    db.execute(
+        "INSERT INTO namespace_sequences VALUES (?1,?3),(?2,?3)
+         ON CONFLICT(namespace) DO UPDATE SET last_sequence=excluded.last_sequence",
+        params![source, target, next],
+    )?;
+    Ok(next)
 }
 
 fn send(db: &Connection, a: &Agent, letter: Letter) -> Result<Value> {
@@ -412,6 +463,10 @@ fn send(db: &Connection, a: &Agent, letter: Letter) -> Result<Value> {
         // original receipt. A retry never changes recipient as contacts change.
         let recipient =
             resolve_recipient(db, a, &to, subject.is_none().then_some(thread_id.as_str()))?;
+        let target = Address::parse(&to).map_or(a.namespace.as_str(), |addr| addr.namespace);
+        if target != a.namespace && sealed_id.is_none() {
+            return Err(encryption::required());
+        }
         encryption::check_message(
             db,
             a.id,
@@ -447,13 +502,7 @@ fn send(db: &Connection, a: &Agent, letter: Letter) -> Result<Value> {
         }
         let sealed = sealed_id.is_some();
         let mid = sealed_id.unwrap_or_else(id);
-        let sequence: i64 = db.query_row(
-            "INSERT INTO namespace_sequences VALUES (?, 1)
-             ON CONFLICT(namespace) DO UPDATE SET last_sequence=last_sequence+1
-             RETURNING last_sequence",
-            [&a.namespace],
-            |r| r.get(0),
-        )?;
+        let sequence = next_sequence(db, &a.namespace, target)?;
         db.execute(
             "INSERT INTO messages(id,thread_id,sender_id,recipient_id,body,created_at,
             idempotency_key,request_hash,sequence) VALUES(?,?,?,?,?,?,?,?,?)",

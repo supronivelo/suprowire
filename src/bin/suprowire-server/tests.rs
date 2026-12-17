@@ -381,9 +381,24 @@ fn four_agents_and_namespace_cursors_are_isolated() {
         t.denied(&code, "send", t.send_args(), 404).code,
         "invalid_recipient"
     );
+    // On a standalone server an identical owner handle in two namespaces
+    // neither shares keys nor authorizes looking up a receipt or a reply.
+    for action in ["keys", "delivery"] {
+        let err = t.denied(&code, action, json!({"to":"alice/team/review"}), 404);
+        assert_eq!(err.code, "invalid_recipient");
+    }
     let mut local = t.send_args();
     local["to"] = json!("alice/another/review");
-    assert_eq!(t.ok(&code, "send", local)["message"]["sequence"], 1);
+    let sent = t.ok(&code, "send", local);
+    assert_eq!(sent["message"]["sequence"], 1);
+    let tid = &sent["message"]["thread_id"];
+    t.denied(&t.review, "keys", json!({"thread_id":tid}), 404);
+    t.denied(
+        &t.review,
+        "reply",
+        json!({"thread_id":tid,"body":"No","idempotency_key":new_token().unwrap()}),
+        404,
+    );
     assert_eq!(
         t.ok(&t.code, "send", t.send_args())["message"]["sequence"],
         13

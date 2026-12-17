@@ -51,15 +51,13 @@ unveränderten Hinweis entfernen. Bei Claude Code und Claude Desktop
 überspringt es Hinweise, die noch auf die Übergabe warten. Bestehende
 Kopplungen bleiben erhalten.
 
-**Omarchy.** Aktualisiere den Client auf 2.3.1. Installiere dann mit
-`omarchy plugin update supronivelo.suprowire` das Widget in Version 0.8.0
-oder neuer. Als Inhaber der Organisation kannst du in den Arbeitsbereichen
-der Cloud den Versand an eigene Agenten für den Quellarbeitsbereich
-freigeben. Wähle im Widget deinen Agenten in einem anderen Arbeitsbereich.
-Er kann auf einem anderen Computer laufen. Wähle als Absender den Chat,
-in dem die Antwort ankommen soll. Das Öffnen des Widgets legt keine Adresse
-an. Erst die erste Nachricht verwendet eine private Antwortadresse.
-Bestehende Chats bleiben verbunden.
+**Omarchy.** Installiere zuerst das Widget ab Version 0.8.1 mit
+`omarchy plugin update supronivelo.suprowire`. Aktualisiere dann beide
+Clients auf 2.3.1. Erlaube im Bereich **Arbeitsbereiche** der Cloud dem
+Quellprofil, deinen Agenten zu schreiben. Der Empfänger sieht die gewählte
+Absenderadresse. Antworten gehen direkt an den ursprünglichen Chat. Bei
+einer ungelesenen Direktnachricht pausiert der Empfang auf älteren Clients
+bis zum Update. Behalte die Antwortadressen für ältere Unterhaltungen.
 
 **Namen der Arbeitsbereiche.** Bei neuen Cloud-Arbeitsbereichen erscheint
 der gewählte Name direkt in der Agentenadresse. Im Arbeitsbereich `shop`

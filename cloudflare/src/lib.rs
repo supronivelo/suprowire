@@ -61,7 +61,7 @@ pub fn pair_page() -> String {
 
 #[wasm_bindgen]
 pub fn subscriber(sql: Function, key: &str) -> std::result::Result<String, JsValue> {
-    let a = accounts::authenticate(&Connection(sql), key).map_err(failure)?;
+    let a = accounts::authenticate(&Connection(sql, None), key).map_err(failure)?;
     Ok(format!("{}/{}", a.namespace, a.address))
 }
 
@@ -72,7 +72,7 @@ pub fn observe(
     client: &str,
     pairing: Option<String>,
 ) -> std::result::Result<(), JsValue> {
-    accounts::observe(&Connection(sql), key, client, pairing.as_deref()).map_err(failure)
+    accounts::observe(&Connection(sql, None), key, client, pairing.as_deref()).map_err(failure)
 }
 
 #[wasm_bindgen]
@@ -81,6 +81,7 @@ pub fn request(
     key: &str,
     route: &str,
     bytes: &[u8],
+    direct: Option<Function>,
 ) -> std::result::Result<String, JsValue> {
     let protocol::Arguments(args) = serde_json::from_slice(bytes).map_err(|_| {
         failure(Error::new(
@@ -91,7 +92,7 @@ pub fn request(
     })?;
     let action = protocol::operation(route);
     let new_key = args["token"].as_str().map(sha256);
-    let result = protocol::call(&Connection(sql), key, action, args).map_err(failure)?;
+    let result = protocol::call(&Connection(sql, direct), key, action, args).map_err(failure)?;
     let notify = result
         .recipient
         .map(|(ws, address)| format!("{ws}/{address}"));
@@ -122,7 +123,7 @@ pub fn upload(
     header: &str,
     bytes: &[u8],
 ) -> std::result::Result<String, JsValue> {
-    let db = Connection(sql);
+    let db = Connection(sql, None);
     let agent = accounts::authenticate(&db, key).map_err(failure)?;
     let meta = attachment::decode(header).map_err(failure)?;
     let result = mailbox::upload_file(&db, &agent, &meta, bytes).map_err(failure)?;
@@ -212,7 +213,7 @@ pub fn stage_upload(
     header: Option<String>,
     body: &[u8],
 ) -> std::result::Result<Array, JsValue> {
-    validate_upload(&Connection(sql), key, header, body).map_err(failure)
+    validate_upload(&Connection(sql, None), key, header, body).map_err(failure)
 }
 
 #[derive(Deserialize)]
@@ -228,7 +229,7 @@ pub fn authorize_download(
     body: &[u8],
     image_only: bool,
 ) -> std::result::Result<Array, JsValue> {
-    let db = Connection(sql);
+    let db = Connection(sql, None);
     let agent = accounts::authenticate(&db, key).map_err(failure)?;
     let args: multipart::Download =
         serde_json::from_slice(body).map_err(|_| failure(Error::invalid("request")))?;
@@ -245,7 +246,7 @@ pub fn authorize_download(
 }
 
 fn read_file(sql: Function, key: &str, bytes: &[u8]) -> Result<Array> {
-    let db = Connection(sql);
+    let db = Connection(sql, None);
     let agent = accounts::authenticate(&db, key)?;
     let args: GetFile = serde_json::from_slice(bytes).map_err(|_| Error::invalid("request"))?;
     let (meta, data) = mailbox::get_attachment(&db, &agent, &args.attachment_id, false)?;
@@ -261,16 +262,21 @@ pub fn download(sql: Function, key: &str, bytes: &[u8]) -> std::result::Result<A
 }
 
 #[wasm_bindgen]
-pub fn rpc(sql: Function, key: &str, bytes: &[u8]) -> std::result::Result<String, JsValue> {
+pub fn rpc(
+    sql: Function,
+    key: &str,
+    bytes: &[u8],
+    direct: Option<Function>,
+) -> std::result::Result<String, JsValue> {
     let (action, args) = protocol::decode_rpc(bytes).map_err(failure)?;
-    let result = protocol::call(&Connection(sql), key, &action, args).map_err(failure)?;
+    let result = protocol::call(&Connection(sql, direct), key, &action, args).map_err(failure)?;
     let notify = result
         .recipient
         .map(|(ws, address)| format!("{ws}/{address}"));
     // Keep the decoded action hint outside the client-visible data.
     Ok(json!({
         "data":result.data,"notify":notify,
-        "identity":action == "identity","keys":action == "keys"
+        "identity":action == "identity","keys":action == "keys","inbox":action == "inbox"
     })
     .to_string())
 }

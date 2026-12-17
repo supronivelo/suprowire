@@ -10,7 +10,7 @@ fn changed() -> Error {
     Error::new(409, "key_changed", "Check the current encryption keys.")
 }
 
-fn required() -> Error {
+pub(super) fn required() -> Error {
     Error::new(
         409,
         "encryption_required",

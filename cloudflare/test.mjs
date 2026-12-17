@@ -61,17 +61,19 @@ test("stalled request bodies release the reader at the deadline", { timeout: 200
   }
 });
 
-function start(dir, owner, proof, { managed = false, legacy = false, counters = false, probe = false } = {}) {
+function start(dir, owner, proof, { managed = false, legacy = false, counters = false, probe = false, direct } = {}) {
   const options = convertV4MiniflareOptions({
     cf: false, name: "test",
     modules: [
-      ...(managed || legacy || counters || probe ? [{ type: "ESModule", path: "mailbox-test.mjs", contents: `
+      ...(managed || legacy || counters || probe || direct ? [{ type: "ESModule", path: "mailbox-test.mjs", contents: `
         export { default } from "./worker.mjs";
         import { Mailbox as Base } from "./worker.mjs";
         export class Mailbox extends Base {
           constructor(ctx, env) {
             ${legacy ? 'ctx.storage.sql.exec("ALTER TABLE agents DROP COLUMN creation_type");' : ""}
             super(ctx, env, ${managed});
+            this.directRecipient = ${direct};
+            if (this.directRecipient) this.managed = true;
           }
           async fetch(req) {
             if (!${probe} || !req.url.endsWith("/v1/probe")) return super.fetch(req);
@@ -734,6 +736,108 @@ test("device invitation moves one existing address and its socket", { timeout: 3
   assert.equal((await call(active, "suprowire_inbox")).messages[0].id, sent.message.id);
   await call(active, "suprowire_reply", { thread_id: sent.message.thread_id, body: "OK", idempotency_key: "device-test-02" });
   assert.equal((await call(peer, "suprowire_inbox")).messages[0].body, "OK");
+});
+
+test("direct policy sees exact IDs, shares cursors and notifies the other namespace", { timeout: 30000 }, async t => {
+  const dir = await mkdtemp(join(tmpdir(), "suprowire-direct-"));
+  const owner = token(), other = token(), a = token(), b = token(), local = token();
+  // Deliberately weak policy: the shared core must still reject mismatched
+  // targets, plaintext, and a new agent occupying the same address.
+  const worker = start(dir, owner, null, { direct: function (digest) {
+    return (sender, to, thread) => {
+      if (!thread && digest !== this.env.OWNER_SHA256)
+        throw JSON.stringify({ status: 403, error: { code: "sender_owner_required", message: "Owner required." } });
+      if (typeof sender !== "number") throw new Error("Missing authenticated sender");
+      const peer = to === "alice/wrong" ? "alice/review" : to;
+      return this.ctx.storage.sql.exec("SELECT id FROM agent_directory WHERE address=? AND deleted=0", peer).one().id;
+    };
+  } });
+  t.after(async () => { await worker.dispose(); await rm(dir, { recursive: true, force: true }); });
+  const post = async (key, action, args, status = 200, proof, direct) => {
+    const res = await worker.dispatchFetch(base + action, {
+      method: "POST", headers: { ...auth(key), "content-type": "application/json",
+        ...(direct && { "suprowire-direct": direct }),
+        ...(proof && { "suprowire-owner": proof }) }, body: JSON.stringify(args),
+    });
+    const result = await res.json();
+    assert.equal(res.status, status, action + " " + result.error?.code);
+    return result;
+  };
+  const register = (key, name, token) => post(key, "register", { name, token, creation_type: "manual" });
+  await post(owner, "create_namespace", { namespace: "default", token: other });
+  await register(owner, "code", a);
+  await register(other, "review", b);
+  await register(other, "local", local);
+  const to = "alice/review";
+  const plain = { to, body: "test", idempotency_key: randomUUID() };
+  await post(local, "suprowire_send", plain);
+  assert.equal((await post(a, "suprowire_send", plain, 409, owner)).error.code, "encryption_required");
+  await post(a, "suprowire_keys", { to }, 401, "bad");
+  await post(a, "suprowire_identity", {}, 401, owner);
+  await post(a, "suprowire_keys", { to: "alice/wrong" }, 404, owner);
+  await post(a, "suprowire_keys", { to: "bob/review" }, 404, owner);
+  await post(a, "suprowire_keys", { to: "alice/default/review" }, 400, owner);
+  const from = Buffer.alloc(3200, 1).toString("base64url"), peer = Buffer.alloc(3200, 2).toString("base64url");
+  const envelope = (x, y) => ({ sealed_id: randomUUID(), idempotency_key: randomUUID(),
+    body: ["sw1", x, y, Buffer.alloc(5700, 4).toString("base64url")].join(".") });
+  await post(b, "suprowire_keys", { public_key: peer });
+  const info = await post(a, "suprowire_keys", { to, public_key: from }, 200, owner);
+  assert.equal(info.peer.public_key, peer);
+  const next = ws => new Promise(resolve =>
+    ws.addEventListener("message", event => resolve(JSON.parse(event.data)), { once: true }));
+  const { webSocket: events } = await worker.dispatchFetch(base + "events", { headers: { ...auth(b), upgrade: "websocket" } });
+  const ready = next(events);
+  events.accept();
+  await ready;
+  const thread_id = randomUUID(), return_id = randomUUID();
+  const send = { to, ...envelope(from, peer), sealed_thread: thread_id, return_id, subject: "Encrypted message" };
+  assert.equal((await post(a, "suprowire_send", send, 403)).error.code, "sender_owner_required");
+  const hint = next(events);
+  const { message } = await post(a, "suprowire_send", send, 200, owner);
+  assert.deepEqual(await hint, { type: "inbox" });
+  events.close();
+  assert.equal(message.sequence, 2);
+  assert.equal(message.sender, "alice/private/code");
+  const inbox = { sw1: true, after: "1" };
+  // The old receiver can read ordinary pages and history, but must not
+  // advance its cursor over an unread letter it cannot authenticate.
+  assert.equal((await post(b, "suprowire_inbox", { limit: 1 })).messages[0].sequence, 1);
+  assert.equal((await post(b, "suprowire_inbox", inbox, 409)).error.code, "upgrade_required");
+  await post(b, "suprowire_inbox", inbox, 409, null, "true");
+  assert.equal((await post(b, "suprowire_inbox", inbox, 200, null, "1")).messages[0].id, message.id);
+  assert.equal((await post(b, "suprowire_thread", { thread_id, sw1: true })).messages[0].id, message.id);
+  assert.equal((await post(a, "suprowire_send", send, 200, owner)).replayed, true);
+  const connect = async headers => {
+    const { webSocket: socket } = await worker.dispatchFetch(base + "rpc", {
+      headers: { ...auth(b), upgrade: "websocket", ...headers },
+    });
+    socket.accept();
+    return { socket, rpc(action, args) {
+      const result = next(socket);
+      socket.send(JSON.stringify({ action, args }));
+      return result;
+    } };
+  };
+  const legacy = await connect({});
+  const { rpc, socket } = await connect({ "suprowire-direct": "1" });
+  assert.equal((await legacy.rpc("suprowire_inbox", inbox)).error.code, "upgrade_required");
+  assert.equal((await legacy.rpc("suprowire_thread", { thread_id, sw1: true })).data.messages[0].id, message.id);
+  assert.equal((await rpc("suprowire_inbox", inbox)).data.messages[0].id, message.id);
+  await post(b, "suprowire_acknowledge", { message_id: message.id });
+  assert.equal((await legacy.rpc("suprowire_inbox", inbox)).data.messages[0].id, message.id);
+  assert.equal((await post(b, "suprowire_inbox", inbox)).messages[0].id, message.id);
+  legacy.socket.close();
+  assert.equal((await rpc("suprowire_keys", { to: message.sender })).status, 403);
+  assert.equal((await rpc("suprowire_keys", { thread_id })).data.peer.public_key, from);
+  const response = await rpc("suprowire_reply", { thread_id, ...envelope(peer, from) });
+  assert.equal(response.data.message.sequence, 3);
+  assert.equal(response.data.message.previous_message_id, message.id);
+  assert.equal((await post(a, "suprowire_inbox", { sw1: true }, 200, null, "1")).messages[0].return_id, return_id);
+  assert.ok((await post(a, "suprowire_delivery", { to }, 200, owner)).reply_in_thread_at);
+  await post(owner, "delete_agent", { name: "code", agent_id: info.agent_id });
+  await register(owner, "code", token());
+  assert.equal((await rpc("suprowire_keys", { thread_id })).status, 404);
+  socket.close();
 });
 
 test("namespace and address rename keep IDs, sockets, history and default isolation", { timeout: 30000 }, async t => {

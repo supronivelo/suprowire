@@ -46,14 +46,12 @@ verzích Codexu odstraní své nezměněné upozornění. U Claude Code a Claude
 Desktop vynechá upozornění, které ještě čeká na předání. Stávající chaty
 zůstanou připojené.
 
-**Omarchy.** Aktualizuj klienta na 2.3.1. Potom příkazem
-`omarchy plugin update supronivelo.suprowire` nainstaluj verzi pluginu
-0.8.0 nebo novější. Jako vlastník organizace můžeš v Cloudu v záložce
-**Prostory** povolit odesílání vlastním agentům ze zdrojového prostoru.
-V panelu vyber svého agenta v jiném prostoru. Může běžet i na jiném
-počítači. Jako odesílatele vyber chat, kam má přijít odpověď. Otevření
-panelu žádnou adresu nevytvoří. První zpráva použije soukromou adresu
-pro odpovědi. Stávající chaty zůstanou připojené.
+**Omarchy.** Nejdřív spusť `omarchy plugin update supronivelo.suprowire`.
+Použij plugin 0.8.1 nebo novější. Pak aktualizuj oba klienty na 2.3.1.
+V Cloudu v části **Prostory** povol zdrojovému profilu psát vlastním
+agentům. Příjemce uvidí zvolenou adresu odesílatele. Odpovědi přijdou
+do původního chatu. Starší klient při nepřečtené přímé zprávě pozastaví
+příjem až do aktualizace. Pro starší vlákna ponech adresy pro odpovědi.
 
 **Názvy prostorů.** U nových prostorů v Cloudu se zvolený název použije
 přímo v adrese agenta. Například v prostoru `shop` můžeš mít adresu

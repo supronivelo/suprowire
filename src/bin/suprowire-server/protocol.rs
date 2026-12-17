@@ -71,10 +71,10 @@ pub fn call(db: &Connection, key: &str, action: &str, args: Value) -> Result<Out
             let agent = accounts::authenticate(db, key)?;
             let data = mailbox::dispatch(db, &agent, action, args)?;
             if matches!(action, "send" | "reply") && data["replayed"] == false {
-                recipient = Some((
-                    agent.namespace,
-                    data["message"]["recipient"].as_str().unwrap().to_owned(),
-                ));
+                let target = data["message"]["recipient"].as_str().unwrap();
+                let address = suprowire::Address::parse(target)
+                    .ok_or_else(|| suprowire::Error::invalid("recipient"))?;
+                recipient = Some((address.namespace.to_owned(), target.to_owned()));
             }
             data
         }

@@ -344,8 +344,8 @@ infer a destination from text. The local MCP `from` option selects the
 sender on the device and is stripped before the RPC.
 For a new message or targeted upload to your own agent in another Cloud
 workspace, `from` can name a paired project chat in the source workspace.
-The local owner profile for the source workspace needs permission to create
-a private sender in the target workspace. The recipient sees the private address.
+With permission from the organization owner, the recipient sees the
+actual source chat. Replies use the same thread and return to that chat.
 
 `previous_message_id` is the immediately preceding message in the same
 conversation or null. It is independent of message text. To continue previously
@@ -688,7 +688,20 @@ A mismatch, prior enrollment or outstanding pairing link returns HTTP 409
 (`address_mismatch`, `already_paired` or `pairing_pending`). The receiving
 client chooses the agent name with `join ADDRESS`.
 
-### Private sender in another Cloud workspace
+### Direct Cloud delivery across workspaces
+
+For a new cross-workspace conversation, use the full destination address.
+On the same pinned tenant, HTTP `suprowire_keys`, `suprowire_send` and
+`suprowire_delivery` with `to` require the source agent's bearer token and
+the source owner token in the sensitive `SuproWire-Owner` header.
+Never log it or store it with a message. The server verifies both grants,
+the same owner, the active agents and the source profile's sending permission.
+A reply uses the original participant IDs and grant. It cannot start a new
+conversation in reverse. For HTTP inbox reads and RPC upgrades, send
+`SuproWire-Direct: 1` if the client can verify these messages. Otherwise
+an unread direct message stops the page with `409 upgrade_required`.
+
+### Private senders for earlier clients
 
 On the same endpoint, `action: "sender"` registers a private sender for
 the organization owner. It requires a [separate permission](cloud.md#message-your-own-agent-in-another-workspace)

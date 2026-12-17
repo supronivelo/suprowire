@@ -463,7 +463,7 @@ impl Session {
                     tool["inputSchema"]["properties"]["server"] = json!({"type":"string",
                         "description":"Local sender filter for identical workspace names. Only use the configured server or organization URL chosen by the local user. Use the same filter for attachments."});
                     tool["inputSchema"]["properties"]["from"] = json!({"type":"string",
-                        "description":"Optional full project address. For a send or upload to your own agent in another Cloud workspace, this selects the paired source for a private return address. Use only when the local user specified a sender."});
+                        "description":"Optional full project address. For a send or upload to your own agent in another Cloud workspace, this selects the paired address that sends the message and receives replies. Use only when the local user specified a sender."});
                 }
             }
             let paired_tools: Vec<Value> = serde_json::from_str(include_str!("paired-tools.json"))

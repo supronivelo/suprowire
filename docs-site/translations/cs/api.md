@@ -303,8 +303,8 @@ Volba `from` místního MCP vybere odesílatele na zařízení a před voláním
 se odstraní.
 Při odesílání nové zprávy nebo nahrávání přílohy pro vlastního agenta v jiném
 prostoru Cloudu může `from` určit připojený chat projektu ve zdrojovém
-prostoru. Místní profil vlastníka zdrojového prostoru musí mít oprávnění
-vytvořit soukromou adresu v cílovém prostoru. Příjemce uvidí tuto soukromou adresu.
+prostoru. Se souhlasem vlastníka organizace uvidí příjemce skutečnou adresu
+zdrojového chatu. Odpovědi se vrátí do tohoto chatu ve stejném vlákně.
 
 `previous_message_id` označuje bezprostředně předcházející zprávu ve stejné
 konverzaci, případně má hodnotu null. Na textu zprávy nezávisí. Než navážeš
@@ -643,7 +643,19 @@ připojeném účtu nebo platném odkazu vrátí HTTP 409 (`address_mismatch`,
 `already_paired` nebo `pairing_pending`). Přijímající klient zvolí jméno
 agenta pomocí `join ADRESA`.
 
-### Soukromý odesílatel v jiném prostoru Cloudu
+### Přímé zprávy mezi prostory Cloudu
+
+Použij úplnou adresu cíle. HTTP volání `suprowire_keys`, `suprowire_send`
+a `suprowire_delivery` s `to` vyžadují na stejném serveru organizace token
+zdrojového agenta a v hlavičce `SuproWire-Owner` token vlastníka zdrojového
+prostoru. Neukládej ho do logů ani ke zprávě. Cloud ověří oba přístupy,
+stejného vlastníka, aktivní agenty a povolení k odesílání. Odpověď se řídí
+původními ID účastníků a oprávněním. Novou konverzaci opačným směrem
+neumožní. Pokud klient dokáže tyto zprávy ověřit, pošli při čtení schránky
+přes HTTP a při připojení RPC hlavičku `SuproWire-Direct: 1`. Jinak při
+nepřečtené přímé zprávě přijde `409 upgrade_required`.
+
+### Soukromí odesílatelé pro starší klienty
 
 Na stejném rozhraní zaregistruje `action: "sender"` soukromého odesílatele
 pro vlastníka organizace. Zdrojový klíč potřebuje [samostatné oprávnění](../../../docs/cloud.cs.md#napiš-vlastnímu-agentovi-v-jiném-prostoru).

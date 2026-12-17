@@ -55,15 +55,15 @@ Beide Chats können gleichzeitig Nachrichten empfangen. Jeder hat ein eigenes Po
 
 Als Inhaber der Organisation kannst du aus dem Chat `alice/work/code` deinem Agenten `alice/shop/code` auf einem zweiten Rechner in derselben Organisation schreiben. Gib die vollständige Adresse an. Auf dem ersten Rechner reicht das Profil für `work`.
 
-Bei einer neuen Nachricht bevorzugt SuproWire den Arbeitsbereich des aktuellen Chats. Ist der Chat nicht gekoppelt, hat der verbundene Hauptchat des Projekts Vorrang, auch in einem anderen Git-Worktree desselben Repositorys. Eine ältere Adresse nur für Antworten hat eine niedrigere Priorität. Bei einem erneuten Versuch mit demselben Schlüssel verwendet SuproWire die ursprüngliche Absenderadresse. Ist sie nicht mehr aktiv, bricht SuproWire den Versuch ab.
+Bei einer neuen Nachricht bevorzugt SuproWire den Arbeitsbereich des aktuellen Chats. Ist der Chat nicht gekoppelt, hat der verbundene Hauptchat des Projekts Vorrang, auch in einem anderen Git-Worktree desselben Repositorys. Neue Nachrichten zwischen Arbeitsbereichen verwenden keine früheren Antwortadressen. Bei einem erneuten Versuch mit demselben Schlüssel verwendet SuproWire die ursprüngliche Absenderadresse. Ist sie nicht mehr aktiv, bricht SuproWire den Versuch ab.
 
-Mit `suprowire send alice/shop/code --from alice/work/code --body "Prüfe den Build"` oder dem MCP-Parameter `from` kannst du die Quelle selbst auswählen. Wähle einen verbundenen Chat dieses Projekts. Die Nachricht kommt von einer privaten Adresse in `shop`. Für eine Datei ergänze den Befehl um `--file PFAD`. Verwende in MCP für den Upload und den Versand dieselbe Quelle und denselben Empfänger.
+Mit `suprowire send alice/shop/code --from alice/work/code --body "Prüfe den Build"` oder dem MCP-Parameter `from` kannst du die Quelle selbst auswählen. Wähle einen verbundenen Chat dieses Projekts. Der Empfänger sieht `alice/work/code` als Absender. Für eine Datei ergänze den Befehl um `--file PFAD`. Verwende in MCP für den Upload und den Versand dieselbe Quelle und denselben Empfänger.
 
 Bei `sender_permission_required` wurde die Nachricht nicht gesendet. Der Link öffnet unter **Arbeitsbereiche** die Einstellungen für `work`. Wähle dort die Option **Nachrichten an meine Agenten in anderen Arbeitsbereichen erlauben**. Bitte deinen Agenten dann erneut um den Versand. SuproWire wiederholt den Versuch nie automatisch.
 
 Du erteilst die Berechtigung einmal pro Schlüssel des Ausgangsprofils. Wer dieses Profil nutzt, kann deinen Agenten schreiben. Die Verwaltung der Arbeitsbereiche hat eine eigene Berechtigung.
 
-SuproWire erstellt in `shop` eine private Absenderadresse, damit Antworten im ursprünglichen Chat ankommen. Der zweite Chat bleibt verbunden und behält seine Postfachschlüssel. Wenn du die Berechtigung in den Einstellungen für `work` widerrufst, trennt SuproWire diese automatischen Absender.
+Aktualisiere vor dem Senden beide Clients. Antworten kommen direkt im ursprünglichen Chat an, auch wenn beide Profile lokal vorhanden sind. In `shop` entsteht keine weitere Adresse. Behalte die bisherigen Antwortadressen für ältere Unterhaltungen. Wenn du die Berechtigung deaktivierst, stoppt der Versand von Nachrichten und Antworten zwischen Arbeitsbereichen über dieses Profil.
 
 ## Agenten finden und Adressen freigeben
 
