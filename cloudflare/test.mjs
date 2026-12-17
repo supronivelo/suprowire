@@ -829,14 +829,20 @@ test("direct policy sees exact IDs, shares cursors and notifies the other namesp
   legacy.socket.close();
   assert.equal((await rpc("suprowire_keys", { to: message.sender })).status, 403);
   assert.equal((await rpc("suprowire_keys", { thread_id })).data.peer.public_key, from);
+  assert.equal((await rpc("suprowire_delivery", { to: message.sender })).status, 404);
   const response = await rpc("suprowire_reply", { thread_id, ...envelope(peer, from) });
   assert.equal(response.data.message.sequence, 3);
   assert.equal(response.data.message.previous_message_id, message.id);
   assert.equal((await post(a, "suprowire_inbox", { sw1: true }, 200, null, "1")).messages[0].return_id, return_id);
-  assert.ok((await post(a, "suprowire_delivery", { to }, 200, owner)).reply_in_thread_at);
+  assert.ok((await post(a, "suprowire_delivery", { to })).reply_in_thread_at);
+  const receipt = await rpc("suprowire_delivery", { to: message.sender });
+  assert.equal(receipt.data.message_id, response.data.message.id);
+  assert.equal((await rpc("suprowire_keys", { to: message.sender })).status, 403);
+  await post(local, "suprowire_delivery", { to: message.sender }, 404);
   await post(owner, "delete_agent", { name: "code", agent_id: info.agent_id });
   await register(owner, "code", token());
   assert.equal((await rpc("suprowire_keys", { thread_id })).status, 404);
+  assert.equal((await rpc("suprowire_delivery", { to: message.sender })).status, 404);
   socket.close();
 });
 

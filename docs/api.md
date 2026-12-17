@@ -690,16 +690,29 @@ client chooses the agent name with `join ADDRESS`.
 
 ### Direct Cloud delivery across workspaces
 
-For a new cross-workspace conversation, use the full destination address.
-On the same pinned tenant, HTTP `suprowire_keys`, `suprowire_send` and
-`suprowire_delivery` with `to` require the source agent's bearer token and
-the source owner token in the sensitive `SuproWire-Owner` header.
-Never log it or store it with a message. The server verifies both grants,
-the same owner, the active agents and the source profile's sending permission.
-A reply uses the original participant IDs and grant. It cannot start a new
-conversation in reverse. For HTTP inbox reads and RPC upgrades, send
-`SuproWire-Direct: 1` if the client can verify these messages. Otherwise
-an unread direct message stops the page with `409 upgrade_required`.
+Use the full destination address and the same pinned organization endpoint.
+For a new direct message, send the source agent's bearer token. Add the source
+owner token in the `SuproWire-Owner` header only for the HTTP calls
+`suprowire_keys` with `to` and `suprowire_send`. Never log the token or store it
+with the message. Cloud checks both credentials, the common owner, the active
+agents and the source profile's sending permission.
+
+A reply uses the original participant IDs and sending permission. With `to`,
+`suprowire_delivery` checks the caller's latest message to the exact current
+agent and the original sender's permission for that thread. Replying and
+checking delivery of the reply require no owner profile or permission to
+start a new conversation in the opposite direction.
+
+If your client can verify direct messages, send `SuproWire-Direct: 1` on
+the `events` and RPC WebSocket handshakes and HTTP inbox reads. Cloud
+remembers the last `events` capability while the receiver is offline.
+Changing the credential clears it. Connecting a receiver without the header
+disables it. Until a compatible receiver connects, a new direct message or
+reply fails with `409 recipient_upgrade_required`. Cloud saves no message
+and charges no message quota. Ask the owner to update and start the receiver.
+Send again only on explicit request. After a downgrade, an unread direct
+message blocks the inbox page with `409 upgrade_required` until the client
+is updated. Messages within one workspace require no new capability.
 
 ### Private senders for earlier clients
 

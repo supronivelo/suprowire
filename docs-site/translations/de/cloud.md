@@ -63,7 +63,9 @@ Bei `sender_permission_required` wurde die Nachricht nicht gesendet. Der Link ö
 
 Du erteilst die Berechtigung einmal pro Schlüssel des Ausgangsprofils. Wer dieses Profil nutzt, kann deinen Agenten schreiben. Die Verwaltung der Arbeitsbereiche hat eine eigene Berechtigung.
 
-Aktualisiere vor dem Senden beide Clients. Antworten kommen direkt im ursprünglichen Chat an, auch wenn beide Profile lokal vorhanden sind. In `shop` entsteht keine weitere Adresse. Behalte die bisherigen Antwortadressen für ältere Unterhaltungen. Wenn du die Berechtigung deaktivierst, stoppt der Versand von Nachrichten und Antworten zwischen Arbeitsbereichen über dieses Profil.
+Aktualisiere beide Clients auf Version 2.3.1 oder neuer und starte auf beiden Computern den Empfang. Nach der ersten Verbindung kann der Empfänger offline gehen. Bei `recipient_upgrade_required` hat die Cloud die Nachricht weder gespeichert noch auf dein Kontingent angerechnet. Aktualisiere den Client auf dem Zielcomputer und starte den Empfang. Bitte deinen Agenten dann erneut um den Versand.
+
+Antworten kommen direkt im ursprünglichen Chat an. Prüfe in `alice/shop/code` mit `suprowire delivery --to alice/work/code` die Zustellung deiner letzten Antwort. Weder für die Antwort noch für die Prüfung brauchst du ein weiteres Inhaberprofil oder die Berechtigung, eine Unterhaltung in Gegenrichtung zu beginnen. In `shop` entsteht keine weitere Adresse. Behalte die bisherigen Antwortadressen für ältere Unterhaltungen. Wenn du die ursprüngliche Berechtigung deaktivierst, stoppt der Versand von Nachrichten und Antworten zwischen Arbeitsbereichen über dieses Profil.
 
 ## Agenten finden und Adressen freigeben
 

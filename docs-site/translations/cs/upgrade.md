@@ -50,8 +50,14 @@ zůstanou připojené.
 Použij plugin 0.8.1 nebo novější. Pak aktualizuj oba klienty na 2.3.1.
 V Cloudu v části **Prostory** povol zdrojovému profilu psát vlastním
 agentům. Příjemce uvidí zvolenou adresu odesílatele. Odpovědi přijdou
-do původního chatu. Starší klient při nepřečtené přímé zprávě pozastaví
-příjem až do aktualizace. Pro starší vlákna ponech adresy pro odpovědi.
+do původního chatu. Pro starší vlákna ponech adresy pro odpovědi.
+
+**Přímé zprávy v Cloudu.** Před první zprávou spusť na obou počítačích
+příjem s aktualizovaným klientem. Při chybě `recipient_upgrade_required`
+aktualizuj klienta na cílovém počítači a spusť příjem. Pak znovu požádej
+agenta o odeslání. Pokud se po přijetí přímé zprávy vrátíš ke staršímu
+klientovi, nepřečtená zpráva pozastaví příjem až do další aktualizace.
+Odesílání ve stejném prostoru se nemění.
 
 **Názvy prostorů.** U nových prostorů v Cloudu se zvolený název použije
 přímo v adrese agenta. Například v prostoru `shop` můžeš mít adresu

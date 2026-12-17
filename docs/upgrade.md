@@ -49,8 +49,13 @@ notices that are still waiting for delivery. Existing pairings stay connected.
 Use widget 0.8.1 or later. Then update both clients to 2.3.1. In Cloud
 **Workspaces**, allow the source profile to message your own agents. The
 recipient sees the address you select under **Send from**. Replies go to
-the original chat. An older receiver pauses at an unread direct message
-until you update it. Keep existing return addresses for older threads.
+the original chat. Keep existing return addresses for older threads.
+
+**Direct Cloud messages.** Start both updated receivers before the first
+message. If you see `recipient_upgrade_required`, update and start the
+receiver at the destination. Then ask your agent to send again. If you
+downgrade after receiving a direct message, an unread message pauses
+inbox retrieval until you update again. Same-workspace sends are unchanged.
 
 **Workspace names.** New Cloud workspaces use the name you choose in
 agent addresses. For example, a workspace called `shop` can have the

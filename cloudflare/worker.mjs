@@ -146,7 +146,7 @@ export class Mailbox extends DurableObject {
       let ownerDigest;
       if (req.headers.has("suprowire-owner")) {
         const owner = req.headers.get("suprowire-owner");
-        if (!this.directRecipient || !["suprowire_keys", "suprowire_send", "suprowire_delivery"].includes(route)
+        if (!this.directRecipient || !["suprowire_keys", "suprowire_send"].includes(route)
             || !/^[A-Za-z0-9_-]{43}$/.test(owner)) return wrongKey();
         ownerDigest = await digest(owner);
       }
@@ -266,8 +266,11 @@ export class Mailbox extends DurableObject {
       return failure(409, "already_connected", "An active receiver owns this address.");
     }
     const [client, server] = Object.values(new WebSocketPair());
-    this.ctx.storage.transactionSync(() => observe(this.query, key, req.headers.get("suprowire-client") ?? "unknown",
-      req.headers.get("suprowire-pairing")));
+    this.ctx.storage.transactionSync(() => {
+      observe(this.query, key, req.headers.get("suprowire-client") ?? "unknown", req.headers.get("suprowire-pairing"));
+      // Only a new authenticated events receiver can change offline readiness.
+      this.observeDirect?.(key, req.headers.get("suprowire-direct") === "1");
+    });
     const activity = req.headers.get("suprowire-activity") === "1";
     const info = activity && req.headers.get("suprowire-activity-info") === "1";
     // Keep only current-version or pre-activity classification for this

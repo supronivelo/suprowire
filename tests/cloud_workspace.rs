@@ -84,14 +84,12 @@ impl Cloud {
                 &format!("/t/{ORG}/v1/suprowire_delivery"),
                 post({
                     let agent = agent.clone();
-                    let owner = owner.clone();
                     async move |headers: HeaderMap, Json(body): Json<Value>| {
                         assert_eq!(headers["authorization"], format!("Bearer {agent}"));
+                        assert!(!headers.contains_key("suprowire-owner"));
                         if body.get("to").is_some() {
-                            assert_eq!(headers["suprowire-owner"], owner);
                             assert_eq!(body["to"], "alice/shop/code");
                         } else {
-                            assert!(!headers.contains_key("suprowire-owner"));
                             assert!(body["message_id"].is_string());
                         }
                         Json(json!({"message_id":THREAD,"recipient":"alice/shop/code"}))
@@ -408,6 +406,16 @@ async fn direct_delivery_uses_the_main_profile_without_a_work_route() {
         let receipt = c.run(args).await;
         assert_eq!(receipt["recipient"], "alice/shop/code");
     }
+    // Replying to a direct message does not install an owner profile.
+    // The same chat can check its receipt without permission to initiate.
+    db.execute("UPDATE accounts SET owner=NULL", []).unwrap();
+    let receipt = c.run(&["delivery", "--to", "alice/shop/code"]).await;
+    assert_eq!(receipt["message_id"], THREAD);
+    c.fail(
+        &["send", "alice/shop/code", "--body", "not a reply"],
+        "owner profile for source workspace work",
+    )
+    .await;
     c.fail(
         &["desktop", PAIRING, "delivery", MEMBER],
         "local profile no longer belongs",

@@ -197,8 +197,15 @@ fn before_send(code: &str) -> ExitCode {
 pub async fn run(options: Desktop, failure: &mut ExitCode) -> Result<Value> {
     let mut preparing = matches!(options.action, Action::Send { .. });
     let result = execute(options, &mut preparing).await;
-    if preparing && let Err(error) = &result {
-        *failure = before_send(&error.code);
+    if let Err(error) = &result {
+        // This specific Cloud rejection rolls back the entire send, even
+        // if the receiver changed after key lookup. Never infer rejection
+        // from an unverified receipt, a timeout or any other post-send error.
+        if error.status == 409 && error.code == "recipient_upgrade_required" {
+            *failure = ExitCode::from(27);
+        } else if preparing {
+            *failure = before_send(&error.code);
+        }
     }
     result
 }

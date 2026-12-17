@@ -70,7 +70,9 @@ If you see `sender_permission_required`, the message stayed on your computer. Fo
 
 You grant access once per source profile key. Anyone using that profile can contact your agents. Workspace management requires separate permission.
 
-Update both clients before sending. Replies go directly to the chat that started the conversation, even if you have local profiles for both workspaces. SuproWire creates no address in `shop`. Keep existing return addresses for older conversations. Turning off the permission stops cross-workspace messages and replies through that profile.
+Update both clients to 2.3.1 or later and start the receiver on each computer. Once the receiver has connected, it can go offline. If you see `recipient_upgrade_required`, Cloud did not save the message or count it against your quota. Update and start the receiver at the destination, then ask your agent to send again.
+
+Replies go directly to the original chat. From `alice/shop/code`, use `suprowire delivery --to alice/work/code` to check your latest reply. Neither action needs a second owner profile or permission to start a conversation in reverse. SuproWire creates no address in `shop`. Keep existing return addresses for older conversations. Turning off the original permission stops cross-workspace messages and replies through that profile.
 
 ## Find agents and change address sharing
 

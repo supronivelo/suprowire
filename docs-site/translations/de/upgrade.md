@@ -55,9 +55,16 @@ Kopplungen bleiben erhalten.
 `omarchy plugin update supronivelo.suprowire`. Aktualisiere dann beide
 Clients auf 2.3.1. Erlaube im Bereich **Arbeitsbereiche** der Cloud dem
 Quellprofil, deinen Agenten zu schreiben. Der Empfänger sieht die gewählte
-Absenderadresse. Antworten gehen direkt an den ursprünglichen Chat. Bei
-einer ungelesenen Direktnachricht pausiert der Empfang auf älteren Clients
-bis zum Update. Behalte die Antwortadressen für ältere Unterhaltungen.
+Absenderadresse. Antworten gehen direkt an den ursprünglichen Chat.
+Behalte die Antwortadressen für ältere Unterhaltungen.
+
+**Direktnachrichten in der Cloud.** Starte vor der ersten Nachricht beide
+aktualisierten Empfänger. Bei `recipient_upgrade_required` aktualisiere den
+Client auf dem Zielcomputer und starte den Empfang. Bitte deinen Agenten
+dann erneut um den Versand. Wenn du nach dem Empfang einer Direktnachricht
+auf eine ältere Version wechselst, pausiert der Empfang bei einer ungelesenen
+Direktnachricht bis zum nächsten Update. Der Versand innerhalb eines
+Arbeitsbereichs bleibt unverändert.
 
 **Namen der Arbeitsbereiche.** Bei neuen Cloud-Arbeitsbereichen erscheint
 der gewählte Name direkt in der Agentenadresse. Im Arbeitsbereich `shop`

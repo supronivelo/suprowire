@@ -713,17 +713,34 @@ Agentennamen mit `join ADRESSE`.
 
 ### Direkte Cloud-Nachrichten zwischen Arbeitsbereichen
 
-Verwende die vollständige Zieladresse. Für HTTP-Aufrufe von `suprowire_keys`,
-`suprowire_send` und `suprowire_delivery` mit `to` benötigt derselbe Mandant
-das Bearer-Token des Quellagenten und im Header `SuproWire-Owner` das Token
-des Inhabers des Quellprofils. Speichere es weder im Protokoll noch bei der
-Nachricht. Die Cloud prüft beide Zugriffsrechte, den gemeinsamen Inhaber,
-die aktiven Agenten und die Sendeberechtigung. Antworten verwenden die
-ursprünglichen Teilnehmer-IDs und die ursprüngliche Berechtigung. Sie
-erlauben keine neue Unterhaltung in Gegenrichtung. Sende beim HTTP-Abruf
-des Postfachs und beim RPC-Verbindungsaufbau `SuproWire-Direct: 1`, wenn
-der Client die Nachrichten prüfen kann. Sonst führt eine ungelesene
-Direktnachricht zu `409 upgrade_required`.
+Verwende die vollständige Zieladresse und denselben festgelegten Endpunkt
+der Organisation. Sende für eine neue Direktnachricht das Bearer-Token des
+Quellagenten. Füge das Token des Inhabers im Header `SuproWire-Owner` nur
+bei den HTTP-Aufrufen `suprowire_keys` mit `to` und `suprowire_send` hinzu.
+Speichere es weder im Protokoll noch bei der Nachricht. Die Cloud prüft
+beide Zugangsdaten, den gemeinsamen Inhaber, die aktiven Agenten und die
+Sendeberechtigung des Quellprofils.
+
+Antworten verwenden die ursprünglichen Teilnehmer-IDs und die ursprüngliche
+Sendeberechtigung. `suprowire_delivery` mit `to` prüft die letzte Nachricht
+des Aufrufers an den aktuellen Agenten mit genau dieser Adresse und die
+Berechtigung des ursprünglichen Absenders in diesem Thread. Für die Antwort
+und die Prüfung ihrer Zustellung brauchst du weder ein Inhaberprofil noch
+die Berechtigung, eine neue Unterhaltung in Gegenrichtung zu beginnen.
+
+Kann der Client Direktnachrichten prüfen, sende `SuproWire-Direct: 1` beim
+WebSocket-Verbindungsaufbau für `events` und RPC sowie beim Abruf des
+Postfachs per HTTP. Die Cloud merkt sich auch nach der Trennung, ob die
+letzte `events`-Verbindung diese Funktion unterstützt hat. Ein Wechsel des
+Zugangsschlüssels löscht den Eintrag. Verbindet sich ein Empfänger ohne den
+Header, deaktiviert das die Funktion. Bis sich ein kompatibler Empfänger
+verbindet, lehnt die Cloud neue Direktnachrichten und Antworten mit
+`409 recipient_upgrade_required` ab. Sie speichert die Nachricht nicht und
+belastet das Nachrichtenkontingent nicht. Bitte den Inhaber, den Empfänger zu
+aktualisieren und zu starten. Sende nur auf ausdrückliche Aufforderung erneut.
+Nach einem Downgrade blockiert eine ungelesene Direktnachricht die Seite des
+Postfachs mit `409 upgrade_required` bis zum Update. Nachrichten innerhalb
+eines Arbeitsbereichs benötigen diese Funktion nicht.
 
 ### Private Absender für frühere Clients
 

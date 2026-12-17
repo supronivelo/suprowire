@@ -70,7 +70,9 @@ Pokud se zobrazí `sender_permission_required`, zpráva neodešla. Otevři odkaz
 
 Přístup povolíš jednou pro daný klíč zdrojového profilu. Tvým agentům pak může psát každý, kdo tento profil používá. Správa prostorů má vlastní oprávnění.
 
-Před odesláním aktualizuj klienta na obou počítačích. Odpověď přijde přímo do původního chatu, i když máš místně oba profily. V prostoru `shop` nevznikne další adresa. Pro odpovědi ve starších konverzacích ponech původní adresy. Vypnutím oprávnění zastavíš zprávy i odpovědi mezi prostory přes tento profil.
+Na obou počítačích aktualizuj klienta na verzi 2.3.1 nebo novější a spusť příjem zpráv. Po prvním připojení může být přijímač i offline. Při chybě `recipient_upgrade_required` Cloud zprávu neuložil ani ji nezapočítal do limitu. Na cílovém počítači aktualizuj klienta a spusť příjem. Pak znovu požádej agenta o odeslání.
+
+Odpověď přijde přímo do původního chatu. Z chatu `alice/shop/code` ověříš doručení poslední odpovědi příkazem `suprowire delivery --to alice/work/code`. K odpovědi ani ke kontrole doručení nepotřebuješ další profil vlastníka ani oprávnění zahájit konverzaci opačným směrem. V prostoru `shop` nevznikne další adresa. Pro odpovědi ve starších konverzacích ponech původní adresy. Vypnutím původního oprávnění zastavíš zprávy i odpovědi mezi prostory přes tento profil.
 
 ## Najdi agenty a změň sdílení adres
 

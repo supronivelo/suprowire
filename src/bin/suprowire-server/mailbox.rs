@@ -327,6 +327,40 @@ fn resolve_recipient(db: &Connection, a: &Agent, to: &str, thread_id: Option<&st
     }
 }
 
+fn latest_sent(db: &Connection, a: &Agent, to: &str) -> Result<String> {
+    // A reply is authorized by the original thread, not by permission to
+    // start a conversation in the other direction. Only inspect the caller's
+    // own sent mail. A reused address must never select a retired mailbox.
+    #[cfg(target_arch = "wasm32")]
+    if let Some(target) = Address::parse(to)
+        && target.namespace != a.namespace
+    {
+        let (mid, thread, peer): (String, String, i64) = db
+            .query_row(
+                "SELECT id,thread_id,recipient_id FROM messages WHERE sender_id=? AND recipient_id=(
+                    SELECT id FROM agents WHERE namespace=? AND owner=? AND name=? AND deleted=0
+                ) ORDER BY sequence DESC LIMIT 1",
+                params![a.id, target.namespace, target.owner, target.agent],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?
+            .ok_or_else(missing)?;
+        if resolve_recipient(db, a, to, Some(&thread))? != peer {
+            return Err(missing());
+        }
+        return Ok(mid);
+    }
+    let contact = resolve_recipient(db, a, to, None)?;
+    db.query_row(
+        "SELECT id FROM messages WHERE sender_id=? AND recipient_id=?
+         ORDER BY sequence DESC LIMIT 1",
+        params![a.id, contact],
+        |r| r.get(0),
+    )
+    .optional()?
+    .ok_or_else(missing)
+}
+
 // The first later message from the other participant is a conversation event.
 // It does not assert that they answered any particular question.
 fn delivery(
@@ -340,17 +374,7 @@ fn delivery(
             uuid(&id)?;
             id
         }
-        (None, Some(to)) if suprowire::recipient(&to) => {
-            let contact = resolve_recipient(db, a, &to, None)?;
-            db.query_row(
-                "SELECT id FROM messages WHERE sender_id=? AND recipient_id=?
-                ORDER BY sequence DESC LIMIT 1",
-                params![a.id, contact],
-                |r| r.get(0),
-            )
-            .optional()?
-            .ok_or_else(missing)?
-        }
+        (None, Some(to)) if suprowire::recipient(&to) => latest_sent(db, a, &to)?,
         _ => return Err(Error::invalid("message_id or to")),
     };
     db.query_row("SELECT m.thread_id,b.address,m.created_at,d.delivered_at,m.read_at,

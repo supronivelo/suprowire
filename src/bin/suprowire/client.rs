@@ -240,7 +240,7 @@ impl Client {
 
     // Never put owner credentials in RPC frames, message arguments,
     // persisted retries, or uploads. Authenticate both principals on the
-    // same pinned HTTP origin. Replies use their thread's participant IDs.
+    // same pinned HTTP origin. Replies and receipts use the original thread.
     fn direct_source<'a>(&'a self, action: &str, args: &Value) -> Option<&'a str> {
         if !matches!(
             action,
@@ -255,7 +255,7 @@ impl Client {
             .then_some(source.namespace)
     }
 
-    fn owner_header(&self, source: &str) -> Result<header::HeaderValue> {
+    fn direct_proof(&self, action: &str, source: &str) -> Result<Option<header::HeaderValue>> {
         let missing = || {
             Error::local(
                 "no_project_sender",
@@ -263,9 +263,13 @@ impl Client {
             )
         };
         // Key discovery can overlap a disconnect, re-pairing or rename.
-        // Recheck the local generation before each request carrying proof.
+        // Recheck the local generation even for receipts, which require
+        // only the agent bearer and the original conversation's grant.
         let expected = self.paired.as_ref().ok_or_else(missing)?;
         crate::pairing::verify_direct_source(&crate::pairing::db()?, self, expected)?;
+        if action == "suprowire_delivery" {
+            return Ok(None);
+        }
         let path = crate::pairing::owner_path_for(Some(source), Some(self.identity()))
             .map_err(|e| if e.code == "no_owner" { missing() } else { e })?;
         if !path.try_exists()? {
@@ -277,7 +281,7 @@ impl Client {
         }
         let mut value = header::HeaderValue::from_str(&owner.token).map_err(|_| missing())?;
         value.set_sensitive(true);
-        Ok(value)
+        Ok(Some(value))
     }
 
     pub async fn raw_call(&self, action: &str, args: Value) -> Result<Value> {
@@ -293,11 +297,18 @@ impl Client {
         let body = serde_json::to_vec(&args).map_err(|_| Error::invalid("request"))?;
         drop(args);
         timeout(Duration::from_secs(45), async {
-            let proof = source.map(|s| self.owner_header(s)).transpose()?;
+            let proof = match source {
+                Some(ws) => self.direct_proof(action, ws)?,
+                None => None,
+            };
             let result = self.post(action, body, None, proof).await;
             if let (Some(ws), Err(e)) = (source, &result)
                 && e.status == 403 && e.code == "sender_permission_required"
             {
+                if action == "suprowire_delivery" {
+                    return Err(Error::new(403, "sender_permission_required",
+                        "The original conversation's sending permission is disabled. Check delivery with the sent message ID."));
+                }
                 let (base, org) = crate::workspace::tenant(self.endpoint())?;
                 return Err(Error::new(403, "sender_permission_required", format!(
                     "Enable sending to your own agents from {ws} at {base}/cloud?team={org}&workspace={ws}&permission=sender#workspaces."
@@ -578,7 +589,7 @@ impl Client {
         let mut req = url.into_client_request().map_err(|_| network())?;
         req.headers_mut()
             .insert(header::AUTHORIZATION, self.authorization()?);
-        if route == "rpc" && crate::workspace::tenant(self.endpoint()).is_ok() {
+        if crate::workspace::tenant(self.endpoint()).is_ok() {
             req.headers_mut()
                 .insert("suprowire-direct", header::HeaderValue::from_static("1"));
         }
@@ -667,6 +678,7 @@ fn rejection(status: u16, error: &Value) -> Error {
         "pairing_changed" => "The chat changed. Verify the current pairing before granting access.".to_owned(),
         "namespace_admin_required" => "The chat must belong to an active namespace administrator.".to_owned(),
         "upgrade_required" => "Update SuproWire on this device to receive messages between Cloud workspaces.".to_owned(),
+        "recipient_upgrade_required" => "Update SuproWire on the receiving device and let it connect before sending between workspaces.".to_owned(),
         "sender_owner_required" => "Use a paired chat and its matching organization owner profile to send across workspaces.".to_owned(),
         "invalid_recipient" => "No available contact matches this address.".to_owned(),
         "invalid_invitation" => "The link is invalid, expired or already used.".to_owned(),
@@ -735,7 +747,7 @@ mod endpoint_tests {
     use super::*;
 
     #[test]
-    fn only_a_paired_chat_can_use_owner_proof_for_its_exact_remote_recipient() {
+    fn direct_requests_only_select_a_paired_chat_for_its_exact_remote_recipient() {
         let cloud = format!("{}{}", cutover::CLOUD, "a".repeat(32));
         let mut c = Client::new(&cloud, suprowire::new_token().unwrap()).unwrap();
         let to = json!({"to":"alice/shop/code"});
@@ -784,6 +796,7 @@ mod endpoint_tests {
         assert_eq!(event.headers()["suprowire-version"], suprowire::VERSION);
         assert!(!rpc.headers().contains_key("suprowire-version"));
         assert_eq!(rpc.headers()["suprowire-direct"], "1");
+        assert_eq!(event.headers()["suprowire-direct"], "1");
         assert!(!rpc.headers().contains_key("suprowire-owner"));
         let paired = client
             .socket_request("events", Some("codex"), Some("digest"))
