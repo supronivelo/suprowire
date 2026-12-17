@@ -339,7 +339,7 @@ pub(super) fn uses_source(binding: &Binding, source: &Binding, to: Option<&str>)
         && super::automatic::source_workspace(binding)? == Some(&source.namespace))
 }
 
-fn sent_to(conn: &Connection, host: Host, session: &str, to: &str) -> Result<String> {
+fn sent_to(conn: &Connection, host: Host, session: &str, to: &str) -> Result<Option<String>> {
     if !suprowire::recipient(to) {
         return Err(Error::invalid("recipient"));
     }
@@ -372,7 +372,7 @@ fn sent_to(conn: &Connection, host: Host, session: &str, to: &str) -> Result<Str
             }
         }
     }
-    found.map(|f| f.0).ok_or_else(denied)
+    Ok(found.map(|f| f.0))
 }
 
 // A retry follows the original route across changes of the preferred
@@ -501,17 +501,38 @@ pub(super) async fn resolve_at(
     if tool == "suprowire_delivery"
         && let Some(to) = args["to"].as_str()
         && paired.as_ref().is_none_or(|b| {
-            Address::parse(to).is_some_and(|target| {
-                target.namespace != b.namespace
-                    && !(cloud(b)
-                        && Address::parse(&b.agent).is_some_and(|a| a.owner == target.owner))
-            })
+            Address::parse(to).is_some_and(|target| target.namespace != b.namespace)
         })
     {
         if args.get("message_id").is_some() {
             return Err(Error::invalid("message ID or recipient"));
         }
-        *args = json!({"message_id":sent_to(&conn,host,&session,to)?});
+        let prior = sent_to(&conn, host, &session, to)?;
+        let direct = paired.as_ref().filter(|b| {
+            cloud(b)
+                && Address::parse(&b.agent)
+                    .zip(Address::parse(to))
+                    .is_some_and(|(agent, target)| agent.owner == target.owner)
+        });
+        if let Some(mid) = prior {
+            // Different mailboxes do not share a comparable send history.
+            // Never substitute a receipt from a later pairing of this chat.
+            if let Some(chat) = direct
+                && conn
+                    .prepare(
+                        "SELECT 1 FROM send_sources WHERE host=? AND session=? AND generation=?",
+                    )?
+                    .exists(params![host.key(), session, chat.generation])?
+            {
+                return Err(Error::local(
+                    "ambiguous_recipient",
+                    "Several conversations match. Use the original message ID.",
+                ));
+            }
+            *args = json!({"message_id":mid});
+        } else if direct.is_none() {
+            return Err(denied());
+        }
     }
     if matches!(
         tool,

@@ -48,11 +48,22 @@ fn contact<'a>(
     // A cross-workspace peer is valid only on Cloud, for the same owner.
     // Never expand a shorthand name outside the current workspace.
     let direct = address.namespace != me.namespace;
-    if (direct
-        && (crate::workspace::tenant(client.endpoint()).is_err()
+    let requested = target.and_then(Address::parse);
+    let paired = client.paired.as_ref();
+    let expected_direct = paired
+        .and_then(|s| Address::parse(&s.address))
+        .zip(requested)
+        .is_some_and(|(source, dest)| source.namespace != dest.namespace);
+    if ((direct || expected_direct)
+        && (!direct
+            || crate::workspace::tenant(client.endpoint()).is_err()
             || address.owner != me.owner
             || target.is_some_and(|s| {
-                s != name || client.paired_address.as_deref() != record["agent"].as_str()
+                s != name
+                    || paired.is_none_or(|source| {
+                        record["agent"] != source.address
+                            || source.agent_id.is_some_and(|id| record["agent_id"] != id)
+                    })
             })))
         || address == me
         || record["agent_id"] == id
@@ -541,7 +552,11 @@ mod tests {
         let mut record = json!({"agent":"alice/work/code","agent_id":1,
             "peer":{"agent":"alice/shop/code","agent_id":2,"public_key":Vault::open(&mailbox()).unwrap().me.public}});
         let exact = Some("alice/shop/code");
-        c.paired_address = Some("alice/work/code".into());
+        c.paired = Some(crate::client::PairedSource {
+            address: "alice/work/code".into(),
+            generation: "test".into(),
+            agent_id: Some(1),
+        });
         assert!(contact(&c, &record, exact).is_err());
         assert!(contact(&c, &record, None).is_err());
         c.simulate_cutover(&format!("{}{}", crate::cutover::CLOUD, "a".repeat(32)));
@@ -550,6 +565,11 @@ mod tests {
         for to in ["code", "alice:code", "alice/other/code"] {
             assert!(contact(&c, &record, Some(to)).is_err());
         }
+        record["agent_id"] = json!(55);
+        assert!(contact(&c, &record, exact).is_err());
+        record["agent_id"] = json!(1);
+        record["agent"] = json!("alice/shop/other");
+        assert!(contact(&c, &record, exact).is_err());
         record["agent"] = json!("alice/work/other");
         assert!(contact(&c, &record, exact).is_err());
         record["agent"] = json!("bob/work/code");

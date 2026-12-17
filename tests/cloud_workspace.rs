@@ -416,6 +416,38 @@ async fn direct_delivery_uses_the_main_profile_without_a_work_route() {
 }
 
 #[tokio::test]
+async fn delivery_does_not_substitute_the_new_pairing_for_earlier_work_mail() {
+    let (c, db) = project_sources().await;
+    private_routes(&c, &db);
+    db.execute(
+        "UPDATE bindings SET session=? WHERE generation='work'",
+        [THREAD],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO work_routes VALUES('codex-zzzzzzzzzz','codex',?,'old','tag',?)",
+        [THREAD, MEMBER],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO work_sent VALUES('codex-zzzzzzzzzz',?,?,1,'alice/shop/code')",
+        [MEMBER, THREAD],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO send_sources VALUES('codex',?,'other','work')",
+        [THREAD],
+    )
+    .unwrap();
+    c.fail(
+        &["delivery", "--to", "alice/shop/code"],
+        "original message ID",
+    )
+    .await;
+    assert!(c.calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn disconnected_main_does_not_make_legacy_return_profiles_available() {
     let (c, db) = project_sources().await;
     private_routes(&c, &db);

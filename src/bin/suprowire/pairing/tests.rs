@@ -15,6 +15,42 @@ fn profile_file() -> (NamedTempFile, Client) {
 }
 
 #[test]
+fn direct_owner_proof_stops_after_a_move_even_when_the_credential_is_unchanged() {
+    let (file, client) = profile_file();
+    let conn = Connection::open_in_memory().unwrap();
+    for schema in [
+        include_str!("../bindings.sql"),
+        include_str!("../pairing.sql"),
+        include_str!("../chat.sql"),
+        include_str!("work.sql"),
+    ] {
+        conn.execute_batch(schema).unwrap();
+    }
+    conn.execute(
+        "INSERT INTO bindings VALUES('project','codex','first',?1,?2,'team',
+         'alice/team/code','before','online',?3,11,23,'private')",
+        params![
+            file.path().to_str(),
+            TENANT,
+            fingerprint(&json!(client.token))
+        ],
+    )
+    .unwrap();
+    let source = work::by_generation(&conn, "before")
+        .unwrap()
+        .client()
+        .unwrap();
+    let expected = source.paired.as_ref().unwrap();
+    verify_direct_source(&conn, &client, expected).unwrap();
+    conn.execute(
+        "UPDATE bindings SET session='other', generation='after'",
+        [],
+    )
+    .unwrap();
+    assert!(verify_direct_source(&conn, &client, expected).is_err());
+}
+
+#[test]
 fn owner_rename_keeps_the_chat_and_requires_the_original_cloud_binding() {
     let (file, client) = profile_file();
     let mut conn = Connection::open_in_memory().unwrap();

@@ -540,6 +540,23 @@ fn confirms_owner_rename(origin: &str, previous: &str, info: &Value) -> bool {
         && crate::workspace::tenant(&crate::cutover::endpoint(origin)).is_ok()
 }
 
+pub(crate) fn verify_direct_source(
+    conn: &Connection,
+    client: &Client,
+    expected: &crate::client::PairedSource,
+) -> Result<()> {
+    let current = work::by_generation(conn, &expected.generation)?;
+    if current.session.is_empty()
+        || current.agent != expected.address
+        || current.origin != client.identity()
+        || current.credential != fingerprint(&json!(client.token))
+        || current.agent_id != expected.agent_id
+    {
+        return Err(wrong_identity());
+    }
+    Ok(())
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct Binding {
     pub host: Host,
@@ -586,7 +603,11 @@ impl Binding {
             return Err(wrong_identity());
         }
         if !self.session.is_empty() {
-            client.paired_address = Some(self.agent.clone());
+            client.paired = Some(crate::client::PairedSource {
+                address: self.agent.clone(),
+                generation: self.generation.clone(),
+                agent_id: self.agent_id,
+            });
         }
         Ok(client)
     }

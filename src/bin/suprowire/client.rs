@@ -37,6 +37,13 @@ enum Transport {
 }
 
 #[derive(Clone)]
+pub(crate) struct PairedSource {
+    pub address: String,
+    pub generation: String,
+    pub agent_id: Option<i64>,
+}
+
+#[derive(Clone)]
 pub struct Client {
     /// Stable local identity. Never construct a network request from it.
     identity: String,
@@ -44,7 +51,7 @@ pub struct Client {
     pub token: String,
     // Set only by a credential-checked local chat binding. A standalone
     // profile or an address supplied by the caller grants no extra access.
-    pub(crate) paired_address: Option<String>,
+    pub(crate) paired: Option<PairedSource>,
     http: Arc<Transport>,
     rpc: Arc<tokio::sync::Mutex<Option<(Events, Instant)>>>,
 }
@@ -197,7 +204,7 @@ impl Client {
             identity: url,
             endpoint,
             token: key,
-            paired_address: None,
+            paired: None,
             http: Arc::new(http),
             rpc: Default::default(),
         })
@@ -242,7 +249,7 @@ impl Client {
         {
             return None;
         }
-        let source = suprowire::Address::parse(self.paired_address.as_deref()?)?;
+        let source = suprowire::Address::parse(&self.paired.as_ref()?.address)?;
         let target = suprowire::Address::parse(args["to"].as_str()?)?;
         (target.owner == source.owner && source.namespace != target.namespace)
             .then_some(source.namespace)
@@ -255,6 +262,10 @@ impl Client {
                 format!("Connect the owner profile for source workspace {source} on this device."),
             )
         };
+        // Key discovery can overlap a disconnect, re-pairing or rename.
+        // Recheck the local generation before each request carrying proof.
+        let expected = self.paired.as_ref().ok_or_else(missing)?;
+        crate::pairing::verify_direct_source(&crate::pairing::db()?, self, expected)?;
         let path = crate::pairing::owner_path_for(Some(source), Some(self.identity()))
             .map_err(|e| if e.code == "no_owner" { missing() } else { e })?;
         if !path.try_exists()? {
@@ -729,7 +740,11 @@ mod endpoint_tests {
         let mut c = Client::new(&cloud, suprowire::new_token().unwrap()).unwrap();
         let to = json!({"to":"alice/shop/code"});
         assert_eq!(c.direct_source("suprowire_send", &to), None);
-        c.paired_address = Some("alice/work/code".into());
+        c.paired = Some(PairedSource {
+            address: "alice/work/code".into(),
+            generation: "test".into(),
+            agent_id: Some(1),
+        });
         for action in ["suprowire_send", "suprowire_keys", "suprowire_delivery"] {
             assert_eq!(c.direct_source(action, &to), Some("work"));
             assert_eq!(
