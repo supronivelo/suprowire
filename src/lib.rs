@@ -256,6 +256,15 @@ pub fn sha256(bytes: impl AsRef<[u8]>) -> String {
     sha256_finish(Sha256::new().chain_update(bytes))
 }
 
+/// One private return peer per pairing. Never expose a credential digest,
+/// a host session, or a checkout path as part of the address.
+pub fn project_return_name(access_digest: &str) -> String {
+    format!(
+        "reply-{}",
+        &sha256(format!("project-return:{access_digest}"))[..20]
+    )
+}
+
 pub fn sha256_finish(hasher: Sha256) -> String {
     use std::fmt::Write as _;
     let mut out = String::with_capacity(64);

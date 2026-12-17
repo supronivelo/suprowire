@@ -20,13 +20,26 @@ fn denied() -> Error {
 }
 
 pub(crate) fn by_generation(conn: &Connection, generation: &str) -> Result<Binding> {
-    conn.query_row(
-        &format!("{SELECT_ALL} WHERE generation=? AND generation IN active_receivers"),
-        [generation],
-        Binding::row,
-    )
-    .optional()?
-    .ok_or_else(denied)
+    let binding = conn
+        .query_row(
+            &format!("{SELECT_ALL} WHERE generation=? AND generation IN active_receivers"),
+            [generation],
+            Binding::row,
+        )
+        .optional()?
+        .ok_or_else(denied)?;
+    if binding.session.is_empty()
+        && let Some(parent) = super::automatic::return_parent(&binding)?
+        && !conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM bindings WHERE generation=? AND generation IN active_receivers
+                AND session IS NOT NULL AND origin=? AND namespace_id=?)",
+            params![parent, binding.origin, binding.namespace_id],
+            |r| r.get::<_,bool>(0),
+        )?
+    {
+        return Err(denied());
+    }
+    Ok(binding)
 }
 
 /// Look up the destination from the local notice. A message UUID supplied
@@ -90,13 +103,43 @@ pub(super) fn project_sender(
         .collect::<rusqlite::Result<Vec<_>>>()?;
     // A legacy cross-workspace profile may service its old threads and
     // retries, but must never become the source of a new conversation.
+    // A bare agent name may also denote a different owner's contact.
+    // Preserve sender selection when several main chats could resolve it.
+    let multiple = candidates
+        .iter()
+        .filter(|b| !b.session.is_empty())
+        .nth(1)
+        .is_some();
     let mut eligible = Vec::new();
     for candidate in candidates {
-        if !candidate.session.is_empty()
-            || super::automatic::source_workspace(&candidate)?.is_none()
+        if from.is_none()
+            && to.is_some_and(|s| {
+                (!multiple || !suprowire::name(s))
+                    && super::automatic::matches_contact(&candidate.agent, s)
+            })
         {
-            eligible.push(candidate);
+            continue;
         }
+        if candidate.session.is_empty() {
+            if super::automatic::source_workspace(&candidate)?.is_some() {
+                continue;
+            }
+            if let Some(parent) = super::automatic::return_parent(&candidate)? {
+                // A reply peer never competes for contacts or for a different
+                // recipient. Losing the original project removes its authority.
+                let Some(to) = to else { continue };
+                if !scope.contains(parent)
+                    || !by_generation(conn, parent).is_ok_and(|b| {
+                        !b.session.is_empty()
+                            && b.origin == candidate.origin
+                            && super::automatic::matches_contact(&b.agent, to)
+                    })
+                {
+                    continue;
+                }
+            }
+        }
+        eligible.push(candidate);
     }
     let candidates = eligible;
     // Host, reply-only and checkout preferences must never break a tie
@@ -117,6 +160,21 @@ pub(super) fn project_sender(
         ));
     }
     select_sender(candidates, host, &scope, target)
+}
+
+pub(super) async fn check_return_target(
+    conn: &Connection,
+    sender: &Binding,
+    to: Option<&str>,
+) -> Result<()> {
+    if let Some(short) = to.filter(|s| suprowire::name(s))
+        && sender.session.is_empty()
+        && let Some(parent) = super::automatic::return_parent(sender)?
+    {
+        let pairing = by_generation(conn, parent)?;
+        super::automatic::check_short_name(&pairing, short).await?;
+    }
+    Ok(())
 }
 
 fn select_sender(
@@ -186,16 +244,11 @@ fn cloud_project(
         .prepare(&format!(
             "{SELECT_ALL}
          WHERE generation IN (SELECT value FROM json_each(?1)) AND generation IN active_receivers
-           AND session IS NOT NULL AND agent GLOB ?2||'/*' AND agent<>?3
-           AND (?4 IS NULL OR origin=?4) ORDER BY agent,origin"
+           AND session IS NOT NULL AND agent GLOB ?2||'/*'
+           AND (?3 IS NULL OR origin=?3) ORDER BY agent,origin"
         ))?
         .query_map(
-            params![
-                scope.generations(),
-                target.owner,
-                target.to_string(),
-                origin
-            ],
+            params![scope.generations(), target.owner, origin],
             Binding::row,
         )?
         .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -306,12 +359,14 @@ fn direct_source(
     }
     let source_id = conn
         .query_row(
-            "SELECT namespace_id FROM accounts
+            "SELECT namespace_id,owner FROM accounts
              WHERE origin=? AND namespace=? AND username=? AND owner IS NOT NULL",
             params![source.origin, source.namespace, target.owner],
-            |r| r.get::<_, Option<i64>>(0),
+            |r| Ok((r.get::<_, Option<i64>>(0)?,r.get::<_,String>(1)?)),
         )
         .optional()?
+        .filter(|(_,path)|!crate::cloud::device::address_profile(Path::new(path)))
+        .map(|(id,_)|id)
         .ok_or_else(|| {
             missing_sender(&format!(
                 "Connect the owner profile for source workspace {0} on this device or run `suprowire cloud authorize {0}` for send-only access.",
@@ -668,7 +723,11 @@ pub(super) async fn resolve_at(
             )
             .await?
         }
-        result => result?,
+        result => {
+            let binding = result?;
+            check_return_target(&conn, &binding, to).await?;
+            binding
+        }
     };
     Ok(Sender {
         binding,
@@ -698,14 +757,8 @@ impl Sender {
         let generation = &self.binding.generation;
         let mut conn = db()?;
         let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        let active = tx
-            .prepare(
-                "SELECT 1 FROM bindings WHERE generation=? AND generation IN active_receivers",
-            )?
-            .exists([generation])?;
-        if !active {
-            return Err(denied());
-        }
+        // A disconnect can win while a short name or a key is being resolved.
+        by_generation(&tx, generation)?;
         let (host, session) = self
             .work
             .as_ref()

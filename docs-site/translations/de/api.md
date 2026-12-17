@@ -718,9 +718,13 @@ Agentennamen mit `join ADRESSE`.
 
 ### Zusätzliches Gerät autorisieren
 
-Der gekoppelte Client des Inhabers verwendet `cloud_workspace` mit dem Agentenschlüssel. Die lokalen MCP-Werkzeuge heißen `suprowire_cloud_authorize`, `suprowire_cloud_authorization`, `suprowire_cloud_devices` und `suprowire_cloud_revoke_device`. Verwende `workspace` und optional `org_id`, `from` und `scope`. Der Antrag kann `name` enthalten. Der Widerruf erfordert `id`.
+Der gekoppelte Client verwendet `cloud_workspace` mit dem Agentenschlüssel. Die lokalen MCP-Werkzeuge heißen `suprowire_cloud_authorize`, `suprowire_cloud_authorization`, `suprowire_cloud_devices` und `suprowire_cloud_revoke_device`. Verwende `workspace` und optional `org_id`, `from` und `scope`. Der Antrag kann `name` enthalten. Der Widerruf erfordert `id`.
 
-Der Client erstellt und speichert ein zufälliges Token lokal. `authorize_device` erwartet `address`, `token`, `name` und `scope`. Verwende das Token niemals in MCP-Argumenten oder URLs. Dieselbe Anfrage stellt einen ausstehenden Code wieder her. Der Inhaber hat zehn Minuten zur Bestätigung im Browser. `device_status`, `list_devices` und `revoke_device` verwenden `address` und `token`. Der Widerruf benötigt auch `id`. Ein widerrufenes Token liefert `403 device_not_active`.
+Der Client erstellt und speichert ein zufälliges Token lokal. `authorize_device` erwartet `address`, `token`, `name` und `scope`. Verwende das Token niemals in MCP-Argumenten oder URLs. Dieselbe Anfrage stellt einen ausstehenden Code wieder her. Der Benutzer hat zehn Minuten zur Bestätigung im Browser. `device_status`, `list_devices` und `revoke_device` verwenden `address` und `token`. Der Widerruf benötigt auch `id`. Ein widerrufenes Token liefert `403 device_not_active`.
+
+Mitglieder können für sich selbst `scope: addresses` beantragen. Nach der Bestätigung im Browser erlaubt der Schlüssel nur `me`, `agents`, `register`, `rename_agent` und `visibility` für das eigene Konto im Arbeitsbereich. Nur der Organisationsinhaber kann `send` und `manage` beantragen.
+
+Für Projektchats verwendet `register` mit `project_for` einen Nachweis der bestätigten Kopplung. Eine automatische private Adresse darf nur an die gekoppelte Adresse schreiben. Diese kann in einer bestehenden Unterhaltung antworten. Beim Aufheben der Kopplung wird auch die automatische Adresse ungültig.
 
 `manage` erlaubt die Aktionen `list`, `create`, `access`, `remove`, `archive` und `revoke`. Damit kannst du keine Kopplungslinks ausstellen. Prüfe Inhaber und Namensraum mit `device_identity`. `send` erlaubt `sender_contacts` und ersetzt den zweiten Schlüssel für Direktnachrichten. Die Anmeldung des Agenten bleibt erforderlich. Die ursprüngliche Freigabe bleibt dem Thread zugeordnet. Nach dem Widerruf erhalten beide Seiten beim Antworten `403 conversation_closed`. Eine neue Freigabe öffnet den alten Thread nicht wieder.
 

@@ -18,7 +18,7 @@ fn unavailable() -> Error {
     )
 }
 
-fn matches_contact(address: &str, to: &str) -> bool {
+pub(super) fn matches_contact(address: &str, to: &str) -> bool {
     Address::parse(address).is_some_and(|a| {
         address == to || a.agent == to || to.split_once(':') == Some((a.owner, a.agent))
     })
@@ -34,6 +34,150 @@ pub(super) fn source_workspace(binding: &Binding) -> Result<Option<&str>> {
         .parent()
         .and_then(Path::to_str)
         .filter(|s| suprowire::name(s)))
+}
+
+pub(super) fn returns_dir() -> Result<std::path::PathBuf> {
+    // Binding profiles use canonical paths, including on systems where
+    // a parent of the configured state directory is a symbolic link.
+    Ok(crate::receiver::state_dir(None)?
+        .canonicalize()?
+        .join("project-returns"))
+}
+
+pub(super) fn return_parent(binding: &Binding) -> Result<Option<&str>> {
+    if binding.profile.parent() != Some(returns_dir()?.as_path()) {
+        return Ok(None);
+    }
+    Ok(Some(
+        binding
+            .profile
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .filter(|s| suprowire::canonical_id(s))
+            .ok_or_else(wrong_identity)?,
+    ))
+}
+
+// Only an actual, current pairing in this repository can be the destination.
+// No account fallback, remote contact list or unverified gitfile is proof.
+fn paired_target(
+    conn: &Connection,
+    root: &Path,
+    to: &str,
+    origin: Option<&str>,
+) -> Result<Option<Binding>> {
+    let scope = projects::Scope::at(conn, root)?;
+    let mut selected = None;
+    let mut q = conn.prepare(&format!(
+        "{} WHERE session IS NOT NULL AND generation IN active_receivers
+          AND generation IN (SELECT value FROM json_each(?1)) AND (?2 IS NULL OR origin=?2)",
+        super::SELECT_ALL
+    ))?;
+    for row in q.query_map(params![scope.generations(), origin], Binding::row)? {
+        let b = row?;
+        if !matches_contact(&b.agent, to) {
+            continue;
+        }
+        if selected.is_some() {
+            return Err(Error::local(
+                "ambiguous_recipient",
+                "Select one paired address and server.",
+            ));
+        }
+        selected = Some(b);
+    }
+    Ok(selected)
+}
+
+// A new contact may have acquired the same short name since the return
+// address was created. Check the pairing's directory, not just its peer.
+pub(super) async fn check_short_name(parent: &Binding, to: &str) -> Result<()> {
+    if suprowire::name(to) {
+        let agent = parent.client()?;
+        let me = agent.call("suprowire_identity", json!({})).await?;
+        if me["agent"] != parent.agent {
+            return Err(wrong_identity());
+        }
+        if me["contacts"]
+            .as_array()
+            .ok_or_else(bad_response)?
+            .iter()
+            .any(|c| c["agent"].as_str().is_some_and(|s| matches_contact(s, to)))
+        {
+            return Err(Error::local(
+                "ambiguous_recipient",
+                "Use the full address of the intended chat.",
+            ));
+        }
+    }
+    Ok(())
+}
+
+async fn project_return(
+    conn: &mut Connection,
+    host: Host,
+    project: &Path,
+    parent: Binding,
+    to: &str,
+    origin: Option<&str>,
+) -> Result<Binding> {
+    let agent = parent.client()?;
+    check_short_name(&parent, to).await?;
+    let access = parent.confirm_access().await?;
+    let name = suprowire::project_return_name(&suprowire::sha256(&access.token));
+    let path = returns_dir()?.join(format!("{}.json", parent.generation));
+    if !path.try_exists()? {
+        profile::provision(&access,&path,"register",json!({
+            "project_for":parent.agent,"name":name,"visibility":"private","creation_type":"automatic"
+        })).await?;
+    }
+    let peer = profile::load(&path)?;
+    if peer.identity() != parent.origin {
+        return Err(wrong_identity());
+    }
+    let info = peer.call("suprowire_identity", json!({})).await?;
+    let address = info["agent"].as_str().ok_or_else(bad_response)?;
+    let target = Address::parse(&parent.agent).ok_or_else(wrong_identity)?;
+    let expected = Address {
+        owner: target.owner,
+        namespace: target.namespace,
+        agent: &name,
+    };
+    if address != expected.to_string()
+        || info["visibility"] != "private"
+        || info["creation_type"] != "automatic"
+        || info["namespace"] != target.namespace
+        || Some(positive_id(&info, "namespace_id")?) != parent.namespace_id
+        || info["contacts"]
+            .as_array()
+            .is_none_or(|a| a.len() != 1 || a[0]["agent"] != parent.agent)
+    {
+        return Err(wrong_identity());
+    }
+    let _guard = super::pairing_lock().await?;
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    if paired_target(&tx, project, to, origin)?
+        .is_none_or(|b| b.generation != parent.generation || b.agent != parent.agent)
+    {
+        return Err(unavailable());
+    }
+    super::verify_direct_source(
+        &tx,
+        &agent,
+        agent.paired.as_ref().ok_or_else(wrong_identity)?,
+    )?;
+    let generation = Uuid::new_v4().to_string();
+    // Inherit the proven checkout, never the transient worktree of the first caller.
+    let added=tx.execute("INSERT INTO bindings(project,host,profile,origin,namespace,agent,generation,credential,state,namespace_id,agent_id,visibility,creation_type)
+        SELECT project,?1,?2,origin,namespace,?3,?4,?5,'waiting',namespace_id,?6,'private','automatic'
+        FROM bindings WHERE generation=?7 ON CONFLICT(origin,agent) DO NOTHING",
+        params![host.key(),super::private_path(&path)?,address,generation,fingerprint(&json!(peer.token)),positive_id(&info,"agent_id")?,parent.generation])?;
+    if added != 1 {
+        return Err(unavailable());
+    }
+    tx.execute("INSERT INTO work_senders VALUES(?)", [&generation])?;
+    tx.commit()?;
+    work::by_generation(conn, &generation)
 }
 
 #[derive(PartialEq)]
@@ -223,12 +367,24 @@ pub(super) async fn sender(
     let mut conn = db()?;
     match work::project_sender(&conn, host, None, Some(to), origin, root) {
         Err(e) if e.code == "no_project_sender" => {}
+        Ok(b) => {
+            work::check_return_target(&conn, &b, Some(to)).await?;
+            return Ok(b);
+        }
         other => return other,
     }
     let project = match root {
         Some(path) => path.to_owned(),
         None => project()?,
     };
+    // Keep an enrolled account's existing first-send path on older servers
+    // and before the first event socket opens. Never infer an enrollment
+    // from a chat, a same-named tenant, or a stale file.
+    if let Some(parent) = paired_target(&conn, &project, to, origin)?
+        && (Address::parse(to).is_none() || !has_primary(&conn, &parent)?)
+    {
+        return project_return(&mut conn, host, &project, parent, to, origin).await;
+    }
     let root = path_str(&project)?;
     let selected = account(&conn, host, to, root, origin)?;
     let (path, credential, info) = selected.sender(host, root, to).await?;
@@ -281,4 +437,15 @@ pub(super) async fn sender(
     };
     tx.commit()?;
     work::by_generation(&conn, &generation)
+}
+
+fn has_primary(conn: &Connection, parent: &Binding) -> Result<bool> {
+    let owner = Address::parse(&parent.agent)
+        .ok_or_else(wrong_identity)?
+        .owner;
+    let path=conn.query_row("SELECT owner FROM accounts WHERE origin=? AND namespace=? AND username=? AND owner IS NOT NULL",
+        params![parent.origin,parent.namespace,owner],|r|r.get::<_,String>(0)).optional()?;
+    let Some(path) = path else { return Ok(false) };
+    let file = Path::new(&path);
+    Ok(!crate::cloud::device::address_profile(file) && file.try_exists()?)
 }

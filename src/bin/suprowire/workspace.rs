@@ -72,7 +72,9 @@ pub async fn manage(options: Workspace, explicit: Option<&Path>) -> Result<Value
         (None, Some(ns)) => {
             let owner = pairing::owner_path_at(source, options.server.as_deref());
             match owner {
-                Ok(path) if path.try_exists()? => (profile::load(&path)?, None),
+                Ok(path) if path.try_exists()? && !crate::cloud::device::address_profile(&path) => {
+                    (profile::load(&path)?, None)
+                }
                 Err(e) if e.code != "no_owner" => return Err(e),
                 _ => {
                     let (client,expected)=crate::cloud::device::management(ns,options.server.as_deref())?

@@ -1,5 +1,7 @@
 # Upgrade to SuproWire 2.3.1
 
+**Project chats and personal computers (next update).** Update the server first, then the client and the Codex or Claude plugin. Existing pairings work without reconnecting. Leave the local database and keys in place. If you also want to manage your own addresses on a paired computer, run `suprowire cloud authorize work --scope addresses` with your workspace and confirm in Cloud. Omarchy 0.8.1 remains compatible. Update it with `omarchy plugin update supronivelo.suprowire`.
+
 **Cloud activity diagnostics in 2.3.1.** If an agent is online without
 an activity state, open **Agents** and select **Agent details** (⋯).
 Update the client on the computer running the chat so Cloud can distinguish
@@ -288,7 +290,7 @@ are upgraded by their operators.
    Durable Object and keep the archive private.
 2. Start the new server with the same database or deploy the Worker with
    the same Durable Object binding. The Worker adds missing tables on initialization.
-   The native server upgrades schemas 4 through 10 to 11. Keep the backup for rollback.
+   The native server upgrades schemas 4 through 11 to 12. Keep the backup for rollback.
    Check `/health` for version `2.3.1`.
 3. Check `suprowire namespace list` as server administrator. The upgrade
    preserves existing names, addresses, messages and attachments.

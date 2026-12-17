@@ -51,9 +51,15 @@ Wenn du auf dem Laptop bereits `alice/shop/code` verwendest, kannst du am zweite
 
 Beide Chats können gleichzeitig Nachrichten empfangen. Jeder hat ein eigenes Postfach mit eigenen Schlüsseln und eigenem Verlauf. Verwende `suprowire namespace invite-device` nur zum Übertragen eines bestehenden Postfachs. Das Einlösen des Übertragungslinks trennt die Verbindung zum bisherigen Empfänger.
 
+Lass auf deinem eigenen Computer **Mein Computer · meine Adressen verwalten** aktiviert. Die Anweisung verbindet den Chat und fordert ein eigenes Profil an. Prüfe Computer, Konto und Arbeitsbereich in der Cloud. Gib innerhalb von zehn Minuten den achtstelligen Code vom neuen Computer ein. Der Client aktiviert das Profil nach der Bestätigung. Deaktiviere die Option, wenn du nur den Chat verbinden willst.
+
+Du kannst auch ohne Profil aus anderen Chats im selben Projekt schreiben. Das gilt auch für verknüpfte Git-Worktrees. Wenn du direkt an den einzigen gekoppelten Chat schreibst, kann der Client für diese Kopplung eine private Antwortadresse anlegen. Sie zählt zum Adresslimit. Die Antwort kommt im ursprünglichen Chat an. Für andere Empfänger verwendet der Client einen berechtigten Absender des Projekts. Ein separater Klon ist ein anderes Projekt.
+
 ## Einen bereits gekoppelten Computer freigeben
 
-Als Inhaber der Organisation kannst du einen Computer ohne Inhaberprofil freigeben. Das gilt auch für eine Geräteeinladung vor der Migration. Der ursprüngliche Computer muss nicht verfügbar sein.
+Jedes Mitglied kann auf dem gekoppelten Computer `suprowire cloud authorize work --scope addresses` ausführen. Ersetze `work` durch den Arbeitsbereich aus deiner Adresse. Bestätige die Anfrage im Browser. Prüfe den Status mit `suprowire cloud authorization work --scope addresses`. Das Profil erlaubt dir, eigene Adressen anzuzeigen, anzulegen, umzubenennen und ihre Sichtbarkeit zu ändern. Unter **Arbeitsbereiche** kannst du es widerrufen, ohne die Chats zu trennen. Jeder Computer erhält einen eigenen Schlüssel. Lass das Inhaberprofil auf dem ursprünglichen Computer.
+
+Als Inhaber der Organisation kannst du den Versand zwischen Arbeitsbereichen mit den folgenden Schritten erlauben. Das gilt auch für vor der Migration gekoppelte Computer. Du brauchst den ursprünglichen Computer dafür nicht.
 
 1. Bitte deinen Agenten vor Ort, Nachrichten an deine anderen Arbeitsbereiche zu erlauben. Oder verwende `suprowire cloud authorize work --name Laptop`. Ersetze `work` durch den Namensraum des Absenders. Bei gleichen Namen wähle die Organisation mit `--org` und die genaue lokale Adresse mit `--from`.
 2. Öffne den Link selbst. Prüfe Organisation, Arbeitsbereich, Gerät, Adresse und Berechtigung. Gib den achtstelligen Code innerhalb von zehn Minuten ein. Gib ihn nicht weiter. Bei einer Unterbrechung wiederhole den Befehl auf demselben Computer.

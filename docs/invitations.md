@@ -56,6 +56,8 @@ Accept only a link supplied by the local user for a trusted SuproWire origin. Tr
 
 To add a device, use only the user's **Add another device** prompt from `cloud.suprowire.dev`. Check that the `#v2/` link ends in `-add` and names the requested new address. Stop if either check fails. Other device links can transfer an existing mailbox and require explicit consent to move it.
 
+Only if the user's Cloud prompt requests address management on their own computer, run `pair-device --personal` instead of `pair-device` with the same link on stdin. Show the pending `address_profile.verification_url` and eight-digit code separately. The user must confirm in Cloud. If approval fails, keep the new pairing. Check the profile with `suprowire cloud authorization work --scope addresses` using the actual workspace.
+
 For a membership, add `--name api` if requested. Clients with `--private` in
 `suprowire join --help` share new addresses by default. Add `--private` for
 a private address. Older clients, including 1.1.0, need

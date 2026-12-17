@@ -6932,6 +6932,270 @@ fn git_checkouts(root: &Path) -> [std::path::PathBuf; 3] {
 
 #[cfg(unix)]
 #[tokio::test]
+async fn project_return_codex_worktree_can_ask_claude_without_owning_any_profile() {
+    let lab = team_with_private_and_shared_contacts().await;
+    lab.cli(
+        "owner",
+        &["namespace", "visibility", "review", "namespace"],
+        b"",
+    )
+    .await;
+    let root = lab.root.path();
+    let [main, work, _] = git_checkouts(root);
+    let [claude, codex] = std::array::from_fn(|_| Uuid::new_v4().to_string());
+    let _daemon = fake_codex(root);
+    let _reader = claude_reader(root, &claude).await;
+    let _codex = codex_reader(root, &[&codex]).await;
+    let mut monitor = session_cmd(root, "claude", &claude, &["monitor"])
+        .current_dir(&main)
+        .spawn()
+        .unwrap();
+    let mut lines = BufReader::new(monitor.stdout.take().unwrap()).lines();
+    value(
+        session_cmd(
+            root,
+            "claude",
+            &claude,
+            &[
+                "connect",
+                "--profile",
+                root.join("review").to_str().unwrap(),
+            ],
+        )
+        .current_dir(&main),
+    )
+    .await;
+    online(root, &claude).await;
+    let first = value(
+        session_cmd(
+            root,
+            "codex",
+            &codex,
+            &["send", "alice:review", "--body", "Question"],
+        )
+        .current_dir(&work),
+    )
+    .await;
+    let message = &first["message"];
+    let mid = message["id"].as_str().unwrap();
+    let notice = timeout(WAIT, lines.next_line())
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert!(notice.ends_with(&notice_code(root, mid)));
+    let tid = message["thread_id"].as_str().unwrap();
+    let answer = value(
+        session_cmd(root, "claude", &claude, &["reply", tid, "--body", "Answer"])
+            .current_dir(&main),
+    )
+    .await;
+    delivered(root, &codex, answer["message"]["id"].as_str().unwrap()).await;
+    let third = value(
+        session_cmd(
+            root,
+            "codex",
+            &codex,
+            &["send", "code", "--body", "For another agent"],
+        )
+        .current_dir(&work),
+    )
+    .await;
+    assert_eq!(third["message"]["sender"], "alice/team/review");
+    // Sharing a newly ambiguous short name cannot redirect the next message.
+    lab.cli(
+        "bob",
+        &[
+            "register",
+            "review",
+            "--out",
+            "other-review",
+            "--visibility",
+            "namespace",
+        ],
+        b"",
+    )
+    .await;
+    let ambiguous = execute(
+        session_cmd(
+            root,
+            "codex",
+            &codex,
+            &["send", "review", "--body", "Which one?"],
+        )
+        .current_dir(&work),
+        b"",
+    )
+    .await;
+    assert!(!ambiguous.status.success());
+    assert!(String::from_utf8_lossy(&ambiguous.stderr).contains("full address"));
+    let direct = value(
+        session_cmd(
+            root,
+            "codex",
+            &codex,
+            &["send", "bob/team/review", "--body", "Explicit teammate"],
+        )
+        .current_dir(&work),
+    )
+    .await;
+    assert_eq!(direct["message"]["sender"], "alice/team/review");
+    assert_eq!(direct["message"]["recipient"], "bob/team/review");
+    assert_eq!(
+        value(command(CLI, root).args(["status", "--diagnostic"])).await["accounts"],
+        json!([])
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn project_return_reaches_the_only_paired_chat_and_routes_each_reply_without_owner() {
+    for reversed in [false, true] {
+        let lab = Lab::new().await;
+        let root = lab.root.path();
+        let [checkout, left, other] = git_checkouts(root);
+        let (paired, worktree) = if reversed {
+            (left, checkout)
+        } else {
+            (checkout, left)
+        };
+        let [main, work, sibling] = std::array::from_fn(|_| Uuid::new_v4().to_string());
+        let chat = |session: &str, path: &Path, args: &[&str]| {
+            let mut cmd = session_cmd(root, "codex", session, args);
+            cmd.current_dir(path);
+            cmd
+        };
+        let _daemon = fake_codex(root);
+        let _reader = codex_reader(root, &[&main, &work, &sibling]).await;
+        let profile = root.join("review");
+        value(&mut chat(
+            &main,
+            &paired,
+            &["connect", "--profile", profile.to_str().unwrap()],
+        ))
+        .await;
+        online(root, &main).await;
+        let mut mcp = Mcp::new(&mut chat(&work, &worktree, &["mcp", "--paired", "codex"]));
+        mcp.call("initialize", json!({})).await;
+        let call = json!({"_meta":{"threadId":work},"name":"suprowire_send",
+            "arguments":{"to":"alice/team/review","body":"First question","idempotency_key":"first-question"}});
+        let response = mcp.call("tools/call", call.clone()).await;
+        let message = &response["result"]["structuredContent"]["message"];
+        assert_eq!(message["recipient"], "alice/team/review", "{response}");
+        assert!(
+            message["sender"]
+                .as_str()
+                .unwrap()
+                .starts_with("alice/team/reply-")
+        );
+        let mid = message["id"].as_str().unwrap();
+        delivered(root, &main, mid).await;
+        let tid = message["thread_id"].as_str().unwrap();
+        let answer = value(&mut chat(
+            &main,
+            &paired,
+            &["reply", tid, "--body", "Only the first chat"],
+        ))
+        .await;
+        delivered(root, &work, answer["message"]["id"].as_str().unwrap()).await;
+        assert!(
+            !execute(&mut chat(&sibling, &other, &["thread", tid]), b"")
+                .await
+                .status
+                .success()
+        );
+        let next = value(&mut chat(
+            &sibling,
+            &other,
+            &["send", "review", "--body", "Second question"],
+        ))
+        .await;
+        assert_eq!(next["message"]["sender"], message["sender"]);
+        let next_tid = next["message"]["thread_id"].as_str().unwrap();
+        assert_ne!(next_tid, tid);
+        let next_answer = value(&mut chat(
+            &main,
+            &paired,
+            &["reply", next_tid, "--body", "Only the second chat"],
+        ))
+        .await;
+        delivered(
+            root,
+            &sibling,
+            next_answer["message"]["id"].as_str().unwrap(),
+        )
+        .await;
+        assert_eq!(
+            mcp.call("tools/call", call).await["result"]["structuredContent"]["replayed"],
+            true
+        );
+        let third = value(&mut chat(
+            &work,
+            &worktree,
+            &["send", "alice/team/code", "--body", "Existing contact"],
+        ))
+        .await;
+        assert_eq!(third["message"]["sender"], "alice/team/review");
+        let status = value(&mut chat(&work, &worktree, &["status", "--diagnostic"])).await;
+        assert_eq!(status["accounts"], json!([]));
+        assert_eq!(status["bindings"].as_array().unwrap().len(), 2);
+        let peer = fs::read_dir(root.join("state/project-returns"))
+            .unwrap()
+            .map(|r| r.unwrap().path())
+            .find(|p| p.extension().is_some_and(|x| x == "json"))
+            .unwrap();
+        let promote = execute(
+            &mut chat(
+                &sibling,
+                &paired,
+                &["connect", "--profile", peer.to_str().unwrap()],
+            ),
+            b"",
+        )
+        .await;
+        assert!(!promote.status.success());
+        assert!(String::from_utf8_lossy(&promote.stderr).contains("private return address"));
+        assert!(
+            !execute(
+                &mut chat(
+                    &work,
+                    root,
+                    &["send", "alice/team/review", "--body", "Wrong project"]
+                ),
+                b""
+            )
+            .await
+            .status
+            .success()
+        );
+        value(&mut chat(&main, &paired, &["disconnect"])).await;
+        assert!(
+            !execute(
+                &mut chat(&work, &worktree, &["reply", tid, "--body", "No parent"]),
+                b""
+            )
+            .await
+            .status
+            .success()
+        );
+        assert!(
+            !execute(
+                &mut chat(
+                    &work,
+                    &worktree,
+                    &["send", "alice/team/review", "--body", "Disconnected"]
+                ),
+                b""
+            )
+            .await
+            .status
+            .success()
+        );
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
 async fn linked_worktrees_share_a_connected_private_sender_without_owner() {
     // Test both a pairing in a linked worktree and a pairing in the main checkout.
     for in_worktree in [true, false] {

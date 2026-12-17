@@ -12,7 +12,8 @@ mod encryption;
 
 const CONTACTS: &str = "SELECT id,address FROM agent_directory
     WHERE namespace=?1 AND deleted=0 AND active=1 AND id<>?2
-      AND (owner=?3 OR (visibility='namespace' AND ?4='namespace'))";
+      AND (owner=?3 OR (visibility='namespace' AND ?4='namespace'))
+      AND NOT EXISTS(SELECT 1 FROM project_returns r WHERE r.agent_id=?2 AND r.parent_id<>agent_directory.id)";
 // Schema 1 already stores opaque BLOBs. Keep the table names for existing databases.
 const ATTACHMENT_FIELDS: &str = "i.id,i.filename,i.mime_type,i.size_bytes,i.sha256,i.created_at";
 const MAX_STORAGE: i64 = 100 * 1024 * 1024;
@@ -52,7 +53,8 @@ fn uuid(s: &str) -> Result<()> {
 }
 
 fn identity(db: &Connection, a: &Agent) -> Result<Value> {
-    let mut stmt = db.prepare_cached(&format!("{CONTACTS} ORDER BY address"))?;
+    let mut stmt = db.prepare_cached(&format!("{CONTACTS}
+        AND NOT EXISTS(SELECT 1 FROM project_returns WHERE agent_id=agent_directory.id) ORDER BY address"))?;
     let contacts = stmt
         .query_map(params![a.namespace, a.id, a.owner, a.visibility], |r| {
             Ok(json!({"agent":r.get::<_,String>(1)?}))
@@ -265,7 +267,7 @@ fn resolve_recipient(db: &Connection, a: &Agent, to: &str, thread_id: Option<&st
     if let Some(target) = Address::parse(to)
         && target.namespace != a.namespace
     {
-        if target.owner != a.owner {
+        if target.owner != a.owner || crate::chat_access::is_return(db, a.id)? {
             return Err(unavailable());
         }
         let id = db
@@ -297,7 +299,9 @@ fn resolve_recipient(db: &Connection, a: &Agent, to: &str, thread_id: Option<&st
         None => to.to_owned(),
     };
     let mut query = db.prepare_cached(&format!(
-        "{CONTACTS} AND (address=?5 OR (?6 AND name=?5)) AND
+        "{CONTACTS} AND (address=?5 OR (?6 AND name=?5))
+              AND NOT EXISTS(SELECT 1 FROM project_returns r WHERE r.agent_id=agent_directory.id
+                   AND (?7 OR r.parent_id<>?2)) AND
               (?7 OR EXISTS (SELECT 1 FROM threads WHERE id=?8
                 AND agent_directory.id IN (first_id,second_id))) LIMIT 2"
     ))?;

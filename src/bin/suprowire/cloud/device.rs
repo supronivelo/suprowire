@@ -20,6 +20,10 @@ use suprowire::{Address, Error, Result, files, fingerprint, name, new_token, tok
 #[serde(deny_unknown_fields)]
 struct Grant {
     endpoint: String,
+    // Address-only profiles double as a native profile after browser approval.
+    // Keep the original local pin even on migrated installations.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    url: Option<String>,
     address: String,
     scope: String,
     name: String,
@@ -29,6 +33,13 @@ struct Grant {
 fn path(endpoint: &str, address: &str, scope: &str) -> Result<PathBuf> {
     let a = Address::parse(address).ok_or_else(bad_response)?;
     let id = fingerprint(&json!([endpoint, a.owner, a.namespace, scope]));
+    if scope == "addresses" {
+        return Ok(receiver::state_dir(None)?
+            .canonicalize()?
+            .join("address-profiles")
+            .join(id)
+            .join("owner.json"));
+    }
     Ok(receiver::state_dir(None)?.join(format!("workspace-access-{id}.json")))
 }
 
@@ -45,6 +56,12 @@ fn load(file: &Path, endpoint: &str, address: &str, scope: &str) -> Result<Optio
     let g: Grant =
         serde_json::from_reader(files::open(file, false)?.take(4096)).map_err(|_| invalid())?;
     if g.endpoint != endpoint
+        || (scope == "addresses"
+            && !g
+                .url
+                .as_deref()
+                .is_some_and(|url| cutover::endpoint(url) == endpoint))
+        || (scope != "addresses" && g.url.is_some())
         || g.scope != scope
         || !token(&g.token)
         || path(endpoint, &g.address, scope)? != path(endpoint, address, scope)?
@@ -64,8 +81,19 @@ fn label(s: &str) -> bool {
 
 // A pending, denied or revoked request must never supersede a normal
 // profile that the user already has (or installs later).
+pub(crate) fn address_profile(path: &Path) -> bool {
+    path.file_name().is_some_and(|name| name == "owner.json")
+        && receiver::state_dir(None).is_ok_and(|state| {
+            state.canonicalize().is_ok_and(|state| {
+                path.parent().and_then(Path::parent)
+                    == Some(state.join("address-profiles").as_path())
+            })
+        })
+}
+
 fn primary(origin: &str, ns: &str) -> Result<Option<Client>> {
     match pairing::owner_path_for(Some(ns), Some(origin)) {
+        Ok(path) if address_profile(&path) => Ok(None),
         Ok(path) if path.try_exists()? => {
             let client = crate::profile::load(&path)?;
             if client.identity() != origin {
@@ -88,6 +116,13 @@ async fn primary_status(owner: &Client, source: &pairing::Binding, scope: &str) 
         || !matches!(me["role"].as_str(), Some("admin" | "member"))
     {
         return Err(Error::invalid("workspace owner identity"));
+    }
+    if scope == "addresses" {
+        owner.call("agents", json!({})).await?;
+        return Ok(
+            json!({"profile":"owner","namespace":a.namespace,"organization":org,
+            "scope":scope,"address":source.agent,"state":"active","can_send":false}),
+        );
     }
     let (action, permission, required) = if scope == "send" {
         ("sender_contacts", "sender", "sender_permission_required")
@@ -113,8 +148,7 @@ async fn primary_status(owner: &Client, source: &pairing::Binding, scope: &str) 
     Ok(out)
 }
 
-// These credentials are used only as a second proof on a paired direct
-// send, or at cloud_workspace. Never install one in accounts.owner.
+// Send and management credentials are never installed in accounts.owner.
 pub(crate) fn sender(origin: &str, address: &str) -> Result<Option<Client>> {
     let endpoint = cutover::endpoint(origin);
     if workspace::tenant(&endpoint).is_err() {
@@ -245,7 +279,7 @@ fn device(row: &Value, origin: &str, address: &str) -> Result<Value> {
     if a.owner != source.owner
         || a.namespace != source.namespace
         || !row["name"].as_str().is_some_and(label)
-        || !matches!(row["scope"].as_str(), Some("send" | "manage"))
+        || !matches!(row["scope"].as_str(), Some("send" | "manage" | "addresses"))
         || !matches!(
             row["state"].as_str(),
             Some("active" | "pending" | "expired" | "denied" | "revoked")
@@ -312,7 +346,7 @@ pub(super) async fn execute(
         Check(s) | List(s) | Revoke(s, _) => (s, None),
     };
     let scope = s.scope.as_deref().unwrap_or("send");
-    if !matches!(scope, "send" | "manage")
+    if !matches!(scope, "send" | "manage" | "addresses")
         || requested.is_some_and(|s| !label(s))
         || matches!(action, Revoke(_,id) if !hex(id))
     {
@@ -345,6 +379,9 @@ pub(super) async fn execute(
         first.client()?;
         return primary_status(&owner, first, scope).await;
     }
+    if scope == "addresses" {
+        files::mkdir(files::parent(&file))?;
+    }
     let lock = files::open(&file.with_extension("lock"), true)?;
     lock.try_lock().map_err(|_| {
         Error::local(
@@ -375,6 +412,16 @@ pub(super) async fn execute(
                 "Use the original paired address. If it is gone, revoke that device in Cloud Workspaces.",
             ));
         }
+        if scope == "addresses" {
+            if status["state"] == "active" && matches!(action, Start(..) | Check(_)) {
+                activate(&file, source, &chat).await?;
+            } else if status["state"] != "active" {
+                if status["state"] != "pending" {
+                    stop_watching(&file);
+                }
+                forget(&file)?;
+            }
+        }
         match action {
             Check(_) => return Ok(status),
             Start(..) if status["state"] == "active" => return Ok(status),
@@ -399,6 +446,10 @@ pub(super) async fn execute(
                 if result["ok"] != true {
                     return Err(bad_response());
                 }
+                if scope == "addresses" && status["id"] == id {
+                    stop_watching(&file);
+                    forget(&file)?;
+                }
                 return Ok(json!({"ok":true,"id":id}));
             }
         }
@@ -409,7 +460,7 @@ pub(super) async fn execute(
                 json!({"action":"authorize_device","scope":scope,"name":g.name}),
             )
             .await?;
-            return verified(&result, g, true);
+            return requested_access(&result, g, &file);
         }
     }
     if !matches!(action, Start(..)) {
@@ -419,6 +470,7 @@ pub(super) async fn execute(
     }
     let g = Grant {
         endpoint,
+        url: (scope == "addresses").then(|| source.origin().to_owned()),
         address: source.agent.clone(),
         scope: scope.into(),
         name: requested.unwrap_or("SuproWire").into(),
@@ -442,12 +494,159 @@ pub(super) async fn execute(
         json!({"action":"authorize_device","scope":scope,"name":g.name}),
     )
     .await?;
-    verified(&result, &g, true)
+    requested_access(&result, &g, &file)
+}
+
+fn requested_access(result: &Value, g: &Grant, file: &Path) -> Result<Value> {
+    let status = verified(result, g, true)?;
+    if g.scope == "addresses" && status["state"] == "pending" {
+        // An empty marker is sufficient. No code, link or credential goes
+        // into the supervisor queue. Only a verified pending request gets one.
+        files::open(&file.with_extension("requested"), true)?
+            .set_modified(std::time::SystemTime::now())?;
+    }
+    Ok(status)
+}
+
+fn stop_watching(file: &Path) {
+    let _ = std::fs::remove_file(file.with_extension("requested"));
+}
+
+// Use the original local binding. Never issue or reissue an authorization
+// in the background. The same check works after a receiver restart.
+async fn finish_requested(file: &Path) -> Result<()> {
+    let lock = files::open(&file.with_extension("lock"), true)?;
+    if lock.try_lock().is_err() {
+        return Ok(());
+    }
+    let marker = file.with_extension("requested");
+    let age = files::open(&marker, false)?
+        .metadata()?
+        .modified()?
+        .elapsed()
+        .unwrap_or_default();
+    if age.as_secs() > 600 {
+        stop_watching(file);
+        return Ok(());
+    }
+    let g: Grant = serde_json::from_reader(files::open(file, false)?.take(4096))
+        .map_err(|_| bad_response())?;
+    let addr = Address::parse(&g.address).ok_or_else(bad_response)?;
+    let (_, org) = workspace::tenant(&g.endpoint)?;
+    if path(&g.endpoint, &g.address, "addresses")? != file {
+        return Err(bad_response());
+    }
+    for source in candidates(addr.namespace, Some(org), Some(&g.address))? {
+        if g.url.as_deref() != Some(source.origin())
+            || g.endpoint != cutover::endpoint(source.origin())
+        {
+            continue;
+        }
+        let grant =
+            load(file, &g.endpoint, &source.agent, "addresses")?.ok_or_else(bad_response)?;
+        let chat = source.client()?;
+        let data = call(&chat, &grant, json!({"action":"device_status"})).await?;
+        let status = verified(&data, &grant, false)?;
+        if status["state"] == "active" {
+            activate(file, &source, &chat).await?;
+        } else if status["state"] != "pending" {
+            stop_watching(file);
+        }
+        break;
+    }
+    Ok(())
+}
+
+pub(crate) async fn watch_profiles() {
+    use tokio::time::{Duration, sleep, timeout};
+    let Ok(state) = receiver::state_dir(None) else {
+        return;
+    };
+    let Ok(state) = state.canonicalize() else {
+        return;
+    };
+    let dir = state.join("address-profiles");
+    // At most one process checks pending approvals across all host apps.
+    loop {
+        sleep(Duration::from_secs(4)).await;
+        if !dir.is_dir() {
+            continue;
+        }
+        let Ok(_lock) = receiver::lock(&state.join("address-profiles.lock")) else {
+            continue;
+        };
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            if entry.file_type().is_ok_and(|t| t.is_dir())
+                && entry.path().join("owner.requested").is_file()
+            {
+                let _ = timeout(
+                    Duration::from_secs(10),
+                    finish_requested(&entry.path().join("owner.json")),
+                )
+                .await;
+            }
+        }
+    }
+}
+
+// Revocation must not erase a replacement owner, a configured sender,
+// encryption keys or the original pairing.
+pub(crate) fn forget(file: &Path) -> Result<()> {
+    if !address_profile(file) {
+        return Ok(());
+    }
+    let db = pairing::db()?;
+    db.execute(
+        "UPDATE accounts SET owner=NULL WHERE owner=?",
+        [file.to_str().ok_or_else(bad_response)?],
+    )?;
+    Ok(())
+}
+
+async fn activate(file: &Path, source: &pairing::Binding, chat: &Client) -> Result<()> {
+    let client = crate::profile::load(file)?;
+    if client.identity() != source.origin() {
+        return Err(bad_response());
+    }
+    let me = client.call("me", json!({})).await?;
+    let address = Address::parse(&source.agent).ok_or_else(bad_response)?;
+    if me["device_scope"] != "addresses"
+        || me["role"] != "member"
+        || me["server_admin"] != false
+        || me["owner"] != address.owner
+        || me["namespace"] != address.namespace
+    {
+        return Err(bad_response());
+    }
+    let _guard = pairing::pairing_lock().await?;
+    pairing::verify_direct_source(
+        &pairing::db()?,
+        chat,
+        chat.paired.as_ref().ok_or_else(bad_response)?,
+    )?;
+    pairing::remember_address_profile(file, &me, source)?;
+    stop_watching(file);
+    Ok(())
+}
+
+pub(crate) async fn personal(origin: &str, agent: &str) -> Result<Value> {
+    let addr = Address::parse(agent).ok_or_else(bad_response)?;
+    let selection = Selection {
+        workspace: addr.namespace.to_owned(),
+        from: Some(agent.to_owned()),
+        scope: Some("addresses".into()),
+    };
+    let (_, org) = workspace::tenant(origin)?;
+    execute(Action::Start(&selection, Some(addr.agent)), Some(org), None).await
 }
 
 #[test]
 fn rejects_malformed_approvals_and_keeps_tokens_out_of_results() {
     let g = Grant {
+        url: None,
         endpoint: "https://cloud.suprowire.dev/t/0123456789abcdef0123456789abcdef".into(),
         address: "alice/work/code".into(),
         scope: "send".into(),

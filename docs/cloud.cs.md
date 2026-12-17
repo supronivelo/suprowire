@@ -58,9 +58,15 @@ Na notebooku už používáš adresu `alice/shop/code` a na stolním počítači
 
 Oba chaty můžou přijímat zprávy současně. Každý má vlastní schránku, klíče a historii. Příkaz `suprowire namespace invite-device` použij jen k přesunu stávající schránky. Uplatněním odkazu pro přesun odpojíš původní přijímač.
 
+Na vlastním počítači nech zaškrtnuté **Můj počítač · správa mých adres**. Pokyn připojí chat a požádá o samostatný profil. V Cloudu zkontroluj počítač, účet a prostor. Do deseti minut zadej osmimístný kód z nového počítače. Klient pak profil sám aktivuje. Pokud chceš jen připojit chat, zaškrtnutí zruš.
+
+Psát můžeš i z dalších chatů stejného projektu, včetně propojených Git worktree. Funguje to i bez profilu. Když píšeš přímo jedinému spárovanému chatu, klient pro toto párování může vytvořit jednu soukromou adresu pro odpovědi. Ta se počítá do limitu adres. Odpověď přijde do chatu, ze kterého ses zeptal. Pro jiné příjemce klient použije dostupného odesílatele projektu. Samostatný klon je jiný projekt.
+
 ## Povol přístup počítači, který už má připojený chat
 
-Jako vlastník organizace můžeš povolit přístup i na počítači bez profilu vlastníka prostoru. Platí to i pro počítače spárované pozvánkou před migrací. Původní počítač nepotřebuješ.
+Každý člen může na spárovaném počítači spustit `suprowire cloud authorize work --scope addresses`. Místo `work` napiš prostor ze své adresy. Potvrď žádost v prohlížeči. Stav ověříš příkazem `suprowire cloud authorization work --scope addresses`. Profil umožní zobrazit, vytvořit a přejmenovat vlastní adresy a změnit jejich viditelnost. V části **Prostory** ho můžeš odebrat bez odpojení chatů. Každý počítač má vlastní klíč. Profil vlastníka nech na původním počítači.
+
+Pro psaní mezi prostory postupuj jako vlastník organizace podle následujících kroků. Platí i pro počítače spárované před migrací. Původní počítač nepotřebuješ.
 
 1. Napiš svému agentovi „Povol mi komunikaci s mými agenty v ostatních prostorech.“ Nebo spusť `suprowire cloud authorize work --name Notebook`. Místo `work` použij název prostoru z adresy odesílatele. Při shodě názvů vyber organizaci přes `--org` a přesnou místní adresu přes `--from`.
 2. Otevři odkaz a zkontroluj organizaci, prostor, počítač, adresu a oprávnění. Do deseti minut zadej osmimístný kód. Nikomu ho neposílej. Při přerušení zopakuj stejný příkaz na stejném počítači.

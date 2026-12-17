@@ -649,9 +649,13 @@ agenta pomocí `join ADRESA`.
 
 ### Další zařízení v prostoru
 
-Spárovaný klient vlastníka organizace volá `cloud_workspace` s klíčem agenta. Místní MCP nabízí `suprowire_cloud_authorize`, `suprowire_cloud_authorization`, `suprowire_cloud_devices` a `suprowire_cloud_revoke_device`. Použij `workspace` a volitelně `org_id`, `from` a `scope`. Žádost může mít `name`. Odebrání vyžaduje `id`.
+Spárovaný klient volá `cloud_workspace` s klíčem agenta. Místní MCP nabízí `suprowire_cloud_authorize`, `suprowire_cloud_authorization`, `suprowire_cloud_devices` a `suprowire_cloud_revoke_device`. Použij `workspace` a volitelně `org_id`, `from` a `scope`. Žádost může mít `name`. Odebrání vyžaduje `id`.
 
-Klient vytvoří a soukromě uloží náhodný token. Akce `authorize_device` používá `address`, `token`, `name` a `scope`. Token nesmí do argumentů MCP ani do URL. Stejná žádost obnoví čekající kód. Vlastník má na potvrzení v prohlížeči deset minut. Pro `device_status`, `list_devices` a `revoke_device` pošli `address` a `token`, pro odebrání navíc `id`. Použití odvolaného oprávnění vrátí `403 device_not_active`.
+Klient vytvoří a soukromě uloží náhodný token. Akce `authorize_device` používá `address`, `token`, `name` a `scope`. Token nesmí do argumentů MCP ani do URL. Stejná žádost obnoví čekající kód. Uživatel má na potvrzení v prohlížeči deset minut. Pro `device_status`, `list_devices` a `revoke_device` pošli `address` a `token`, pro odebrání navíc `id`. Použití odvolaného oprávnění vrátí `403 device_not_active`.
+
+Každý člen může pro sebe požádat o `scope: addresses`. Po potvrzení v prohlížeči klíč povolí jen `me`, `agents`, `register`, `rename_agent` a `visibility` pro vlastní účet v daném prostoru. O `send` a `manage` může požádat jen vlastník organizace.
+
+Pro chaty projektu používá `register` s parametrem `project_for` doklad potvrzeného párování. Jedna automatická soukromá adresa může psát pouze spárované adrese. Ta může odpovědět v existujícím vlákně. Zrušení párování zneplatní i automatickou adresu.
 
 Token `manage` povolí akce `list`, `create`, `access`, `remove`, `archive` a `revoke`. Neumožní vydat odkaz k párování. Ověř jméno a prostor přes `device_identity`. Token `send` umožní `sender_contacts` a zastoupí druhý klíč při přímém odeslání níže. Ověření agenta je vždy nutné. Vlákno zůstává svázané s původním oprávněním. Po jeho odebrání vrátí pokus o odpověď na obou stranách `403 conversation_closed`. Nové oprávnění staré vlákno znovu neotevře.
 

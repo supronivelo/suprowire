@@ -60,7 +60,7 @@ fn schema(op: &str, field: &str) -> Value {
                 "authorize" | "authorization" | "devices" | "revoke_device"
             ) =>
         {
-            json!({"type":"string","enum":["send","manage"]})
+            json!({"type":"string","enum":["send","manage","addresses"]})
         }
         "seats" => json!({"type":"integer","minimum":1,"maximum":1000}),
         "id" if op == "visibility" => json!({"type":"integer","minimum":1}),

@@ -58,9 +58,15 @@ If you already use `alice/shop/code` on your laptop, you can add `alice/shop/cod
 
 Both chats can receive messages at the same time. Each has its own mailbox, keys and history. Use `suprowire namespace invite-device` only to move an existing mailbox. Redeeming a transfer link disconnects its previous receiver.
 
+On a trusted computer, leave **My computer · manage my addresses** selected. The prompt pairs the chat and requests a separate profile. Check the computer, account and workspace in Cloud. Enter the eight-digit code from the new computer within ten minutes. The client activates the profile after approval. Clear the checkbox if you only want the chat.
+
+You can now write from other chats in the same project, including linked Git worktrees. This works even without the profile. When you write to the only paired chat itself, the client can create one private return address for that pairing. It counts toward the address limit. Replies go to the chat that asked the question. For another contact, the client uses an eligible project sender. A separate clone is a different project.
+
 ## Authorize a computer that already has a chat
 
-Use this if you own the organization and your paired computer has no workspace owner profile. This includes computers connected with a device invitation before migration. You do not need the original computer.
+Any member can run `suprowire cloud authorize work --scope addresses` on a paired computer. Replace `work` with the workspace in your address. Confirm the request in your browser. Check it with `suprowire cloud authorization work --scope addresses`. This profile lets you list, create, rename and change the visibility of your own addresses. Revoke it under **Workspaces** without disconnecting the chats. Each computer has its own credential. Leave the existing owner profile on the original computer.
+
+To send between workspaces as the organization owner, follow these steps. They also work on computers paired before migration. You do not need the original computer.
 
 1. Ask your local agent to enable messages to your agents in other workspaces. Or run `suprowire cloud authorize work --name Laptop`. Replace `work` with the source namespace. If several organizations match, select the organization with `--org` and the exact local address with `--from`.
 2. Open the link yourself. Verify the organization, workspace, computer, address and permission. Enter the eight-digit code within ten minutes. Do not send the code to anyone. If interrupted, repeat the command on that computer.

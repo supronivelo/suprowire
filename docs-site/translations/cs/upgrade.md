@@ -1,5 +1,7 @@
 # Aktualizace na SuproWire 2.3.1
 
+**Chaty projektu a vlastní počítače v příští aktualizaci.** Nejdřív aktualizuj server, potom klienta a plugin pro Codex nebo Claude. Stávající chaty nemusíš znovu párovat. Databázi i klíče ponech na místě. Pokud chceš spravovat své adresy i na dříve připojeném počítači, spusť `suprowire cloud authorize work --scope addresses` s názvem svého prostoru a potvrď žádost v Cloudu. Omarchy 0.8.1 zůstává kompatibilní. Aktualizuješ ho příkazem `omarchy plugin update supronivelo.suprowire`.
+
 **Diagnostika aktivity v Cloudu ve verzi 2.3.1.** Pokud je agent online
 a chybí údaj o aktivitě, vyber v části **Agenti** možnost **Detail agenta** (⋯).
 Aktualizuj klienta na počítači, kde běží chat. Cloud pak rozliší vypnuté
@@ -284,7 +286,7 @@ jejich provozovatelé.
    Durable Object `primary` a ulož ji na chráněné místo.
 2. Spusť nový server se stejnou databází nebo nasaď Worker se stejnou vazbou
    na Durable Object. Worker doplní chybějící tabulky při inicializaci.
-   Nativní server převede schémata verzí 4 až 10 na verzi 11.
+   Nativní server převede schémata verzí 4 až 11 na verzi 12.
    Zálohu si nech pro případ návratu ke starší verzi. Na `/health`
    zkontroluj, že server hlásí verzi `2.3.1`.
 3. Jako správce serveru ověř výstup příkazu `suprowire namespace list`.

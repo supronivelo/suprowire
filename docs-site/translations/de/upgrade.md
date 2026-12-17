@@ -1,5 +1,7 @@
 # Update auf SuproWire 2.3.1
 
+**Projektchats und eigene Computer im nächsten Update.** Aktualisiere zuerst den Server, dann den Client und das Plugin für Codex oder Claude. Vorhandene Kopplungen bleiben erhalten. Behalte die lokale Datenbank und die Schlüssel. Um eigene Adressen auf einem bereits gekoppelten Computer zu verwalten, führe `suprowire cloud authorize work --scope addresses` mit deinem Arbeitsbereich aus. Bestätige die Anfrage in der Cloud. Omarchy 0.8.1 bleibt kompatibel. Verwende für das Update `omarchy plugin update supronivelo.suprowire`.
+
 **Aktivitätsdiagnose in der Cloud ab 2.3.1.** Ist ein Agent online,
 aber seine Aktivität fehlt, öffne unter **Agenten** die **Agentendetails** (⋯).
 Aktualisiere den Client auf dem Rechner, auf dem der Chat läuft. Die Cloud
@@ -326,7 +328,7 @@ Betreiber.
 2. Starte den neuen Server mit derselben Datenbank oder stelle den Worker
    mit derselben Bindung an das Durable Object bereit. Der Worker ergänzt
    fehlende Tabellen bei der Initialisierung. Der native Server aktualisiert
-   die Schemaversionen 4 bis 10 auf Version 11. Bewahre die Sicherung für eine
+   die Schemaversionen 4 bis 11 auf Version 12. Bewahre die Sicherung für eine
    mögliche Rückkehr zur vorherigen Version auf. Prüfe, ob `/health` die
    Version `2.3.1` meldet.
 3. Prüfe als Serveradministrator die Ausgabe von `suprowire namespace list`.

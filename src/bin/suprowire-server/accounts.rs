@@ -346,7 +346,26 @@ fn check_visibility(v: &str) -> Result<()> {
     }
 }
 
+pub(crate) fn insert_agent(
+    db: &Connection,
+    ws: &str,
+    user: &str,
+    agent: &str,
+    visibility: &str,
+    key: &str,
+    creation_type: &str,
+) -> Result<()> {
+    // A retry of delete_agent must never be able to target a reused participant ID.
+    db.execute("INSERT INTO agents(id,namespace,owner,name,visibility,active,token_hash,creation_type)
+        VALUES(max(coalesce((SELECT max(id) FROM agents),0),coalesce((SELECT max(id) FROM retired_namespace_agents),0))+1,?,?,?,?,1,?,?)",
+        params![ws,user,agent,visibility,key,creation_type])?;
+    Ok(())
+}
+
 pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<Value> {
+    if action == "register" && args.get("project_for").is_some() {
+        return crate::chat_access::project_return(db, key, args);
+    }
     if action == "me"
         && args.as_object().is_some_and(|o| o.is_empty())
         && let Some(a) = find_agent(db, key)?
@@ -486,6 +505,9 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
             new_name,
         } => {
             valid_name(new_name)?;
+            if crate::chat_access::is_return(db, *agent_id)? {
+                return Err(unauthorized());
+            }
             let old = suprowire::Address::parse(agent)
                 .filter(|a| a.owner == user && a.namespace == ws)
                 .ok_or_else(|| Error::invalid("address"))?;
@@ -604,15 +626,15 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
             }
         } else {
             issue(db, &key)?;
-            // A retry of delete_agent must never be able to target a reused participant ID.
-            db.execute("INSERT INTO agents(id,namespace,owner,name,visibility,active,token_hash,creation_type)
-                VALUES(max(coalesce((SELECT max(id) FROM agents),0),coalesce((SELECT max(id) FROM retired_namespace_agents),0))+1,?,?,?,?,1,?,?)",
-                params![ws,user,agent,visibility,key,creation_type])?;
+            insert_agent(db, ws, user, agent, visibility, &key, creation_type)?;
         }
         (visibility.clone(), creation_type.clone())
     } else {
         let (id, old, prior, active, original) =
             row.ok_or_else(|| Error::new(404, "not_found", "No such agent under this account."))?;
+        if !matches!(command, Manage::Revoke { .. }) && crate::chat_access::is_return(db, id)? {
+            return Err(unauthorized());
+        }
         let visibility = match command {
             Manage::Rotate {
                 token,

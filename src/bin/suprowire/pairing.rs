@@ -428,6 +428,32 @@ pub fn remember_owner(path: &Path, info: &Value) -> Result<()> {
     save_owner(path, info, None)
 }
 
+pub(super) fn remember_address_profile(path: &Path, info: &Value, source: &Binding) -> Result<()> {
+    let id = positive_id(info, "namespace_id")?;
+    if source.namespace_id != Some(id) {
+        return Err(wrong_identity());
+    }
+    let file = private_path(path)?;
+    let mut conn = db()?;
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    tx.execute(
+        "INSERT OR IGNORE INTO setup(singleton,device) VALUES(1,?)",
+        [Uuid::new_v4().to_string()],
+    )?;
+    // A concurrent primary enrollment always wins. Never run owner recovery
+    // or clear a chat just because the expected namespace ID has changed.
+    if tx.execute("INSERT INTO accounts(namespace,origin,username,owner,preferred,namespace_id)
+        VALUES(?1,?2,?3,?4,NOT EXISTS(SELECT 1 FROM accounts WHERE preferred=1),?5)
+        ON CONFLICT(origin,namespace) DO UPDATE SET owner=excluded.owner,namespace_id=excluded.namespace_id
+        WHERE username=excluded.username AND (owner IS NULL OR owner=excluded.owner)
+        AND (namespace_id IS NULL OR namespace_id=excluded.namespace_id)",
+        params![source.namespace,source.origin,info["owner"].as_str().ok_or_else(bad_response)?,file,id])?!=1 {
+        return Err(wrong_identity());
+    }
+    tx.commit()?;
+    Ok(())
+}
+
 fn save_owner(path: &Path, info: &Value, restored: Option<&[Value]>) -> Result<()> {
     let url = profile::load(path)?.identity().to_owned();
     let ws = info["namespace"]
@@ -864,28 +890,37 @@ fn access_path(generation: &str) -> Result<PathBuf> {
 /// which also has access to a more privileged owner account.
 pub async fn current_access(host: Host) -> Result<Client> {
     let chat = current(host, None)?;
-    chat.client()?;
-    let path = access_path(&chat.generation)?;
-    if !path.try_exists()? {
-        return Err(Error::local(
-            "pairing_unavailable",
-            "Let the updated receiver connect in this chat first.",
-        ));
-    }
-    let client = profile::load(&path)?;
-    if client.identity() != chat.origin {
-        return Err(wrong_identity());
-    }
-    let info = client.call("confirm_chat", json!({})).await?;
-    if info["role"] != "chat"
-        || Some(positive_id(&info, "agent_id")?) != chat.agent_id
-        || Some(positive_id(&info, "namespace_id")?) != chat.namespace_id
-        || info["agent"] != chat.agent
-        || current(host, None)?.generation != chat.generation
-    {
+    let client = chat.confirm_access().await?;
+    if current(host, None)?.generation != chat.generation {
         return Err(wrong_identity());
     }
     Ok(client)
+}
+
+impl Binding {
+    async fn confirm_access(&self) -> Result<Client> {
+        self.client()?;
+        let path = access_path(&self.generation)?;
+        if !path.try_exists()? {
+            return Err(Error::local(
+                "pairing_unavailable",
+                "Let the updated receiver connect in this chat first.",
+            ));
+        }
+        let client = profile::load(&path)?;
+        if client.identity() != self.origin {
+            return Err(wrong_identity());
+        }
+        let info = client.call("confirm_chat", json!({})).await?;
+        if info["role"] != "chat"
+            || Some(positive_id(&info, "agent_id")?) != self.agent_id
+            || Some(positive_id(&info, "namespace_id")?) != self.namespace_id
+            || info["agent"] != self.agent
+        {
+            return Err(wrong_identity());
+        }
+        Ok(client)
+    }
 }
 
 /// Destroy the local key even on an offline disconnect. A subsequent socket
@@ -1005,8 +1040,16 @@ pub async fn sync(origin: Option<&str>) -> Result<()> {
             if client.identity() != account.origin {
                 return Err(wrong_identity());
             }
-            let info = client.call("me", json!({})).await?;
-            account.refresh(&db()?, &client, &info)
+            match client.call("me", json!({})).await {
+                Ok(info) => account.refresh(&db()?, &client, &info),
+                Err(e)
+                    if e.status == 401
+                        && crate::cloud::device::address_profile(Path::new(&account.path)) =>
+                {
+                    crate::cloud::device::forget(Path::new(&account.path))
+                }
+                Err(e) => Err(e),
+            }
         })
         .buffer_unordered(4)
         .collect::<Vec<_>>();
@@ -1749,6 +1792,12 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
             allocation.path
         }
     };
+    if Path::new(&path).parent() == Some(automatic::returns_dir()?.as_path()) {
+        return Err(Error::local(
+            "reply_only",
+            "This private return address belongs to the paired chat. Choose a separate address.",
+        ));
+    }
     let client = profile::load(Path::new(&path))?;
     let identity = client.call("suprowire_identity", json!({})).await?;
     let namespace = identity["namespace"]
@@ -2316,6 +2365,7 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
     #[cfg(unix)]
     crate::updates::watch();
     tokio::spawn(crate::attention::supervise(host, session.clone(), desktop));
+    tokio::spawn(crate::cloud::device::watch_profiles());
     // Only one local supervisor refreshes the account directory. Active
     // receivers also follow a rename immediately on socket reconnection.
     tokio::spawn(async {

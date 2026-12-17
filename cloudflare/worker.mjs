@@ -172,8 +172,16 @@ export class Mailbox extends DurableObject {
           return new Response(bytes, { headers: { ...headers, [metadata]: info,
             "content-type": binary, "content-disposition": "attachment" } });
         }
-        const result = tx(() => this.checkResult(JSON.parse(
-          request(this.query, key, route, body, this.directRecipient?.(ownerDigest))), route, ownerDigest));
+        const result = tx(() => {
+          // A hosted device may hold a revocable address-management profile.
+          // Resolve it after reading the body, inside the mutation transaction.
+          const scoped = this.addressCredential?.(key, route);
+          const result = JSON.parse(request(this.query, scoped ?? key, route, body, this.directRecipient?.(ownerDigest)));
+          if (scoped && route === "me") {
+            Object.assign(result.data, { role: "member", server_admin: false, device_scope: "addresses" });
+          }
+          return this.checkResult(result, route, ownerDigest);
+        });
         if (route === "suprowire_inbox" && this.managed && this.directRecipient &&
             req.headers.get("suprowire-direct") !== "1") checkInbox(result.data);
         if (route === "disable_member") this.closeRevoked();

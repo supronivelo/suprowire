@@ -726,7 +726,7 @@ fn snapshot_includes_live_wal_and_never_clobbers() {
         snapshot
             .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
             .unwrap(),
-        11
+        12
     );
     let bytes = std::fs::read(copy).unwrap();
     for key in [&t.owner, &t.code, &t.review] {
@@ -788,15 +788,18 @@ fn version_ten_backfills_only_generated_names_and_never_reclassifies() {
 }
 
 #[test]
-fn upgrades_versions_five_eight_and_nine_preserve_the_mailbox_and_add_missing_tables() {
+fn upgrades_preserve_the_mailbox_and_add_missing_tables() {
     let team = Team::new();
     let sent = team.ok(&team.code, "send", team.send_args());
-    for version in [5, 8, 9] {
+    for version in [5, 8, 9, 11] {
         let path = team.root.path().join(format!("v{version}.sqlite"));
         storage::backup(&team.db(), &path).unwrap();
         let db = Connection::open(&path).unwrap();
-        db.execute_batch("DROP TABLE sealed_messages; DROP TABLE agent_public_keys;")
-            .unwrap();
+        db.execute_batch(
+            "DROP TRIGGER retire_project_return; DROP TABLE project_returns;
+            DROP TABLE sealed_messages; DROP TABLE agent_public_keys;",
+        )
+        .unwrap();
         if version < 9 {
             db.execute_batch("DROP TABLE thread_returns").unwrap();
         }
@@ -813,12 +816,13 @@ fn upgrades_versions_five_eight_and_nine_preserve_the_mailbox_and_add_missing_ta
         assert_eq!(
             db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
                 .unwrap(),
-            11
+            12
         );
         for table in [
             "agent_public_keys",
             "sealed_messages",
             "thread_returns",
+            "project_returns",
             "receiver_clients",
             "chat_access",
             "delivery_receipts",
@@ -1246,6 +1250,83 @@ fn remote_recovery_requires_a_disabled_claim_and_expires_without_changing_roles(
         false
     );
     t.denied(&bob, "me", json!({}), 401);
+}
+
+#[test]
+fn confirmed_project_return_has_one_peer_and_expires_with_its_pairing() {
+    let t = Team::new();
+    let access = new_token().unwrap();
+    let secret = new_token().unwrap();
+    let name = suprowire::project_return_name(&sha256(&access));
+    let args = json!({"name":name,"visibility":"private","creation_type":"automatic",
+                    "project_for":"alice/team/code","token":secret});
+    t.store
+        .observe(&sha256(&t.code), "claude", Some(&sha256(&access)))
+        .unwrap();
+    t.denied(&access, "register", args.clone(), 401);
+    t.ok(&access, "confirm_chat", json!({}));
+    t.denied(&t.code, "register", args.clone(), 401);
+    for (field, value) in [
+        ("visibility", "namespace"),
+        ("project_for", "alice/team/review"),
+        ("name", "other"),
+        ("creation_type", "manual"),
+    ] {
+        let mut bad = args.clone();
+        bad[field] = json!(value);
+        t.denied(&access, "register", bad, 401);
+    }
+    let registered = t.ok(&access, "register", args.clone());
+    assert_eq!(t.ok(&access, "register", args.clone()), registered);
+    let mut overwrite = args.clone();
+    overwrite["token"] = json!(new_token().unwrap());
+    t.denied(&access, "register", overwrite, 401);
+    let peer = &registered["agent"];
+    assert_eq!(
+        t.ok(&secret, "identity", json!({}))["contacts"],
+        json!([{"agent":"alice/team/code"}])
+    );
+    assert!(
+        !t.ok(&t.code, "identity", json!({}))["contacts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["agent"] == *peer)
+    );
+    t.denied(&secret, "send", t.send_args(), 404);
+    let mut direct = t.send_args();
+    direct["to"] = peer.clone();
+    t.denied(&t.code, "send", direct.clone(), 404);
+    t.denied(&t.review, "send", direct, 404);
+    t.denied(&secret, "agents", json!({}), 401);
+    t.denied(
+        &t.owner,
+        "visibility",
+        json!({"name":name,"visibility":"namespace"}),
+        401,
+    );
+    t.denied(&t.owner, "invite_device", json!({"agent":peer}), 404);
+    assert!(
+        t.store
+            .observe(
+                &sha256(&secret),
+                "claude",
+                Some(&sha256(new_token().unwrap()))
+            )
+            .is_err()
+    );
+    let mut own = t.send_args();
+    own["to"] = json!("alice/team/code");
+    let message = t.ok(&secret, "send", own);
+    t.ok(
+        &t.code,
+        "reply",
+        json!({"thread_id":message["message"]["thread_id"],"body":"ok","idempotency_key":"return-reply"}),
+    );
+    t.ok(&access, "forget_chat", json!({}));
+    t.denied(&secret, "identity", json!({}), 410);
+    t.denied(&access, "register", args, 401);
+    t.ok(&t.code, "identity", json!({}));
 }
 
 #[test]

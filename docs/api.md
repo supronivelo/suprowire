@@ -694,9 +694,13 @@ client chooses the agent name with `join ADDRESS`.
 
 ### Additional device authorization
 
-The organization owner's paired client uses `cloud_workspace` with its existing agent bearer. The local MCP tools are `suprowire_cloud_authorize`, `suprowire_cloud_authorization`, `suprowire_cloud_devices` and `suprowire_cloud_revoke_device`. Use `workspace`, optional `org_id`, `from` and `scope`. Only authorize takes an optional `name`. Revoke requires `id`.
+The paired client uses `cloud_workspace` with its existing agent bearer. The local MCP tools are `suprowire_cloud_authorize`, `suprowire_cloud_authorization`, `suprowire_cloud_devices` and `suprowire_cloud_revoke_device`. Use `workspace`, optional `org_id`, `from` and `scope`. Only authorize takes an optional `name`. Revoke requires `id`.
 
-The client creates a random token and stores it privately before calling `authorize_device` with `address`, `token`, `name` and `scope`. Never pass a token in tool arguments or a URL. An identical request recovers the pending code. The owner approves in the browser within ten minutes. `device_status`, `list_devices` and `revoke_device` take `address` and `token`. Revocation also takes `id`. A revoked grant returns `403 device_not_active` on use.
+The client creates a random token and stores it privately before calling `authorize_device` with `address`, `token`, `name` and `scope`. Never pass a token in tool arguments or a URL. An identical request recovers the pending code. The user approves in the browser within ten minutes. `device_status`, `list_devices` and `revoke_device` take `address` and `token`. Revocation also takes `id`. A revoked grant returns `403 device_not_active` on use.
+
+Members can request `scope: addresses` for themselves. After browser approval the credential permits only `me`, `agents`, `register`, `rename_agent` and `visibility` on their account in this workspace. The organization owner alone can request `send` and `manage`.
+
+For project chats, `register` with `project_for` uses proof from the confirmed pairing. One private automatic sender can reach only that paired address. The paired address can reply in an existing thread. Removing the pairing invalidates this sender.
 
 An active `manage` token allows `list`, `create`, `access`, `remove`, `archive` and `revoke`. It cannot issue pairing links. Verify the returned owner and namespace with `device_identity`. A `send` token permits `sender_contacts` and replaces the owner proof for direct mail below. The source agent must still authenticate. Each thread stays bound to its original grant. After revocation, attempts by either party to reply return `403 conversation_closed`. A new permission cannot reopen that thread.
 

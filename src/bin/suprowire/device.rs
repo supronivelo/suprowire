@@ -81,6 +81,9 @@ pub struct PairDevice {
     /// Host of the current chat (automatically detected unless nested).
     #[arg(long)]
     client: Option<Host>,
+    /// Also start browser approval to manage your own addresses on this trusted Cloud computer.
+    #[arg(long)]
+    personal: bool,
 }
 
 pub async fn pair(opts: PairDevice) -> Result<Value> {
@@ -95,10 +98,31 @@ pub async fn pair(opts: PairDevice) -> Result<Value> {
         namespace,
         agent,
     };
+    if opts.personal {
+        crate::workspace::tenant(link.client.endpoint())?;
+        if !link.client.token.ends_with("-add") {
+            return Err(Error::invalid("personal Cloud add-device link"));
+        }
+    }
     let dest = Destination {
         client: Some(host),
         namespace: Some(link.namespace.clone()),
         ..Default::default()
     };
-    pairing::connect_from(dest, Source::Device(&link)).await
+    let mut result = pairing::connect_from(dest, Source::Device(&link)).await?;
+    if opts.personal {
+        // Pairing already committed. Never suggest replaying the link if the
+        // independent request for address access could not be established.
+        result["address_profile"] = match crate::cloud::device::personal(
+            link.client.endpoint(),
+            &link.agent,
+        )
+        .await
+        {
+            Ok(status) => status,
+            Err(e) => json!({"state":"unavailable","error":e.code,"instructions":
+                format!("Keep this pairing. Start 'suprowire cloud authorize {} --scope addresses --from {}' separately.",link.namespace,link.agent)}),
+        };
+    }
+    Ok(result)
 }

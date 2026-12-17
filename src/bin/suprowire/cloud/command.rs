@@ -26,8 +26,8 @@ pub(super) struct Selection {
     /// Optional exact local address to prove ownership.
     #[arg(long)]
     pub from: Option<String>,
-    /// Authorize sending only (default) or workspace management only.
-    #[arg(long, value_parser = ["send","manage"])]
+    /// Send between workspaces (default), manage workspaces, or manage your own addresses.
+    #[arg(long, value_parser = ["send","manage","addresses"])]
     pub scope: Option<String>,
 }
 

@@ -277,7 +277,7 @@ impl Client {
         }
         let path = crate::pairing::owner_path_for(Some(source), Some(self.identity()))
             .map_err(|e| if e.code == "no_owner" { missing() } else { e })?;
-        if !path.try_exists()? {
+        if !path.try_exists()? || crate::cloud::device::address_profile(&path) {
             return Err(missing());
         }
         let owner = crate::profile::load(&path)?;

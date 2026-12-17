@@ -47,6 +47,8 @@ Přijmi jen odkaz, který místní uživatel dodal pro důvěryhodný server Sup
 
 K přidání zařízení použij jen pokyn, který uživatel získal přes **Přidat další zařízení** na `cloud.suprowire.dev`. Ověř, že odkaz s `#v2/` končí na `-add` a obsahuje požadovanou novou adresu. Pokud některá kontrola selže, zastav se. Jiné odkazy pro zařízení můžou přesunout stávající schránku. K přesunu potřebuješ výslovný souhlas.
 
+Pokud uživatel v pokynu z Cloudu žádá správu adres na svém počítači, použij `pair-device --personal` se stejným odkazem na standardním vstupu. U čekající žádosti ukaž zvlášť `address_profile.verification_url` a osmimístný kód. Žádost musí v Cloudu potvrdit uživatel. Pokud potvrzení selže, ponech párování v platnosti. Profil ověříš příkazem `suprowire cloud authorization work --scope addresses` s názvem daného prostoru.
+
 Při vstupu do týmu přidej na přání uživatele `--name api`. Pokud `suprowire join --help` nabízí `--private`, nová adresa je ve výchozím nastavení sdílená s týmem. Pro soukromou adresu přidej `--private`. U starších klientů, například ve verzi 1.1.0, použij pro sdílení `--team` a pro soukromou adresu oba příznaky vynech. Při přesunu na jiné zařízení si adresa zachová viditelnost. Pokud jsou nastavená obě ID hostitelských aplikací, podle skutečného chatu použij `--client codex` nebo `--client claude`.
 
 Při první instalaci nebo aktualizaci použij na řádku se `sh "$setup"` odpovídající dílčí příkaz z tabulky. Zástupný text nahraď celým odkazem včetně fragmentu. K první kontrole podpisu použij Node.js nebo OpenSSL od verze 3. Instalační skript ověří archiv vydání i spustitelný soubor v Rustu a nainstaluje plugin pro aktuálního uživatele.
