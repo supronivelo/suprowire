@@ -41,10 +41,12 @@ pub fn load(path: &Path) -> Result<Client> {
             "Finish creating the profile before using it.",
         ));
     }
-    Client::new(
+    let mut client = Client::new(
         record["url"].as_str().unwrap(),
         record["token"].as_str().unwrap().into(),
-    )
+    )?;
+    client.address_only = record["scope"] == "addresses";
+    Ok(client)
 }
 
 fn write(path: &Path, record: &Value) -> io::Result<()> {
@@ -253,6 +255,9 @@ async fn provision_inner(
     mut args: Value,
     previous: Option<&Client>,
 ) -> Result<Value> {
+    // Do not create a pending credential or copy a vault for an operation
+    // that this device's limited address profile cannot perform.
+    client.check_scope(action)?;
     let path = expand(path);
     if path.as_os_str().to_string_lossy().ends_with(".pending") || path.symlink_metadata().is_ok() {
         return Err(Error::local(

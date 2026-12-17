@@ -49,6 +49,8 @@ pub struct Client {
     identity: String,
     endpoint: String,
     pub token: String,
+    // Local early error only. Cloud independently enforces the active grant.
+    pub(crate) address_only: bool,
     // Set only by a credential-checked local chat binding. A standalone
     // profile or an address supplied by the caller grants no extra access.
     pub(crate) paired: Option<PairedSource>,
@@ -204,6 +206,7 @@ impl Client {
             identity: url,
             endpoint,
             token: key,
+            address_only: false,
             paired: None,
             http: Arc::new(http),
             rpc: Default::default(),
@@ -225,6 +228,21 @@ impl Client {
 
     fn authorization(&self) -> Result<header::HeaderValue> {
         authorization(&self.token)
+    }
+
+    pub(crate) fn check_scope(&self, action: &str) -> Result<()> {
+        if self.address_only
+            && !matches!(
+                action,
+                "me" | "agents" | "register" | "rename_agent" | "visibility"
+            )
+        {
+            return Err(Error::local(
+                "address_profile_limited",
+                "This device profile can only list, create, rename and change the visibility of your own addresses. Use the original owner profile for this operation.",
+            ));
+        }
+        Ok(())
     }
 
     pub async fn call(&self, action: &str, args: Value) -> Result<Value> {
@@ -290,6 +308,7 @@ impl Client {
     }
 
     pub async fn raw_call(&self, action: &str, args: Value) -> Result<Value> {
+        self.check_scope(action)?;
         let source = self.direct_source(action, &args);
         if source.is_none()
             && suprowire::realtime(action)
@@ -553,6 +572,17 @@ impl Client {
                 Err(e) if e.code == "handshake" && matches!(e.status, 404 | 405 | 415 | 426) => {
                     return Ok(None);
                 }
+                Err(e) if e.code == "handshake" && e.status == 410 => {
+                    // A WebSocket upgrade has no reliable error body. Check
+                    // this credential over HTTP without replaying the action.
+                    if let Err(reason) = self.post("me", "{}", None, None).await
+                        && reason.status == 410
+                        && reason.code == "project_return_retired"
+                    {
+                        return Err(reason);
+                    }
+                    return Err(e);
+                }
                 Err(e) => return Err(e),
             }
         };
@@ -664,6 +694,14 @@ impl Client {
     }
 }
 
+pub(crate) fn retired_project_return() -> Error {
+    Error::new(
+        410,
+        "project_return_retired",
+        "The private return address is no longer active. To enable questions from other project chats again, disconnect and reconnect the original paired chat with its existing address.",
+    )
+}
+
 // Server-provided free text can contain credentials.
 fn rejection(status: u16, error: &Value) -> Error {
     let code = error["error"]["code"]
@@ -681,6 +719,7 @@ fn rejection(status: u16, error: &Value) -> Error {
         }
         "pairing_unavailable" => "No confirmed chat for this address. Check the address and let the updated receiver connect.".to_owned(),
         "pairing_changed" => "The chat changed. Verify the current pairing before granting access.".to_owned(),
+        "project_return_retired" if status == 410 => return retired_project_return(),
         "namespace_admin_required" => "The chat must belong to an active namespace administrator.".to_owned(),
         "upgrade_required" => "Update SuproWire on this device to receive messages between Cloud workspaces.".to_owned(),
         "recipient_upgrade_required" => "Update SuproWire on the receiving device and let it connect before sending between workspaces.".to_owned(),

@@ -79,7 +79,10 @@ function start(dir, owner, proof, { managed = false, legacy = false, counters = 
             if (!${probe} || !req.url.endsWith("/v1/probe")) return super.fetch(req);
             // Exercise the hosted owner lookup. Age or invalidate the attachment
             // in the test object without changing the server's clock or keys.
-            const { namespace, address, age, invalidate, inspect } = await req.json();
+            const { namespace, address, age, invalidate, inspect, draft } = await req.json();
+            if (draft) return Response.json(this.ctx.storage.sql.exec(
+              "SELECT (SELECT count(*) FROM images WHERE id=?) AS images, (SELECT count(*) FROM file_parts WHERE image_id=?) AS parts",
+              draft, draft).one());
             const socket = this.ctx.getWebSockets(namespace + "/" + address).find(ws => ws.readyState === WebSocket.OPEN);
             if (socket && inspect) {
               const info = socket.deserializeAttachment();
@@ -664,6 +667,52 @@ test("empty installation, delegated administration and bidirectional WebSocket m
   worker = start(dir, null, token());
   assert.equal((await call(owner, "me")).server_admin, true);
   await call(proof, "claim", { ...args, token: token() }, 401);
+});
+
+test("disconnecting a pairing drops only its unshared file chunks", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "suprowire-project-return-"));
+  const owner = token(), agent = token(), chat = token(), peer = token();
+  const worker = start(dir, owner, undefined, { probe: true });
+  t.after(async () => { await worker.dispose(); await rm(dir, { recursive: true, force: true }); });
+  const call = async (key, action, data = {}, status = 200) => {
+    const response = await worker.dispatchFetch(base + action, {
+      method: "POST", headers: { ...auth(key), "content-type": "application/json" },
+      body: JSON.stringify(data),
+    });
+    const result = await response.json();
+    assert.equal(response.status, status, action + " " + (result.error?.code ?? ""));
+    return result;
+  };
+  await call(owner, "register", { creation_type: "manual", name: "code", token: agent });
+  const socket = await worker.dispatchFetch(base + "events", { headers: {
+    ...auth(agent), upgrade: "websocket", "suprowire-client": "codex", "suprowire-pairing": hash(chat),
+  } });
+  assert.equal(socket.status, 101);
+  socket.webSocket.accept();
+  await call(chat, "confirm_chat");
+  await call(chat, "register", { project_for: "alice/private/code",
+    name: "reply-" + hash("project-return:" + hash(chat)).slice(0, 20),
+    creation_type: "automatic", visibility: "private", token: peer });
+  const upload = async () => {
+    const response = await worker.dispatchFetch(base + "suprowire_upload_file", {
+      method: "POST", body: new Uint8Array(1024 * 1024 + 1), duplex: "half",
+      headers: { ...auth(peer), "content-type": "application/octet-stream",
+        "suprowire-attachment": header({ filename: "draft.txt", idempotency_key: randomUUID() }) },
+    });
+    assert.equal(response.status, 200);
+    return (await response.json()).attachment.id;
+  };
+  const shared = await upload(), draft = await upload();
+  await call(peer, "suprowire_send", { to: "code", body: "Test", attachment_ids: [shared], idempotency_key: randomUUID() });
+  const inspect = id => call(owner, "probe", { draft: id });
+  const original = await inspect(shared);
+  assert.ok(original.parts > 0 && original.images === 1);
+  assert.deepEqual(await inspect(draft), original);
+  await call(chat, "forget_chat");
+  assert.deepEqual(await inspect(draft), { images: 0, parts: 0 });
+  assert.deepEqual(await inspect(shared), original);
+  assert.equal((await call(peer, "me", {}, 410)).error.code, "project_return_retired");
+  socket.webSocket.close();
 });
 
 test("device invitation moves one existing address and its socket", { timeout: 30000 }, async t => {

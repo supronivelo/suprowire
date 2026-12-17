@@ -758,7 +758,17 @@ impl Sender {
         let mut conn = db()?;
         let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         // A disconnect can win while a short name or a key is being resolved.
-        by_generation(&tx, generation)?;
+        if let Err(e) = by_generation(&tx, generation) {
+            // The receiver may have learned about the retirement after
+            // sender selection and already removed the local return route.
+            if e.code == "wrong_chat"
+                && self.binding.session.is_empty()
+                && super::automatic::return_parent(&self.binding)?.is_some()
+            {
+                return Err(crate::client::retired_project_return());
+            }
+            return Err(e);
+        }
         let (host, session) = self
             .work
             .as_ref()

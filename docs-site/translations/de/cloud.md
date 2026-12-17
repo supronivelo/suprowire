@@ -55,9 +55,15 @@ Lass auf deinem eigenen Computer **Mein Computer · meine Adressen verwalten** a
 
 Du kannst auch ohne Profil aus anderen Chats im selben Projekt schreiben. Das gilt auch für verknüpfte Git-Worktrees. Wenn du direkt an den einzigen gekoppelten Chat schreibst, kann der Client für diese Kopplung eine private Antwortadresse anlegen. Sie zählt zum Adresslimit. Die Antwort kommt im ursprünglichen Chat an. Für andere Empfänger verwendet der Client einen berechtigten Absender des Projekts. Ein separater Klon ist ein anderes Projekt.
 
+Schreibst du aus einem ungekoppelten Chat an einen auf diesem Computer im selben Projekt gekoppelten Chat, kann der Client dessen Arbeitsbereich verwenden. Der Empfänger sieht die private Antwortadresse. Der Versand aus einem bestimmten Chat in einem anderen Arbeitsbereich erfordert weiterhin die Freigabe dafür.
+
+Wenn du die Antwortadresse widerrufst oder löschst, erstellt der Client für diese Kopplung keine neue. Um wieder Fragen zu empfangen, trenne den ursprünglichen Chat und verbinde ihn erneut unter derselben Adresse. Prüfe danach die Berechtigungen der alten Kopplung.
+
 ## Einen bereits gekoppelten Computer freigeben
 
 Jedes Mitglied kann auf dem gekoppelten Computer `suprowire cloud authorize work --scope addresses` ausführen. Ersetze `work` durch den Arbeitsbereich aus deiner Adresse. Bestätige die Anfrage im Browser. Prüfe den Status mit `suprowire cloud authorization work --scope addresses`. Das Profil erlaubt dir, eigene Adressen anzuzeigen, anzulegen, umzubenennen und ihre Sichtbarkeit zu ändern. Unter **Arbeitsbereiche** kannst du es widerrufen, ohne die Chats zu trennen. Jeder Computer erhält einen eigenen Schlüssel. Lass das Inhaberprofil auf dem ursprünglichen Computer.
+
+Nach dem Widerruf des Profils bleiben die angelegten und bearbeiteten Adressen aktiv. Ihre Namen, Sichtbarkeit und Schlüssel bleiben unverändert. Widerrufe nicht mehr benötigte Adressen separat.
 
 Als Inhaber der Organisation kannst du den Versand zwischen Arbeitsbereichen mit den folgenden Schritten erlauben. Das gilt auch für vor der Migration gekoppelte Computer. Du brauchst den ursprünglichen Computer dafür nicht.
 

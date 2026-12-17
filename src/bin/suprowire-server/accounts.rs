@@ -242,6 +242,15 @@ fn find_agent(db: &Connection, key: &str) -> Result<Option<Agent>> {
             ))
         })
         .optional()?;
+    // Unlike ordinary revoked mailboxes, a return address cannot be rotated
+    // or restored. Let the client retire only the affected reply route.
+    if result.as_ref().is_none_or(|(_, deleted)| *deleted)
+        && db.prepare_cached(
+            "SELECT 1 FROM agents a JOIN project_returns r ON r.agent_id=a.id WHERE a.token_hash=?",
+        )?.exists([key])?
+    {
+        return Err(crate::chat_access::retired_return());
+    }
     let retired = match &result {
         Some((_, deleted)) => *deleted,
         None => db
@@ -552,17 +561,7 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
                 .optional()?
                 .ok_or_else(|| Error::new(404, "not_found", "No such agent under this account."))?;
             if !deleted {
-                let unshared = "SELECT i.id FROM images i WHERE i.agent_id=?
-                    AND NOT EXISTS (SELECT 1 FROM message_images mi WHERE mi.image_id=i.id)";
-                #[cfg(target_arch = "wasm32")]
-                db.execute(
-                    &format!("DELETE FROM file_parts WHERE image_id IN ({unshared})"),
-                    [*agent_id],
-                )?;
-                db.execute(
-                    &format!("DELETE FROM images WHERE id IN ({unshared})"),
-                    [*agent_id],
-                )?;
+                // remove_retired_drafts also covers returns retired by a trigger.
                 // Keep the retired digest so its receiver can distinguish deletion from revocation.
                 db.execute(
                     "UPDATE agents SET active=0,deleted=1 WHERE id=?",

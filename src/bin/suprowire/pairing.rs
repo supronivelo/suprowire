@@ -2057,6 +2057,7 @@ pub async fn delete_namespace(client: &Client, ws: &str) -> Result<Value> {
 }
 
 pub async fn delete_address(client: &Client, agent: &str) -> Result<Value> {
+    client.check_scope("delete_agent")?;
     let address = Address::parse(agent).ok_or_else(|| Error::invalid("address"))?;
     let owner = address.owner;
     let name = address.agent;
@@ -2569,7 +2570,12 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
 async fn retire_binding(binding: &Binding, error: &Error) -> Result<()> {
     // A proxy can return an HTTP 410 on a WebSocket handshake. Confirm the
     // SuproWire error with the same credential before removing any local state.
-    let retired = |e: &Error| matches!(e.code.as_str(), "agent_deleted" | "agent_transferred");
+    let retired = |e: &Error| {
+        matches!(e.code.as_str(), "agent_deleted" | "agent_transferred")
+            || (e.code == "project_return_retired"
+                && binding.session.is_empty()
+                && automatic::return_parent(binding).is_ok_and(|parent| parent.is_some()))
+    };
     if !retired(error)
         && !matches!(binding.client()?.call("me",json!({})).await, Err(e) if retired(&e))
     {

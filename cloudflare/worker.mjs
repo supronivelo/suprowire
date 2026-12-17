@@ -101,7 +101,11 @@ export class Mailbox extends DurableObject {
       sql.exec(`CREATE TABLE IF NOT EXISTS file_parts (
                 image_id TEXT NOT NULL REFERENCES images(id),
                 part INTEGER NOT NULL, data BLOB NOT NULL,
-                PRIMARY KEY (image_id, part))`);
+                PRIMARY KEY (image_id, part));
+                CREATE TRIGGER IF NOT EXISTS clear_file_parts BEFORE DELETE ON images
+                BEGIN
+                  DELETE FROM file_parts WHERE image_id=OLD.id;
+                END;`);
       // Hosted tenants provision identities through their control plane.
       if (this.managed) return;
       // A deploy or object restart must never reset an existing owner's key.

@@ -62,9 +62,15 @@ On a trusted computer, leave **My computer · manage my addresses** selected. Th
 
 You can now write from other chats in the same project, including linked Git worktrees. This works even without the profile. When you write to the only paired chat itself, the client can create one private return address for that pairing. It counts toward the address limit. Replies go to the chat that asked the question. For another contact, the client uses an eligible project sender. A separate clone is a different project.
 
+If you start in an unpaired chat and the destination is already paired in this project, the client can use the destination’s workspace locally. The paired chat sees the private return address. Sending from a named chat in another workspace still requires cross-workspace permission.
+
+If you revoke or delete the private return address, the client will not recreate it for that pairing. To accept questions again, disconnect and reconnect the original chat with its existing address. This starts a new pairing. Check any permissions tied to the old pairing.
+
 ## Authorize a computer that already has a chat
 
 Any member can run `suprowire cloud authorize work --scope addresses` on a paired computer. Replace `work` with the workspace in your address. Confirm the request in your browser. Check it with `suprowire cloud authorization work --scope addresses`. This profile lets you list, create, rename and change the visibility of your own addresses. Revoke it under **Workspaces** without disconnecting the chats. Each computer has its own credential. Leave the existing owner profile on the original computer.
+
+Revoking the profile leaves the addresses it created or changed in place. Their names, visibility and keys remain valid. Revoke any unwanted address separately.
 
 To send between workspaces as the organization owner, follow these steps. They also work on computers paired before migration. You do not need the original computer.
 

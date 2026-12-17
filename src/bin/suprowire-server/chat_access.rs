@@ -86,6 +86,14 @@ pub fn is_return(db: &Connection, agent_id: i64) -> Result<bool> {
         .exists([agent_id])?)
 }
 
+pub fn retired_return() -> Error {
+    Error::new(
+        410,
+        "project_return_retired",
+        "This pairing's return address is no longer active.",
+    )
+}
+
 /// A confirmed receiver can open only its own return peer. No owner
 /// credential is issued. This shares the registration transaction and quotas.
 pub fn project_return(db: &Connection, key: &str, args: Value) -> Result<Value> {
@@ -118,15 +126,18 @@ pub fn project_return(db: &Connection, key: &str, args: Value) -> Result<Value> 
         agent: &input.name,
     }
     .to_string();
-    if let Some(ok) = db
+    if let Some((active, ok)) = db
         .query_row(
-            "SELECT a.active=1 AND a.deleted=0 AND a.token_hash IS ? AND a.address=?
+            "SELECT a.active=1 AND a.deleted=0, a.token_hash IS ? AND a.address=?
          FROM project_returns r JOIN agent_directory a ON a.id=r.agent_id WHERE r.pairing_id=?",
             [&digest, &address, &pairing],
-            |r| r.get::<_, bool>(0),
+            |r| Ok((r.get::<_, bool>(0)?, r.get::<_, bool>(1)?)),
         )
         .optional()?
     {
+        if !active {
+            return Err(retired_return());
+        }
         if !ok {
             return Err(unauthorized());
         }

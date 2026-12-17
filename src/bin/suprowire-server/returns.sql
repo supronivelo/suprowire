@@ -19,3 +19,15 @@ BEGIN
         SELECT agent_id FROM project_returns WHERE pairing_id=OLD.pairing_id
     );
 END;
+
+-- A revoked project return can never be reactivated. Retire its drafts just
+-- like an explicitly deleted address, including on an indirect pairing change.
+-- Sent attachments still belong to the conversation and must survive.
+CREATE TRIGGER IF NOT EXISTS remove_retired_drafts AFTER UPDATE OF active,deleted ON agents
+WHEN (OLD.deleted=0 AND NEW.deleted=1) OR
+     (OLD.active=1 AND NEW.active=0 AND EXISTS(
+         SELECT 1 FROM project_returns WHERE agent_id=OLD.id))
+BEGIN
+    DELETE FROM images WHERE agent_id=OLD.id
+        AND NOT EXISTS (SELECT 1 FROM message_images WHERE image_id=images.id);
+END;

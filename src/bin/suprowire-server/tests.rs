@@ -796,7 +796,7 @@ fn upgrades_preserve_the_mailbox_and_add_missing_tables() {
         storage::backup(&team.db(), &path).unwrap();
         let db = Connection::open(&path).unwrap();
         db.execute_batch(
-            "DROP TRIGGER retire_project_return; DROP TABLE project_returns;
+            "DROP TRIGGER remove_retired_drafts; DROP TRIGGER retire_project_return; DROP TABLE project_returns;
             DROP TABLE sealed_messages; DROP TABLE agent_public_keys;",
         )
         .unwrap();
@@ -1315,8 +1315,11 @@ fn confirmed_project_return_has_one_peer_and_expires_with_its_pairing() {
             )
             .is_err()
     );
+    let sent_file = t.ok(&secret, "upload_image", t.upload_args())["attachment"]["id"].clone();
+    let draft = t.ok(&secret, "upload_image", t.upload_args())["attachment"]["id"].clone();
     let mut own = t.send_args();
     own["to"] = json!("alice/team/code");
+    own["attachment_ids"] = json!([sent_file]);
     let message = t.ok(&secret, "send", own);
     t.ok(
         &t.code,
@@ -1324,9 +1327,65 @@ fn confirmed_project_return_has_one_peer_and_expires_with_its_pairing() {
         json!({"thread_id":message["message"]["thread_id"],"body":"ok","idempotency_key":"return-reply"}),
     );
     t.ok(&access, "forget_chat", json!({}));
-    t.denied(&secret, "identity", json!({}), 410);
+    assert_eq!(
+        t.denied(&secret, "identity", json!({}), 410).code,
+        "project_return_retired"
+    );
+    t.ok(&t.code, "get_image", json!({"attachment_id":sent_file}));
+    assert!(
+        !t.db()
+            .prepare("SELECT 1 FROM images WHERE id=?")
+            .unwrap()
+            .exists([draft.as_str().unwrap()])
+            .unwrap()
+    );
     t.denied(&access, "register", args, 401);
     t.ok(&t.code, "identity", json!({}));
+}
+
+#[test]
+fn return_credentials_never_revive_after_revocation_deletion_or_parent_rotation() {
+    for action in ["revoke", "delete_agent", "rotate"] {
+        let t = Team::new();
+        let access = new_token().unwrap();
+        let key = new_token().unwrap();
+        let name = suprowire::project_return_name(&sha256(&access));
+        t.store
+            .observe(&sha256(&t.code), "codex", Some(&sha256(&access)))
+            .unwrap();
+        t.ok(&access, "confirm_chat", json!({}));
+        let request = json!({"name":name,"token":key,"visibility":"private","creation_type":"automatic","project_for":"alice/team/code"});
+        t.ok(&access, "register", request.clone());
+        let id = t.ok(&key, "identity", json!({}))["agent_id"].clone();
+        assert!(id.is_i64());
+        t.ok(&key, "upload_image", t.upload_args());
+        let args = match action {
+            "revoke" => json!({"name":name}),
+            "delete_agent" => json!({"name":name,"agent_id":id}),
+            _ => json!({"name":"code","token":new_token().unwrap()}),
+        };
+        t.ok(&t.owner, action, args);
+        assert_eq!(
+            t.denied(&key, "me", json!({}), 410).code,
+            "project_return_retired"
+        );
+        assert_eq!(
+            t.db()
+                .query_row("SELECT count(*) FROM images", [], |row| row
+                    .get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+        if action == "rotate" {
+            t.denied(&access, "register", request, 401);
+        } else {
+            t.ok(&t.code, "identity", json!({}));
+            assert_eq!(
+                t.denied(&access, "register", request, 410).code,
+                "project_return_retired"
+            );
+        }
+    }
 }
 
 #[test]

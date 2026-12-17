@@ -7168,6 +7168,46 @@ async fn project_return_reaches_the_only_paired_chat_and_routes_each_reply_witho
             .status
             .success()
         );
+        // A remote owner action must neither revive the address nor take
+        // the paired chat down. This also covers a stale on-disk credential.
+        let address = message["sender"].as_str().unwrap();
+        let name = address.rsplit('/').next().unwrap();
+        if reversed {
+            let directory = lab.cli("owner", &["agents"], b"").await;
+            let row = directory["agents"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["agent"] == address)
+                .unwrap();
+            let request = json!({"name":name, "agent_id":row["agent_id"]});
+            lab.post(
+                "delete_agent",
+                &lab.key("owner"),
+                &request.to_string(),
+                &[],
+                200,
+            )
+            .await;
+        } else {
+            lab.cli("owner", &["revoke", name], b"").await;
+        }
+        let ask = ["send", "alice/team/review", "--body", "Retired return"];
+        for _ in 0..2 {
+            let denied = execute(&mut chat(&work, &worktree, &ask), b"").await;
+            let reason = String::from_utf8_lossy(&denied.stderr);
+            assert!(!denied.status.success());
+            assert!(
+                reason.contains("reconnect the original paired chat"),
+                "{reason}"
+            );
+            // Even after sync drops the stale receiver we keep the advice.
+            value(&mut chat(&work, &worktree, &["status"])).await;
+        }
+        assert_eq!(
+            value(&mut chat(&main, &paired, &["contacts"])).await["agent"],
+            "alice/team/review"
+        );
         value(&mut chat(&main, &paired, &["disconnect"])).await;
         assert!(
             !execute(
@@ -7191,6 +7231,16 @@ async fn project_return_reaches_the_only_paired_chat_and_routes_each_reply_witho
             .status
             .success()
         );
+        value(&mut chat(
+            &main,
+            &paired,
+            &["connect", "--profile", profile.to_str().unwrap()],
+        ))
+        .await;
+        online(root, &main).await;
+        let fresh = value(&mut chat(&work, &worktree, &ask)).await;
+        assert_ne!(fresh["message"]["sender"], address);
+        assert_eq!(fresh["message"]["recipient"], "alice/team/review");
     }
 }
 

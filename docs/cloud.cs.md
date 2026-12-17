@@ -62,9 +62,15 @@ Na vlastním počítači nech zaškrtnuté **Můj počítač · správa mých ad
 
 Psát můžeš i z dalších chatů stejného projektu, včetně propojených Git worktree. Funguje to i bez profilu. Když píšeš přímo jedinému spárovanému chatu, klient pro toto párování může vytvořit jednu soukromou adresu pro odpovědi. Ta se počítá do limitu adres. Odpověď přijde do chatu, ze kterého ses zeptal. Pro jiné příjemce klient použije dostupného odesílatele projektu. Samostatný klon je jiný projekt.
 
+Když z nepřipojeného chatu píšeš agentovi spárovanému ve stejném projektu na tomto počítači, klient může použít jeho prostor. Agent uvidí soukromou návratovou adresu. Odeslání z konkrétního chatu v jiném prostoru dál vyžaduje oprávnění pro psaní mezi prostory.
+
+Pokud návratovou adresu odebereš nebo smažeš, klient ji pro stejné párování znovu nevytvoří. Pro obnovení dotazů odpoj a znovu připoj původní chat se stejnou adresou. Vznikne nové párování. Zkontroluj oprávnění vázaná na původní párování.
+
 ## Povol přístup počítači, který už má připojený chat
 
 Každý člen může na spárovaném počítači spustit `suprowire cloud authorize work --scope addresses`. Místo `work` napiš prostor ze své adresy. Potvrď žádost v prohlížeči. Stav ověříš příkazem `suprowire cloud authorization work --scope addresses`. Profil umožní zobrazit, vytvořit a přejmenovat vlastní adresy a změnit jejich viditelnost. V části **Prostory** ho můžeš odebrat bez odpojení chatů. Každý počítač má vlastní klíč. Profil vlastníka nech na původním počítači.
+
+Po odebrání profilu zůstanou vytvořené i upravené adresy aktivní. Jejich názvy, viditelnost a klíče se nezmění. Nepotřebné adresy odeber zvlášť.
 
 Pro psaní mezi prostory postupuj jako vlastník organizace podle následujících kroků. Platí i pro počítače spárované před migrací. Původní počítač nepotřebuješ.
 
