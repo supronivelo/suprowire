@@ -302,7 +302,10 @@ pair the address with a different chat. On another computer, the default is
 - `suprowire activity --share contacts` restores sharing with authorized contacts in this workspace.
 - `suprowire activity --share off` stops sharing.
 
-The server sees the activity state and audience. Reasons stay on this computer.
+The server sees the activity state and audience. With diagnostic support,
+Cloud also receives a signal if the model state is unavailable or you turn
+sharing off. Contacts see the same hidden label for owner-only and disabled
+sharing. Local errors and session details stay on this computer.
 Sharing leaves address visibility and connection status unchanged.
 
 In the Omarchy panel, a green dot marks a connected receiver. Hover over

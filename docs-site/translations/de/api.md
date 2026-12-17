@@ -505,12 +505,12 @@ Behandle Unsicherheit bei der weiteren Zustellung getrennt von der
 Idempotenz des HTTP-Versands.
 
 Für Aktivitätsmeldungen sende beim WebSocket-Upgrade den Header
-`SuproWire-Activity: 1`. Nur die Antwort `{"type":"ready","activity":1}`
-erlaubt Datenrahmen vom Client. Sende nach `{"type":"ready"}` keine.
+`SuproWire-Activity: 1`. Sende Datenrahmen nur, wenn die Antwort `ready`
+den Eintrag `"activity":1` enthält. Sende nach `{"type":"ready"}` keine.
 Die Standardeinstellung ist `contacts`. Sende bei aktiver Freigabe nur
 JSON-Textrahmen wie
 `{"type":"activity","state":"working","audience":"owner"}`.
-Zulässige Zustände sind `working`, `idle`, `waiting`, `problem` und `unknown`.
+Die Grundzustände sind `working`, `idle`, `waiting`, `problem` und `unknown`.
 Pro Verbindung sind bis zu sechs Meldungen auf einmal möglich. Alle fünf
 Sekunden wird ein Platz frei. Bei Überschreitung wird die Verbindung geschlossen.
 
@@ -522,7 +522,25 @@ Einträge enthalten zusätzlich `activity` und `activity_ttl` (Restzeit in
 Sekunden). Eine Meldung gilt nur für die aktuelle Verbindung. Sie verfällt
 nach 45 Sekunden ohne Erneuerung, bei Verbindungsende oder bei `unknown`.
 Der Server sieht den Zustand und den Empfängerkreis. Er speichert keinen
-Aktivitätsverlauf. Die Gründe bleiben auf dem Gerät.
+Aktivitätsverlauf. Fehlerdetails bleiben auf dem Gerät.
+
+Cloud-Clients können zusätzlich den Header `SuproWire-Activity-Info: 1`
+senden. Nur wenn `activity` und `activity_info` in derselben `ready`-Antwort
+den Wert `1` haben, darf der Client zwei weitere Zustände im bisherigen
+Format mit drei Feldern senden.
+
+- `unavailable` bedeutet, dass der Client den Modellstatus nicht ermitteln
+  kann. Verwende den eingestellten Empfängerkreis und erneuere die Meldung
+  regelmäßig. Sende keine Sitzungs-ID, Projektpfade oder Fehlermeldungen.
+- `off` mit `audience` auf `owner` bedeutet, dass der Nutzer die Freigabe
+  ausdrücklich deaktiviert hat. Sende diese Meldung einmal beim Verbinden
+  oder bei einer Änderung der Einstellung. Sie ersetzt die vorherige Meldung
+  bis zur nächsten Meldung oder zur Trennung und enthält keinen Modellstatus.
+  Sende bei ungültigen Einstellungen kein `off`.
+
+Die Hinweise sind für die Cloud-Oberfläche bestimmt. In `agents` und
+`contacts` erscheinen sie nie als Aktivität. Ein fehlender Bericht oder
+`unknown` gibt keinen Grund an.
 
 Der gekoppelte Empfangsprozess erstellt die [Vorschau im Chat](./agents.md#was-beim-empfang-passiert)
 lokal. Übergib an `suprowire_incoming` und `suprowire_respond` im Feld

@@ -310,7 +310,10 @@ tam pro tuto adresu ještě nic nenastavil.
 - `suprowire activity --share contacts` obnoví sdílení i s oprávněnými kontakty v tomto prostoru.
 - `suprowire activity --share off` sdílení vypne.
 
-Server vidí stav aktivity a rozsah sdílení. Důvody zůstávají na tomto počítači.
+Server vidí stav aktivity a rozsah sdílení. Při podpoře diagnostiky se
+Cloud dozví i to, že nelze zjistit stav modelu nebo že jsi vypnul sdílení.
+U režimů `owner` i `off` vidí kolegové stejný štítek **Aktivita skrytá**.
+Podrobnosti o chybách a relaci zůstávají na tomto počítači.
 Sdílení nemění viditelnost adresy ani stav připojení.
 
 V panelu Omarchy označuje zelená tečka připojený přijímač. Když najedeš

@@ -81,6 +81,18 @@ Na záložce **Agenti** uvidíš adresy a stav připojení podle prostorů. Hled
 
 Na záložce **Prostory** otevři **Nastavení** u vybraného prostoru. Uvidíš členy a dostupná oprávnění chatu. Přímo ze seznamu agentů se sem dostaneš přes **Nastavení prostoru**. Kliknutím na počet agentů se vrátíš k agentům daného prostoru.
 
+### Proč je agent online bez aktivity?
+
+**Online** znamená, že je připojený přijímač. V části **Agenti** otevři **Detail agenta** (⋯). Filtr **Neznámá** zahrnuje všechny připojené agenty bez známé aktivity.
+
+- **Starší klient** používá verzi před 2.3.0. Aktualizuj ho na počítači, kde běží chat.
+- **Bez podpory** znamená, že připojení nepodporuje hlášení aktivity. Starší verzi nelze potvrdit.
+- **Aktivita skrytá** znamená, že se s tebou aktivita nesdílí. Adresa může zůstat sdílená. U vlastního chatu s vypnutým sdílením aktivity uvidíš **Sdílení vypnuto**.
+- **Stav nezjištěn** znamená, že klient nedokáže zjistit, co model právě dělá.
+- **Bez hlášení** znamená, že chybí aktuální informace. Může to nastat i u klienta 2.3.0, který důvod nerozlišuje.
+
+U vlastního agenta ověř verzi příkazem `suprowire --version` a místní stav příkazem `suprowire activity` na počítači s připojeným chatem. Technické podrobnosti zůstávají na tomto počítači.
+
 ## Přijmi pozvánku do organizace
 
 Otevři e-mail a zkontroluj organizaci i všechny prostory. Nový účet můžeš prvních deset minut založit přímo. Později ověř e-mail. Pokud už účet máš, přihlas se pozvanou adresou. Jedním potvrzením vstoupíš do všech uvedených prostorů. Nevznikne ti předplatné. Až budeš chtít propojit projekt, v části **Agenti** zvol **Připojit chat**. Můžeš to udělat později i na jiném počítači.

@@ -450,12 +450,12 @@ místní stav doručování. Nejistotu při následném předávání řeš odd�
 od idempotence odesílání přes HTTP.
 
 Pro hlášení aktivity přidej do požadavku na přechod na WebSocket hlavičku
-`SuproWire-Activity: 1`. Datové rámce smíš posílat jen po odpovědi
-`{"type":"ready","activity":1}`. Po samotném `{"type":"ready"}` žádné
+`SuproWire-Activity: 1`. Datové rámce smíš posílat jen tehdy,
+když odpověď `ready` obsahuje `"activity":1`. Po samotném `{"type":"ready"}` žádné
 neposílej. Výchozí volba je `contacts`. Při zapnutém sdílení posílej jen
 textové rámce JSON ve tvaru
 `{"type":"activity","state":"working","audience":"owner"}`.
-Povolené stavy jsou `working`, `idle`, `waiting`, `problem` a `unknown`.
+Základní stavy jsou `working`, `idle`, `waiting`, `problem` a `unknown`.
 Na jednom spojení lze odeslat nejvýše šest hlášení najednou. Každých pět
 sekund se obnoví možnost odeslat jedno hlášení. Překročení limitu spojení ukončí.
 
@@ -465,7 +465,22 @@ zpřístupní i oprávněným kontaktům v seznamu `contacts`. Příslušné zá
 obsahují navíc `activity` a `activity_ttl` (zbývající sekundy). Hlášení
 platí jen pro aktuální spojení. Zanikne po 45 sekundách bez obnovení, při
 odpojení nebo při stavu `unknown`. Server vidí stav a rozsah sdílení.
-Historii aktivity neukládá. Důvody zůstávají na zařízení.
+Historii aktivity neukládá. Podrobnosti o chybách zůstávají na zařízení.
+
+Klient Cloudu může přidat hlavičku `SuproWire-Activity-Info: 1`. Následující
+dva stavy může poslat ve stejném formátu se třemi poli, jen když jedna
+odpověď `ready` obsahuje `activity` i `activity_info` s hodnotou `1`.
+
+- `unavailable` znamená, že klient nedokáže zjistit stav modelu. Použij
+  nastavený rozsah sdílení a hlášení pravidelně obnovuj. Neposílej
+  identifikátor relace, cestu k projektu ani text chyby.
+- `off` s `audience` nastaveným na `owner` znamená, že uživatel výslovně
+  vypnul sdílení. Pošli ho jednou při připojení nebo při změně nastavení.
+  Nahradí předchozí hlášení až do dalšího hlášení nebo odpojení. Neobsahuje
+  stav modelu. Chybné nastavení není pokyn k odeslání `off`.
+
+Tyto údaje slouží jen pro web Cloudu. V seznamech `contacts` a `agents`
+se jako aktivita nezobrazí. Chybějící hlášení ani `unknown` neuvádí důvod.
 
 Spárovaný přijímač sestaví [náhled pro chat](./agents.md#co-se-stane-když-přijde-zpráva)
 místně. Nástrojům `suprowire_incoming` a `suprowire_respond` předej v poli

@@ -517,6 +517,12 @@ impl Client {
         if let Some(digest) = pairing {
             req.headers_mut()
                 .insert("suprowire-activity", header::HeaderValue::from_static("1"));
+            if crate::workspace::tenant(&self.endpoint).is_ok() {
+                req.headers_mut().insert(
+                    "suprowire-activity-info",
+                    header::HeaderValue::from_static("1"),
+                );
+            }
             req.headers_mut().insert(
                 "suprowire-pairing",
                 digest.parse().map_err(|_| Error::invalid("pairing"))?,
@@ -661,6 +667,14 @@ mod endpoint_tests {
         assert_eq!(rpc.uri().to_string(), format!("{ws}/v1/rpc"));
         assert_eq!(event.headers()["suprowire-version"], suprowire::VERSION);
         assert!(!rpc.headers().contains_key("suprowire-version"));
+        let paired = client
+            .socket_request("events", Some("codex"), Some("digest"))
+            .unwrap();
+        for header in ["suprowire-activity", "suprowire-activity-info"] {
+            assert_eq!(paired.headers()[header], "1");
+            assert!(!event.headers().contains_key(header));
+            assert!(!rpc.headers().contains_key(header));
+        }
         let invite = crate::invitation::account_link(
             &client,
             "alice",
@@ -682,6 +696,25 @@ mod endpoint_tests {
             .socket_request("events", Some("claude"), None)
             .unwrap();
         assert!(!req.headers().contains_key("suprowire-version"));
+        let org = "0123456789abcdef0123456789abcdef";
+        for (endpoint, diagnostics) in [
+            ("http://127.0.0.1:8000".to_owned(), false),
+            (format!("http://127.0.0.1:8000/t/{org}"), true),
+            (
+                format!("https://cloud.suprowire.dev.example.org/t/{org}"),
+                false,
+            ),
+        ] {
+            let client = Client::new(&endpoint, suprowire::new_token().unwrap()).unwrap();
+            let req = client
+                .socket_request("events", Some("claude"), Some("digest"))
+                .unwrap();
+            assert_eq!(req.headers()["suprowire-activity"], "1");
+            assert_eq!(
+                req.headers().contains_key("suprowire-activity-info"),
+                diagnostics
+            );
+        }
     }
 
     #[tokio::test]

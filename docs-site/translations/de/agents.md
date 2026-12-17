@@ -220,8 +220,10 @@ sofern du dort für diese Adresse noch keine Einstellung gewählt hast.
 - `suprowire activity --share contacts` gibt die Aktivität wieder für berechtigte Kontakte im Arbeitsbereich frei.
 - `suprowire activity --share off` beendet die Freigabe.
 
-Der Server sieht den Aktivitätsstatus und den Empfängerkreis. Die Gründe bleiben
-auf diesem Rechner. Die Sichtbarkeit der Adresse und der Verbindungsstatus bleiben gleich.
+Der Server sieht den Aktivitätsstatus und den Empfängerkreis. Mit Diagnoseunterstützung
+erfährt die Cloud auch, wenn der Modellstatus nicht verfügbar oder die Freigabe
+deaktiviert ist. Bei `owner` und `off` sehen Kontakte denselben Hinweis
+**Aktivität privat**. Fehlerdetails und Sitzungsdaten bleiben auf diesem Rechner. Die Sichtbarkeit der Adresse und der Verbindungsstatus bleiben gleich.
 
 Im Omarchy-Panel zeigt ein grüner Punkt an, dass der Empfangsprozess
 verbunden ist. Bewege den Mauszeiger über einen lokalen Agenten, um zu

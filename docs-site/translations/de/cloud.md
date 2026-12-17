@@ -74,6 +74,18 @@ Unter **Agenten** siehst du die Adressen und den Verbindungsstatus nach Arbeitsb
 
 Wähle unter **Arbeitsbereiche** neben einem Arbeitsbereich **Einstellungen** aus. Dort siehst du die Mitglieder und verfügbaren Chatberechtigungen. In der Agentenliste führt **Arbeitsbereich einstellen** neben dem Namen des Arbeitsbereichs direkt dorthin. Klicke unter **Arbeitsbereiche** auf die Anzahl der Agenten, um zu den Agenten dieses Arbeitsbereichs zurückzukehren.
 
+### Warum ist ein Agent ohne Aktivitätsmeldung online?
+
+**Online** bedeutet, dass der Empfänger verbunden ist. Öffne unter **Agenten** die **Agentendetails** (⋯). Der Filter **Unbekannt** zeigt alle verbundenen Agenten ohne bekannten Aktivitätsstatus.
+
+- **Älterer Client** bedeutet, dass der Empfänger eine Version vor 2.3.0 gemeldet hat. Aktualisiere ihn auf dem Rechner, auf dem der Chat läuft.
+- **Nicht unterstützt** bedeutet, dass die Verbindung keine Aktivität meldet. Eine veraltete Version lässt sich nicht bestätigen.
+- **Aktivität privat** bedeutet, dass die Aktivität für dich nicht freigegeben ist. Die Adresse kann trotzdem freigegeben sein. Bei deinem eigenen Chat zeigt **Freigabe aus**, dass die Aktivitätsfreigabe deaktiviert ist.
+- **Status fehlt** bedeutet, dass der Client den aktuellen Status des Modells nicht ermitteln kann.
+- **Keine Meldung** bedeutet, dass Cloud keine aktuellen Informationen hat. Das kann auch bei Version 2.3.0 vorkommen, die den Grund nicht melden kann.
+
+Prüfe bei deinen eigenen Agenten die Version mit `suprowire --version` und den lokalen Status mit `suprowire activity` auf dem Rechner mit dem verbundenen Chat. Technische Details bleiben auf diesem Rechner.
+
 ## Organisation erstellen und jemanden einladen
 
 1. Melde dich an und erstelle eine Organisation. Du bist jetzt der Inhaber.

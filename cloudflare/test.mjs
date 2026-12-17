@@ -77,8 +77,13 @@ function start(dir, owner, proof, { managed = false, legacy = false, counters = 
             if (!${probe} || !req.url.endsWith("/v1/probe")) return super.fetch(req);
             // Exercise the hosted owner lookup. Age or invalidate the attachment
             // in the test object without changing the server's clock or keys.
-            const { namespace, address, age, invalidate } = await req.json();
-            const socket = this.ctx.getWebSockets(namespace + "/" + address)[0];
+            const { namespace, address, age, invalidate, inspect } = await req.json();
+            const socket = this.ctx.getWebSockets(namespace + "/" + address).find(ws => ws.readyState === WebSocket.OPEN);
+            if (socket && inspect) {
+              const info = socket.deserializeAttachment();
+              return Response.json({ tags: this.ctx.getTags(socket), legacy: typeof info === "string",
+                activityInfo: info?.activityInfo === true, state: info?.state });
+            }
             if (socket && (age !== undefined || invalidate)) {
               const info = socket.deserializeAttachment();
               if (invalidate) info.events = "0".repeat(64);
@@ -164,7 +169,7 @@ test("managed mailboxes report the version only for matching live receivers", { 
   const dir = await mkdtemp(join(tmpdir(), "suprowire-receivers-"));
   const owner = token(), current = token(), old = token();
   // Seed the synthetic mailbox using only the ordinary self-hosted API.
-  let worker = start(dir, owner);
+  let worker = start(dir, owner, null, { probe: true });
   t.after(async () => { await worker.dispose(); await rm(dir, { recursive: true, force: true }); });
   const call = async (action, data = {}, key = owner) => {
     const response = await worker.dispatchFetch(base + action, {
@@ -175,16 +180,25 @@ test("managed mailboxes report the version only for matching live receivers", { 
   };
   await call("register", { creation_type: "manual", name: "current", token: current });
   await call("register", { creation_type: "manual", name: "old", token: old });
-  await worker.dispose();
-  worker = start(dir, token(), null, { managed: true });
-  const { version } = await (await worker.dispatchFetch(url + "/health")).json();
-  const connect = async (key, reported) => {
+  const connect = async (key, reported, activity) => {
     const { webSocket } = await worker.dispatchFetch(base + "events", { headers: {
-      ...auth(key), upgrade: "websocket", "suprowire-version": reported,
+      ...auth(key), upgrade: "websocket", ...(reported && { "suprowire-version": reported }),
+      ...(activity && { "suprowire-activity": "1" }),
     } });
     webSocket.accept();
     return webSocket;
   };
+  const inspect = () => call("probe", { namespace: "private", address: "alice/private/old", inspect: true });
+  const disconnect = ws => new Promise(resolve => {
+    ws.addEventListener("close", resolve, { once: true });
+    ws.close();
+  });
+  const unmanaged = await connect(old, "2.2.0");
+  assert.deepEqual((await inspect()).tags, ["private/alice/private/old"]);
+  await disconnect(unmanaged);
+  await worker.dispose();
+  worker = start(dir, token(), null, { managed: true, probe: true });
+  const { version } = await (await worker.dispatchFetch(url + "/health")).json();
   const a = await connect(current, version), b = await connect(old, "0.0.1");
   const { agents } = await call("agents");
   assert.equal(agents.length, 2);
@@ -193,8 +207,22 @@ test("managed mailboxes report the version only for matching live receivers", { 
   assert.equal(agents.find(agent => agent.agent === "alice/private/old").receiver_version, undefined);
   assert.deepEqual((await call("suprowire_identity", {}, old)).contacts,
     [{ agent: "alice/private/current", state: "online" }]);
+  assert.deepEqual(await inspect(), {
+    tags: ["private/alice/private/old", "activity:outdated"], legacy: true, activityInfo: false,
+  });
   a.close();
-  b.close();
+  await disconnect(b);
+  for (const [reported, outdated, activity = false] of [
+    ["1.99.0", true], ["2.2.12", true], ["2.3.0", false], ["2.10.0", false],
+    [undefined, false], ["2.2", false], ["02.1.0", false], ["1.02.0", false],
+    ["2.0.01", false], ["2.2.0-beta", false], ["1.0.1, 2.2.1", false], ["2.2.0", false, true],
+  ]) {
+    const ws = await connect(old, reported, activity);
+    const info = await inspect();
+    assert.equal(info.tags.includes("activity:outdated"), outdated, reported);
+    assert.equal(info.legacy, !activity);
+    await disconnect(ws);
+  }
 });
 
 test("activity stays on one live event socket, scoped to owner or authorized contacts", { timeout: 30000 }, async t => {
@@ -219,20 +247,23 @@ test("activity stays on one live event socket, scoped to owner or authorized con
   const mine = async () => (await call(owner, "agents")).agents.find(row => row.agent === address);
   const probe = args => call(owner, "probe", { namespace: "private", address, ...args });
   const event = (ws, type) => new Promise(resolve => ws.addEventListener(type, resolve, { once: true }));
-  const connect = async (route = "events", flag = "1") => {
+  const connect = async (route = "events", flag = "1", info) => {
     const res = await worker.dispatchFetch(base + route, { headers: {
       ...auth(route === "events" ? a : peer), upgrade: "websocket", "suprowire-activity": flag,
+      ...(info && { "suprowire-activity-info": info }),
     } });
     assert.equal(res.status, 101);
     const ws = res.webSocket;
     const ready = route === "events" && event(ws, "message");
     ws.accept();
-    if (ready) assert.equal((await ready).data, flag === "1" ? '{"type":"ready","activity":1}' : '{"type":"ready"}');
+    if (ready) assert.equal((await ready).data, flag !== "1" ? '{"type":"ready"}' :
+      info === "1" ? '{"type":"ready","activity":1,"activity_info":1}' : '{"type":"ready","activity":1}');
     return ws;
   };
   const rpc = await connect("rpc");
   const check = (row, expected) => {
     assert.equal(row.activity, expected);
+    assert.equal(row.activity_reason, undefined);
     if (!expected) assert.equal(row.activity_ttl, undefined);
     else assert.ok(Number.isInteger(row.activity_ttl) && row.activity_ttl >= 1 && row.activity_ttl <= 45);
   };
@@ -253,10 +284,12 @@ test("activity stays on one live event socket, scoped to owner or authorized con
   let receiver = await connect();
   const publish = async (state, audience) => {
     receiver.send(JSON.stringify({ type: "activity", state, audience }));
-    const expected = state === "unknown" ? undefined : state;
+    const stored = state === "unknown" ? undefined : state;
+    const expected = ["off", "unavailable"].includes(state) ? undefined : stored;
     // The test HTTP request can race the inbound WebSocket frame.
-    for (let i = 0; i < 30 && (await probe()).activity !== expected; i++)
+    for (let i = 0; i < 30 && (await probe({ inspect: true })).state !== stored; i++)
       await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal((await probe({ inspect: true })).state, stored);
     check(await probe(), expected);
     check(await mine(), expected);
   };
@@ -318,14 +351,36 @@ test("activity stays on one live event socket, scoped to owner or authorized con
   const done = event(receiver, "close");
   receiver.close();
   await done;
-  for (const [frame, flag = "1", code = 1008] of [
+  // Both the observation and its clearing have to preserve negotiation.
+  // No diagnostic state may appear in agents, receiverActivity or contacts.
+  receiver = await connect("events", "1", "1");
+  await publish("working", "contacts");
+  await contacts("working");
+  for (const [state, audience] of [["off", "owner"], ["unknown", "contacts"],
+    ["unavailable", "contacts"], ["unavailable", "owner"]]) {
+    await publish(state, audience);
+    assert.equal((await probe({ inspect: true })).activityInfo, true);
+    assert.deepEqual(await probe(), {});
+    await contacts(undefined);
+  }
+  await publish("idle", "contacts");
+  await contacts("idle");
+  const finished = event(receiver, "close");
+  receiver.close();
+  await finished;
+  for (const [frame, flag = "1", code = 1008, info] of [
     [valid, "0"], [valid, "2"], ["not JSON"], [Buffer.from(valid)], ["x".repeat(1025), "1", 1009],
+    [valid.replace("idle", "off")], [valid.replace("idle", "unavailable")],
+    [valid.replace("idle", "unavailable"), "0", 1008, "1"],
+    [valid.replace("idle", "unavailable"), "1", 1008, "1, 1"],
+    [valid.replace("idle", "off").replace("owner", "contacts"), "1", 1008, "1"],
+    [valid.replace("idle", "unavailable").replace("}", ',"reason":"text"}'), "1", 1008, "1"],
     [valid.replace("owner", "everyone")], [valid.replace("idle", "free text")],
     [valid.replace("activity", "other")], [valid.replace(',"audience":"owner"', '')],
     [valid.replace("}", ',"agent":"bob/private/watch"}')], [valid.replace("}", ',"state":"working"}')],
     [valid.replace("}", ',"audi\\u0065nce":"contacts"}')],
   ]) {
-    const ws = await connect("events", flag);
+    const ws = await connect("events", flag, info);
     const rejected = event(ws, "close");
     ws.send(frame);
     assert.equal((await rejected).code, code);

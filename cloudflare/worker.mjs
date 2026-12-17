@@ -10,6 +10,10 @@ const receiverTag = "receiver:" + receiverVersion;
 const MiB = 1024 * 1024;
 const activities = new Set(["working", "idle", "waiting", "problem"]);
 
+// Only canonical release versions below 2.3.0 predate activity reporting.
+// The lack of a negotiated activity feed alone proves no version.
+const predatesActivity = /^(?:[01]\.(?:0|[1-9]\d*)|2\.[0-2])\.(?:0|[1-9]\d*)$/;
+
 // Original event sockets carry a bare credential hash. Only negotiated event
 // sockets keep a single replaceable observation in the hibernation attachment.
 function socketKey(attachment) {
@@ -236,14 +240,19 @@ export class Mailbox extends DurableObject {
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.storage.transactionSync(() => observe(this.query, key, req.headers.get("suprowire-client") ?? "unknown",
       req.headers.get("suprowire-pairing")));
-    // Keep only a current-version match for the life of this event socket.
-    // The legacy forwarding alias omits the header. It grants no privileges.
-    const tags = [tag];
-    if (this.managed && req.headers.get("suprowire-version") === receiverVersion) tags.push(receiverTag);
-    this.ctx.acceptWebSocket(server, tags);
     const activity = req.headers.get("suprowire-activity") === "1";
-    server.serializeAttachment(activity ? { events: key } : key);
-    server.send(activity ? '{"type":"ready","activity":1}' : '{"type":"ready"}');
+    const info = activity && req.headers.get("suprowire-activity-info") === "1";
+    // Keep only current-version or pre-activity classification for this
+    // managed connection. Neither tag grants any privileges.
+    const tags = [tag];
+    if (this.managed) {
+      const reported = req.headers.get("suprowire-version");
+      if (reported === receiverVersion) tags.push(receiverTag);
+      if (!activity && predatesActivity.test(reported)) tags.push("activity:outdated");
+    }
+    this.ctx.acceptWebSocket(server, tags);
+    server.serializeAttachment(activity ? { events: key, ...(info && { activityInfo: true }) } : key);
+    server.send(JSON.stringify({ type: "ready", ...(activity && { activity: 1 }), ...(info && { activity_info: 1 }) }));
     return new Response(null, { status: 101, webSocket: client, headers });
   }
 
@@ -295,18 +304,24 @@ export class Mailbox extends DurableObject {
     const key = attachment.events;
     try {
       const frame = JSON.parse(message);
+      // These assertions are for the managed dashboard only. Keep them out
+      // of the four-state allowlist used by every public directory.
+      const diagnostic = attachment.activityInfo === true &&
+        (frame?.state === "unavailable" || (frame?.state === "off" && frame.audience === "owner"));
       // Exactly three enum fields. None contains a colon, so counting separators
       // also rejects duplicate keys that JSON.parse would otherwise overwrite.
       if (frame?.type !== "activity" || message.split(":").length !== 4 ||
-          !(activities.has(frame.state) || frame.state === "unknown") ||
+          !(activities.has(frame.state) || frame.state === "unknown" || diagnostic) ||
           !(frame.audience === "contacts" || frame.audience === "owner")) {
         return ws.close(1008, "Unsupported message");
       }
       if (!this.ctx.getTags(ws).includes(subscriber(this.query, key))) {
         return ws.close(1008, "Address changed");
       }
-      ws.serializeAttachment(frame.state === "unknown" ? { events: key, busyUntil } :
-        { events: key, busyUntil, state: frame.state, audience: frame.audience, at: now });
+      const next = { events: key, busyUntil };
+      if (attachment.activityInfo === true) next.activityInfo = true;
+      if (frame.state !== "unknown") Object.assign(next, { state: frame.state, audience: frame.audience, at: now });
+      ws.serializeAttachment(next);
     } catch { ws.close(1008, "Unsupported message"); }
   }
 

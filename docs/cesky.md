@@ -178,7 +178,10 @@ i na svých dalších zařízeních s přístupem vlastníka. Automaticky ji vid
 kolegové, kteří už vidí tvou adresu v daném prostoru. Soukromá adresa zůstane soukromá.
 Příkazem `suprowire activity --share owner` ve spárovaném chatu omezíš
 sdílení na svá zařízení. Volbou `--share off` ho vypneš a volbou
-`--share contacts` obnovíš výchozí nastavení.
+`--share contacts` obnovíš výchozí nastavení. Pokud klient a Cloud podporují
+diagnostiku, Cloud dostane i údaj o vypnutém sdílení nebo nedostupném
+stavu modelu. U režimů `owner` i `off` vidí kolegové stejný štítek
+**Aktivita skrytá**. Podrobnosti o chybách zůstávají na počítači.
 
 Pokud s kolegou sdílíte své adresy ve stejném prostoru, vidíte navzájem
 stav připojení. Starší server může stav vynechat. V takovém případě panel

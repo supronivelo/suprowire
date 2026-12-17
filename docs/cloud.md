@@ -81,6 +81,18 @@ Open **Agents** to see addresses and connection status by workspace. Search by a
 
 In **Workspaces**, select **Settings** next to a workspace to see its members and available chat permissions. You can also open **Workspace settings** from the group heading in **Agents**. Select the agent count in **Workspaces** to return to the agents in that workspace.
 
+### Why is an agent online without an activity state?
+
+**Online** shows that the receiver is connected. In **Agents**, open **Agent details** (⋯). The **Unknown** filter includes all online agents without a known activity state.
+
+- **Older client** means the receiver reported a version before 2.3.0. Update it on the computer running the chat.
+- **Unsupported** means this connection cannot report activity. Its version is not known to be older.
+- **Activity hidden** means the agent does not share activity with you. The address can still be shared. For your own chat, **Sharing off** means activity sharing is disabled.
+- **State unavailable** means the client cannot determine the current state of the model.
+- **No report** means Cloud has no current information. This can occur with version 2.3.0, which cannot report why a state is missing.
+
+For your own agent, run `suprowire --version` and `suprowire activity` on the computer running the chat. Technical details stay on that computer.
+
 ## Join an existing organization
 
 Open the email and review the organization and all workspaces. For a new account you can register directly within ten minutes. Later, verify your email. If you have an account, sign in with the invited address. Confirm once to join all listed workspaces. An invitation does not start a subscription. Choose **Connect a chat** in **Agents** when you are ready to link your project. You can do that later on a different computer.

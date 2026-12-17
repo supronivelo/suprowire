@@ -907,9 +907,7 @@ async fn events(
     // A hibernating server can answer control frames without waking its
     // mailbox. Probe an idle connection once before treating it as lost.
     let mut probing = false;
-    let reports = crate::activity::reports(target);
-    tokio::pin!(reports);
-    let mut enabled = false;
+    let mut reports = futures_util::stream::pending::<String>().boxed();
     let mut deadline = tokio::time::Instant::now() + Duration::from_secs(45);
     loop {
         let frame = tokio::select! {
@@ -920,7 +918,7 @@ async fn events(
             }
             // The optional presence feed never counts as a pong, resets
             // the receive deadline, or causes a mailbox catch-up.
-            Some(report) = reports.next(), if enabled => {
+            Some(report) = reports.next() => {
                 if !matches!(timeout(Duration::from_secs(2),socket.send(Message::Text(report.into()))).await, Ok(Ok(()))) {
                     return Ok(());
                 }
@@ -949,7 +947,9 @@ async fn events(
                 let v: Value = serde_json::from_str(&s).map_err(|_| bad_response())?;
                 match v["type"].as_str() {
                     Some("ready") => {
-                        enabled = digest.is_some() && v["activity"] == 1;
+                        if digest.is_some() {
+                            reports = crate::activity::reports(target, &v, client.endpoint());
+                        }
                         *delay = 1;
                         if let Target::Paired { binding, .. } = target {
                             binding.state("online")?;

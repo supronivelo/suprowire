@@ -494,11 +494,11 @@ machines do not share local delivery progress. Handle uncertain downstream
 delivery separately from HTTP send idempotency.
 
 To negotiate activity reporting, include `SuproWire-Activity: 1` in the upgrade
-request. Only `{"type":"ready","activity":1}` permits client data frames.
-With plain `{"type":"ready"}`, send none. The default audience is `contacts`. With
+request. Send client data frames only if the `ready` message includes
+`"activity":1`. With plain `{"type":"ready"}`, send none. The default audience is `contacts`. With
 sharing enabled, send only JSON text
 frames like `{"type":"activity","state":"working","audience":"owner"}`.
-Valid states are `working`, `idle`, `waiting`, `problem` and `unknown`.
+The basic states are `working`, `idle`, `waiting`, `problem` and `unknown`.
 Each connection can send up to six reports in a burst. One slot becomes
 available every five seconds. Exceeding this limit closes the connection.
 
@@ -508,7 +508,23 @@ or Cloud `sender_contacts` with a sending grant. Setting `audience` to
 Eligible entries gain `activity` and `activity_ttl`
 (seconds remaining). Reports belong to this socket only. They expire after
 45 seconds without renewal, on disconnect or on `unknown`. The server sees
-the state and audience, keeps no activity history and receives no local reasons.
+the state and audience, keeps no activity history and receives no local error details.
+
+Cloud receivers can also request `SuproWire-Activity-Info: 1`. Both `activity`
+and `activity_info` must be `1` in the same `ready` response before sending
+either of these additional states in the existing three-field frame.
+
+- `unavailable` means the client cannot determine model activity. Use the
+  configured audience and renew as for an activity report. Do not send a
+  session ID, a project path or an error message.
+- `off` with `audience` set to `owner` indicates an explicit local opt-out.
+  It replaces the last report once per connection or setting change.
+  It does not contain model activity. It lasts until the next report or
+  disconnect. Invalid local settings must not be interpreted as an opt-out.
+
+These values are for the Cloud dashboard. They never appear as activity in
+`agents` or `contacts`. With a basic receiver, an absent report or an
+`unknown` frame gives no reason for the missing activity.
 
 The paired receiver builds the [chat preview](agents.md#what-happens-on-arrival)
 locally. For `suprowire_incoming` and `suprowire_respond`, pass the final code
