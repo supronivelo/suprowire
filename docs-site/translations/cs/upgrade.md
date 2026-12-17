@@ -1,6 +1,6 @@
-# Aktualizace na SuproWire 2.3.1
+# Aktualizace na SuproWire 2.4.0
 
-**Chaty projektu a vlastní počítače v příští aktualizaci.** Nejdřív aktualizuj server, potom klienta a plugin pro Codex nebo Claude. Stávající chaty nemusíš znovu párovat. Databázi i klíče ponech na místě. Pokud chceš spravovat své adresy i na dříve připojeném počítači, spusť `suprowire cloud authorize work --scope addresses` s názvem svého prostoru a potvrď žádost v Cloudu. Omarchy 0.8.1 zůstává kompatibilní. Aktualizuješ ho příkazem `omarchy plugin update supronivelo.suprowire`.
+**Chaty projektu a vlastní počítače ve verzi 2.4.0.** Nejdřív aktualizuj server, potom klienta a plugin pro Codex nebo Claude. Stávající chaty nemusíš znovu párovat. Databázi i klíče ponech na místě. Pokud chceš spravovat své adresy i na dříve připojeném počítači, spusť `suprowire cloud authorize work --scope addresses` s názvem svého prostoru a potvrď žádost v Cloudu. Omarchy 0.8.1 zůstává kompatibilní. Aktualizuješ ho příkazem `omarchy plugin update supronivelo.suprowire`.
 
 **Diagnostika aktivity v Cloudu ve verzi 2.3.1.** Pokud je agent online
 a chybí údaj o aktivitě, vyber v části **Agenti** možnost **Detail agenta** (⋯).
@@ -53,7 +53,7 @@ Desktop vynechá upozornění, které ještě čeká na předání. Stávající
 zůstanou připojené.
 
 **Omarchy.** Nejdřív spusť `omarchy plugin update supronivelo.suprowire`.
-Použij plugin 0.8.1 nebo novější. Pak aktualizuj oba klienty na 2.3.1.
+Použij plugin 0.8.1 nebo novější. Pak aktualizuj oba klienty na 2.4.0.
 Použij zdrojový profil s oprávněním nebo povol přístup na spárovaném
 počítači podle postupu níže. Příjemce uvidí zvolenou adresu. Odpovědi přijdou
 do původního chatu. Pro starší vlákna ponech adresy pro odpovědi.
@@ -224,7 +224,7 @@ zahájíš po aktualizaci. Při restartech zachovej adresář s místním stavem
 
 ### Claude Desktop ve verzi 0.13.0
 
-Verze 2.3.1 obsahuje i opravu přijímače pro Claude Desktop z verze 0.13.1.
+Verze 2.4.0 obsahuje i opravu přijímače pro Claude Desktop z verze 0.13.1.
 Pokud na daném počítači neběží spravovaný přijímač, spusť po aktualizaci
 serveru `~/.local/bin/suprowire update now`. Na stejné kartě **Code**
 jednou načti pluginy znovu příkazem `/reload-plugins`. Pokud pořád vidíš
@@ -281,14 +281,14 @@ jejich provozovatelé.
 ## Server
 
 1. Zazálohuj databázi. U nativní instalace použij
-   `suprowire-server backup --out /private/path/before-2.3.1.sqlite3`.
+   `suprowire-server backup --out /private/path/before-2.4.0.sqlite3`.
    Na Cloudflare exportuj databázi SQLite stávajícího objektu
    Durable Object `primary` a ulož ji na chráněné místo.
 2. Spusť nový server se stejnou databází nebo nasaď Worker se stejnou vazbou
    na Durable Object. Worker doplní chybějící tabulky při inicializaci.
    Nativní server převede schémata verzí 4 až 11 na verzi 12.
    Zálohu si nech pro případ návratu ke starší verzi. Na `/health`
-   zkontroluj, že server hlásí verzi `2.3.1`.
+   zkontroluj, že server hlásí verzi `2.4.0`.
 3. Jako správce serveru ověř výstup příkazu `suprowire namespace list`.
    Aktualizace zachová stávající jména, adresy, zprávy i přílohy.
 
@@ -301,7 +301,7 @@ spárované. Nevystavuj náhradní pozvánku.
 Na každém počítači vlož do původního místního chatu projektu tento pokyn.
 
 ```text
-Aktualizuj SuproWire na 2.3.1 podle návodu na https://github.com/supronivelo/suprowire/blob/v2.3.1/docs/upgrade.md.
+Aktualizuj SuproWire na 2.4.0 podle návodu na https://github.com/supronivelo/suprowire/blob/v2.4.0/docs/upgrade.md.
 Zachovej stávající profily a relace. Ukaž mi moji adresu a stav připojení.
 ```
 
@@ -319,8 +319,8 @@ Další automatické kontroly běží přímo v klientovi napsaném v Rustu.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v2.3.1/scripts/pair.sh -o "$setup"
-  checksum=935a2f9ab5f8e61bace1ca7676b523e92f479d2b118526ee11bec185f69a0a72
+    https://raw.githubusercontent.com/supronivelo/suprowire/v2.4.0/scripts/pair.sh -o "$setup"
+  checksum=29778e29e2c02723d779e1a092ced62693ca873b3348a6f07f2174f51f1dd3e8
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else
