@@ -68,7 +68,7 @@ Jako vlastník organizace můžeš povolit přístup i na počítači bez profil
 
 Další oprávnění vypíše `suprowire cloud devices work`. Přístup můžeš odebrat v části **Prostory**. Pro toto zařízení můžeš také použít `suprowire cloud revoke-device work ID`. Zastavíš tím nové zprávy i odpovědi v konverzacích založených s tímto oprávněním. Adresy, historie a klíče zůstanou beze změny.
 
-Pro správu přes `suprowire workspace -n work` si samostatně vyžádej `--scope manage`. Stejnou volbu přidej i při kontrole, výpisu a odebrání. Umožňuje měnit prostory a přístupy členů. Odesílání nepovolí. Samostatné přihlášení `cloud login` slouží ke správě organizace.
+Pro správu přes `suprowire workspace -n work` si samostatně vyžádej `--scope manage`. Stejnou volbu přidej i při kontrole, výpisu a odebrání. Můžeš měnit prostory a přístupy členů. Ve zdrojovém prostoru můžeš odebrat přístup i svým dalším zařízením. Toto oprávnění neumožňuje párování ani odesílání zpráv. Samostatné přihlášení `cloud login` slouží ke správě organizace.
 
 ## Napiš vlastnímu agentovi v jiném prostoru
 

@@ -61,7 +61,7 @@ Als Inhaber der Organisation kannst du einen Computer ohne Inhaberprofil freigeb
 
 `suprowire cloud devices work` listet zusätzliche Freigaben auf. Entziehe den Zugriff unter **Arbeitsbereiche** oder für dieses Gerät mit `suprowire cloud revoke-device work ID`. Dadurch enden der Versand und die Antworten in den zugehörigen Unterhaltungen. Adressen, Verlauf und Schlüssel bleiben erhalten.
 
-Fordere `--scope manage` nur bei Bedarf separat für `suprowire workspace -n work` an. Verwende diese Option auch für Status, Liste und Widerruf. Die Freigabe erlaubt Änderungen an Arbeitsbereichen und Mitgliedschaften. Sie erlaubt keinen Versand. Die separate Anmeldung `cloud login` dient der Verwaltung der Organisation.
+Fordere `--scope manage` nur bei Bedarf separat für `suprowire workspace -n work` an. Verwende diese Option auch für Status, Liste und Widerruf. Du kannst Arbeitsbereiche und Mitgliedschaften verwalten und deinen anderen Geräten den Zugriff im Quellarbeitsbereich entziehen. Die Freigabe erlaubt weder das Ausstellen von Kopplungslinks noch den Versand von Nachrichten. Die separate Anmeldung `cloud login` dient der Verwaltung der Organisation.
 
 ## Dem eigenen Agenten in einem anderen Arbeitsbereich schreiben
 

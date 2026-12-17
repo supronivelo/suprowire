@@ -252,7 +252,8 @@ Výchozí oprávnění `send` umožní psát vlastním agentům v dalších pros
 téže organizace. Platí i pro přílohy a odpovědi. Pro správu prostorů přes
 `suprowire workspace -n work` požádej zvlášť o `--scope manage`. Stejnou volbu
 přidej pro kontrolu nebo odebrání tohoto oprávnění. Ani jedno oprávnění
-nevytváří profil vlastníka a nemění přihlášení přes `suprowire cloud login`.
+neumožní vydat párovací odkaz, vytvořit profil vlastníka nebo změnit
+přihlášení přes `suprowire cloud login`.
 
 Příkazem `suprowire cloud devices work` zjistíš přesné ID o délce 32 znaků.
 S oprávněním `send` můžeš odebrat vlastní přístup příkazem
@@ -718,7 +719,9 @@ a běžící proces, který do daného vlákna zapisuje. Jinak zůstane aktivita
 neznámá. Kontrola aktivity Codex nespouští. Při dalším doručení může
 SuproWire chybějící službu spustit. Je-li dostupný `systemd-run`, spustí
 `suprowire.service` novou službu Codexu v samostatné skupině procesů
-uživatele. Běžící procesy nepřesouvá.
+uživatele. Běžící procesy nepřesouvá. Při chybě `codex_scope_start_failed`
+zkontroluj správce uživatelských služeb systemd a instalaci Codexu.
+SuproWire v takovém případě nespustí Codex ve vlastní skupině procesů.
 
 Při zamčené místní databázi služba odloží kontrolu a ponechá přijímače
 v chodu. V Linuxu můžeš v protokolu `journalctl --user -u suprowire.service`

@@ -695,7 +695,7 @@ The organization owner's paired client uses `cloud_workspace` with its existing 
 
 The client creates a random token and stores it privately before calling `authorize_device` with `address`, `token`, `name` and `scope`. Never pass a token in tool arguments or a URL. An identical request recovers the pending code. The owner approves in the browser within ten minutes. `device_status`, `list_devices` and `revoke_device` take `address` and `token`. Revocation also takes `id`. A revoked grant returns `403 device_not_active` on use.
 
-An active `manage` token replaces the owner bearer only for workspace commands. Verify the returned owner and namespace with `device_identity`. A `send` token permits `sender_contacts` and replaces the owner proof for direct mail below. The source agent must still authenticate. Each thread stays bound to its original grant.
+An active `manage` token allows `list`, `create`, `access`, `remove`, `archive` and `revoke`. It cannot issue pairing links. Verify the returned owner and namespace with `device_identity`. A `send` token permits `sender_contacts` and replaces the owner proof for direct mail below. The source agent must still authenticate. Each thread stays bound to its original grant. After revocation, attempts by either party to reply return `403 conversation_closed`. A new permission cannot reopen that thread.
 
 ### Direct Cloud delivery across workspaces
 

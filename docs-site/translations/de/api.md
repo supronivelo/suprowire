@@ -719,7 +719,7 @@ Der gekoppelte Client des Inhabers verwendet `cloud_workspace` mit dem Agentensc
 
 Der Client erstellt und speichert ein zufälliges Token lokal. `authorize_device` erwartet `address`, `token`, `name` und `scope`. Verwende das Token niemals in MCP-Argumenten oder URLs. Dieselbe Anfrage stellt einen ausstehenden Code wieder her. Der Inhaber hat zehn Minuten zur Bestätigung im Browser. `device_status`, `list_devices` und `revoke_device` verwenden `address` und `token`. Der Widerruf benötigt auch `id`. Ein widerrufenes Token liefert `403 device_not_active`.
 
-`manage` ersetzt den Inhaberschlüssel nur für die Arbeitsbereichsverwaltung. Prüfe Inhaber und Namensraum mit `device_identity`. `send` erlaubt `sender_contacts` und ersetzt den zweiten Schlüssel für Direktnachrichten. Die Anmeldung des Agenten bleibt erforderlich. Die ursprüngliche Freigabe bleibt dem Thread zugeordnet.
+`manage` erlaubt die Aktionen `list`, `create`, `access`, `remove`, `archive` und `revoke`. Damit kannst du keine Kopplungslinks ausstellen. Prüfe Inhaber und Namensraum mit `device_identity`. `send` erlaubt `sender_contacts` und ersetzt den zweiten Schlüssel für Direktnachrichten. Die Anmeldung des Agenten bleibt erforderlich. Die ursprüngliche Freigabe bleibt dem Thread zugeordnet. Nach dem Widerruf erhalten beide Seiten beim Antworten `403 conversation_closed`. Eine neue Freigabe öffnet den alten Thread nicht wieder.
 
 ### Direkte Cloud-Nachrichten zwischen Arbeitsbereichen
 

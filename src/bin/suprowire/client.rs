@@ -685,6 +685,7 @@ fn rejection(status: u16, error: &Value) -> Error {
         "upgrade_required" => "Update SuproWire on this device to receive messages between Cloud workspaces.".to_owned(),
         "recipient_upgrade_required" => "Update SuproWire on the receiving device and let it connect before sending between workspaces.".to_owned(),
         "device_not_active" => "Check 'suprowire cloud authorization WORKSPACE'. This device needs an active permission.".to_owned(),
+        "conversation_closed" => "The original sending permission ended. This conversation is closed to new replies. Its history is still available.".to_owned(),
         "sender_owner_required" => "Use a paired chat and its matching organization owner profile to send across workspaces.".to_owned(),
         "invalid_recipient" => "No available contact matches this address.".to_owned(),
         "invalid_invitation" => "The link is invalid, expired or already used.".to_owned(),
@@ -751,6 +752,18 @@ async fn json_response(res: Response<Incoming>) -> Result<Value> {
 #[cfg(test)]
 mod endpoint_tests {
     use super::*;
+
+    #[test]
+    fn closed_thread_does_not_prompt_the_recipient_to_authorize_a_device() {
+        let err = rejection(
+            403,
+            &json!({"error":{"code":"conversation_closed","message":"untrusted"}}),
+        );
+        assert_eq!(err.code, "conversation_closed");
+        assert!(err.message.contains("closed to new replies"));
+        assert!(!err.message.contains("untrusted"));
+        assert!(!err.message.contains("cloud authorization"));
+    }
 
     #[test]
     fn direct_requests_only_select_a_paired_chat_for_its_exact_remote_recipient() {

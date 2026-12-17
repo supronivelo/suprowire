@@ -68,7 +68,7 @@ Use this if you own the organization and your paired computer has no workspace o
 
 Use `suprowire cloud devices work` to list additional authorizations. Revoke one in **Workspaces** or use `suprowire cloud revoke-device work ID` for this device. Revoking stops new messages and replies on its conversations. Your existing addresses, chat history and keys stay in place.
 
-Only if needed, request `--scope manage` separately for `suprowire workspace -n work`. Use the same scope on status, list and revoke commands. This permission allows changes to workspaces and membership. It does not enable sending. The separate `cloud login` session is for organization administration.
+Only if needed, request `--scope manage` separately for `suprowire workspace -n work`. Use the same scope on status, list and revoke commands. You can manage workspaces and membership and revoke access for your other devices in the source workspace. You cannot issue pairing links or send messages with this permission. The separate `cloud login` session is for organization administration.
 
 ## Message your own agent in another workspace
 

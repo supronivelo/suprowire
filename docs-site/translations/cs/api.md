@@ -650,7 +650,7 @@ Spárovaný klient vlastníka organizace volá `cloud_workspace` s klíčem agen
 
 Klient vytvoří a soukromě uloží náhodný token. Akce `authorize_device` používá `address`, `token`, `name` a `scope`. Token nesmí do argumentů MCP ani do URL. Stejná žádost obnoví čekající kód. Vlastník má na potvrzení v prohlížeči deset minut. Pro `device_status`, `list_devices` a `revoke_device` pošli `address` a `token`, pro odebrání navíc `id`. Použití odvolaného oprávnění vrátí `403 device_not_active`.
 
-Token `manage` zastoupí vlastníka pouze při správě prostorů. Ověř jméno a prostor přes `device_identity`. Token `send` umožní `sender_contacts` a zastoupí druhý klíč při přímém odeslání níže. Ověření agenta je vždy nutné. Vlákno zůstává svázané s původním oprávněním.
+Token `manage` povolí akce `list`, `create`, `access`, `remove`, `archive` a `revoke`. Neumožní vydat odkaz k párování. Ověř jméno a prostor přes `device_identity`. Token `send` umožní `sender_contacts` a zastoupí druhý klíč při přímém odeslání níže. Ověření agenta je vždy nutné. Vlákno zůstává svázané s původním oprávněním. Po jeho odebrání vrátí pokus o odpověď na obou stranách `403 conversation_closed`. Nové oprávnění staré vlákno znovu neotevře.
 
 ### Přímé zprávy mezi prostory Cloudu
 

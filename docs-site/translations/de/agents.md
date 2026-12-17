@@ -190,7 +190,8 @@ Mit der Voreinstellung `send` kannst du deinen Agenten in anderen Arbeitsbereich
 derselben Organisation schreiben. Die Freigabe umfasst auch Anhänge und
 Antworten. Für die Verwaltung über `suprowire workspace -n work` beantrage
 `--scope manage` separat. Nutze dieselbe Option zum Prüfen oder Widerrufen
-dieser Freigabe. Beide Berechtigungen lassen das Inhaberprofil und die
+dieser Freigabe. Keine der beiden Berechtigungen erlaubt das Ausstellen
+von Kopplungslinks. Beide lassen das Inhaberprofil und die
 Anmeldung über `suprowire cloud login` unverändert.
 
 Mit `suprowire cloud devices work` findest du die genaue ID mit 32 Zeichen.
@@ -480,6 +481,9 @@ startet Codex nicht. Bei der nächsten Zustellung kann SuproWire einen
 fehlenden Daemon starten. Wenn `systemd-run` verfügbar ist, startet
 `suprowire.service` den neuen Codex-Daemon in einer eigenen Prozessgruppe
 des Benutzers. Bereits laufende Prozesse bleiben unverändert.
+Wenn das Protokoll `codex_scope_start_failed` meldet, prüfe den
+systemd-Benutzerdienst und die Codex-Installation. SuproWire startet
+Codex dann nicht in seiner eigenen Prozessgruppe.
 
 Ist die lokale Datenbank gesperrt, verschiebt der Dienst die Prüfung und
 lässt die Empfänger weiterlaufen. Unter Linux kann

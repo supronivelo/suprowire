@@ -234,20 +234,21 @@ async fn probe(program: &Path, _session: &str) -> Option<&'static str> {
 // Only move the bootstrap command to a transient user scope. The service
 // still owns its probes, queue submissions, and other short-lived children.
 #[cfg(unix)]
-pub(crate) fn daemon_command(program: &Path, action: &str) -> Command {
+pub(crate) fn daemon_command(program: &Path, action: &str) -> (Command, bool) {
     #[cfg(target_os = "linux")]
     if action == "start" {
         let runner = Path::new("/usr/bin/systemd-run");
-        if runner.is_file()
-            && let Ok(groups) = std::fs::read_to_string("/proc/self/cgroup")
+        // A missing runner must fail like any other scope error. Falling
+        // back here would tie Codex to the receiver's next shutdown.
+        if let Ok(groups) = std::fs::read_to_string("/proc/self/cgroup")
             && let Some(scoped) = scoped_start(program, runner, &groups)
         {
-            return scoped;
+            return (scoped, true);
         }
     }
     let mut command = Command::new(program);
     command.args(["app-server", "daemon", action]);
-    command
+    (command, false)
 }
 
 #[cfg(target_os = "linux")]
@@ -448,7 +449,8 @@ mod tests {
     fn only_a_service_daemon_start_uses_a_separate_user_scope() {
         let program = Path::new("/home/test/$bin dir/codex");
         let runner = Path::new("/usr/bin/systemd-run");
-        let probe = super::daemon_command(program, "version");
+        let (probe, scoped) = super::daemon_command(program, "version");
+        assert!(!scoped);
         assert_eq!(probe.as_std().get_program(), program);
         assert!(
             probe

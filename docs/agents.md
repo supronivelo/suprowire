@@ -246,7 +246,7 @@ The default `send` permission covers your own agents in other workspaces of
 this organization. Replies and attachments use the same permission. To
 manage workspaces with `suprowire workspace -n work`, request `--scope manage`
 separately. Include the same option when checking or revoking that grant.
-Neither permission installs an owner profile or changes `suprowire cloud login`.
+Neither permission can issue pairing links, install an owner profile or change `suprowire cloud login`.
 
 Use `suprowire cloud devices work` to find the exact 32-character ID.
 With `send` you can revoke your own grant with
@@ -684,6 +684,9 @@ and a live writer for that exact thread. Otherwise activity stays unknown.
 Checking activity does not start Codex. The next delivery can start a missing
 daemon. When `systemd-run` is available, `suprowire.service` starts a new
 Codex daemon in a separate user scope. Existing processes stay in place.
+If the log shows `codex_scope_start_failed`, check the systemd user manager
+and your Codex installation. SuproWire will not start Codex in its own
+process group after this failure.
 
 If the local database is locked, the supervisor defers the check and keeps
 its receivers running. On Linux, `journalctl --user -u suprowire.service`

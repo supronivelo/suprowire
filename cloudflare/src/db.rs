@@ -196,6 +196,7 @@ impl Connection {
                             "sender_permission_required"
                                 | "sender_owner_required"
                                 | "device_not_active"
+                                | "conversation_closed"
                         ) | (404, "invalid_recipient")
                     )
                 {

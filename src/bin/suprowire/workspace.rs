@@ -37,7 +37,7 @@ enum Action {
     Remove { workspace: String, id: String },
     /// Cancel one pending teammate invitation, using its ID from list.
     Revoke { id: String },
-    /// First enrollment of your own account in another space. Never moves a mailbox.
+    /// First enrollment in another space. Requires an owner profile, not a device grant.
     Pair {
         /// Full new address, e.g. alice/shop/code or alice/code for default.
         address: String,
@@ -95,6 +95,12 @@ pub async fn manage(options: Workspace, explicit: Option<&Path>) -> Result<Value
         return Err(Error::invalid("Cloud organization for this account"));
     }
     let me = if let Some(expected) = additional {
+        if matches!(options.action, Action::Pair { .. }) {
+            return Err(Error::local(
+                "owner_profile_required",
+                "A workspace device cannot issue pairing links. Use the Cloud dashboard or an enrolled owner profile.",
+            ));
+        }
         let identity = client
             .call("cloud_workspace", json!({"action":"device_identity"}))
             .await?;

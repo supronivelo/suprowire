@@ -10,6 +10,8 @@ use crate::{
 use futures_util::{SinkExt, StreamExt};
 use rusqlite::{Connection, OpenFlags, params};
 use serde_json::{Value, json};
+#[cfg(unix)]
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::{
     env,
     fs::File,
@@ -603,10 +605,24 @@ impl Target {
 
 #[cfg(unix)]
 async fn ensure_daemon(program: &Path) -> Result<()> {
+    static WARNED: AtomicBool = AtomicBool::new(false);
+    ensure_daemon_with(
+        |action| crate::codex_check::daemon_command(program, action),
+        &WARNED,
+    )
+    .await
+}
+
+#[cfg(unix)]
+async fn ensure_daemon_with(
+    mut command: impl FnMut(&str) -> (Command, bool),
+    warned: &AtomicBool,
+) -> Result<()> {
     // Desktop and the CLI may own different loaded threads. Both observe the
     // durable queue. Never choose a different thread when the owner is offline.
     for action in ["version", "start"] {
-        let probe = crate::codex_check::daemon_command(program, action)
+        let (mut cmd, scoped) = command(action);
+        let probe = cmd
             .stdin(Stdio::null())
             .stderr(Stdio::null())
             .kill_on_drop(true)
@@ -617,7 +633,15 @@ async fn ensure_daemon(program: &Path) -> Result<()> {
                 || serde_json::from_slice::<Value>(&out.stdout)
                     .is_ok_and(|v| v["status"] == "running"))
         {
+            warned.store(false, Ordering::Relaxed);
             return Ok(());
+        }
+        // systemd-run can fail before or after launching Codex. Never try
+        // again outside the scope or expose child output in the journal.
+        if scoped && !warned.swap(true, Ordering::Relaxed) {
+            eprintln!(
+                "SuproWire codex_scope_start_failed: Could not start the Codex daemon via systemd-run --user --scope. Check the user service manager and Codex."
+            );
         }
     }
     Err(Error::local(
@@ -1170,6 +1194,41 @@ pub async fn receive(client: Client, session: String, dir: Option<PathBuf>) -> R
         result = receiver => result,
         _ = tokio::signal::ctrl_c() => Ok(()),
     }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[tokio::test]
+async fn failed_scope_start_warns_without_a_second_start_and_recovers() {
+    let warned = AtomicBool::new(false);
+    let mut actions = Vec::new();
+    let err = ensure_daemon_with(
+        |action| {
+            actions.push(action.to_owned());
+            let mut cmd = Command::new("/bin/sh");
+            cmd.args(["-c", "echo private >&2; exit 1"]);
+            (cmd, action == "start")
+        },
+        &warned,
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(err.code, "codex_unavailable");
+    assert!(!err.message.contains("private"));
+    assert_eq!(actions, ["version", "start"]);
+    assert!(warned.load(Ordering::Relaxed));
+
+    ensure_daemon_with(
+        |action| {
+            assert_eq!(action, "version");
+            let mut cmd = Command::new("/bin/sh");
+            cmd.args(["-c", r#"echo '{"status":"running"}'"#]);
+            (cmd, false)
+        },
+        &warned,
+    )
+    .await
+    .unwrap();
+    assert!(!warned.load(Ordering::Relaxed));
 }
 
 #[cfg(all(test, unix))]
