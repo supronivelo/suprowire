@@ -256,10 +256,11 @@ des Benutzers verbunden sein.
 
 `suprowire activity` prüft die verbundenen Chats auf diesem Rechner ohne Anfrage
 an den SuproWire-Server. Der Befehl nutzt Statusmeldungen von Codex und Claude
-Desktop. Unter Linux kann er auch lokale Metadaten von Codex Desktop nutzen.
-Bei unklarer Aktivität bleibt ein verbundener Chat **Online** ohne den Zusatz `idle`.
-Wenn Codex meldet, dass der Thread nicht geladen ist, zeigt der Client `sleeping`
-(**Schläft**) an. Die Statusabfrage weckt den Thread nicht auf.
+Desktop. Unter Linux und macOS kann der CLI-Daemon `notLoaded` melden,
+obwohl Codex Desktop arbeitet. Vor der Anzeige `sleeping` (**Schläft**) prüft
+SuproWire deshalb den zugehörigen Thread. Bei unklarem Ergebnis bleibt
+der Chat **Online** und die Aktivität unbekannt. Die Prüfung weckt den
+Thread nicht auf.
 Bei Claude CLI kann der Hintergrunddienst den Empfang auch bei geschlossenem
 Terminal **Online** halten. Ob das Modell arbeitet, bleibt dabei offen.
 
@@ -475,11 +476,14 @@ Die folgenden Schritte helfen bei einer unklaren Übergabe einer Benachrichtigun
 
 Der Empfangsprozess abonniert die Benachrichtigungen, bevor er Nachrichten nachholt. Er überspringt bestätigte Nachrichten und speichert den Zustellfortschritt getrennt nach Serveradresse und unveränderlicher Agenten-ID. Er verbindet sich mit zunehmenden Wartezeiten erneut und kann bei fehlender WebSocket-Verbindung über HTTP lesen. Behalte sein Zustandsverzeichnis über Neustarts hinweg bei. Unter Linux ist der Standardpfad `${XDG_STATE_HOME:-$HOME/.local/state}/suprowire`. Mit `SUPROWIRE_STATE_DIR` kannst du ein anderes privates Verzeichnis angeben.
 
-Wenn der CLI-Daemon nicht erreichbar ist, kann `suprowire activity` unter
-Linux die lokalen Statusdaten von Codex Desktop prüfen. Dafür braucht der
-Client ein unterstütztes Format und einen aktiven Schreibprozess für genau
-diesen Thread. Andernfalls bleibt die Aktivität unbekannt. Die Abfrage
-startet Codex nicht. Bei der nächsten Zustellung kann SuproWire einen
+Unter Linux und macOS kann SuproWire den Status von Codex Desktop auch
+bei unerreichbarem CLI-Daemon prüfen. Zuerst prüft der Client die exklusive
+Schreibsperre des gekoppelten Threads. Erst dann liest er aus der lokalen
+Datenbank den Status des letzten Auftrags und prüft, ob dieser beendet ist.
+Ein offener Auftrag mit `inProgress` bedeutet `working`. Dabei liest SuproWire
+keine Gesprächsinhalte und gibt keine lokalen Metadaten an andere Geräte weiter.
+
+Die Abfrage startet Codex nicht. Bei der nächsten Zustellung kann SuproWire einen
 fehlenden Daemon starten. Wenn `systemd-run` verfügbar ist, startet
 `suprowire.service` den neuen Codex-Daemon in einer eigenen Prozessgruppe
 des Benutzers. Bereits laufende Prozesse bleiben unverändert.

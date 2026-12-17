@@ -58,6 +58,23 @@ jobs:
           PATH="$dir/$bundle/bin:$PATH" SUPROWIRE_UPGRADE_BIN="$PWD/target/release" \
             python3 -B target/omarchy-suprowire/tests/integration.py -v Integration.test_client_upgrade_preserves_sender
 
+  macos-activity:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal
+      - name: Verify native Desktop locks and activity across installations
+        run: |
+          set -euo pipefail
+          # Keep the Codex control socket within Darwin's path length limit.
+          TMPDIR=$(mktemp -d /private/tmp/sw.XXXXXXXX)
+          export TMPDIR
+          cargo +stable test --locked --bin suprowire -- activity::desktop::
+          cargo +stable test --locked --test end_to_end -- activity::sleeping_codex
+
   worker:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

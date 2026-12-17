@@ -68,8 +68,9 @@ agentům v téže organizaci. Pro správu prostorů povol zvlášť `--scope man
 Nekopíruj `owner.json`, neresetuj účet ani nepřesouvej schránku.
 
 **Obnova příjmu.** Zachovej místní adresář se stavem. Při dočasném zámku
-SQLite služba odloží kontrolu. V Linuxu klient může ověřit aktivitu otevřeného
-vlákna v Codex Desktopu i při nedostupnosti služby CLI. Po aktualizaci spusť
+SQLite služba odloží kontrolu. Na Linuxu a macOS klient dokáže ověřit aktivitu
+v Codex Desktopu, i když služba CLI neběží nebo hlásí `notLoaded`.
+Aktualizuj Mac, na kterém běží chat. Nové párování není nutné. Potom spusť
 `suprowire activity` a `suprowire status`. U `uncertain_work` zkontroluj
 odkazované vlákno, než se rozhodneš [zopakovat předání](./agents.md#řešení-nejistého-doručení).
 U `key_changed` před přijetím změny [ověř otisk](./agents.md#ověř-otisk-klíče)

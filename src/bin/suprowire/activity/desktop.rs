@@ -2,29 +2,38 @@
 //! daemon. Only consult the local status projection for a *live* writer.
 //! If the CLI daemon is down, use the same checks as for an unloaded thread.
 //! A possible Desktop writer rules out sleep even if its status cannot be read.
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+use macos::live;
+#[cfg(target_os = "linux")]
+use std::{collections::HashSet, io::Read};
+
 use super::Signal;
 use rusqlite::{Connection, OpenFlags};
 use std::{
-    collections::{HashMap, HashSet},
-    fs::{self, Metadata},
-    io::Read,
-    os::unix::fs::MetadataExt,
-    path::Path,
-    time::Duration,
+    collections::HashMap, fs::Metadata, os::unix::fs::MetadataExt, path::Path, time::Duration,
 };
+
+#[cfg(any(test, target_os = "linux"))]
+use std::fs;
 
 fn missing(signal: Signal) -> bool {
     matches!(signal, ("unknown", "not_loaded" | "host_unavailable"))
 }
 
+fn trusted(info: &Metadata) -> bool {
+    info.uid() == rustix::process::getuid().as_raw() && info.mode() & 0o022 == 0
+}
+
 fn owned(path: &Path) -> Option<Metadata> {
     let info = path.symlink_metadata().ok()?;
-    (info.is_file() && info.uid() == rustix::process::getuid().as_raw() && info.mode() & 0o022 == 0)
-        .then_some(info)
+    (info.is_file() && trusted(&info)).then_some(info)
 }
 
 // The same format occurs in /proc/locks and in the lock: lines of fdinfo.
 // Reject queued requests ("->"), shared locks and partial byte ranges.
+#[cfg(target_os = "linux")]
 fn writer(line: &str) -> Option<(u32, u64)> {
     let mut fields = line.split_ascii_whitespace();
     fields.next()?;
@@ -41,6 +50,7 @@ fn writer(line: &str) -> Option<(u32, u64)> {
 // a chat. Btrfs reports its superblock device in /proc/locks rather than the
 // subvolume device from stat. Use the inode only to shortlist owners, then
 // verify device, inode and exclusive lock on the same open descriptor.
+#[cfg(target_os = "linux")]
 fn live(home: &Path, observations: &mut HashMap<String, Signal>) -> Option<HashSet<String>> {
     let mut wanted = HashMap::new();
     for (id, signal) in observations.iter_mut() {
@@ -176,6 +186,7 @@ pub(super) fn supplement(observations: &mut HashMap<String, Signal>) {
 }
 
 #[test]
+#[cfg(target_os = "linux")]
 fn desktop_requires_a_granted_whole_file_writer() {
     assert_eq!(
         writer("1: FLOCK ADVISORY WRITE 31 00:af:456 0 EOF"),
@@ -198,7 +209,9 @@ fn desktop_requires_an_active_writer_and_cannot_override_direct_metadata() {
     let tmp = tempfile::tempdir().unwrap();
     let home = tmp.path();
     let id = uuid::Uuid::new_v4().to_string();
-    fs::create_dir(home.join("thread-writer-locks")).unwrap();
+    let dir = home.join("thread-writer-locks");
+    fs::create_dir(&dir).unwrap();
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
     let path = home.join(format!("thread-writer-locks/{id}.lock"));
     let file = fs::File::create(path).unwrap();
     file.set_permissions(fs::Permissions::from_mode(0o600))

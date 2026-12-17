@@ -48,6 +48,9 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 rustix = { version = "1", features = ["event", "fs", "process"] }
 tokio = { version = "1", features = ["fs"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+nix = { version = "0.31.4", default-features = false, features = ["fs"] }
+
 [profile.release]
 opt-level = "s"
 lto = "thin"

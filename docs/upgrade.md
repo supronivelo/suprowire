@@ -68,8 +68,9 @@ requires a separate `--scope manage` approval. Do not copy `owner.json`,
 reset the account or move the mailbox.
 
 **Receiver recovery.** Keep the local state directory. A temporary SQLite
-lock now defers the supervisor's check. On Linux the client can check a
-live Codex Desktop thread even when the CLI daemon is down. Check
+lock now defers the supervisor's check. On Linux and macOS the client can
+check a live Codex Desktop thread when the CLI daemon is down or reports
+`notLoaded`. Update the Mac running the chat. No new pairing is needed. Check
 `suprowire activity` and `suprowire status` after updating. If you see
 `uncertain_work`, inspect the linked thread before deciding whether to
 [retry the notice](agents.md#recovery). If you see `key_changed`,

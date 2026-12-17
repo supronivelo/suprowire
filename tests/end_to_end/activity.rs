@@ -9,9 +9,31 @@ async fn sleeping_codex_stays_online_and_wakes_on_the_same_connection() {
     use futures_util::SinkExt;
     use std::{cell::Cell, os::unix::fs::PermissionsExt};
 
-    let lab = team_with_private_and_shared_contacts().await;
+    let lab = Lab::new().await;
     let root = lab.root.path();
     let session = Uuid::new_v4().to_string();
+    // Register the observer on its own installation with independent keys.
+    let peer_home = tempdir().unwrap();
+    let observer = || command(CLI, peer_home.path());
+    let invite = lab.cli("owner", &["namespace", "invite", "bob"], b"").await;
+    success(
+        execute(
+            observer().args(["enroll", "--profile", "bob"]),
+            invite["link"].as_str().unwrap().as_bytes(),
+        )
+        .await,
+    );
+    value(observer().args([
+        "register",
+        "qa",
+        "--visibility",
+        "namespace",
+        "--out",
+        "qa",
+        "--profile",
+        "bob",
+    ]))
+    .await;
     let home = root.join(".codex/app-server-control");
     fs::create_dir_all(&home).unwrap();
     let path = home.join("app-server-control.sock");
@@ -51,7 +73,7 @@ async fn sleeping_codex_stays_online_and_wakes_on_the_same_connection() {
         ))
         .await;
         online(root, &session).await;
-        for (signal, reason) in [("sleeping", "not_loaded"), ("idle", "unknown")] {
+        let verify = async |signal: &str, reason: &str| {
             let local = value(command(CLI, root).arg("activity")).await;
             let row = &local["bindings"][0];
             assert_eq!(row["agent"], AGENT);
@@ -59,12 +81,19 @@ async fn sleeping_codex_stays_online_and_wakes_on_the_same_connection() {
             assert_eq!(row["activity_reason"], reason);
             timeout(WAIT + Duration::from_secs(12), async {
                 loop {
-                    let contacts = lab.cli("qa", &["contacts"], b"").await;
+                    let contacts = value(observer().args(["contacts", "--profile", "qa"])).await;
                     let peer = &contacts["contacts"][0];
                     assert_eq!(peer["agent"], AGENT);
                     assert_eq!(peer["state"], "online");
-                    assert!(peer.get("activity_reason").is_none());
                     if peer["activity"] == signal {
+                        assert!(matches!(peer["activity_ttl"].as_u64(), Some(1..=45)));
+                        assert_eq!(
+                            peer,
+                            &json!({
+                                "agent":AGENT, "state":"online", "activity":signal,
+                                "activity_ttl":peer["activity_ttl"]
+                            })
+                        );
                         break;
                     }
                     tokio::time::sleep(Duration::from_millis(250)).await;
@@ -72,8 +101,51 @@ async fn sleeping_codex_stays_online_and_wakes_on_the_same_connection() {
             })
             .await
             .expect("missing shared Codex status");
-            status.set("idle");
+        };
+        verify("sleeping", "not_loaded").await;
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        {
+            // The CLI daemon still says notLoaded. Desktop owns this exact
+            // thread in a different process from both SuproWire clients.
+            let dir = root.join(".codex/thread-writer-locks");
+            fs::create_dir(&dir).unwrap();
+            fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
+            let writer = fs::File::create(dir.join(format!("{session}.lock"))).unwrap();
+            writer
+                .set_permissions(fs::Permissions::from_mode(0o600))
+                .unwrap();
+            let path = root.join(".codex/thread_history_1.sqlite");
+            let db = rusqlite::Connection::open(&path).unwrap();
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+            db.execute_batch(
+                "CREATE TABLE thread_turns(thread_id,rollout_ordinal,status,completed_at);
+                 CREATE INDEX idx_thread_turns_page ON thread_turns(thread_id,rollout_ordinal);",
+            )
+            .unwrap();
+            db.execute(
+                "INSERT INTO thread_turns VALUES (?,1,'inProgress',NULL)",
+                [&session],
+            )
+            .unwrap();
+            writer.try_lock().unwrap();
+            verify("working", "unknown").await;
+            db.execute(
+                "UPDATE thread_turns SET status='completed', completed_at=1",
+                [],
+            )
+            .unwrap();
+            verify("idle", "unknown").await;
+            // A stale row alone cannot keep an unloaded chat busy.
+            writer.unlock().unwrap();
+            db.execute(
+                "INSERT INTO thread_turns VALUES (?,2,'inProgress',NULL)",
+                [&session],
+            )
+            .unwrap();
+            verify("sleeping", "not_loaded").await;
         }
+        status.set("idle");
+        verify("idle", "unknown").await;
         assert!(!root.join(format!("{session}.log")).exists());
     };
     tokio::select! {

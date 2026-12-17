@@ -332,11 +332,11 @@ teammates can see each other's connection state when both addresses are shared.
 This reflects the receiver's connection even when its user is away.
 
 `suprowire activity` checks connected chats on this computer without contacting
-the SuproWire server. It uses Codex and Claude Desktop status reports. On Linux
-it can also check local Codex Desktop metadata. If activity is uncertain, a
-connected chat stays **Online** without an `idle` label.
-If Codex reports an unloaded thread, the client reports `sleeping`.
-The check does not wake the thread.
+the SuproWire server. It uses Codex and Claude Desktop status reports.
+On Linux and macOS, the CLI daemon can report `notLoaded` while Codex
+Desktop is working. SuproWire checks the exact thread before reporting
+`sleeping`. If the check is inconclusive, the chat stays **Online** with
+unknown activity. The check does not wake the thread.
 With Claude CLI, the background service can keep the receiver **Online**
 while the terminal is closed. This does not tell you if the model is working.
 
@@ -680,9 +680,13 @@ directory across restarts. On Linux the default is
 `${XDG_STATE_HOME:-$HOME/.local/state}/suprowire`. Set `SUPROWIRE_STATE_DIR`
 to a private directory to override it.
 
-On Linux, `suprowire activity` can use Codex Desktop's local status when
-the CLI daemon is unreachable. The check needs a supported status record
-and a live writer for that exact thread. Otherwise activity stays unknown.
+On Linux and macOS, SuproWire can also check the local Desktop status
+when the CLI daemon is unreachable. It first verifies that a writer holds
+an exclusive lock for the paired thread. It then checks only the latest
+turn's status and whether it ended. An unfinished `inProgress` turn means
+`working`. SuproWire does not read conversation text for this check or
+send the local metadata to other devices.
+
 Checking activity does not start Codex. The next delivery can start a missing
 daemon. When `systemd-run` is available, `suprowire.service` starts a new
 Codex daemon in a separate user scope. Existing processes stay in place.

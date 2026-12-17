@@ -78,8 +78,10 @@ das Postfach nicht.
 
 **Empfang wiederherstellen.** Behalte das lokale Zustandsverzeichnis.
 Bei einer vorübergehenden SQLite-Sperre verschiebt der Dienst seine Prüfung.
-Unter Linux kann der Client einen aktiven Codex-Desktop-Thread auch bei
-unerreichbarem CLI-Daemon prüfen. Führe nach dem Update `suprowire activity`
+Unter Linux und macOS prüft der Client die Aktivität von Codex Desktop
+auch dann, wenn der CLI-Daemon unerreichbar ist oder `notLoaded` meldet.
+Aktualisiere den Mac, auf dem der Chat läuft. Eine neue Kopplung ist nicht
+erforderlich. Führe nach dem Update `suprowire activity`
 und `suprowire status` aus. Prüfe bei `uncertain_work` den verlinkten Thread,
 bevor du [die Zustellung wiederholst](./agents.md#unklare-zustellung-klären).
 [Vergleiche bei `key_changed` den Fingerabdruck](./agents.md#fingerabdruck-prüfen)

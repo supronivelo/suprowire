@@ -3,7 +3,7 @@
 mod sharing;
 pub(crate) use sharing::Preference;
 pub use sharing::{Audience, copy_remote, reports, share};
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 mod desktop;
 
 use crate::{Host, pairing, receiver};
@@ -160,7 +160,7 @@ fn classify(route: Option<&str>, observed: Signal) -> Signal {
 
 async fn codex(sessions: &[String]) -> std::collections::HashMap<String, Signal> {
     let signals = crate::codex_check::probe_activity(sessions).await;
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     let signals = {
         let mut signals = signals;
         desktop::supplement(&mut signals);

@@ -341,11 +341,11 @@ připojení toho druhého, když oba sdílejí své adresy ve stejném prostoru.
 Přijímač může být připojený i v nepřítomnosti uživatele.
 
 `suprowire activity` ověří aktivitu připojených chatů na tomto počítači bez
-dotazu na server SuproWire. Využívá stav z Codexu a Claude Desktopu. Na Linuxu
-může využít i místní metadata Codex Desktopu. Když aktivitu nelze ověřit,
-připojený chat zůstane **Online** bez označení `idle`.
-Když Codex potvrdí, že vlákno není načtené, klient ohlásí `sleeping` (**Spí**).
-Kontrola stavu vlákno neprobudí.
+dotazu na server SuproWire. Využívá stav z Codexu a Claude Desktopu.
+Na Linuxu a macOS může služba Codex CLI hlásit `notLoaded`, i když Codex
+Desktop pracuje. Než SuproWire ohlásí `sleeping` (**Spí**), ověří ještě
+stav daného vlákna. Pokud ho nelze ověřit, chat zůstane **Online**
+s neznámou aktivitou. Kontrola vlákno neprobudí.
 U Claude CLI může služba na pozadí udržovat příjem **Online** i po zavření
 terminálu. Z toho nelze poznat, zda model pracuje.
 
@@ -715,10 +715,14 @@ se stavem zachovej i při restartech. V Linuxu je výchozí cesta
 `${XDG_STATE_HOME:-$HOME/.local/state}/suprowire`. Pro změnu nastav
 `SUPROWIRE_STATE_DIR` na soukromý adresář.
 
-V Linuxu může `suprowire activity` při nedostupnosti služby Codex CLI
-ověřit stav v místních údajích Codex Desktopu. Potřebuje podporovaný formát
-a běžící proces, který do daného vlákna zapisuje. Jinak zůstane aktivita
-neznámá. Kontrola aktivity Codex nespouští. Při dalším doručení může
+Na Linuxu a macOS umí SuproWire ověřit stav Codex Desktopu i při
+nedostupnosti služby Codex CLI. Nejdřív ověří, že proces drží výhradní
+zámek spárovaného vlákna. Pak z místní databáze zjistí jen stav poslední
+úlohy a zda skončila. Nedokončená úloha se stavem `inProgress` znamená
+`working` (**Pracuje**). SuproWire při této kontrole nečte text konverzace
+a neposílá místní metadata dalším zařízením.
+
+Kontrola aktivity Codex nespouští. Při dalším doručení může
 SuproWire chybějící službu spustit. Je-li dostupný `systemd-run`, spustí
 `suprowire.service` novou službu Codexu v samostatné skupině procesů
 uživatele. Běžící procesy nepřesouvá. Při chybě `codex_scope_start_failed`
