@@ -1,6 +1,7 @@
 //! Codex Desktop can own a thread in a different process than the CLI
 //! daemon. Only consult the local status projection for a *live* writer.
-//! Unsupported schemas and inactive threads retain "not loaded".
+//! If the CLI daemon is down, use the same checks as for an unloaded thread.
+//! Unsupported schemas and inactive threads retain the original diagnosis.
 use super::Signal;
 use rusqlite::{Connection, OpenFlags};
 use std::{
@@ -11,6 +12,10 @@ use std::{
     path::Path,
     time::Duration,
 };
+
+fn missing(signal: Signal) -> bool {
+    matches!(signal, ("unknown", "not_loaded" | "host_unavailable"))
+}
 
 fn owned(path: &Path) -> Option<Metadata> {
     let info = path.symlink_metadata().ok()?;
@@ -39,7 +44,7 @@ fn writer(line: &str) -> Option<(u32, u64)> {
 fn live(home: &Path, observations: &HashMap<String, Signal>) -> Option<HashSet<String>> {
     let mut wanted = HashMap::new();
     for (id, signal) in observations {
-        if *signal == ("unknown", "not_loaded") && suprowire::canonical_id(id) {
+        if missing(*signal) && suprowire::canonical_id(id) {
             let path = home.join("thread-writer-locks").join(format!("{id}.lock"));
             if let Some(meta) = owned(&path) {
                 wanted.insert((meta.dev(), meta.ino()), id);
@@ -137,10 +142,7 @@ fn lookup(home: &Path, observations: &mut HashMap<String, Signal>) -> Option<()>
 }
 
 pub(super) fn supplement(observations: &mut HashMap<String, Signal>) {
-    if !observations
-        .values()
-        .any(|&s| s == ("unknown", "not_loaded"))
-    {
+    if !observations.values().copied().any(missing) {
         return;
     }
     let Some(home) = crate::codex_check::codex_home() else {
@@ -186,6 +188,7 @@ fn desktop_requires_an_active_writer_and_cannot_override_direct_metadata() {
     )
     .unwrap();
     let unloaded = ("unknown", "not_loaded");
+    let offline = ("unknown", "host_unavailable");
     let read = |prior: Signal| {
         let mut map = HashMap::from([(id.clone(), prior)]);
         lookup(home, &mut map);
@@ -207,15 +210,31 @@ fn desktop_requires_an_active_writer_and_cannot_override_direct_metadata() {
         )
         .unwrap();
         assert_eq!(read(unloaded), unloaded);
+        assert_eq!(read(offline), offline);
         file.try_lock_shared().unwrap();
         assert_eq!(read(unloaded), unloaded);
         file.unlock().unwrap();
         file.try_lock().unwrap();
         assert_eq!(read(unloaded), expected);
-        assert_eq!(read(("waiting", "approval")), ("waiting", "approval"));
+        assert_eq!(
+            read(offline),
+            if expected == unloaded {
+                offline
+            } else {
+                expected
+            }
+        );
+        for prior in [
+            ("waiting", "approval"),
+            ("unknown", "unknown"),
+            ("problem", "thread_unavailable"),
+        ] {
+            assert_eq!(read(prior), prior);
+        }
         file.unlock().unwrap();
     }
     file.try_lock().unwrap();
     db.execute("DROP INDEX idx_thread_turns_page", []).unwrap();
     assert_eq!(read(unloaded), unloaded);
+    assert_eq!(read(offline), offline);
 }

@@ -90,6 +90,13 @@ Spusť `suprowire status`. U spárovaného přijímače udává `withheld_messag
 počet přeskočených zpráv. Důvody najdeš v `withheld_reasons`, postup
 v `withheld_next_step`.
 
+Oznámení v chatu vzniká jen pro ověřené zprávy. Chyba `wrong_chat` znamená,
+že v tomto chatu chybí odpovídající ověřené oznámení. Neprozradí, jestli
+zpráva patří do jiného chatu. Smazáním a opětovným vytvořením adresy se může
+změnit klíč. Platí to i pro automatickou adresu pro odpovědi. Známý název
+nezaručuje totožnost odesílatele. Před přijetím změny porovnej celý otisk
+s otiskem na počítači odesílatele. Původní párování zachovej.
+
 - U `key_changed` [ověř nový otisk](#ověř-otisk-klíče).
 - U `missing_key` obnov původní klíč ze zálohy pro tuto schránku.
 - U `legacy_message` nebo `unverified_message` požádej odesílatele o novou
@@ -196,6 +203,7 @@ vlákna zůstává na tvém počítači.
   klienta staršího než 0.17.2, načti plugin znovu. Pole `has_owner_profile`
   kontroluj jen v případě, že klient musí vytvořit nového odesílatele.
   Samotné zobrazení kontaktů odesílatele nevytvoří.
+  Pokud u spárované adresy v Cloudu chybí profil vlastníka, [povol přístup na tomto počítači](#povol-přístup-na-už-spárovaném-počítači).
 - Z pracovního chatu můžeš například spustit
   `suprowire send bob:review --body 'Please review PR #42'`. Odesílatele
   vybereš přidáním `--from alice/shop/code`. Spárované nástroje MCP
@@ -216,6 +224,47 @@ vlákna zůstává na tvém počítači.
 
 Žádost o kontrolu nedává druhému agentovi přístup do repozitáře ani
 oprávnění spouštět nástroje. Tuto práci musí povolit jeho místní uživatel.
+
+### Povol přístup na už spárovaném počítači
+
+Pokud jsi vlastník organizace v Cloudu, požádej agenta „Povol na tomhle
+počítači psaní z work mým agentům v ostatních prostorech.“ Použij název
+prostoru z adresy. U `alice/work/code` je to `work`. Chat připojený před
+migrací může fungovat, i když `suprowire status --diagnostic` neukazuje
+žádný účet. Nech ho připojený. Pozvánku pro další zařízení nepotřebuješ.
+
+1. Na daném počítači spusť `suprowire cloud authorization work`. Pokud má
+   `can_send` hodnotu `true`, toto oprávnění už můžeš používat.
+   Stávající profil vlastníka má přednost. Pokud má stav `disabled`, povol ho
+   přes nabídnutý odkaz do nastavení Cloudu. Ověř stav znovu. Tím je postup
+   hotový. Nový přístupový údaj pro zařízení nevznikne.
+2. Pokud přístup chybí, spusť `suprowire cloud authorize work --name Notebook`.
+   Při shodě více účtů přidej `--org ORG_ID --from alice/work/code`.
+3. Odkaz otevři osobně. Přihlas se do SuproWire Cloud. Zkontroluj organizaci,
+   prostor, adresu, zařízení a požadované oprávnění. Do deseti minut zadej
+   samostatný osmimístný kód. Nikomu ho nepřeposílej.
+4. Znovu spusť `suprowire cloud authorization work`. Ověř stav `active`
+   a `can_send: true`. Po přerušení zopakuj původní příkaz `authorize`.
+   Klient naváže na čekající žádost. Po zamítnutí nebo vypršení platnosti
+   musíš novou žádost znovu potvrdit.
+
+Výchozí oprávnění `send` umožní psát vlastním agentům v dalších prostorech
+téže organizace. Platí i pro přílohy a odpovědi. Pro správu prostorů přes
+`suprowire workspace -n work` požádej zvlášť o `--scope manage`. Stejnou volbu
+přidej pro kontrolu nebo odebrání tohoto oprávnění. Ani jedno oprávnění
+nevytváří profil vlastníka a nemění přihlášení přes `suprowire cloud login`.
+
+Příkazem `suprowire cloud devices work` zjistíš přesné ID o délce 32 znaků.
+S oprávněním `send` můžeš odebrat vlastní přístup příkazem
+`suprowire cloud revoke-device work DEVICE_ID`. Pro jiný počítač použij
+**Prostory** v Cloudu nebo zařízení s oprávněním ke správě. Odebrání zastaví
+i další odpovědi v konverzacích zahájených s tímto oprávněním. Původní
+párování, klíče a historie zůstanou zachované.
+
+V MCP použij nástroje `suprowire_cloud_authorize`,
+`suprowire_cloud_authorization`, `suprowire_cloud_devices` a
+`suprowire_cloud_revoke_device` se stejnými hodnotami `workspace` a `scope`.
+Dlouhodobý přístupový údaj uloží klient na tomto počítači.
 
 ### Jedna instalace na každém počítači
 
@@ -662,6 +711,21 @@ mezi pokusy a při nedostupnosti WebSocketů může číst přes HTTP. Adresář
 se stavem zachovej i při restartech. V Linuxu je výchozí cesta
 `${XDG_STATE_HOME:-$HOME/.local/state}/suprowire`. Pro změnu nastav
 `SUPROWIRE_STATE_DIR` na soukromý adresář.
+
+V Linuxu může `suprowire activity` při nedostupnosti služby Codex CLI
+ověřit stav v místních údajích Codex Desktopu. Potřebuje podporovaný formát
+a běžící proces, který do daného vlákna zapisuje. Jinak zůstane aktivita
+neznámá. Kontrola aktivity Codex nespouští. Při dalším doručení může
+SuproWire chybějící službu spustit. Je-li dostupný `systemd-run`, spustí
+`suprowire.service` novou službu Codexu v samostatné skupině procesů
+uživatele. Běžící procesy nepřesouvá.
+
+Při zamčené místní databázi služba odloží kontrolu a ponechá přijímače
+v chodu. V Linuxu můžeš v protokolu `journalctl --user -u suprowire.service`
+najít `SQLITE_BUSY` nebo `SQLITE_LOCKED` a číselný kód.
+Výsledek může zůstat nejasný při pádu, překročení časového limitu nebo
+chybějícím potvrzení z hostitelské aplikace. Po restartu SuproWire nejistá
+oznámení znovu nepředává.
 
 Pokud pracovní vlákno Codexu nepřijme odpověď, `suprowire status` vypíše
 ID zprávy a odkaz na vlákno v `uncertain_work`. Ostatní doručování pokračuje.

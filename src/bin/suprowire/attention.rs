@@ -10,7 +10,7 @@ use crate::{
     receiver,
 };
 use clap::Subcommand;
-use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{path::Path, time::Duration};
@@ -26,11 +26,7 @@ pub(crate) fn now() -> i64 {
 
 pub fn db() -> Result<Connection> {
     let path = receiver::state_dir(None)?.join("attention.db");
-    files::receiver_file(&path)?;
-    let conn = Connection::open_with_flags(
-        path,
-        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NOFOLLOW,
-    )?;
+    let conn = files::database(&path, files::Database::Receiver)?;
     conn.busy_timeout(Duration::from_secs(3))?;
     conn.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA secure_delete=ON;")?;
     conn.execute_batch(include_str!("attention/schema.sql"))?;

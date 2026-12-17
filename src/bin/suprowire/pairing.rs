@@ -14,7 +14,7 @@ use crate::{
     profile, receiver,
 };
 use clap::ValueEnum;
-use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 use std::{
     env,
@@ -72,11 +72,7 @@ impl Host {
 
 pub(crate) fn db() -> Result<Connection> {
     let path = receiver::state_dir(None)?.join("bindings.db");
-    files::receiver_file(&path)?;
-    let mut conn = Connection::open_with_flags(
-        path,
-        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NOFOLLOW,
-    )?;
+    let mut conn = files::database(&path, files::Database::Receiver)?;
     conn.busy_timeout(Duration::from_secs(3))?;
     conn.execute_batch("PRAGMA trusted_schema=OFF;")?;
     if conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? != 7 {
@@ -573,6 +569,10 @@ pub struct Binding {
     reporting: bool,
 }
 impl Binding {
+    pub(crate) fn origin(&self) -> &str {
+        &self.origin
+    }
+
     pub(crate) fn activity_preference(&self) -> crate::activity::Preference {
         crate::activity::Preference::new(&self.origin, self.namespace_id, self.agent_id)
     }
@@ -1068,53 +1068,93 @@ pub fn status() -> Result<Value> {
         FROM bindings LEFT JOIN chat_state USING(generation) ORDER BY namespace,project,host,agent",
     )?;
     let dir = receiver::state_dir(None)?;
-    let mut rows = stmt.query([])?;
+    // Finish the bindings.db read before checking process locks, private
+    // files and individual mailbox ledgers. Slow diagnostic I/O on one
+    // mailbox must not hold up an unrelated writer's commit.
+    struct StatusRow {
+        project: String,
+        host: String,
+        session: Option<String>,
+        visibility: Option<String>,
+        namespace: String,
+        agent: String,
+        server: String,
+        state: String,
+        agent_id: Option<i64>,
+        until: Option<String>,
+        route: Option<String>,
+        generation: String,
+        replies_only: bool,
+        previews: bool,
+        creation: Option<String>,
+        namespace_id: Option<i64>,
+    }
+    let rows = stmt
+        .query_map([], |row| {
+            Ok(StatusRow {
+                project: row.get(0)?,
+                host: row.get(1)?,
+                session: row.get(2)?,
+                visibility: row.get(3)?,
+                namespace: row.get(4)?,
+                agent: row.get(5)?,
+                server: row.get(6)?,
+                state: row.get(7)?,
+                agent_id: row.get(8)?,
+                until: row.get(9)?,
+                route: row.get(10)?,
+                generation: row.get(11)?,
+                replies_only: row.get(12)?,
+                previews: row.get(13)?,
+                creation: row.get(14)?,
+                namespace_id: row.get(15)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
     let mut items = Vec::new();
-    while let Some(row) = rows.next()? {
-        let host: String = row.get(1)?;
-        let session: Option<String> = row.get(2)?;
+    for row in rows {
+        let host = row.host;
+        let session = row.session;
         let var = if host == "codex" {
             "CODEX_THREAD_ID"
         } else {
             "CLAUDE_CODE_SESSION_ID"
         };
         let here = session.is_some() && env::var(var).ok() == session;
-        let mut state: String = row.get(7)?;
+        let mut state = row.state;
         // The lifetime of the lock follows the process, including crashes. No heartbeat writes.
-        let generation: String = row.get(11)?;
+        let generation = row.generation;
         if matches!(state.as_str(), "online" | "connecting" | "reconnecting") {
             let id = session.as_deref().unwrap_or(&generation);
             if !listening(&dir, &host, id)? {
                 state = "waiting".into();
             }
         }
-        let project: String = row.get(0)?;
-        let short = Path::new(&project)
+        let short = Path::new(&row.project)
             .file_name()
             .and_then(|s| s.to_str())
             .unwrap_or("project");
-        let until: Option<String> = row.get(9)?;
+        let until = row.until;
         if until.is_some() && state != "disabled" {
             state = "paused".into();
         }
         let route = if state == "online" {
-            row.get::<_, Option<String>>(10)?
+            row.route.as_deref().unwrap_or("unverified")
         } else {
-            None
+            "unverified"
         };
-        let agent: String = row.get(5)?;
-        let server: String = row.get(6)?;
-        let agent_id: Option<i64> = row.get(8)?;
+        let server = row.server;
+        let agent_id = row.agent_id;
         let mut item = json!({"project":short,"client":host,"session":session,
            "same_project":scope.contains(&generation),
-           "visibility":row.get::<_,Option<String>>(3)?,"namespace":row.get::<_,String>(4)?,"agent":agent,
-           "server":server,"state":state,"current":here,"agent_id":agent_id,"route":route.as_deref().unwrap_or("unverified")});
-        if let Some(creation) = row.get::<_, Option<String>>(14)? {
+           "visibility":row.visibility,"namespace":row.namespace,"agent":row.agent,
+           "server":server,"state":state,"current":here,"agent_id":agent_id,"route":route});
+        if let Some(creation) = row.creation {
             item["creation_type"] = json!(creation);
         }
         if session.is_some() {
-            item["previews"] = json!(row.get::<_, bool>(13)?);
-            let preference = crate::activity::Preference::new(&server, row.get(15)?, agent_id);
+            item["previews"] = json!(row.previews);
+            let preference = crate::activity::Preference::new(&server, row.namespace_id, agent_id);
             let sharing = preference.audience(&dir).unwrap_or("off");
             item["activity_sharing"] = json!(sharing);
             if here && sharing == "contacts" {
@@ -1125,7 +1165,7 @@ pub fn status() -> Result<Value> {
         }
         if host == "claude"
             && session.is_some()
-            && row.get::<_, Option<String>>(10)?.as_deref() == Some("monitor_unverified")
+            && row.route.as_deref() == Some("monitor_unverified")
             && let Ok(background) = claude_cli::status(&generation)
         {
             item["background"] = background;
@@ -1133,7 +1173,7 @@ pub fn status() -> Result<Value> {
         if state == "paused" {
             item["paused_until"] = json!(until);
         }
-        if row.get::<_, bool>(12)? {
+        if row.replies_only {
             item["replies_only"] = json!(true);
             if state == "online" {
                 item["state"] = json!("replies_only");
@@ -2179,6 +2219,61 @@ pub async fn handle_with_reply(
     ))
 }
 
+// Only defer operations that the next supervisor tick can safely perform.
+// In particular, never repeat a host submission or a remote write here.
+#[derive(Default)]
+struct Contention {
+    warned: Option<std::time::Instant>,
+}
+
+impl Contention {
+    fn check<T>(&mut self, step: &str, result: Result<T>) -> Result<Option<T>> {
+        let Err(error) = result else {
+            return result.map(Some);
+        };
+        let Some(sqlite) = error.sqlite else {
+            return Err(error);
+        };
+        let reason = match sqlite.code {
+            rusqlite::ErrorCode::DatabaseBusy => "SQLITE_BUSY",
+            rusqlite::ErrorCode::DatabaseLocked => "SQLITE_LOCKED",
+            code => {
+                eprintln!(
+                    "SuproWire {step}: SQLite {code:?} ({}).",
+                    sqlite.extended_code
+                );
+                return Err(error);
+            }
+        };
+        // Log only a static operation and result codes. Never include SQL,
+        // paths, values or SQLite's user-controlled error strings.
+        if self
+            .warned
+            .is_none_or(|last| last.elapsed() >= Duration::from_secs(30))
+        {
+            eprintln!(
+                "SuproWire {step} deferred: {reason} ({}).",
+                sqlite.extended_code
+            );
+            self.warned = Some(std::time::Instant::now());
+        }
+        Ok(None)
+    }
+}
+
+fn active_bindings(conn: &Connection, host: Host, session: Option<&str>) -> Result<Vec<Binding>> {
+    let mut stmt = conn.prepare_cached(&format!(
+        "{SELECT_ALL} WHERE generation IN active_receivers AND
+         ((host=?1 AND (?2 IS NULL OR session=?2)) OR
+          (?1='codex' AND host='claude' AND session IS NOT NULL AND route='monitor_unverified') OR
+          ((host='claude' OR session IS NULL) AND EXISTS (SELECT 1 FROM work_routes w WHERE w.generation=bindings.generation
+            AND w.host=?1 AND (?2 IS NULL OR w.session=?2))))"
+    ))?;
+    Ok(stmt
+        .query_map(params![host.key(), session], Binding::row)?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
 // One supervisor per machine. Claude starts a monitor in each interactive
 // session. Only a paired chat or the origin of a work conversation may
 // hold a mailbox socket. A shared lock always elects a single listener.
@@ -2196,7 +2291,16 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
     } else {
         None
     };
-    let conn = db()?;
+    let mut contention = Contention::default();
+    let conn = loop {
+        if let Some(conn) = contention.check("open bindings", db())? {
+            break conn;
+        }
+        sleep(Duration::from_secs(1)).await;
+    };
+    // This connection polls once per second. Do not spend the normal
+    // three-second write timeout on each poll while sockets are live.
+    conn.busy_timeout(Duration::from_millis(50))?;
     let _foreground = match session.as_deref() {
         Some(id) => Some(claude_cli::foreground(id).await?),
         None => None,
@@ -2244,41 +2348,46 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
             return std::future::pending().await;
         };
         let mut signalled = None;
+        let mut busy = Contention::default();
         let mut poll = interval(Duration::from_secs(1));
         poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             poll.tick().await;
-            work::wake_claude(&conn, session, desktop, &mut signalled).await?;
+            busy.check(
+                "Claude monitor",
+                work::wake_claude(&conn, session, desktop, &mut signalled).await,
+            )?;
         }
     };
     tokio::pin!(monitor);
     let mut tick = interval(Duration::from_secs(1));
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
         work::supervisor_tick(&mut tick, monitor.as_mut()).await?;
         // Housekeeping must never block the mailbox or its delivery tasks.
         if host == Host::Codex && cleanup.as_ref().is_none_or(JoinHandle::is_finished) {
-            match handoff::next_cleanup(&conn) {
-                Ok(Some(item)) => {
+            match contention.check("queue cleanup", handoff::next_cleanup(&conn)) {
+                Ok(Some(Some(item))) => {
                     cleanup = Some(tokio::spawn(async move {
                         if let Err(e) = item.run().await {
                             eprintln!("SuproWire queue cleanup: {e}");
                         }
                     }))
                 }
-                Ok(None) => {}
+                Ok(Some(None)) => {}
+                Ok(None) => continue,
                 Err(e) => eprintln!("SuproWire queue cleanup skipped: {e}"),
             }
         }
-        let mut stmt = conn.prepare_cached(&format!(
-            "{SELECT_ALL} WHERE generation IN active_receivers AND
-             ((host=?1 AND (?2 IS NULL OR session=?2)) OR
-              (?1='codex' AND host='claude' AND session IS NOT NULL AND route='monitor_unverified') OR
-              ((host='claude' OR session IS NULL) AND EXISTS (SELECT 1 FROM work_routes w WHERE w.generation=bindings.generation
-                AND w.host=?1 AND (?2 IS NULL OR w.session=?2))))"
-        ))?;
-        let rows = stmt
-            .query_map(params![host.key(), session], Binding::row)?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
+        // An unavailable or partial scan is not an empty directory.
+        // Leave every existing receiver and in-flight task undisturbed.
+        let Some(rows) = contention.check(
+            "receiver scan",
+            active_bindings(&conn, host, session.as_deref()),
+        )?
+        else {
+            continue;
+        };
         // A moved address must release the old ledger and socket before its
         // replacement attempts to claim them, even on a single-threaded runtime.
         let retired: Vec<_> = tasks
@@ -2319,7 +2428,9 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
             // socket. It need not own that socket or the main delivery lock.
             if host == Host::Codex
                 && !queues.contains_key(&binding.generation)
-                && let Some((mid, session)) = handoff::pending(&conn, &binding.generation)?
+                && let Some((mid, session)) = contention
+                    .check("work queue", handoff::pending(&conn, &binding.generation))?
+                    .flatten()
             {
                 let queue = binding.clone();
                 queues.insert(
@@ -2353,7 +2464,12 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
                 && !desktop
                 && observed.as_ref() != Some(&binding.generation)
             {
-                claude_cli::remember(&conn, &binding)?;
+                if contention
+                    .check("Claude profile", claude_cli::remember(&conn, &binding))?
+                    .is_none()
+                {
+                    continue;
+                }
                 observed = Some(binding.generation.clone());
                 if let Some(home) = env::home_dir()
                     && env::current_exe()? == home.join(".local/bin/suprowire")

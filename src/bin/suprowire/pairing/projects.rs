@@ -80,17 +80,25 @@ impl Scope {
             "SELECT generation,project FROM bindings
              UNION SELECT generation,project FROM sender_projects WHERE project=?",
         )?;
-        let mut rows = stmt.query([path_str(root)?])?;
-        while let Some(row) = rows.next()? {
-            let path = PathBuf::from(row.get::<_, String>(1)?);
+        // Resolving a worktree can touch slow or unavailable mounts.
+        // Release the statement's read lock before any filesystem probes.
+        let rows = stmt
+            .query_map([path_str(root)?], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    PathBuf::from(row.get::<_, String>(1)?),
+                ))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        for (generation, path) in rows {
             if path == root {
-                scope.local.insert(row.get(0)?);
+                scope.local.insert(generation);
             } else if common.is_some()
                 && *matches
                     .entry(path)
                     .or_insert_with_key(|path| common_dir(path) == common)
             {
-                scope.linked.insert(row.get(0)?);
+                scope.linked.insert(generation);
             }
         }
         Ok(scope)

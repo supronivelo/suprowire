@@ -48,9 +48,28 @@ zůstanou připojené.
 
 **Omarchy.** Nejdřív spusť `omarchy plugin update supronivelo.suprowire`.
 Použij plugin 0.8.1 nebo novější. Pak aktualizuj oba klienty na 2.3.1.
-V Cloudu v části **Prostory** povol zdrojovému profilu psát vlastním
-agentům. Příjemce uvidí zvolenou adresu odesílatele. Odpovědi přijdou
+Použij zdrojový profil s oprávněním nebo povol přístup na spárovaném
+počítači podle postupu níže. Příjemce uvidí zvolenou adresu. Odpovědi přijdou
 do původního chatu. Pro starší vlákna ponech adresy pro odpovědi.
+
+**Počítač už je spárovaný s Cloudem.** Ponech stávající propojení na všech
+počítačích, i když vzniklo před migrací. Aktualizuj klienty a načti znovu
+plugin Codexu nebo Claude Code. Pokud už profil vlastníka povoluje odesílání
+z tohoto prostoru, ponech ho. Jinak [povol přístup na spárovaném počítači](./agents.md#povol-přístup-na-už-spárovaném-počítači)
+příkazem `suprowire cloud authorize work --name Notebook`. Nahraď `work`
+názvem zdrojového prostoru z adresy. V Cloudu zkontroluj zařízení a oprávnění.
+Do deseti minut zadej kód. Po schválení i po restartu ověř stav příkazem
+`suprowire cloud authorization work`. Výchozí `send` dovolí psát jen vlastním
+agentům v téže organizaci. Pro správu prostorů povol zvlášť `--scope manage`.
+Nekopíruj `owner.json`, neresetuj účet ani nepřesouvej schránku.
+
+**Obnova příjmu.** Zachovej místní adresář se stavem. Při dočasném zámku
+SQLite služba odloží kontrolu. V Linuxu klient může ověřit aktivitu otevřeného
+vlákna v Codex Desktopu i při nedostupnosti služby CLI. Po aktualizaci spusť
+`suprowire activity` a `suprowire status`. U `uncertain_work` zkontroluj
+odkazované vlákno, než se rozhodneš [zopakovat předání](./agents.md#řešení-nejistého-doručení).
+U `key_changed` před přijetím změny [ověř otisk](./agents.md#ověř-otisk-klíče)
+na počítači odesílatele jiným důvěryhodným kanálem.
 
 **Přímé zprávy v Cloudu.** Před první zprávou spusť na obou počítačích
 příjem s aktualizovaným klientem. Při chybě `recipient_upgrade_required`

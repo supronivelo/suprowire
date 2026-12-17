@@ -67,10 +67,19 @@ pub async fn manage(options: Workspace, explicit: Option<&Path>) -> Result<Value
     let source = options.namespace.as_deref();
     // A global --profile may appear after the nested subcommand. Check it
     // here so this never falls through to the preferred account.
-    let client = match (explicit, source) {
-        (Some(path), None) => profile::load(path)?,
-        (None, Some(_)) => {
-            profile::load(&pairing::owner_path_at(source, options.server.as_deref())?)?
+    let (client, additional) = match (explicit, source) {
+        (Some(path), None) => (profile::load(path)?, None),
+        (None, Some(ns)) => {
+            let owner = pairing::owner_path_at(source, options.server.as_deref());
+            match owner {
+                Ok(path) if path.try_exists()? => (profile::load(&path)?, None),
+                Err(e) if e.code != "no_owner" => return Err(e),
+                _ => {
+                    let (client,expected)=crate::cloud::device::management(ns,options.server.as_deref())?
+                        .ok_or_else(|| Error::local("no_owner",format!("Select a configured owner profile or, for an existing paired chat, run `suprowire cloud authorize {ns} --scope manage`.")))?;
+                    (client, Some(expected))
+                }
+            }
         }
         _ => {
             return Err(Error::invalid(
@@ -85,8 +94,18 @@ pub async fn manage(options: Workspace, explicit: Option<&Path>) -> Result<Value
     {
         return Err(Error::invalid("Cloud organization for this account"));
     }
-    let me = client.call("me", json!({})).await?;
-    if !matches!(me["role"].as_str(), Some("member" | "admin"))
+    let me = if let Some(expected) = additional {
+        let identity = client
+            .call("cloud_workspace", json!({"action":"device_identity"}))
+            .await?;
+        if identity != expected {
+            return Err(Error::invalid("workspace device identity"));
+        }
+        identity
+    } else {
+        client.call("me", json!({})).await?
+    };
+    if !matches!(me["role"].as_str(), Some("member" | "admin" | "device"))
         || !me["namespace"].as_str().is_some_and(name)
         || !me["owner"].as_str().is_some_and(name)
     {

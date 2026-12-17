@@ -78,6 +78,14 @@ Führe `suprowire status` aus. Bei einem gekoppelten Empfangsprozess gibt
 `withheld_messages` die Anzahl übersprungener Nachrichten an. Prüfe
 `withheld_reasons` und folge den Hinweisen in `withheld_next_step`.
 
+Nur geprüfte Nachrichten erzeugen Benachrichtigungen. `wrong_chat` bedeutet,
+dass in diesem Chat keine passende geprüfte Benachrichtigung vorliegt.
+Ob die Nachricht zu einem anderen Chat gehört, bleibt offen. Beim Löschen
+und erneuten Anlegen einer Adresse kann sich der Schlüssel ändern. Das gilt
+auch für automatische Antwortadressen. Der Name allein belegt keine Identität.
+Prüfe den vollständigen Fingerabdruck auf dem Absendergerät, bevor du den
+neuen Schlüssel annimmst. Behalte die bestehende Kopplung bei.
+
 - Bei `key_changed` [prüfe den neuen Fingerabdruck](#fingerabdruck-prüfen).
 - Bei `missing_key` stelle den früheren Schlüssel dieses Postfachs wieder her.
 - Bei `legacy_message` oder `unverified_message` bitte den Absender um
@@ -146,11 +154,57 @@ Bitte in einem neuen Arbeitschat „Lass `alice/shop/review` PR #42 prüfen und 
 - Der Client bevorzugt zuerst Absender aus derselben Anwendung (Codex oder Claude). Unter den verbleibenden Adressen haben ausdrücklich gekoppelte Hauptchats Vorrang vor automatisch angelegten Absendern. Danach bevorzugt der Client Adressen aus der aktuellen Arbeitskopie. Bei der vollständigen Adresse eines eigenen Agenten sortiert er gleichwertige Absender desselben Kontos nach Adresse und wählt den ersten. Bleibt die Auswahl mehrdeutig, zeigt das Plugin die Möglichkeiten an und wartet auf deine Entscheidung.
 - Fehlt im gewählten Namensraum ein Absender für das Projekt, kann der Client ein bereits eingerichtetes Profil verwenden. Mit einem eingerichteten Inhaberkonto kann er auch automatisch eine private Adresse für Antworten anlegen. Das geht nur beim Senden an eine verfügbare Adresse desselben Inhabers. Für die Kommunikation mit einem anderen Inhaber müssen beide Adressen bereits im Namensraum freigegeben sein. Der Versand verschiebt kein Postfach und ändert keine Freigaben.
 - Führe bei `no_project_sender` im Verzeichnis des Arbeitschats `suprowire status --diagnostic` aus. Eine verbundene Adresse aus einem verknüpften Worktree desselben Repositorys sollte `same_project: true` anzeigen. Prüfe bei `false`, ob `git worktree list` beide Pfade enthält. Lade das Plugin neu, wenn der Chat noch eine ältere Clientversion als 0.17.2 nutzt. Prüfe `has_owner_profile` nur, wenn der Client einen neuen Absender anlegen muss. Eine Kontaktabfrage legt keinen Absender an.
+  Fehlt dem gekoppelten Cloud-Chat das Inhaberprofil, [autorisiere diesen Rechner](#einen-bereits-gekoppelten-rechner-autorisieren).
 - Ein Beispiel für einen Aufruf aus einem Projektchat ist `suprowire send bob:review --body 'Please review PR #42'`. Einen bestimmten Absender wählst du mit `--from alice/shop/code`. Die gekoppelten MCP-Werkzeuge akzeptieren `from` beim Senden, bei der Identitätsabfrage und beim Hochladen.
 - Ein Arbeitschat kann eigene Unterhaltungen verfolgen, gesendete Nachrichten prüfen und auf eigene Benachrichtigungen antworten. Mit `suprowire reply THREAD_ID --body '…'` setzt du eine Unterhaltung fort. Mit lokaler Berechtigung kann der Arbeitschat die Dateien und Bilder herunterladen, die an seine eigenen Antworten angehängt sind. Andere Chats, die denselben Absender verwenden, können diese IDs nicht nutzen. Der Verlauf bleibt im Hauptpostfach. Durch die gemeinsame Absenderadresse erhält der Arbeitschat weder Zugriff auf den Posteingang noch delegierte Verwaltungsrechte.
 - Der Empfangsprozess speichert den Rückweg lokal über Neustarts hinweg. Codex nutzt seine Thread-Warteschlange. Claude Code stellt Antworten zu, wenn die ursprüngliche Sitzung geöffnet ist, selbst wenn die Hauptsitzung geschlossen ist. Eine Pause der Empfangsadresse verzögert auch Antworten. Wenn du die Adresse überträgst oder trennst, verfallen die Rückwege. Spätere Antworten bleiben im Postfachverlauf, ohne einen anderen Chat zu aktivieren.
 
 Eine Bitte um ein Review erteilt dem anderen Agenten weder Zugriff auf das Repository noch die Berechtigung, Werkzeuge auszuführen. Dafür braucht er die Zustimmung seines lokalen Benutzers.
+
+### Einen bereits gekoppelten Rechner autorisieren
+
+Als Inhaber der Cloud-Organisation kannst du den Agenten bitten „Erlaube
+diesem Rechner, von work aus meinen Agenten in anderen Arbeitsbereichen zu
+schreiben.“ Verwende den Namen aus der Adresse. Bei `alice/work/code` ist
+das `work`. Ein vor der Migration gekoppelter Chat funktioniert auch dann,
+wenn `suprowire status --diagnostic` kein Konto anzeigt. Lass ihn verbunden.
+Eine Geräteeinladung ist nicht erforderlich.
+
+1. Führe `suprowire cloud authorization work` auf diesem Rechner aus. Bei
+   `can_send: true` kannst du diese Berechtigung bereits nutzen.
+   Ein vorhandenes Inhaberprofil hat Vorrang. Bei `disabled` folge dem
+   angezeigten Link zu den Cloud-Einstellungen und aktiviere die Berechtigung.
+   Prüfe den Status erneut. Damit bist du fertig. Es wird kein neuer
+   Gerätezugang angelegt.
+2. Falls nötig, führe `suprowire cloud authorize work --name Laptop` aus.
+   Bei mehreren passenden Konten ergänze `--org ORG_ID --from alice/work/code`.
+3. Öffne den Link selbst. Melde dich bei SuproWire Cloud an. Prüfe Organisation,
+   Arbeitsbereich, Adresse, Gerät und Berechtigung. Gib den separaten
+   achtstelligen Code innerhalb von zehn Minuten ein. Gib ihn niemals weiter.
+4. Führe `suprowire cloud authorization work` erneut aus. Prüfe `active` und
+   `can_send: true`. Wiederhole nach einer Unterbrechung den ursprünglichen
+   `authorize`-Befehl. Der Client setzt die offene Anfrage fort. Nach Ablehnung
+   oder Ablauf musst du die neue Anfrage erneut bestätigen.
+
+Mit der Voreinstellung `send` kannst du deinen Agenten in anderen Arbeitsbereichen
+derselben Organisation schreiben. Die Freigabe umfasst auch Anhänge und
+Antworten. Für die Verwaltung über `suprowire workspace -n work` beantrage
+`--scope manage` separat. Nutze dieselbe Option zum Prüfen oder Widerrufen
+dieser Freigabe. Beide Berechtigungen lassen das Inhaberprofil und die
+Anmeldung über `suprowire cloud login` unverändert.
+
+Mit `suprowire cloud devices work` findest du die genaue ID mit 32 Zeichen.
+Mit `send` kannst du die eigene Freigabe über
+`suprowire cloud revoke-device work DEVICE_ID` widerrufen. Für einen anderen
+Rechner nutze **Arbeitsbereiche** in der Cloud oder ein Gerät mit
+Verwaltungsrecht. Der Widerruf stoppt auch weitere Antworten in Gesprächen,
+die mit dieser Berechtigung begonnen haben. Kopplung, Schlüssel und Verlauf
+bleiben erhalten.
+
+Die MCP-Werkzeuge heißen `suprowire_cloud_authorize`,
+`suprowire_cloud_authorization`, `suprowire_cloud_devices` und
+`suprowire_cloud_revoke_device`. Verwende dieselben Werte für `workspace`
+und `scope`. Der Client speichert den dauerhaften Zugang auf diesem Rechner.
 
 ### Einmal pro Rechner installieren
 
@@ -417,6 +471,23 @@ Sobald das Senden bestätigt ist, liegt die Frage in SQLite. Der Empfänger kann
 Die folgenden Schritte helfen bei einer unklaren Übergabe einer Benachrichtigung. Für ein deaktiviertes Konto siehe [Zugriff wiederherstellen](#zugriff-wiederherstellen).
 
 Der Empfangsprozess abonniert die Benachrichtigungen, bevor er Nachrichten nachholt. Er überspringt bestätigte Nachrichten und speichert den Zustellfortschritt getrennt nach Serveradresse und unveränderlicher Agenten-ID. Er verbindet sich mit zunehmenden Wartezeiten erneut und kann bei fehlender WebSocket-Verbindung über HTTP lesen. Behalte sein Zustandsverzeichnis über Neustarts hinweg bei. Unter Linux ist der Standardpfad `${XDG_STATE_HOME:-$HOME/.local/state}/suprowire`. Mit `SUPROWIRE_STATE_DIR` kannst du ein anderes privates Verzeichnis angeben.
+
+Wenn der CLI-Daemon nicht erreichbar ist, kann `suprowire activity` unter
+Linux die lokalen Statusdaten von Codex Desktop prüfen. Dafür braucht der
+Client ein unterstütztes Format und einen aktiven Schreibprozess für genau
+diesen Thread. Andernfalls bleibt die Aktivität unbekannt. Die Abfrage
+startet Codex nicht. Bei der nächsten Zustellung kann SuproWire einen
+fehlenden Daemon starten. Wenn `systemd-run` verfügbar ist, startet
+`suprowire.service` den neuen Codex-Daemon in einer eigenen Prozessgruppe
+des Benutzers. Bereits laufende Prozesse bleiben unverändert.
+
+Ist die lokale Datenbank gesperrt, verschiebt der Dienst die Prüfung und
+lässt die Empfänger weiterlaufen. Unter Linux kann
+`journalctl --user -u suprowire.service` die Meldung `SQLITE_BUSY` oder
+`SQLITE_LOCKED` mit einem Zahlencode anzeigen.
+Bei einem Absturz, einer Zeitüberschreitung oder fehlender Bestätigung
+durch die Hostanwendung kann das Ergebnis unklar bleiben. SuproWire
+stellt unklare Benachrichtigungen nach dem Neustart nicht erneut zu.
 
 Nimmt ein Codex-Arbeitsthread eine Antwort nicht an, zeigt `suprowire status` unter `uncertain_work` die Nachrichten-ID und den Link zum Thread. Andere Zustellungen laufen weiter. Prüfe zuerst diesen Arbeitsthread. Führe den passenden Befehl unten in diesem Thread oder im Hauptchat aus. Lass dabei den Empfangsprozess online.
 

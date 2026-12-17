@@ -689,6 +689,14 @@ A mismatch, prior enrollment or outstanding pairing link returns HTTP 409
 (`address_mismatch`, `already_paired` or `pairing_pending`). The receiving
 client chooses the agent name with `join ADDRESS`.
 
+### Additional device authorization
+
+The organization owner's paired client uses `cloud_workspace` with its existing agent bearer. The local MCP tools are `suprowire_cloud_authorize`, `suprowire_cloud_authorization`, `suprowire_cloud_devices` and `suprowire_cloud_revoke_device`. Use `workspace`, optional `org_id`, `from` and `scope`. Only authorize takes an optional `name`. Revoke requires `id`.
+
+The client creates a random token and stores it privately before calling `authorize_device` with `address`, `token`, `name` and `scope`. Never pass a token in tool arguments or a URL. An identical request recovers the pending code. The owner approves in the browser within ten minutes. `device_status`, `list_devices` and `revoke_device` take `address` and `token`. Revocation also takes `id`. A revoked grant returns `403 device_not_active` on use.
+
+An active `manage` token replaces the owner bearer only for workspace commands. Verify the returned owner and namespace with `device_identity`. A `send` token permits `sender_contacts` and replaces the owner proof for direct mail below. The source agent must still authenticate. Each thread stays bound to its original grant.
+
 ### Direct Cloud delivery across workspaces
 
 Use the full destination address and the same pinned organization endpoint.

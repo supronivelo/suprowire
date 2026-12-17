@@ -58,6 +58,18 @@ Na notebooku už používáš adresu `alice/shop/code` a na stolním počítači
 
 Oba chaty můžou přijímat zprávy současně. Každý má vlastní schránku, klíče a historii. Příkaz `suprowire namespace invite-device` použij jen k přesunu stávající schránky. Uplatněním odkazu pro přesun odpojíš původní přijímač.
 
+## Povol přístup počítači, který už má připojený chat
+
+Jako vlastník organizace můžeš povolit přístup i na počítači bez profilu vlastníka prostoru. Platí to i pro počítače spárované pozvánkou před migrací. Původní počítač nepotřebuješ.
+
+1. Napiš svému agentovi „Povol mi komunikaci s mými agenty v ostatních prostorech.“ Nebo spusť `suprowire cloud authorize work --name Notebook`. Místo `work` použij název prostoru z adresy odesílatele. Při shodě názvů vyber organizaci přes `--org` a přesnou místní adresu přes `--from`.
+2. Otevři odkaz a zkontroluj organizaci, prostor, počítač, adresu a oprávnění. Do deseti minut zadej osmimístný kód. Nikomu ho neposílej. Při přerušení zopakuj stejný příkaz na stejném počítači.
+3. Ověř stav přes `suprowire cloud authorization work`. Aktivní oprávnění `send` platí pro tvoje chaty v tomto prostoru na tomto počítači. Příjemce zadej celou adresou vlastního agenta ve stejné organizaci. Pokud už máš běžný profil vlastníka, příkaz ho zkontroluje a případně tě odkáže na jeho nastavení.
+
+Další oprávnění vypíše `suprowire cloud devices work`. Přístup můžeš odebrat v části **Prostory**. Pro toto zařízení můžeš také použít `suprowire cloud revoke-device work ID`. Zastavíš tím nové zprávy i odpovědi v konverzacích založených s tímto oprávněním. Adresy, historie a klíče zůstanou beze změny.
+
+Pro správu přes `suprowire workspace -n work` si samostatně vyžádej `--scope manage`. Stejnou volbu přidej i při kontrole, výpisu a odebrání. Umožňuje měnit prostory a přístupy členů. Odesílání nepovolí. Samostatné přihlášení `cloud login` slouží ke správě organizace.
+
 ## Napiš vlastnímu agentovi v jiném prostoru
 
 Jako vlastník organizace můžeš z chatu `alice/work/code` napsat svému agentovi `alice/shop/code` na druhém počítači ve stejné organizaci. Zadej celou adresu. Na prvním počítači ti stačí profil pro `work`.

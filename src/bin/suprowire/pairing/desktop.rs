@@ -94,7 +94,11 @@ async fn contacts(chat: &Binding, listing: bool) -> Result<Value> {
             |r| r.get(0),
         )
         .optional()?;
-    let Some(path) = path else {
+    let owner = if let Some(device) = crate::cloud::device::sender(&chat.origin, &chat.agent)? {
+        device
+    } else if let Some(path) = path {
+        profile::load(path.as_ref())?
+    } else {
         return if listing {
             Ok(result)
         } else {
@@ -104,7 +108,6 @@ async fn contacts(chat: &Binding, listing: bool) -> Result<Value> {
             ))
         };
     };
-    let owner = profile::load(path.as_ref())?;
     if owner.identity() != chat.origin {
         return Err(wrong_identity());
     }
@@ -118,8 +121,12 @@ async fn contacts(chat: &Binding, listing: bool) -> Result<Value> {
             if listing
                 && matches!(
                     (e.status, e.code.as_str()),
-                    (403, "sender_permission_required" | "sender_owner_required")
-                        | (400, "invalid_request")
+                    (
+                        403,
+                        "sender_permission_required"
+                            | "sender_owner_required"
+                            | "device_not_active"
+                    ) | (400, "invalid_request")
                         | (404, _)
                         | (403, "hosted_management")
                 ) =>
@@ -187,7 +194,10 @@ fn before_send(code: &str) -> ExitCode {
         }
         "quota_exceeded" => 21,
         "read_only" => 22,
-        "sender_permission_required" | "sender_owner_required" | "unauthorized" => 23,
+        "sender_permission_required"
+        | "sender_owner_required"
+        | "device_not_active"
+        | "unauthorized" => 23,
         "invalid_recipient" => 24,
         "network_error" | "bad_response" | "storage_unavailable" | "io_error" => 26,
         _ => 25,

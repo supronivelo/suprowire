@@ -270,6 +270,11 @@ impl Client {
         if action == "suprowire_delivery" {
             return Ok(None);
         }
+        if let Some(device) = crate::cloud::device::sender(self.identity(), &expected.address)? {
+            let mut proof = header::HeaderValue::from_str(&device.token).map_err(|_| missing())?;
+            proof.set_sensitive(true);
+            return Ok(Some(proof));
+        }
         let path = crate::pairing::owner_path_for(Some(source), Some(self.identity()))
             .map_err(|e| if e.code == "no_owner" { missing() } else { e })?;
         if !path.try_exists()? {
@@ -679,6 +684,7 @@ fn rejection(status: u16, error: &Value) -> Error {
         "namespace_admin_required" => "The chat must belong to an active namespace administrator.".to_owned(),
         "upgrade_required" => "Update SuproWire on this device to receive messages between Cloud workspaces.".to_owned(),
         "recipient_upgrade_required" => "Update SuproWire on the receiving device and let it connect before sending between workspaces.".to_owned(),
+        "device_not_active" => "Check 'suprowire cloud authorization WORKSPACE'. This device needs an active permission.".to_owned(),
         "sender_owner_required" => "Use a paired chat and its matching organization owner profile to send across workspaces.".to_owned(),
         "invalid_recipient" => "No available contact matches this address.".to_owned(),
         "invalid_invitation" => "The link is invalid, expired or already used.".to_owned(),

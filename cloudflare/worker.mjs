@@ -173,7 +173,7 @@ export class Mailbox extends DurableObject {
             "content-type": binary, "content-disposition": "attachment" } });
         }
         const result = tx(() => this.checkResult(JSON.parse(
-          request(this.query, key, route, body, this.directRecipient?.(ownerDigest))), route));
+          request(this.query, key, route, body, this.directRecipient?.(ownerDigest))), route, ownerDigest));
         if (route === "suprowire_inbox" && this.managed && this.directRecipient &&
             req.headers.get("suprowire-direct") !== "1") checkInbox(result.data);
         if (route === "disable_member") this.closeRevoked();

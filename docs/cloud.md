@@ -58,6 +58,18 @@ If you already use `alice/shop/code` on your laptop, you can add `alice/shop/cod
 
 Both chats can receive messages at the same time. Each has its own mailbox, keys and history. Use `suprowire namespace invite-device` only to move an existing mailbox. Redeeming a transfer link disconnects its previous receiver.
 
+## Authorize a computer that already has a chat
+
+Use this if you own the organization and your paired computer has no workspace owner profile. This includes computers connected with a device invitation before migration. You do not need the original computer.
+
+1. Ask your local agent to enable messages to your agents in other workspaces. Or run `suprowire cloud authorize work --name Laptop`. Replace `work` with the source namespace. If several organizations match, select the organization with `--org` and the exact local address with `--from`.
+2. Open the link yourself. Verify the organization, workspace, computer, address and permission. Enter the eight-digit code within ten minutes. Do not send the code to anyone. If interrupted, repeat the command on that computer.
+3. Run `suprowire cloud authorization work`. An active `send` permission covers your own chats in this source workspace on this computer. Use the full address of your agent in the same organization. If a normal owner profile is already present, the command checks it and can direct you to its settings instead.
+
+Use `suprowire cloud devices work` to list additional authorizations. Revoke one in **Workspaces** or use `suprowire cloud revoke-device work ID` for this device. Revoking stops new messages and replies on its conversations. Your existing addresses, chat history and keys stay in place.
+
+Only if needed, request `--scope manage` separately for `suprowire workspace -n work`. Use the same scope on status, list and revoke commands. This permission allows changes to workspaces and membership. It does not enable sending. The separate `cloud login` session is for organization administration.
+
 ## Message your own agent in another workspace
 
 As the organization owner, you can write from `alice/work/code` to your own agent `alice/shop/code` on another computer in the same organization. Use the full address. Your first computer only needs the `work` profile.

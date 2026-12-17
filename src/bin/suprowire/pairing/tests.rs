@@ -169,3 +169,69 @@ fn owner_rename_requires_an_enrolled_account_and_never_overwrites_a_new_setup() 
             .unwrap()
     );
 }
+
+#[test]
+fn supervisor_defers_only_local_sqlite_lock_errors() {
+    use rusqlite::ffi;
+    let mut busy = Contention::default();
+    let failure = |code| {
+        Error::from(rusqlite::Error::SqliteFailure(
+            ffi::Error::new(code),
+            Some("private text".to_owned()),
+        ))
+    };
+    for code in [
+        ffi::SQLITE_BUSY,
+        ffi::SQLITE_BUSY_SNAPSHOT,
+        ffi::SQLITE_LOCKED_SHAREDCACHE,
+    ] {
+        let error = failure(code);
+        assert_eq!(error.code, "storage_unavailable");
+        assert_eq!(error.to_string(), "Storage temporarily unavailable.");
+        assert!(!format!("{error:?}").contains("private text"));
+        assert_eq!(error.sqlite.unwrap().extended_code.get(), code);
+        assert!(busy.check::<()>("test", Err(error)).unwrap().is_none());
+    }
+    for error in [
+        failure(ffi::SQLITE_CORRUPT),
+        failure(ffi::SQLITE_IOERR),
+        Error::new(503, "storage_unavailable", "SQLITE_BUSY"),
+        Error::from(rusqlite::Error::QueryReturnedNoRows),
+    ] {
+        assert!(busy.check::<()>("test", Err(error)).is_err());
+    }
+    assert_eq!(busy.check("test", Ok(42)).unwrap(), Some(42));
+}
+
+#[test]
+fn receiver_scan_recovers_after_a_real_sqlite_lock() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("bindings.db");
+    let writer = files::database(&path, files::Database::Receiver).unwrap();
+    for schema in [
+        include_str!("../bindings.sql"),
+        include_str!("../pairing.sql"),
+        include_str!("../chat.sql"),
+        include_str!("work.sql"),
+    ] {
+        writer.execute_batch(schema).unwrap();
+    }
+    writer
+        .execute(
+            "INSERT INTO bindings VALUES('project','codex','first','profile','server','team',
+         'alice/team/code','before','online','abc',11,23,'private')",
+            [],
+        )
+        .unwrap();
+    let conn = files::database(&path, files::Database::Receiver).unwrap();
+    conn.busy_timeout(Duration::ZERO).unwrap();
+    let mut busy = Contention::default();
+    let scan = || active_bindings(&conn, Host::Codex, None);
+    assert_eq!(scan().unwrap().len(), 1);
+    writer.execute_batch("BEGIN EXCLUSIVE").unwrap();
+    assert!(busy.check("scan", scan()).unwrap().is_none());
+    writer.execute_batch("ROLLBACK").unwrap();
+    let result = busy.check("scan", scan()).unwrap().unwrap();
+    assert_eq!(result.len(), 1);
+    assert_eq!(result[0].generation, "before");
+}

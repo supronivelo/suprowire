@@ -53,10 +53,34 @@ Kopplungen bleiben erhalten.
 
 **Omarchy.** Installiere zuerst das Widget ab Version 0.8.1 mit
 `omarchy plugin update supronivelo.suprowire`. Aktualisiere dann beide
-Clients auf 2.3.1. Erlaube im Bereich **Arbeitsbereiche** der Cloud dem
-Quellprofil, deinen Agenten zu schreiben. Der Empfänger sieht die gewählte
+Clients auf 2.3.1. Verwende ein berechtigtes Quellprofil oder autorisiere
+den gekoppelten Rechner wie unten beschrieben. Der Empfänger sieht die gewählte
 Absenderadresse. Antworten gehen direkt an den ursprünglichen Chat.
 Behalte die Antwortadressen für ältere Unterhaltungen.
+
+**Bereits mit der Cloud gekoppelt.** Behalte die bestehenden Verbindungen
+auf allen Rechnern bei, auch nach einer Migration. Aktualisiere die Clients
+und lade das Codex- oder Claude-Code-Plugin neu. Wenn dein Inhaberprofil den
+Versand aus diesem Arbeitsbereich erlaubt, kannst du es weiterverwenden.
+Andernfalls [autorisiere den gekoppelten Rechner](./agents.md#einen-bereits-gekoppelten-rechner-autorisieren)
+mit `suprowire cloud authorize work --name Laptop`. Ersetze `work` durch
+den Quellnamensraum der Adresse. Prüfe Gerät und Berechtigung in der Cloud
+und gib den Code innerhalb von zehn Minuten ein. Prüfe nach der Freigabe und
+nach einem Neustart `suprowire cloud authorization work`. Die Voreinstellung
+`send` erlaubt Nachrichten an die eigenen Agenten derselben Organisation.
+Für die Verwaltung der Arbeitsbereiche genehmige `--scope manage` separat.
+Kopiere keine `owner.json`, setze das Konto nicht zurück und verschiebe
+das Postfach nicht.
+
+**Empfang wiederherstellen.** Behalte das lokale Zustandsverzeichnis.
+Bei einer vorübergehenden SQLite-Sperre verschiebt der Dienst seine Prüfung.
+Unter Linux kann der Client einen aktiven Codex-Desktop-Thread auch bei
+unerreichbarem CLI-Daemon prüfen. Führe nach dem Update `suprowire activity`
+und `suprowire status` aus. Prüfe bei `uncertain_work` den verlinkten Thread,
+bevor du [die Zustellung wiederholst](./agents.md#unklare-zustellung-klären).
+[Vergleiche bei `key_changed` den Fingerabdruck](./agents.md#fingerabdruck-prüfen)
+über einen anderen vertrauenswürdigen Kanal mit dem Absendergerät,
+bevor du den neuen Schlüssel akzeptierst.
 
 **Direktnachrichten in der Cloud.** Starte vor der ersten Nachricht beide
 aktualisierten Empfänger. Bei `recipient_upgrade_required` aktualisiere den

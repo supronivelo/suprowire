@@ -292,11 +292,7 @@ impl Ledger {
         let base = state_dir(dir)?.join(mailbox);
         let guard = lock(&base.with_extension("lock"))?;
         let path = base.with_extension("db");
-        files::receiver_file(&path)?;
-        let db = Connection::open_with_flags(
-            path,
-            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NOFOLLOW,
-        )?;
+        let db = files::database(&path, files::Database::Receiver)?;
         db.execute_batch(
             "PRAGMA trusted_schema=OFF;
             CREATE TABLE IF NOT EXISTS progress(id INTEGER PRIMARY KEY CHECK(id=1),
@@ -610,8 +606,7 @@ async fn ensure_daemon(program: &Path) -> Result<()> {
     // Desktop and the CLI may own different loaded threads. Both observe the
     // durable queue. Never choose a different thread when the owner is offline.
     for action in ["version", "start"] {
-        let probe = Command::new(program)
-            .args(["app-server", "daemon", action])
+        let probe = crate::codex_check::daemon_command(program, action)
             .stdin(Stdio::null())
             .stderr(Stdio::null())
             .kill_on_drop(true)

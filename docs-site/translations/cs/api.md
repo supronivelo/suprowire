@@ -644,6 +644,14 @@ připojeném účtu nebo platném odkazu vrátí HTTP 409 (`address_mismatch`,
 `already_paired` nebo `pairing_pending`). Přijímající klient zvolí jméno
 agenta pomocí `join ADRESA`.
 
+### Další zařízení v prostoru
+
+Spárovaný klient vlastníka organizace volá `cloud_workspace` s klíčem agenta. Místní MCP nabízí `suprowire_cloud_authorize`, `suprowire_cloud_authorization`, `suprowire_cloud_devices` a `suprowire_cloud_revoke_device`. Použij `workspace` a volitelně `org_id`, `from` a `scope`. Žádost může mít `name`. Odebrání vyžaduje `id`.
+
+Klient vytvoří a soukromě uloží náhodný token. Akce `authorize_device` používá `address`, `token`, `name` a `scope`. Token nesmí do argumentů MCP ani do URL. Stejná žádost obnoví čekající kód. Vlastník má na potvrzení v prohlížeči deset minut. Pro `device_status`, `list_devices` a `revoke_device` pošli `address` a `token`, pro odebrání navíc `id`. Použití odvolaného oprávnění vrátí `403 device_not_active`.
+
+Token `manage` zastoupí vlastníka pouze při správě prostorů. Ověř jméno a prostor přes `device_identity`. Token `send` umožní `sender_contacts` a zastoupí druhý klíč při přímém odeslání níže. Ověření agenta je vždy nutné. Vlákno zůstává svázané s původním oprávněním.
+
 ### Přímé zprávy mezi prostory Cloudu
 
 Použij úplnou adresu cíle a stejný ověřený server organizace. Pro novou

@@ -10,6 +10,10 @@ use serde_json::{Value, json};
 use suprowire::{Error, Result};
 
 const TOOLS: &[&str] = &[
+    "authorize",
+    "authorization",
+    "devices",
+    "revoke_device",
     "login",
     "status",
     "logout",
@@ -49,6 +53,14 @@ fn schema(op: &str, field: &str) -> Value {
     match field {
         "workspaces" => {
             json!({"type":"array","items":{"type":"string"},"minItems":1,"maxItems":64,"uniqueItems":true})
+        }
+        "scope"
+            if matches!(
+                op,
+                "authorize" | "authorization" | "devices" | "revoke_device"
+            ) =>
+        {
+            json!({"type":"string","enum":["send","manage"]})
         }
         "seats" => json!({"type":"integer","minimum":1,"maximum":1000}),
         "id" if op == "visibility" => json!({"type":"integer","minimum":1}),
@@ -97,6 +109,8 @@ fn tool(commands: &clap::Command, op: &str) -> Value {
     let read = matches!(
         op,
         "status"
+            | "authorization"
+            | "devices"
             | "overview"
             | "org"
             | "members"

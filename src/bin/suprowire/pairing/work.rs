@@ -34,7 +34,17 @@ pub(crate) fn by_generation(conn: &Connection, generation: &str) -> Result<Bindi
 pub fn notice(host: Host, meta: Option<&str>, id: &str) -> Result<(Binding, String)> {
     let session = host.session(meta)?;
     let conn = db()?;
-    let (generation, mid) = super::notice::lookup(&conn, host, &session, id)?.ok_or_else(denied)?;
+    // Unverified mail never creates a notice. A miss cannot tell us whether
+    // this reference was withheld, belongs elsewhere or even exists. Give
+    // the same guidance in every case without inspecting another mailbox.
+    let (generation, mid) = super::notice::lookup(&conn, host, &session, id)?.ok_or_else(|| {
+        Error::local(
+            "wrong_chat",
+            "No verified notice matches this reference in this chat. Withheld messages have no notice. \
+             Check 'suprowire status' for withheld_reasons in the paired chat. \
+             Verify changed fingerprints independently.",
+        )
+    })?;
     Ok((by_generation(&conn, &generation)?, mid))
 }
 
@@ -291,6 +301,9 @@ fn direct_source(
     {
         return Err(super::wrong_identity());
     }
+    if crate::cloud::device::sender(&source.origin, &source.agent)?.is_some() {
+        return Ok(Some(source));
+    }
     let source_id = conn
         .query_row(
             "SELECT namespace_id FROM accounts
@@ -301,7 +314,7 @@ fn direct_source(
         .optional()?
         .ok_or_else(|| {
             missing_sender(&format!(
-                "Connect the owner profile for source workspace {} on this device.",
+                "Connect the owner profile for source workspace {0} on this device or run `suprowire cloud authorize {0}` for send-only access.",
                 source.namespace
             ))
         })?;

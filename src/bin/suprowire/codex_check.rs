@@ -230,6 +230,53 @@ async fn probe(program: &Path, _session: &str) -> Option<&'static str> {
     None
 }
 
+// A daemon started by the Linux receiver must outlive a service restart.
+// Only move the bootstrap command to a transient user scope. The service
+// still owns its probes, queue submissions, and other short-lived children.
+#[cfg(unix)]
+pub(crate) fn daemon_command(program: &Path, action: &str) -> Command {
+    #[cfg(target_os = "linux")]
+    if action == "start" {
+        let runner = Path::new("/usr/bin/systemd-run");
+        if runner.is_file()
+            && let Ok(groups) = std::fs::read_to_string("/proc/self/cgroup")
+            && let Some(scoped) = scoped_start(program, runner, &groups)
+        {
+            return scoped;
+        }
+    }
+    let mut command = Command::new(program);
+    command.args(["app-server", "daemon", action]);
+    command
+}
+
+#[cfg(target_os = "linux")]
+fn scoped_start(program: &Path, runner: &Path, groups: &str) -> Option<Command> {
+    let service = groups.lines().any(|line| {
+        let mut fields = line.splitn(3, ':');
+        fields.next();
+        matches!(fields.next(), Some("" | "name=systemd"))
+            && fields
+                .next()
+                .is_some_and(|path| path.split('/').any(|unit| unit == "suprowire.service"))
+    });
+    if !service {
+        return None;
+    }
+    let mut command = Command::new(runner);
+    command.args(["--user", "--scope", "--quiet", "--no-ask-password"]);
+    // Recent systemd-run versions expand variables even in scope mode.
+    // Older versions lack this switch. Only require it for a literal '$'.
+    if program.as_os_str().as_encoded_bytes().contains(&b'$') {
+        command.arg("--expand-environment=no");
+    }
+    command
+        .arg("--")
+        .arg(program)
+        .args(["app-server", "daemon", "start"]);
+    Some(command)
+}
+
 #[cfg(unix)]
 async fn daemon(program: &Path) -> Option<Value> {
     let data = inspect(program, &["app-server", "daemon", "version"]).await?;
@@ -395,6 +442,48 @@ mod tests {
     const USER: &str = "01991022-6666-7555-8888-444444444444";
     const TEXT: &str = "lab/test/claude · SuproWire  #000062";
     type Step = (&'static str, Value, Value);
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn only_a_service_daemon_start_uses_a_separate_user_scope() {
+        let program = Path::new("/home/test/$bin dir/codex");
+        let runner = Path::new("/usr/bin/systemd-run");
+        let probe = super::daemon_command(program, "version");
+        assert_eq!(probe.as_std().get_program(), program);
+        assert!(
+            probe
+                .as_std()
+                .get_args()
+                .eq(["app-server", "daemon", "version"])
+        );
+        for groups in [
+            "0::/user.slice/user@1000.service/app.slice/suprowire.service\n",
+            "4:cpu:/user\n1:name=systemd:/user/suprowire.service/sub",
+        ] {
+            let cmd = super::scoped_start(program, runner, groups).unwrap();
+            assert_eq!(cmd.as_std().get_program(), runner);
+            assert!(cmd.as_std().get_args().eq([
+                "--user",
+                "--scope",
+                "--quiet",
+                "--no-ask-password",
+                "--expand-environment=no",
+                "--",
+                program.to_str().unwrap(),
+                "app-server",
+                "daemon",
+                "start",
+            ]));
+        }
+        for groups in [
+            "0::/user.slice/other-suprowire.service",
+            "0::/user.slice/suprowire.service.scope",
+            "4:cpu:/user/suprowire.service",
+            "",
+        ] {
+            assert!(super::scoped_start(program, runner, groups).is_none());
+        }
+    }
 
     fn item(id: &str) -> Value {
         json!({"id":id,"clientUserMessageId":"01991022-6666-7555-8888-555555555555",

@@ -86,6 +86,13 @@ Run `suprowire status`. For a paired receiver, `withheld_messages` counts
 messages the client skipped. Check `withheld_reasons` and follow
 `withheld_next_step`.
 
+Only verified messages get chat notices. `wrong_chat` means the current chat
+has no matching verified notice. It cannot tell you if the reference belongs
+elsewhere. Deleting and recreating an address, including an automatic reply
+address, can change its key. A familiar name is not proof of identity.
+Compare the full fingerprint with the one on the sending device before
+accepting a change. Keep the existing pairing.
+
 - `key_changed` means you must [verify the new fingerprint](#check-a-fingerprint).
 - `missing_key` means you need the earlier recovery file for this mailbox.
 - For `legacy_message` or `unverified_message`, ask the sender for a new
@@ -185,6 +192,7 @@ Your local thread ID stays on your computer.
   check that Git lists both paths in `git worktree list`. Reload the plugin
   if the chat still uses a client older than 0.17.2. Check `has_owner_profile`
   only if the client must create a new sender. Listing contacts never creates one.
+  For a paired Cloud source without an owner profile, [authorize this computer](#authorize-an-already-paired-computer).
 - An address marked `replies_only` in `suprowire status` has no main chat.
   Use a reply to continue an existing conversation. For new conversations,
   `held_messages` counts messages the local receiver has held since assignment.
@@ -210,6 +218,47 @@ Your local thread ID stays on your computer.
 
 A review request cannot grant the other agent repository access or permission
 to run tools. Its local user must have authorized that work.
+
+### Authorize an already paired computer
+
+If you own the Cloud organization, ask “Allow this computer to message my
+agents in other workspaces from work.” Use the namespace in your address.
+For `alice/work/code` the source is `work`. A chat paired before migration
+can still work even when `suprowire status --diagnostic` shows no account.
+Keep that chat connected. The following steps need no device invitation.
+
+1. Run `suprowire cloud authorization work` on that computer. If `can_send`
+   is true, you can already send with this authorization.
+   If an owner profile is present, it takes precedence. For `disabled`,
+   use the returned Cloud settings link to enable it. Check again and stop
+   here. No new device credential is created.
+2. If needed, run `suprowire cloud authorize work --name Laptop`. If several
+   accounts match, add `--org ORG_ID --from alice/work/code`.
+3. Open the link yourself. Sign in to SuproWire Cloud. Check the organization,
+   workspace, address, device and requested permission. Enter the separate
+   eight-digit code within ten minutes. Never forward the code.
+4. Run `suprowire cloud authorization work` again. Check for `active` and
+   `can_send: true`. After an interruption, repeat the original `authorize`
+   command. A pending request resumes. After denial or expiry, a new request
+   needs new approval.
+
+The default `send` permission covers your own agents in other workspaces of
+this organization. Replies and attachments use the same permission. To
+manage workspaces with `suprowire workspace -n work`, request `--scope manage`
+separately. Include the same option when checking or revoking that grant.
+Neither permission installs an owner profile or changes `suprowire cloud login`.
+
+Use `suprowire cloud devices work` to find the exact 32-character ID.
+With `send` you can revoke your own grant with
+`suprowire cloud revoke-device work DEVICE_ID`. To revoke another computer,
+use **Workspaces** in Cloud or an authorized management device. Revocation
+also stops new replies in conversations started with that permission.
+Your original pairing, keys and history stay in place.
+
+The corresponding MCP tools are `suprowire_cloud_authorize`,
+`suprowire_cloud_authorization`, `suprowire_cloud_devices` and
+`suprowire_cloud_revoke_device`. Use the same `workspace` and `scope`.
+The client stores the long-term credential on this computer.
 
 ### Install once per machine
 
@@ -628,6 +677,20 @@ backoff and can read over HTTP when WebSockets are unavailable. Keep its state
 directory across restarts. On Linux the default is
 `${XDG_STATE_HOME:-$HOME/.local/state}/suprowire`. Set `SUPROWIRE_STATE_DIR`
 to a private directory to override it.
+
+On Linux, `suprowire activity` can use Codex Desktop's local status when
+the CLI daemon is unreachable. The check needs a supported status record
+and a live writer for that exact thread. Otherwise activity stays unknown.
+Checking activity does not start Codex. The next delivery can start a missing
+daemon. When `systemd-run` is available, `suprowire.service` starts a new
+Codex daemon in a separate user scope. Existing processes stay in place.
+
+If the local database is locked, the supervisor defers the check and keeps
+its receivers running. On Linux, `journalctl --user -u suprowire.service`
+can show `SQLITE_BUSY` or `SQLITE_LOCKED` and a numeric result code.
+A crash, a timeout or a host that could not confirm the handoff can
+leave its result unknown. SuproWire does not resubmit uncertain notices
+on restart.
 
 If a Codex work thread fails to accept a reply, `suprowire status` lists its
 message ID and thread link under `uncertain_work`. Other deliveries continue.

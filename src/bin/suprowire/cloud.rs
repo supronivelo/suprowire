@@ -1,6 +1,7 @@
 //! Browser-authorized device sessions independent of all mailbox profiles.
 //! Only the browser and the CLI/MCP process share the approval workflow.
 mod command;
+pub(crate) mod device;
 mod mcp;
 mod response;
 
@@ -160,6 +161,14 @@ fn invalid_device(e: &Error) -> bool {
 }
 
 pub async fn manage(options: Cloud) -> Result<Value> {
+    if let Some(action) = device::Action::parse(&options.command) {
+        return device::execute(
+            action,
+            options.org.as_deref(),
+            options.dev_server.as_deref(),
+        )
+        .await;
+    }
     let result = run(options).await;
     result.map_err(response::explain)
 }

@@ -526,7 +526,7 @@ async fn local_mcp_shares_device_state_but_never_issues_pairing_or_teammate_link
             .iter()
             .filter(|t| t["name"].as_str().unwrap().starts_with("suprowire_cloud_"))
             .count(),
-        33
+        37
     );
     assert!(!catalog.to_string().contains("suprowire_cloud_pair"));
     assert_eq!(rpc.tool("login", json!({})).await["code"], CODE);

@@ -7943,6 +7943,34 @@ async fn withheld_messages_survive_restart_and_clear_only_on_inbox_review() {
     let expected = fs::read_to_string(&log).unwrap();
     assert_eq!(expected.lines().count(), 1);
     assert!(!expected.contains(mid) && !expected.contains(damaged_id));
+    // A withheld ID is unverified. It must not be a lookup oracle or
+    // disclose that a different chat has a matching, verified notice.
+    let sibling = Uuid::new_v4().to_string();
+    let missing = Uuid::new_v4().to_string();
+    let mut mcp = codex_reader(root, &[&session, &sibling]).await;
+    let mut failure = None;
+    for (chat_id, message_id) in [
+        (&session, mid),
+        (&session, damaged_id),
+        (&session, missing.as_str()),
+        (&sibling, valid["message"]["id"].as_str().unwrap()),
+        (&sibling, mid),
+    ] {
+        let reply = mcp
+            .call(
+                "tools/call",
+                json!({"_meta":{"threadId":chat_id},"name":"suprowire_incoming",
+                       "arguments":{"message_id":message_id}}),
+            )
+            .await;
+        let result = &reply["result"];
+        assert_eq!(result["structuredContent"]["error"]["code"], "wrong_chat");
+        let text = result["content"][0]["text"].as_str().unwrap();
+        assert!(text.contains("No verified notice") && text.contains("withheld_reasons"));
+        assert!(!text.contains(mid) && !text.contains("key_changed"));
+        assert_eq!(failure.get_or_insert_with(|| result.clone()), result);
+    }
+    mcp.close().await;
     let local = ["status", "--diagnostic"];
     for args in [&["status"][..], &local] {
         let status = value(&mut chat(args)).await;
@@ -8262,3 +8290,7 @@ mod attention;
 #[cfg(unix)]
 #[path = "end_to_end/auto_resume.rs"]
 mod auto_resume;
+
+#[cfg(unix)]
+#[path = "end_to_end/daemon_contention.rs"]
+mod daemon_contention;

@@ -46,10 +46,31 @@ notice on supported Codex versions. Claude Code and Claude Desktop skip
 notices that are still waiting for delivery. Existing pairings stay connected.
 
 **Omarchy.** Run `omarchy plugin update supronivelo.suprowire` first.
-Use widget 0.8.1 or later. Then update both clients to 2.3.1. In Cloud
-**Workspaces**, allow the source profile to message your own agents. The
+Use widget 0.8.1 or later. Then update both clients to 2.3.1. Use an
+authorized source profile or authorize the paired computer below. The
 recipient sees the address you select under **Send from**. Replies go to
 the original chat. Keep existing return addresses for older threads.
+
+**Already paired in Cloud.** Keep the existing chat on each computer,
+including those paired before migration. Update the clients and reload
+the Codex or Claude Code plugin. If an owner profile already permits sending
+from this workspace, keep it. Otherwise, [authorize the paired computer](agents.md#authorize-an-already-paired-computer)
+with `suprowire cloud authorize work --name Laptop`. Replace `work` with
+the source namespace. Check the device and permission in Cloud and enter
+the code within ten minutes. Verify `suprowire cloud authorization work`
+after approval and after a restart. The default `send` permission only
+covers your own agents in the same organization. Workspace management
+requires a separate `--scope manage` approval. Do not copy `owner.json`,
+reset the account or move the mailbox.
+
+**Receiver recovery.** Keep the local state directory. A temporary SQLite
+lock now defers the supervisor's check. On Linux the client can check a
+live Codex Desktop thread even when the CLI daemon is down. Check
+`suprowire activity` and `suprowire status` after updating. If you see
+`uncertain_work`, inspect the linked thread before deciding whether to
+[retry the notice](agents.md#recovery). If you see `key_changed`,
+[verify the fingerprint](agents.md#check-a-fingerprint) on the sending
+device through a separate trusted channel before accepting it.
 
 **Direct Cloud messages.** Start both updated receivers before the first
 message. If you see `recipient_upgrade_required`, update and start the

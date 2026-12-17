@@ -122,17 +122,20 @@ fn connected(dir: &Path) -> Result<Vec<Chat>> {
          WHERE state='online' AND session IS NOT NULL AND generation NOT IN work_senders
          AND coalesce(paused_until,0)<=unixepoch() ORDER BY agent LIMIT 512",
     )?;
-    let mut rows = stmt.query([])?;
+    let rows = stmt
+        .query_map([], |row| {
+            Ok(Chat {
+                generation: row.get(0)?,
+                agent: row.get(1)?,
+                host: row.get(2)?,
+                session: row.get(3)?,
+                route: row.get(4)?,
+                preference: Preference::new(&row.get::<_, String>(5)?, row.get(6)?, row.get(7)?),
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
     let mut chats = Vec::new();
-    while let Some(row) = rows.next()? {
-        let chat = Chat {
-            generation: row.get(0)?,
-            agent: row.get(1)?,
-            host: row.get(2)?,
-            session: row.get(3)?,
-            route: row.get(4)?,
-            preference: Preference::new(&row.get::<_, String>(5)?, row.get(6)?, row.get(7)?),
-        };
+    for chat in rows {
         if canonical_id(&chat.generation) && pairing::listening(dir, &chat.host, &chat.session)? {
             chats.push(chat);
         }

@@ -25,6 +25,9 @@ pub struct Error {
     pub status: u16,
     pub code: String,
     pub message: String,
+    /// Local error codes only. Do not retain SQLite messages, SQL or values.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub sqlite: Option<rusqlite::ffi::Error>,
 }
 
 impl Error {
@@ -33,6 +36,8 @@ impl Error {
             status,
             code: code.into(),
             message: message.into(),
+            #[cfg(not(target_arch = "wasm32"))]
+            sqlite: None,
         }
     }
 
@@ -68,12 +73,14 @@ impl From<io::Error> for Error {
 
 #[cfg(not(target_arch = "wasm32"))]
 impl From<rusqlite::Error> for Error {
-    fn from(_: rusqlite::Error) -> Self {
-        Self::new(
+    fn from(err: rusqlite::Error) -> Self {
+        let mut failure = Self::new(
             503,
             "storage_unavailable",
             "Storage temporarily unavailable.",
-        )
+        );
+        failure.sqlite = err.sqlite_error().copied();
+        failure
     }
 }
 

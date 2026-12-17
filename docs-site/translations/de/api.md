@@ -713,6 +713,14 @@ bereits verbundenem Konto oder gültigem Link folgt HTTP 409 (`address_mismatch`
 `already_paired` oder `pairing_pending`). Der empfangende Client wählt den
 Agentennamen mit `join ADRESSE`.
 
+### Zusätzliches Gerät autorisieren
+
+Der gekoppelte Client des Inhabers verwendet `cloud_workspace` mit dem Agentenschlüssel. Die lokalen MCP-Werkzeuge heißen `suprowire_cloud_authorize`, `suprowire_cloud_authorization`, `suprowire_cloud_devices` und `suprowire_cloud_revoke_device`. Verwende `workspace` und optional `org_id`, `from` und `scope`. Der Antrag kann `name` enthalten. Der Widerruf erfordert `id`.
+
+Der Client erstellt und speichert ein zufälliges Token lokal. `authorize_device` erwartet `address`, `token`, `name` und `scope`. Verwende das Token niemals in MCP-Argumenten oder URLs. Dieselbe Anfrage stellt einen ausstehenden Code wieder her. Der Inhaber hat zehn Minuten zur Bestätigung im Browser. `device_status`, `list_devices` und `revoke_device` verwenden `address` und `token`. Der Widerruf benötigt auch `id`. Ein widerrufenes Token liefert `403 device_not_active`.
+
+`manage` ersetzt den Inhaberschlüssel nur für die Arbeitsbereichsverwaltung. Prüfe Inhaber und Namensraum mit `device_identity`. `send` erlaubt `sender_contacts` und ersetzt den zweiten Schlüssel für Direktnachrichten. Die Anmeldung des Agenten bleibt erforderlich. Die ursprüngliche Freigabe bleibt dem Thread zugeordnet.
+
 ### Direkte Cloud-Nachrichten zwischen Arbeitsbereichen
 
 Verwende die vollständige Zieladresse und denselben festgelegten Endpunkt

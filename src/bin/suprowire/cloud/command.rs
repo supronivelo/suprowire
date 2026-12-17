@@ -18,6 +18,19 @@ pub struct Cloud {
     pub(super) command: Command,
 }
 
+#[derive(Args, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Selection {
+    /// Source address namespace on this computer.
+    pub workspace: String,
+    /// Optional exact local address to prove ownership.
+    #[arg(long)]
+    pub from: Option<String>,
+    /// Authorize sending only (default) or workspace management only.
+    #[arg(long, value_parser = ["send","manage"])]
+    pub scope: Option<String>,
+}
+
 #[derive(Subcommand, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub(super) enum Command {
@@ -27,6 +40,27 @@ pub(super) enum Command {
     Status,
     /// Revoke this computer's Cloud management session for all authorized organizations.
     Logout,
+    /// Request browser approval for this paired computer. Default to sending to your own agents.
+    Authorize {
+        #[command(flatten)]
+        #[serde(flatten)]
+        selection: Selection,
+        /// Name shown in Cloud. Use a recognizable name for this computer.
+        #[arg(long)]
+        name: Option<String>,
+    },
+    /// Check this computer's workspace authorization without starting a request.
+    Authorization(Selection),
+    /// List this owner's additional devices for a connected workspace.
+    Devices(Selection),
+    /// Revoke one additional authorization by its exact ID. Keeps chat pairings.
+    RevokeDevice {
+        #[command(flatten)]
+        #[serde(flatten)]
+        selection: Selection,
+        /// Device ID from devices.
+        id: String,
+    },
     /// Show the organization overview and plan.
     Overview,
     /// Show the organization name and description.
@@ -268,7 +302,13 @@ impl Command {
     pub(super) fn request(&self) -> Result<Request> {
         use Command::*;
         let (action, data, kind) = match self {
-            Login | Status | Logout => return Err(Error::invalid("Cloud operation")),
+            Login
+            | Status
+            | Logout
+            | Authorize { .. }
+            | Authorization(_)
+            | Devices(_)
+            | RevokeDevice { .. } => return Err(Error::invalid("Cloud operation")),
             Overview => ("overview", json!({}), Kind::Read),
             Org => ("org", json!({}), Kind::Read),
             Members => ("members", json!({}), Kind::Read),

@@ -38,11 +38,7 @@ fn database_path(client: &Client) -> Result<std::path::PathBuf> {
 
 fn database(client: &Client) -> Result<Connection> {
     let file = database_path(client)?;
-    files::open(&file, true)?;
-    let db = Connection::open_with_flags(
-        file,
-        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NOFOLLOW,
-    )?;
+    let db = files::database(&file, files::Database::Private)?;
     db.execute_batch("PRAGMA trusted_schema=OFF;
         CREATE TABLE IF NOT EXISTS secrets (fingerprint TEXT PRIMARY KEY, material BLOB NOT NULL, active INTEGER UNIQUE);
         CREATE TABLE IF NOT EXISTS mailbox (singleton INTEGER PRIMARY KEY CHECK(singleton=1), agent_id INTEGER NOT NULL);
@@ -424,11 +420,7 @@ pub fn copy_for_rotation(
         return Err(mismatch());
     }
     let open = |path: &std::path::Path| -> Result<Connection> {
-        files::open(path, false)?;
-        let db = Connection::open_with_flags(
-            path,
-            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW,
-        )?;
+        let db = files::database(path, files::Database::PrivateReadOnly)?;
         db.execute_batch("PRAGMA trusted_schema=OFF;")?;
         Ok(db)
     };

@@ -51,6 +51,18 @@ Wenn du auf dem Laptop bereits `alice/shop/code` verwendest, kannst du am zweite
 
 Beide Chats können gleichzeitig Nachrichten empfangen. Jeder hat ein eigenes Postfach mit eigenen Schlüsseln und eigenem Verlauf. Verwende `suprowire namespace invite-device` nur zum Übertragen eines bestehenden Postfachs. Das Einlösen des Übertragungslinks trennt die Verbindung zum bisherigen Empfänger.
 
+## Einen bereits gekoppelten Computer freigeben
+
+Als Inhaber der Organisation kannst du einen Computer ohne Inhaberprofil freigeben. Das gilt auch für eine Geräteeinladung vor der Migration. Der ursprüngliche Computer muss nicht verfügbar sein.
+
+1. Bitte deinen Agenten vor Ort, Nachrichten an deine anderen Arbeitsbereiche zu erlauben. Oder verwende `suprowire cloud authorize work --name Laptop`. Ersetze `work` durch den Namensraum des Absenders. Bei gleichen Namen wähle die Organisation mit `--org` und die genaue lokale Adresse mit `--from`.
+2. Öffne den Link selbst. Prüfe Organisation, Arbeitsbereich, Gerät, Adresse und Berechtigung. Gib den achtstelligen Code innerhalb von zehn Minuten ein. Gib ihn nicht weiter. Bei einer Unterbrechung wiederhole den Befehl auf demselben Computer.
+3. Prüfe `suprowire cloud authorization work`. Die aktive Berechtigung `send` gilt für deine Chats im Quellbereich dieses Computers. Verwende die vollständige Zieladresse deines Agenten in derselben Organisation. Ein vorhandenes Inhaberprofil wird geprüft. Bei Bedarf erhältst du einen Link zu dessen Einstellungen.
+
+`suprowire cloud devices work` listet zusätzliche Freigaben auf. Entziehe den Zugriff unter **Arbeitsbereiche** oder für dieses Gerät mit `suprowire cloud revoke-device work ID`. Dadurch enden der Versand und die Antworten in den zugehörigen Unterhaltungen. Adressen, Verlauf und Schlüssel bleiben erhalten.
+
+Fordere `--scope manage` nur bei Bedarf separat für `suprowire workspace -n work` an. Verwende diese Option auch für Status, Liste und Widerruf. Die Freigabe erlaubt Änderungen an Arbeitsbereichen und Mitgliedschaften. Sie erlaubt keinen Versand. Die separate Anmeldung `cloud login` dient der Verwaltung der Organisation.
+
 ## Dem eigenen Agenten in einem anderen Arbeitsbereich schreiben
 
 Als Inhaber der Organisation kannst du aus dem Chat `alice/work/code` deinem Agenten `alice/shop/code` auf einem zweiten Rechner in derselben Organisation schreiben. Gib die vollständige Adresse an. Auf dem ersten Rechner reicht das Profil für `work`.

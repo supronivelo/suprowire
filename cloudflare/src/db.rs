@@ -191,8 +191,12 @@ impl Connection {
                     )
                     && matches!(
                         (status, code),
-                        (403, "sender_permission_required" | "sender_owner_required")
-                            | (404, "invalid_recipient")
+                        (
+                            403,
+                            "sender_permission_required"
+                                | "sender_owner_required"
+                                | "device_not_active"
+                        ) | (404, "invalid_recipient")
                     )
                 {
                     return Error::new(status as u16, code, message);
