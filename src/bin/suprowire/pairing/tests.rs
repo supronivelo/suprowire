@@ -256,17 +256,17 @@ fn bindings_switch_to_wal_without_waiting_for_another_reader() {
         .unwrap();
     let conn = files::database(&path, files::Database::Receiver).unwrap();
     let started = std::time::Instant::now();
-    assert!(!journal(&conn, "wal"));
+    assert_eq!(journal(&conn, "wal"), Some(false));
     assert!(started.elapsed() < Duration::from_secs(1));
     assert_eq!(mode(&conn), "delete");
     reader.execute_batch("COMMIT").unwrap();
-    assert!(journal(&conn, "wal"));
+    assert_eq!(journal(&conn, "wal"), Some(true));
     assert_eq!(mode(&conn), "wal");
     // The mode persists for every later connection, including older clients.
     drop(conn);
     let later = files::database(&path, files::Database::Receiver).unwrap();
     assert_eq!(mode(&later), "wal");
-    assert!(journal(&later, "wal"));
+    assert_eq!(journal(&later, "wal"), Some(true));
     assert_eq!(mode(&later), "wal");
     // An explicit rollback journal reports when another reader prevents it.
     let reader = files::database(&path, files::Database::Receiver).unwrap();
@@ -274,12 +274,19 @@ fn bindings_switch_to_wal_without_waiting_for_another_reader() {
     reader
         .query_row("SELECT x FROM t", [], |r| r.get::<_, i64>(0))
         .unwrap();
-    assert!(!journal(&later, "delete"));
+    assert_eq!(journal(&later, "delete"), Some(false));
     assert_eq!(mode(&later), "wal");
     drop(reader);
     // The opt-out returns to a rollback journal once no one else reads.
-    assert!(journal(&later, "delete"));
+    assert_eq!(journal(&later, "delete"), Some(true));
     assert_eq!(mode(&later), "delete");
+    // An exclusive lock hides the mode. That is unknown, not WAL.
+    let writer = files::database(&path, files::Database::Receiver).unwrap();
+    writer.execute_batch("BEGIN EXCLUSIVE").unwrap();
+    let blocked = files::database(&path, files::Database::Receiver).unwrap();
+    assert_eq!(journal(&blocked, "delete"), None);
+    writer.execute_batch("ROLLBACK").unwrap();
+    assert_eq!(journal(&blocked, "delete"), Some(true));
 }
 
 #[tokio::test]

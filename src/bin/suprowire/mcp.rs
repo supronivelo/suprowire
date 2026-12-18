@@ -127,6 +127,7 @@ fn unrecorded(recorded: Result<()>, receipt: &mut Value) -> Result<()> {
     crate::encryption::sent_anyway(
         recorded,
         receipt,
+        "record_route",
         "The message was sent. Do not send it again. Local storage failed, so this chat \
          could not record the conversation: replies may not return here automatically \
          and a delivery check by this message ID may be unavailable from this chat.",
@@ -866,10 +867,9 @@ fn a_local_failure_after_sending_is_a_warning_not_a_failed_send() {
         let warning = sent["warning"].as_str().unwrap();
         assert!(warning.contains("Do not send it again"), "{warning}");
         assert!(warning.contains("delivery check"), "{warning}");
-        assert_eq!(
-            sent["local_error"],
-            json!({"code":"storage_unavailable","sqlite":sqlite})
-        );
+        let failure = json!({"step":"record_route","code":"storage_unavailable","sqlite":sqlite});
+        assert_eq!(sent["local_error"], failure);
+        assert_eq!(sent["local_errors"], json!([failure]));
     }
     let mut sent = receipt();
     unrecorded(Ok(()), &mut sent).unwrap();
@@ -883,4 +883,32 @@ fn a_local_failure_after_sending_is_a_warning_not_a_failed_send() {
         assert!(unrecorded(Err(error), &mut sent).is_err());
         assert!(sent.get("warning").is_none());
     }
+}
+
+#[test]
+fn both_failed_records_after_sending_keep_their_codes() {
+    use rusqlite::ffi;
+    let local = |code| Error::from(rusqlite::Error::SqliteFailure(ffi::Error::new(code), None));
+    let mut sent = json!({"message":{"id":"m"}});
+    crate::encryption::sent_anyway(
+        Err(local(ffi::SQLITE_CONSTRAINT_PRIMARYKEY)),
+        &mut sent,
+        "confirm_attempt",
+        "First.",
+    )
+    .unwrap();
+    unrecorded(Err(local(ffi::SQLITE_CONSTRAINT_TRIGGER)), &mut sent).unwrap();
+    let warning = sent["warning"].as_str().unwrap();
+    assert!(
+        warning.starts_with("First. The message was sent."),
+        "{warning}"
+    );
+    assert_eq!(sent["local_error"]["step"], "confirm_attempt");
+    assert_eq!(
+        sent["local_errors"],
+        json!([
+            {"step":"confirm_attempt","code":"storage_unavailable","sqlite":1555},
+            {"step":"record_route","code":"storage_unavailable","sqlite":1811},
+        ])
+    );
 }

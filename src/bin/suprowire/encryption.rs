@@ -503,17 +503,31 @@ fn unverified() -> Error {
 /// A local storage failure after the server accepted a verified message
 /// becomes a warning with its result code, so an agent never sends that
 /// message again. Any other failure remains an error.
-pub fn sent_anyway(result: Result<()>, receipt: &mut Value, warning: &str) -> Result<()> {
+/// `local_errors` lists every failed step; `local_error` keeps the first.
+pub fn sent_anyway(
+    result: Result<()>,
+    receipt: &mut Value,
+    step: &str,
+    warning: &str,
+) -> Result<()> {
     match result {
         Err(error) if error.local_storage => {
             receipt["warning"] = match receipt["warning"].as_str() {
                 Some(prior) => json!(format!("{prior} {warning}")),
                 None => json!(warning),
             };
-            receipt["local_error"] = json!({
+            let failure = json!({
+                "step": step,
                 "code": error.code,
                 "sqlite": error.sqlite.map(|s| s.extended_code),
             });
+            if receipt.get("local_error").is_none() {
+                receipt["local_error"] = failure.clone();
+            }
+            match receipt["local_errors"].as_array_mut() {
+                Some(all) => all.push(failure),
+                None => receipt["local_errors"] = json!([failure]),
+            }
             Ok(())
         }
         other => other,
@@ -576,6 +590,7 @@ pub async fn send(c: &Client, action: &str, args: Value) -> Result<Value> {
     sent_anyway(
         shortened,
         &mut receipt,
+        "confirm_attempt",
         "The message was sent and verified. Do not send it again. Local storage could not \
          record its confirmation.",
     )?;

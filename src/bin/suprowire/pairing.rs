@@ -77,7 +77,9 @@ impl Host {
 // without other connections; never wait for it, a later open tries again.
 // WAL needs shared memory on one host. SUPROWIRE_SQLITE_JOURNAL=delete keeps
 // a rollback journal, for example on a network file system.
-fn journal(conn: &Connection, wanted: &str) -> bool {
+// Some(false) only for a mode that SQLite reported. A busy file leaves the
+// mode unknown, and a later open checks it again.
+fn journal(conn: &Connection, wanted: &str) -> Option<bool> {
     let mode = || conn.query_row("PRAGMA journal_mode", [], |r| r.get::<_, String>(0));
     // rusqlite opens every connection with a five-second busy timeout.
     if conn.busy_timeout(Duration::ZERO).is_ok()
@@ -87,14 +89,14 @@ fn journal(conn: &Connection, wanted: &str) -> bool {
             r.get::<_, String>(0)
         });
     }
-    mode().is_ok_and(|mode| mode.eq_ignore_ascii_case(wanted))
+    mode().ok().map(|mode| mode.eq_ignore_ascii_case(wanted))
 }
 
 // An explicit rollback journal is a requirement, not a preference. Say once
 // per process that it applies only after every client has closed the file.
 fn require_journal(conn: &Connection, wanted: &str) {
     static WARNED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    if !journal(conn, wanted)
+    if journal(conn, wanted) == Some(false)
         && wanted != "wal"
         && !WARNED.swap(true, std::sync::atomic::Ordering::Relaxed)
     {
