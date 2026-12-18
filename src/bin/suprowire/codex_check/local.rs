@@ -113,10 +113,41 @@ enum Backend {
 
 pub(crate) struct QueueClient(Backend);
 
+#[derive(Debug, PartialEq, Eq)]
 pub(crate) enum QueueAdd {
     Accepted(String),
     Archived,
     Uncertain,
+}
+
+fn queue_response(reply: &Value, session: &str, client: &str, content: &str) -> QueueAdd {
+    let archived = format!(
+        "session {session} is archived. Run `codex unarchive {session}` to unarchive it first."
+    );
+    if reply["error"]["code"] == -32600
+        && reply["error"]["message"] == archived
+        && reply.get("result").is_none()
+    {
+        return QueueAdd::Archived;
+    }
+    let queued = &reply["result"]["queuedSubmission"];
+    // Codex can normalize its input echo, for example by omitting empty
+    // text_elements. Require the exact client-generated ID and sole text
+    // input. Cleanup still independently verifies the unchanged queue item.
+    let text_matches = matches!(
+        queued["input"].as_array().map(Vec::as_slice),
+        Some([item]) if item["type"] == "text" && item["text"] == content
+    );
+    if reply.get("error").is_none()
+        && queued["clientUserMessageId"] == client
+        && text_matches
+        && let Some(id) = queued["id"]
+            .as_str()
+            .filter(|id| suprowire::canonical_id(id))
+    {
+        return QueueAdd::Accepted(id.to_owned());
+    }
+    QueueAdd::Uncertain
 }
 
 impl QueueClient {
@@ -192,26 +223,7 @@ impl QueueClient {
         else {
             return QueueAdd::Uncertain;
         };
-        let archived = format!(
-            "session {session} is archived. Run `codex unarchive {session}` to unarchive it first."
-        );
-        if reply["error"]["code"] == -32600
-            && reply["error"]["message"] == archived
-            && reply.get("result").is_none()
-        {
-            return QueueAdd::Archived;
-        }
-        let queued = &reply["result"]["queuedSubmission"];
-        if reply.get("error").is_none()
-            && queued["clientUserMessageId"] == client
-            && queued["input"] == input
-            && let Some(id) = queued["id"]
-                .as_str()
-                .filter(|id| suprowire::canonical_id(id))
-        {
-            return QueueAdd::Accepted(id.to_owned());
-        }
-        QueueAdd::Uncertain
+        queue_response(&reply, session, &client, content)
     }
 
     pub(crate) async fn close(self) {
@@ -223,4 +235,63 @@ impl QueueClient {
             Backend::Local(local) => local.close().await,
         }
     }
+}
+
+#[test]
+fn queue_confirmation_requires_the_matching_id_and_text_but_allows_normalization() {
+    let session = uuid::Uuid::new_v4().to_string();
+    let client = uuid::Uuid::new_v4().to_string();
+    let id = uuid::Uuid::new_v4().to_string();
+    let text = "SuproWire notification";
+    let reply = |input: Value| {
+        json!({"result":{"queuedSubmission":{
+            "id":id,"clientUserMessageId":client,"input":input
+        }}})
+    };
+    for input in [
+        json!([{"type":"text","text":text,"text_elements":[]}]),
+        json!([{"type":"text","text":text}]),
+        json!([{"type":"text","text":text,"annotation":null}]),
+    ] {
+        assert_eq!(
+            queue_response(&reply(input), &session, &client, text),
+            QueueAdd::Accepted(id.clone())
+        );
+    }
+    for input in [
+        json!([{"type":"text","text":"different"}]),
+        json!([{"type":"image","text":text}]),
+        json!([{"type":"text","text":text},{"type":"text","text":"extra"}]),
+        Value::Null,
+    ] {
+        assert_eq!(
+            queue_response(&reply(input), &session, &client, text),
+            QueueAdd::Uncertain
+        );
+    }
+    let mut wrong = reply(json!([{"type":"text","text":text}]));
+    wrong["result"]["queuedSubmission"]["clientUserMessageId"] = json!(session);
+    assert_eq!(
+        queue_response(&wrong, &session, &client, text),
+        QueueAdd::Uncertain
+    );
+    let mut invalid_id = reply(json!([{"type":"text","text":text}]));
+    invalid_id["result"]["queuedSubmission"]["id"] = json!("#000001");
+    assert_eq!(
+        queue_response(&invalid_id, &session, &client, text),
+        QueueAdd::Uncertain
+    );
+    let archive = |target: &str| {
+        json!({"error":{"code":-32600,"message":format!(
+            "session {target} is archived. Run `codex unarchive {target}` to unarchive it first."
+        )}})
+    };
+    assert_eq!(
+        queue_response(&archive(&session), &session, &client, text),
+        QueueAdd::Archived
+    );
+    assert_eq!(
+        queue_response(&archive(&id), &session, &client, text),
+        QueueAdd::Uncertain
+    );
 }

@@ -40,19 +40,32 @@ fn terminal_thread(home: &Path, session: &str) -> Option<bool> {
     conn.busy_timeout(Duration::ZERO).ok()?;
     conn.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON;")
         .ok()?;
-    conn.query_row(
-        "SELECT source,originator FROM threads WHERE id=?",
-        [session],
-        |r| {
-            let source: String = r.get(0)?;
-            let originator: Option<String> = r.get(1)?;
-            Ok(terminal(&source, originator.as_deref()))
-        },
-    )
+    // Older state databases have a source but no originator column. Only
+    // fall back when the schema confirms that the column is absent. A
+    // failed read of present metadata is not evidence of terminal origin.
+    let has_originator: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('threads') WHERE name='originator')",
+            [],
+            |r| r.get(0),
+        )
+        .ok()?;
+    let sql = if has_originator {
+        "SELECT source,originator FROM threads WHERE id=?"
+    } else {
+        "SELECT source,NULL FROM threads WHERE id=?"
+    };
+    conn.query_row(sql, [session], |r| {
+        let source: String = r.get(0)?;
+        let originator: Option<String> = r.get(1)?;
+        Ok(terminal(&source, originator.as_deref()))
+    })
     .ok()
 }
 
 fn preference_path(session: &str) -> Option<PathBuf> {
+    // This preference belongs to the Codex thread, including across a
+    // disconnect and a new pairing of the same thread.
     suprowire::canonical_id(session)
         .then(|| crate::receiver::state_dir(None).ok())
         .flatten()
@@ -141,4 +154,46 @@ fn only_terminal_origin_allows_background_resume() {
         None
     );
     assert_eq!(terminal_thread(home.path(), "../other"), None);
+}
+
+#[test]
+fn legacy_state_without_originator_requires_terminal_source() {
+    let home = tempfile::tempdir().unwrap();
+    let db = Connection::open(home.path().join("state_5.sqlite")).unwrap();
+    db.execute_batch("CREATE TABLE threads(id TEXT PRIMARY KEY, source TEXT)")
+        .unwrap();
+    for (source, expected) in [("cli", true), ("vscode", false), ("unknown", false)] {
+        let id = uuid::Uuid::new_v4().to_string();
+        db.execute(
+            "INSERT INTO threads VALUES (?,?)",
+            rusqlite::params![id, source],
+        )
+        .unwrap();
+        assert_eq!(terminal_thread(home.path(), &id), Some(expected));
+    }
+}
+
+#[test]
+fn invalid_or_foreign_preferences_do_not_authorize_terminal_resume() {
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path().join("frontend");
+    assert_eq!(read_preference(&path), None);
+    let mut file = suprowire::files::open(&path, true).unwrap();
+    file.write_all(b"terminal").unwrap();
+    drop(file);
+    assert_eq!(read_preference(&path), Some(true));
+    std::fs::write(&path, "terminal with trailing data").unwrap();
+    assert_eq!(read_preference(&path), Some(false));
+    std::fs::write(&path, "desktop").unwrap();
+    assert_eq!(read_preference(&path), Some(false));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        std::fs::write(&path, "terminal").unwrap();
+        let link = home.path().join("link");
+        symlink(&path, &link).unwrap();
+        assert_eq!(read_preference(&link), Some(false));
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o666)).unwrap();
+        assert_eq!(read_preference(&path), Some(false));
+    }
 }

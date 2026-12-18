@@ -525,7 +525,8 @@ aplikace použije pouze frontu. Když daemon neběží, krátce spustí místní
 app server pro zápis do fronty přes API. Ten vlákno neobnovuje a ihned skončí.
 Je-li vlákno zavřené, oznámení počká na jeho otevření. Spárování nebo
 volání nástroje v Desktopu si zapamatuje aplikaci i pro vlákno původně
-vytvořené v terminálu. Když fronta výslovně odmítne oznámení
+vytvořené v terminálu. Tato preference patří vláknu Codexu a zachová se
+i po odpojení SuproWire. Když fronta výslovně odmítne oznámení
 kvůli archivaci cílového vlákna, SuproWire vlákno odarchivuje, znovu ověří
 cíl a jednou předání zopakuje. Kontrola stavu ani
 nejednoznačné varování toto chování nespustí.

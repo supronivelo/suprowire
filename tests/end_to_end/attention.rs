@@ -32,6 +32,64 @@ fn tool(session: &str, name: &str, args: Value) -> Value {
 }
 
 #[tokio::test]
+async fn desktop_decision_uses_shared_queue_without_resuming_the_cli() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let session = Uuid::new_v4().to_string();
+    let submission = Uuid::new_v4().to_string();
+    codex_origin(root, &session, "vscode", "Codex Desktop");
+    let _daemon = super::auto_resume::shared_codex(root, &session, &submission);
+    value(&mut session_cmd(
+        root,
+        "codex",
+        &session,
+        &["connect", "--profile", "code"],
+    ))
+    .await;
+    online(root, &session).await;
+    let mut mcp = codex_reader(root, &[&session]).await;
+    let question = mcp
+        .call(
+            "tools/call",
+            tool(&session, "suprowire_ask_user", json!({"question":"When?"})),
+        )
+        .await;
+    let id = question["result"]["structuredContent"]["id"]
+        .as_str()
+        .unwrap();
+    phone(root, id, "Private answer");
+    timeout(WAIT, async {
+        loop {
+            let db = rusqlite::Connection::open(root.join("state/attention.db")).unwrap();
+            let notified: i64 = db
+                .query_row("SELECT notified FROM questions WHERE id=?", [id], |r| {
+                    r.get(0)
+                })
+                .unwrap();
+            if notified == 1 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(40)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let additions = fs::read_to_string(root.join("additions")).unwrap();
+    assert_eq!(additions.lines().count(), 1);
+    assert!(!additions.contains("Private answer"));
+    let request: Value = serde_json::from_str(additions.trim()).unwrap();
+    assert_eq!(request["params"]["threadId"], session);
+    assert!(
+        request["params"]["input"][0]["text"]
+            .as_str()
+            .unwrap()
+            .starts_with(&format!("SuproWire decision {id}."))
+    );
+    assert!(!root.join("forbidden").exists());
+    mcp.close().await;
+}
+
+#[tokio::test]
 async fn attention_work_chat_identity_survives_ack_reload_and_opaque_codex_wakeup() {
     let lab = Lab::new().await;
     let root = lab.root.path();

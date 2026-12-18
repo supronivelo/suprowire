@@ -500,7 +500,8 @@ SuproWire uses the queue alone. When no daemon is running, a short-lived local
 app server adds the notice through the queue API and exits. It never resumes the
 thread. If the thread is closed, the notice waits until its client opens it.
 A Desktop pairing or a scoped tool call from Desktop also records that frontend
-for an existing thread originally created in the terminal.
+for an existing thread originally created in the terminal. This preference
+belongs to the Codex thread and survives a SuproWire disconnect.
 If the queue explicitly rejects the notice because the exact target is archived,
 SuproWire asks the queue's app server to unarchive it, checks the destination
 again and queues the notice once more. A status check,

@@ -719,6 +719,11 @@ pub async fn queue_decision(
 ) -> Result<Option<QueueStatus>> {
     validate_id(session)?;
     let program = codex_path()?;
+    #[cfg(unix)]
+    let _delivery = crate::updates::HANDOFF.read().await;
+    let _guard = work_lock(session)?;
+    // Opening the queue is a preflight: failure must precede the durable
+    // claim, but there is no reason to open a helper before the work lock.
     let mut plan = prepare_queue(&program, session, true).await?;
     // A verified archive or mismatched thread must not be resumed. Older
     // Codex versions without a metadata socket still support the mail queue.
@@ -732,9 +737,6 @@ pub async fn queue_decision(
     if unavailable {
         return Ok(None);
     }
-    #[cfg(unix)]
-    let _delivery = crate::updates::HANDOFF.read().await;
-    let _guard = work_lock(session)?;
     if !claim()? {
         return Ok(None);
     }
@@ -947,7 +949,6 @@ pub async fn deliver_work(binding: &Binding, mid: &str, session: &str) -> Result
     {
         return Ok(());
     }
-    let plan = prepare_queue(&program, session, true).await?;
     #[cfg(unix)]
     let _delivery = crate::updates::HANDOFF.read().await;
     let _guard = work_lock(session)?;
@@ -956,6 +957,7 @@ pub async fn deliver_work(binding: &Binding, mid: &str, session: &str) -> Result
     else {
         return Ok(());
     };
+    let plan = prepare_queue(&program, session, true).await?;
     if !work::claim_codex(binding, mid, session)? {
         return Ok(());
     }

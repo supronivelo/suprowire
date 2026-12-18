@@ -21,6 +21,7 @@ use {
 };
 
 const PROBE_TIMEOUT: Duration = Duration::from_millis(1800);
+const SHARED_PROBE_TIMEOUT: Duration = Duration::from_secs(15);
 
 type Activity = (&'static str, &'static str);
 type ActivityMap = std::collections::HashMap<String, Activity>;
@@ -188,7 +189,15 @@ async fn read_activity(path: &str, sessions: &[&str], out: &mut ActivityMap) -> 
 }
 
 pub async fn check(program: &Path, session: &str) -> &'static str {
-    timeout(PROBE_TIMEOUT, probe(program, session))
+    let terminal = may_resume(session);
+    // The shared path can need a cold stdio app-server start. Give its
+    // metadata-only verification a separate budget from a daemon probe.
+    let budget = if terminal {
+        PROBE_TIMEOUT
+    } else {
+        SHARED_PROBE_TIMEOUT
+    };
+    timeout(budget, probe(program, session, terminal))
         .await
         .ok()
         .flatten()
@@ -207,7 +216,7 @@ async fn inspect(program: &Path, args: &[&str]) -> Option<Vec<u8>> {
     output.status.success().then_some(output.stdout)
 }
 
-async fn probe(program: &Path, session: &str) -> Option<&'static str> {
+async fn probe(program: &Path, session: &str, terminal: bool) -> Option<&'static str> {
     let help = inspect(program, &["queue", "--help"]).await?;
     let help = std::str::from_utf8(&help).ok()?;
     if !["--thread", "--message", "--resume"]
@@ -222,7 +231,7 @@ async fn probe(program: &Path, session: &str) -> Option<&'static str> {
             return Some("queue_unavailable");
         }
     }
-    if may_resume(session) {
+    if terminal {
         #[cfg(unix)]
         {
             let info = daemon(program).await?;
