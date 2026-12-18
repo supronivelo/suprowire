@@ -50,10 +50,20 @@ try {
     }
     $invite = & $server bootstrap test alice --db test.sqlite3 --url "http://$($Matches[1])"
     if ($LASTEXITCODE -ne 0) { throw 'Local bootstrap failed' }
-    # A UTF-8 byte order mark from Windows PowerShell would become part of the URL.
-    $OutputEncoding = [Text.UTF8Encoding]::new($false)
-    $invite | & $client enroll --profile owner | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'Local enrollment failed' }
+    # Windows PowerShell 5.1 can write a BOM when opening stdin, before it
+    # encodes the pipeline. Both encodings must leave the URL unprefixed.
+    $inputBefore = [Console]::InputEncoding
+    $outputBefore = $OutputEncoding
+    $hasPreamble = $PSVersionTable.PSVersion.Major -eq 5 -and $inputBefore.GetPreamble().Length -gt 0
+    try {
+        $OutputEncoding = [Text.UTF8Encoding]::new($false)
+        if ($hasPreamble) { [Console]::InputEncoding = $OutputEncoding }
+        $invite | & $client enroll --profile owner | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw 'Local enrollment failed' }
+    } finally {
+        $OutputEncoding = $outputBefore
+        if ($hasPreamble) { [Console]::InputEncoding = $inputBefore }
+    }
     Invoke-SuproWireTestClient register code --out code --profile owner | Out-Null
     Invoke-SuproWireTestClient register review --out review --profile owner | Out-Null
     $sent = Invoke-SuproWireTestClient send alice/test/code --body ping --profile review --idempotency-key ([guid]::NewGuid())
