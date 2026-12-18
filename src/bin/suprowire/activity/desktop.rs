@@ -146,16 +146,18 @@ fn open(file: &Path) -> Option<Connection> {
 }
 
 // Desktop names the rollout of a thread rollout-<time>-<thread>.jsonl and
-// that of a branched chat rollout-<time>-<thread>_<branch>.jsonl. History
-// of the current branch is projected under the branch ID. Accept only the
-// thread's own name, an exact YYYY-MM-DDTHH-MM-SS time and at most one
-// canonical branch; anything else is ambiguous and gives no key.
+// that of a branched chat rollout-<time>-<thread>_<branch>.jsonl, either
+// optionally compressed as .jsonl.zst. History of the current branch is
+// projected under the branch ID. Accept only the thread's own name, an
+// exact YYYY-MM-DDTHH-MM-SS time and at most one canonical branch; anything
+// else is ambiguous and gives no key.
 fn history_key<'a>(id: &'a str, path: &'a str) -> Option<&'a str> {
     let name = Path::new(path)
         .file_name()?
         .to_str()?
-        .strip_prefix("rollout-")?
-        .strip_suffix(".jsonl")?;
+        .strip_prefix("rollout-")?;
+    let name = name.strip_suffix(".zst").unwrap_or(name);
+    let name = name.strip_suffix(".jsonl")?;
     let (stem, branch) = match name.split_once('_') {
         Some((stem, branch)) => (stem, Some(branch)),
         None => (name, None),
@@ -403,6 +405,16 @@ fn the_history_key_follows_only_a_verified_branch_of_the_same_thread() {
         key(&format!("rollout-2026-12-18T14-03-07-{id}_{branch}.jsonl")),
         Some(branch.into())
     );
+    assert_eq!(
+        key(&format!("rollout-2026-12-18T14-03-07-{id}.jsonl.zst")),
+        Some(id.into())
+    );
+    assert_eq!(
+        key(&format!(
+            "rollout-2026-12-18T14-03-07-{id}_{branch}.jsonl.zst"
+        )),
+        Some(branch.into())
+    );
     for name in [
         // Another thread's rollout, or none at all.
         format!("rollout-2026-12-18T14-03-07-{branch}.jsonl"),
@@ -416,8 +428,12 @@ fn the_history_key_follows_only_a_verified_branch_of_the_same_thread() {
         format!("rollout-{id}_{branch}.jsonl"),
         format!("rollout-2026-12-18-{id}_{branch}.jsonl"),
         format!("rollout-2026-12-18T14:03:07-{id}_{branch}.jsonl"),
-        // Archived history is compressed and never belongs to a live writer.
-        format!("rollout-2026-12-18T14-03-07-{id}.jsonl.zst"),
+        format!("rollout--{id}.jsonl"),
+        format!("rollout-2026-12-18T14-03-07-{OTHER}-{id}.jsonl"),
+        // At most one compression suffix, and only after .jsonl.
+        format!("rollout-2026-12-18T14-03-07-{id}.jsonl.zst.zst"),
+        format!("rollout-2026-12-18T14-03-07-{id}.zst.jsonl"),
+        format!("rollout-2026-12-18T14-03-07-{id}.zst"),
         // A branch that is not one canonical ID.
         format!("rollout-2026-12-18T14-03-07-{id}_{id}.jsonl"),
         format!("rollout-2026-12-18T14-03-07-{id}_.jsonl"),
