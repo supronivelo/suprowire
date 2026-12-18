@@ -298,7 +298,63 @@ pub(super) struct Request {
     pub kind: Kind,
 }
 
+fn lower(s: &mut str) {
+    s.make_ascii_lowercase();
+}
+
+impl Selection {
+    fn lowercase(&mut self) {
+        lower(&mut self.workspace);
+        if let Some(from) = &mut self.from {
+            *from = suprowire::canonical_input(from);
+        }
+    }
+}
+
 impl Command {
+    /// Addresses, workspaces and usernames are lowercase only. Accept them in
+    /// any letter case, from the CLI and from MCP alike. Display names and
+    /// email addresses keep their spelling.
+    pub(super) fn lowercase(&mut self) {
+        use Command::*;
+        match self {
+            Authorize { selection, .. }
+            | Authorization(selection)
+            | Devices(selection)
+            | RevokeDevice { selection, .. } => selection.lowercase(),
+            Create { name: space }
+            | Access {
+                workspace: space, ..
+            }
+            | Connect { workspace: space }
+            | Archive { workspace: space }
+            | Disconnect { workspace: space }
+            | Reset { workspace: space }
+            | WorkspacePermission {
+                workspace: space, ..
+            }
+            | SenderPermission {
+                workspace: space, ..
+            }
+            | Handle { handle: space } => lower(space),
+            Remove {
+                workspace: Some(space),
+                ..
+            } => lower(space),
+            Invite { workspaces, .. } => workspaces.iter_mut().for_each(|w| lower(w)),
+            Visibility { address, .. } => *address = suprowire::canonical_input(address),
+            Pair {
+                address, workspace, ..
+            } => {
+                *address = suprowire::canonical_input(address);
+                if let Some(space) = workspace {
+                    lower(space);
+                }
+            }
+            _ => {}
+        }
+    }
+
     pub(super) fn request(&self) -> Result<Request> {
         use Command::*;
         let (action, data, kind) = match self {
@@ -485,4 +541,32 @@ impl Command {
         };
         Ok(Request { action, data, kind })
     }
+}
+
+#[test]
+fn cloud_names_and_addresses_are_accepted_in_any_letter_case() {
+    let parse = |args: Value| {
+        let mut command: Command = serde_json::from_value(args).unwrap();
+        command.lowercase();
+        command.request().unwrap().data
+    };
+    assert_eq!(parse(json!({"op":"create","name":"Shop"}))["name"], "shop");
+    assert_eq!(
+        parse(json!({"op":"handle","handle":"Chose"}))["handle"],
+        "chose"
+    );
+    assert_eq!(
+        parse(json!({"op":"visibility","id":1,"address":"Chose/Default/Claude","visible":true}))["address"],
+        "chose/claude"
+    );
+    let pair = parse(json!({"op":"pair","address":"Chose/SW/Claude"}));
+    assert_eq!(
+        (&pair["workspace"], &pair["expected_owner"]),
+        (&json!("sw"), &json!("chose"))
+    );
+    // Display names keep their spelling.
+    assert_eq!(
+        parse(json!({"op":"org_create","name":"Supro Nivelo"}))["name"],
+        "Supro Nivelo"
+    );
 }

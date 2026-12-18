@@ -160,7 +160,8 @@ fn invalid_device(e: &Error) -> bool {
     )
 }
 
-pub async fn manage(options: Cloud) -> Result<Value> {
+pub async fn manage(mut options: Cloud) -> Result<Value> {
+    options.command.lowercase();
     if let Some(action) = device::Action::parse(&options.command) {
         return device::execute(
             action,
