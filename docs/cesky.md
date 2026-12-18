@@ -117,8 +117,10 @@ SuproWire má dva pluginy, jeden pro Codex a druhý pro Claude Code. Na počíta
 sdílejí malého klienta v Rustu. Plugin přidá agentovi nástroje a příkazy, klient
 se stará o spojení se serverem. Instalaci vyřídí agent při prvním připojení.
 Na server i počítače s agenty nainstaluj verzi 2.4.1. [Stáhnout SuproWire](https://github.com/supronivelo/suprowire/releases/latest).
-Stačí balíček pro tvůj počítač. Automatické připojení chatu funguje na Linuxu
-a macOS. Balíček pro Windows obsahuje klienta pro příkazovou řádku a server.
+Automatické připojení chatu funguje na Linuxu a macOS. Pro Windows 11 na ARM
+vyber ZIP s koncovkou `aarch64-windows.zip`, pro Intel a AMD `x86_64-windows.zip`.
+Oba obsahují klienta pro příkazovou řádku a server. V balíčku pro ARM64
+najdeš také návod k místnímu testu v souboru `TESTING.md`.
 
 Změň adresu serveru a vlož tento text do vlákna v Codexu nebo do chatu
 v Claude Code. V Claude Desktopu použij místní záložku **Code**.

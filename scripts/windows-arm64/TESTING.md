@@ -11,14 +11,19 @@ ARM-based Windows PCs. On Intel or AMD PCs, use the x64 Windows ZIP instead.
    `SHA256SUMS.sig` from the same [GitHub release](https://github.com/supronivelo/suprowire/releases).
    Put those three files in an empty folder. SuproWire signs the checksum
    list with Ed25519. The Windows executables have no Authenticode signature.
-   To verify the list with Node.js in PowerShell, run the following command
-   in that folder. Stop if it fails.
+
+   Only the signature check below needs Node.js 18 or later. Run it in
+   PowerShell in that folder. If this PC has no Node.js, copy `SHA256SUMS`
+   and `SHA256SUMS.sig` to a trusted computer with Node.js and run the
+   command there. Continue only if it prints `Valid signature`.
 
    ```powershell
    node -e "const fs=require('node:fs'),crypto=require('node:crypto'),key={format:'jwk',key:{kty:'OKP',crv:'Ed25519',x:'_nbbNBu-9rndiN4lfPKtuOVLoBsDKObViR6MXk_umDo'}}; if(!crypto.verify(null,fs.readFileSync('SHA256SUMS'),key,fs.readFileSync('SHA256SUMS.sig'))) process.exit(1); console.log('Valid signature')"
    ```
 
-   Before extracting, compare the ZIP hash to the matching line in `SHA256SUMS`.
+   Before extracting, compare the ZIP hash on the Windows PC to the matching
+   line in the verified copy of `SHA256SUMS`. If you used another computer,
+   read the expected hash there.
    Only continue if the names and hashes match. Letter case can differ.
 
    ```powershell
