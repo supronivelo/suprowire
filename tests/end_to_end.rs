@@ -885,6 +885,107 @@ async fn message_app_is_negotiated_per_client_and_reads_only_static_html() {
     mcp.close().await;
 }
 
+// The server accepts the message, then the sender's key store stays locked
+// past one busy timeout. The sender verifies the same receipt and never
+// posts the message a second time.
+#[tokio::test]
+async fn a_locked_key_store_after_acceptance_never_sends_twice() {
+    use futures_util::SinkExt;
+    let lab = Lab::new().await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let profile = lab.root.path().join("proxy");
+    let key = suprowire::new_token().unwrap();
+    lab.post(
+        "register",
+        &lab.key("owner"),
+        &json!({"name":"proxy","token":key,"visibility":"private","creation_type":"manual"})
+            .to_string(),
+        &[],
+        200,
+    )
+    .await;
+    let record = json!({"url":format!("http://{}",listener.local_addr().unwrap()),"token":key});
+    suprowire::files::open(&profile, true).unwrap();
+    fs::write(&profile, record.to_string()).unwrap();
+    let keys_dir = lab.root.path().join("state/keys");
+    let send = json!({"name":"suprowire_send","arguments":{"to":"review","body":"Only once"}});
+    let mut proxy = Mcp::new(&mut lab.cmd("proxy", &["mcp"]));
+    proxy.call("initialize", json!({})).await;
+    let relay = async {
+        let (stream, _) = timeout(WAIT, listener.accept()).await.unwrap().unwrap();
+        let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
+        let frame = ws.next().await.unwrap().unwrap();
+        let keys: Value = serde_json::from_str(frame.to_text().unwrap()).unwrap();
+        assert_eq!(keys["action"], "suprowire_keys");
+        let value = lab
+            .post("suprowire_keys", &key, &keys["args"].to_string(), &[], 200)
+            .await;
+        ws.send(Message::Text(json!({"data":value}).to_string().into()))
+            .await
+            .unwrap();
+        let frame = ws.next().await.unwrap().unwrap();
+        let rpc: Value = serde_json::from_str(frame.to_text().unwrap()).unwrap();
+        assert_eq!(rpc["action"], "suprowire_send");
+        let saved = lab
+            .post("suprowire_send", &key, &rpc["args"].to_string(), &[], 200)
+            .await;
+        // Lock the key store that holds this exact attempt before the
+        // sender sees the receipt.
+        let request = rpc["args"]["idempotency_key"].as_str().unwrap().to_owned();
+        let vault = fs::read_dir(&keys_dir)
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|e| e == "db"))
+            .map(|p| rusqlite::Connection::open(p).unwrap())
+            .find(|db| {
+                db.query_row(
+                    "SELECT count(*) FROM attempts WHERE kind='message' AND request=?",
+                    [&request],
+                    |r| r.get::<_, i64>(0),
+                )
+                .unwrap()
+                    == 1
+            })
+            .expect("no key store holds the attempt");
+        vault.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(5200));
+            vault.execute_batch("COMMIT").unwrap();
+        });
+        ws.send(Message::Text(json!({"data":saved}).to_string().into()))
+            .await
+            .unwrap();
+        (ws, saved["message"]["id"].clone(), request, release)
+    };
+    let ((mut ws, mid, request, release), sent) =
+        tokio::join!(relay, proxy.call("tools/call", send));
+    release.join().unwrap();
+    let result = &sent["result"];
+    assert_ne!(result["isError"], true, "{sent}");
+    assert_eq!(result["structuredContent"]["message"]["id"], mid, "{sent}");
+    assert_eq!(
+        result["structuredContent"]["idempotency_key"],
+        request.as_str()
+    );
+    assert!(
+        result["structuredContent"].get("warning").is_none(),
+        "{sent}"
+    );
+    // No second request reached the proxy.
+    assert!(
+        timeout(Duration::from_millis(300), ws.next())
+            .await
+            .is_err(),
+        "the sender posted again"
+    );
+    proxy.close().await;
+    let inbox = lab.cli("review", &["inbox"], b"").await;
+    let messages = inbox["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 1, "{inbox}");
+    assert_eq!(messages[0]["id"], mid);
+}
+
 #[tokio::test]
 async fn mcp_send_can_recover_a_lost_receipt_without_duplicate_mail() {
     let lab = Lab::new().await;

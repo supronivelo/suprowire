@@ -275,8 +275,10 @@ ausgeführt werden.
 
 Die lokale `bindings.db` im Statusverzeichnis nutzt den SQLite-WAL-Modus,
 damit Lesezugriffe das Senden nicht mehr blockieren. WAL braucht gemeinsamen
-Speicher auf einem Rechner. Setze auf einem Netzwerkdateisystem für alle
-Clients `SUPROWIRE_SQLITE_JOURNAL=delete`, um ein Rollback-Journal zu behalten.
+Speicher auf einem Rechner. Beende auf einem Netzwerkdateisystem alle Clients
+und starte sie mit `SUPROWIRE_SQLITE_JOURNAL=delete`, um ein Rollback-Journal
+zu behalten. Solange ein anderer Client die Datei im WAL-Modus hält, warnt der
+Client.
 Beende vor dem Verschieben des Statusverzeichnisses alle Clients und sichere
 eine laufende Datenbank mit der SQLite-Backup-API, nicht mit einer Dateikopie.
 

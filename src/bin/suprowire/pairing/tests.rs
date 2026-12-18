@@ -256,20 +256,29 @@ fn bindings_switch_to_wal_without_waiting_for_another_reader() {
         .unwrap();
     let conn = files::database(&path, files::Database::Receiver).unwrap();
     let started = std::time::Instant::now();
-    journal(&conn, "wal");
+    assert!(!journal(&conn, "wal"));
     assert!(started.elapsed() < Duration::from_secs(1));
     assert_eq!(mode(&conn), "delete");
     reader.execute_batch("COMMIT").unwrap();
-    journal(&conn, "wal");
+    assert!(journal(&conn, "wal"));
     assert_eq!(mode(&conn), "wal");
     // The mode persists for every later connection, including older clients.
     drop(conn);
     let later = files::database(&path, files::Database::Receiver).unwrap();
     assert_eq!(mode(&later), "wal");
-    journal(&later, "wal");
+    assert!(journal(&later, "wal"));
     assert_eq!(mode(&later), "wal");
+    // An explicit rollback journal reports when another reader prevents it.
+    let reader = files::database(&path, files::Database::Receiver).unwrap();
+    reader.execute_batch("BEGIN").unwrap();
+    reader
+        .query_row("SELECT x FROM t", [], |r| r.get::<_, i64>(0))
+        .unwrap();
+    assert!(!journal(&later, "delete"));
+    assert_eq!(mode(&later), "wal");
+    drop(reader);
     // The opt-out returns to a rollback journal once no one else reads.
-    journal(&later, "delete");
+    assert!(journal(&later, "delete"));
     assert_eq!(mode(&later), "delete");
 }
 

@@ -283,8 +283,9 @@ Nepotvrzené zprávy projdi ručně, aby se žádná úloha neprovedla dvakrát.
 
 Místní `bindings.db` v adresáři stavu používá režim SQLite WAL, takže čtení
 už neblokuje odeslání. WAL potřebuje sdílenou paměť na jednom počítači. Na
-síťovém souborovém systému nastav všem klientům `SUPROWIRE_SQLITE_JOURNAL=delete`,
-aby zůstal rollback journal. Před přesunem adresáře stavu zastav všechny
+síťovém souborovém systému zastav všechny klienty a spusť je s
+`SUPROWIRE_SQLITE_JOURNAL=delete`, aby zůstal rollback journal. Dokud soubor
+ve WAL drží jiný klient, klient na to upozorní. Před přesunem adresáře stavu zastav všechny
 klienty a živou databázi zálohuj přes SQLite backup API, ne kopií souboru.
 
 ## Aktualizace

@@ -77,16 +77,31 @@ impl Host {
 // without other connections; never wait for it, a later open tries again.
 // WAL needs shared memory on one host. SUPROWIRE_SQLITE_JOURNAL=delete keeps
 // a rollback journal, for example on a network file system.
-fn journal(conn: &Connection, wanted: &str) {
+fn journal(conn: &Connection, wanted: &str) -> bool {
+    let mode = || conn.query_row("PRAGMA journal_mode", [], |r| r.get::<_, String>(0));
     // rusqlite opens every connection with a five-second busy timeout.
     if conn.busy_timeout(Duration::ZERO).is_ok()
-        && conn
-            .query_row("PRAGMA journal_mode", [], |r| r.get::<_, String>(0))
-            .is_ok_and(|mode| !mode.eq_ignore_ascii_case(wanted))
+        && mode().is_ok_and(|mode| !mode.eq_ignore_ascii_case(wanted))
     {
         let _ = conn.query_row(&format!("PRAGMA journal_mode={wanted}"), [], |r| {
             r.get::<_, String>(0)
         });
+    }
+    mode().is_ok_and(|mode| mode.eq_ignore_ascii_case(wanted))
+}
+
+// An explicit rollback journal is a requirement, not a preference. Say once
+// per process that it applies only after every client has closed the file.
+fn require_journal(conn: &Connection, wanted: &str) {
+    static WARNED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !journal(conn, wanted)
+        && wanted != "wal"
+        && !WARNED.swap(true, std::sync::atomic::Ordering::Relaxed)
+    {
+        eprintln!(
+            "SuproWire: bindings.db still uses WAL. SUPROWIRE_SQLITE_JOURNAL={wanted} applies once \
+             every SuproWire client has closed it. Stop all clients and start them with this setting."
+        );
     }
 }
 
@@ -144,7 +159,7 @@ where
 pub(crate) fn db() -> Result<Connection> {
     let path = receiver::state_dir(None)?.join("bindings.db");
     let mut conn = files::database(&path, files::Database::Receiver)?;
-    journal(&conn, wanted_journal());
+    require_journal(&conn, wanted_journal());
     conn.busy_timeout(Duration::from_secs(3))?;
     conn.execute_batch("PRAGMA trusted_schema=OFF;")?;
     if conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? != 7 {

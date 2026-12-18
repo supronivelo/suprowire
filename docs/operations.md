@@ -232,8 +232,9 @@ unacknowledged mail manually to avoid repeating work.
 
 The local `bindings.db` in the state directory uses SQLite WAL mode, so
 readers no longer block a send. WAL needs shared memory on one computer. On a
-network file system set `SUPROWIRE_SQLITE_JOURNAL=delete` for every client to
-keep a rollback journal. Stop all clients before moving the state directory,
+network file system stop all clients, then start every client with
+`SUPROWIRE_SQLITE_JOURNAL=delete` to keep a rollback journal. A client warns
+while another one still holds the file in WAL mode. Stop all clients before moving the state directory,
 and back up a live database with the SQLite backup API, not a file copy.
 
 ## Updates

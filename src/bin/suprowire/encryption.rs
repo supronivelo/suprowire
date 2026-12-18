@@ -90,7 +90,11 @@ fn contact<'a>(
 
 async fn directory(c: &Client, vault: &mut Vault, mut args: Value) -> Result<Value> {
     args["public_key"] = json!(vault.me.public);
-    let response = c.raw_call("suprowire_keys", args).await?;
+    // A key lookup only reads the directory and republishes this public key.
+    let response = crate::pairing::retry(&SERVER_RETRIES, server_storage, || {
+        c.raw_call("suprowire_keys", args.clone())
+    })
+    .await?;
     own(vault, &response)?;
     Ok(response)
 }
@@ -496,6 +500,26 @@ fn unverified() -> Error {
     )
 }
 
+/// A local storage failure after the server accepted a verified message
+/// becomes a warning with its result code, so an agent never sends that
+/// message again. Any other failure remains an error.
+pub fn sent_anyway(result: Result<()>, receipt: &mut Value, warning: &str) -> Result<()> {
+    match result {
+        Err(error) if error.local_storage => {
+            receipt["warning"] = match receipt["warning"].as_str() {
+                Some(prior) => json!(format!("{prior} {warning}")),
+                None => json!(warning),
+            };
+            receipt["local_error"] = json!({
+                "code": error.code,
+                "sqlite": error.sqlite.map(|s| s.extended_code),
+            });
+            Ok(())
+        }
+        other => other,
+    }
+}
+
 pub async fn send(c: &Client, action: &str, args: Value) -> Result<Value> {
     let key = string(&args, "idempotency_key")?;
     attachment::key(key)?;
@@ -531,7 +555,6 @@ pub async fn send(c: &Client, action: &str, args: Value) -> Result<Value> {
     let opened = crate::pairing::when_free(|| {
         let mut m = receipt["message"].clone();
         open_message(&mut v, &mut m, View::Receipt)?;
-        v.confirmed(key, &mid, &expected)?;
         Ok(m)
     })
     .await
@@ -544,6 +567,18 @@ pub async fn send(c: &Client, action: &str, args: Value) -> Result<Value> {
     })?;
     let mut receipt = receipt;
     receipt["message"] = opened;
+    // The receipt is verified. Shortening the stored attempt only saves space:
+    // a retry with this key would present the same ciphertext and be replayed.
+    // Hold the vault by a unique borrow: a connection cannot be shared
+    // across threads while the retry waits.
+    let vault = &mut v;
+    let shortened = crate::pairing::when_free(move || vault.confirmed(key, &mid, &expected)).await;
+    sent_anyway(
+        shortened,
+        &mut receipt,
+        "The message was sent and verified. Do not send it again. Local storage could not \
+         record its confirmation.",
+    )?;
     Ok(receipt)
 }
 

@@ -124,21 +124,13 @@ enum Upload {
 // while recording the route must not look like a failed send, or the agent
 // sends it again. A denied route or a bad receipt remains an error.
 fn unrecorded(recorded: Result<()>, receipt: &mut Value) -> Result<()> {
-    match recorded {
-        Err(error) if error.code == "storage_unavailable" => {
-            receipt["warning"] = json!(
-                "The message was sent. Do not send it again. Local storage failed, so this chat \
-                 could not record the conversation: replies may not return here automatically \
-                 and a delivery check by this message ID may be unavailable from this chat."
-            );
-            receipt["local_error"] = json!({
-                "code": error.code,
-                "sqlite": error.sqlite.map(|s| s.extended_code),
-            });
-            Ok(())
-        }
-        other => other,
-    }
+    crate::encryption::sent_anyway(
+        recorded,
+        receipt,
+        "The message was sent. Do not send it again. Local storage failed, so this chat \
+         could not record the conversation: replies may not return here automatically \
+         and a delivery check by this message ID may be unavailable from this chat.",
+    )
 }
 
 pub async fn send_message(
