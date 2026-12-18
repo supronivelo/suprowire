@@ -46,6 +46,28 @@ fn writer(line: &str) -> Option<(u32, u64)> {
         .then_some((pid, ino))
 }
 
+// The kernel produces /proc/locks in page-sized reads and resumes each read
+// by position. A lock released elsewhere in between, for example by SQLite,
+// shifts the list and skips a line. Merge several passes, so a held writer
+// lock is missed only if every pass skips it.
+#[cfg(target_os = "linux")]
+fn whole_file_writers() -> Option<HashSet<(u32, u64)>> {
+    let mut found = HashSet::new();
+    for _ in 0..3 {
+        let mut locks = String::new();
+        fs::File::open("/proc/locks")
+            .ok()?
+            .take(1 << 20)
+            .read_to_string(&mut locks)
+            .ok()?;
+        if locks.len() == 1 << 20 {
+            return None;
+        }
+        found.extend(locks.lines().filter_map(writer));
+    }
+    Some(found)
+}
+
 // Never take a lock, even briefly: that could prevent Desktop from opening
 // a chat. Btrfs reports its superblock device in /proc/locks rather than the
 // subvolume device from stat. Use the inode only to shortlist owners, then
@@ -69,22 +91,10 @@ fn live(home: &Path, observations: &mut HashMap<String, Signal>) -> Option<HashS
     if wanted.is_empty() {
         return Some(HashSet::new());
     }
-    let mut locks = String::new();
-    fs::File::open("/proc/locks")
-        .ok()?
-        .take(1 << 20)
-        .read_to_string(&mut locks)
-        .ok()?;
-    if locks.len() == 1 << 20 {
-        return None;
-    }
+    let candidates = whole_file_writers()?;
     // Suppress a false "sleeping" even if fd verification hits the budget,
     // a writer disappears mid-probe or the local schema is unsupported.
-    let locked: HashSet<_> = locks
-        .lines()
-        .filter_map(writer)
-        .map(|(_, ino)| ino)
-        .collect();
+    let locked: HashSet<_> = candidates.iter().map(|&(_, ino)| ino).collect();
     for ((_, ino), id) in &wanted {
         if locked.contains(ino) && observations[id].1 == "not_loaded" {
             observations.insert(id.clone(), super::UNKNOWN);
@@ -94,7 +104,7 @@ fn live(home: &Path, observations: &mut HashMap<String, Signal>) -> Option<HashS
     let mut seen = HashSet::new();
     let mut live = HashSet::new();
     let mut budget = 4096;
-    for (pid, ino) in locks.lines().filter_map(writer) {
+    for &(pid, ino) in &candidates {
         if !inodes.contains(&ino) || !seen.insert(pid) {
             continue;
         }
