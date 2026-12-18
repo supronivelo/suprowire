@@ -199,6 +199,7 @@ fn address_creation_type_is_required_and_follows_the_original_mailbox() {
     for bad in [
         json!(null),
         json!("unknown"),
+        json!("automatic"),
         json!("Manual"),
         json!(1),
         json!({"manual":null}),
@@ -206,15 +207,15 @@ fn address_creation_type_is_required_and_follows_the_original_mailbox() {
         args["creation_type"] = bad;
         t.denied(&t.owner, "register", args.clone(), 400);
     }
-    args["creation_type"] = json!("automatic");
+    args["creation_type"] = json!("generated");
     let registered = t.ok(&t.owner, "register", args.clone());
-    assert_eq!(registered["creation_type"], "automatic");
+    assert_eq!(registered["creation_type"], "generated");
     assert_eq!(t.ok(&t.owner, "register", args.clone()), registered);
     args["creation_type"] = json!("manual");
     t.denied(&t.owner, "register", args, 409);
 
     let identity = t.ok(&token, "identity", json!({}));
-    assert_eq!(identity["creation_type"], "automatic");
+    assert_eq!(identity["creation_type"], "generated");
     assert_eq!(
         identity["contacts"],
         json!([{"agent":"alice/team/code"},{"agent":"alice/team/review"}])
@@ -232,7 +233,7 @@ fn address_creation_type_is_required_and_follows_the_original_mailbox() {
     );
     assert_eq!(
         t.ok(&rotated, "me", json!({}))["creation_type"],
-        "automatic"
+        "generated"
     );
     let list = t.ok(&t.owner, "agents", json!({}));
     let found = list["agents"]
@@ -241,7 +242,7 @@ fn address_creation_type_is_required_and_follows_the_original_mailbox() {
         .iter()
         .find(|a| a["agent"] == address["agent"])
         .unwrap();
-    assert_eq!(found["creation_type"], "automatic");
+    assert_eq!(found["creation_type"], "generated");
     assert_eq!(found["agent_id"], identity["agent_id"]);
     let reused = t.ok(
         &t.owner,
@@ -726,7 +727,7 @@ fn snapshot_includes_live_wal_and_never_clobbers() {
         snapshot
             .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
             .unwrap(),
-        12
+        13
     );
     let bytes = std::fs::read(copy).unwrap();
     for key in [&t.owner, &t.code, &t.review] {
@@ -735,233 +736,77 @@ fn snapshot_includes_live_wal_and_never_clobbers() {
 }
 
 #[test]
-fn version_ten_backfills_only_generated_names_and_never_reclassifies() {
-    let t = Team::new();
-    let examples = [
-        ("codex-a0b1c2d3e4", "generated"),
-        ("claude-0000000000", "generated"),
-        ("codex-123456789", "manual"),
-        ("claude-abcdef12345", "manual"),
-        ("codex-abcdef123z", "manual"),
-        ("custom-0123456789", "manual"),
-    ];
-    for (name, _) in examples {
-        t.register(&t.owner, name, "private");
-    }
-    let path = t.root.path().join("v10.sqlite");
-    storage::backup(&t.db(), &path).unwrap();
-    Connection::open(&path)
-        .unwrap()
-        .execute_batch("ALTER TABLE agents DROP COLUMN creation_type; PRAGMA user_version=10;")
-        .unwrap();
-    let db = storage::initialize(&path, false).unwrap();
-    for (name, expected) in examples {
-        let actual: String = db
-            .query_row(
-                "SELECT creation_type FROM agents WHERE name=?",
-                [name],
-                |r| r.get(0),
-            )
-            .unwrap();
-        assert_eq!(actual, expected, "{name}");
-    }
-    assert!(
-        db.execute("UPDATE agents SET creation_type='bad'", [])
-            .is_err()
-    );
-    db.execute(
-        "UPDATE agents SET name='app' WHERE name='codex-a0b1c2d3e4'",
-        [],
-    )
-    .unwrap();
-    drop(db);
-    let db = storage::initialize(&path, false).unwrap();
-    assert_eq!(
-        db.query_row(
-            "SELECT creation_type FROM agents WHERE name='app'",
-            [],
-            |r| r.get::<_, String>(0)
-        )
-        .unwrap(),
-        "generated"
-    );
-}
-
-#[test]
-fn upgrades_preserve_the_mailbox_and_add_missing_tables() {
+fn a_2_4_database_converts_once_and_retires_automatic_addresses() {
     let team = Team::new();
     let sent = team.ok(&team.code, "send", team.send_args());
-    for version in [5, 8, 9, 11] {
-        let path = team.root.path().join(format!("v{version}.sqlite"));
-        storage::backup(&team.db(), &path).unwrap();
-        let db = Connection::open(&path).unwrap();
-        db.execute_batch(
-            "DROP TRIGGER remove_retired_drafts; DROP TRIGGER retire_project_return; DROP TABLE project_returns;
-            DROP TABLE sealed_messages; DROP TABLE agent_public_keys;",
-        )
-        .unwrap();
-        if version < 9 {
-            db.execute_batch("DROP TABLE thread_returns").unwrap();
-        }
-        if version == 5 {
-            db.execute_batch(
-                "DROP TABLE receiver_clients; DROP TABLE chat_access;
-                DROP TABLE delivery_receipts; DROP INDEX sent_order;",
-            )
-            .unwrap();
-        }
-        db.pragma_update(None, "user_version", version).unwrap();
-        drop(db);
-        let db = storage::initialize(&path, false).unwrap();
-        assert_eq!(
-            db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
-                .unwrap(),
-            12
-        );
-        for table in [
-            "agent_public_keys",
-            "sealed_messages",
-            "thread_returns",
-            "project_returns",
-            "receiver_clients",
-            "chat_access",
-            "delivery_receipts",
-        ] {
-            assert!(db.prepare(&format!("SELECT * FROM {table}")).is_ok());
-        }
-        let upgraded = Store::new(path, db);
-        let inbox = upgraded
-            .call(&sha256(&team.review), "inbox", json!({}))
-            .unwrap()
-            .data;
-        assert_eq!(inbox["messages"][0]["id"], sent["message"]["id"]);
-    }
-}
-
-#[test]
-fn upgrades_version_six_without_manufacturing_delivery_receipts() {
-    let team = Team::new();
-    let msg = team.ok(&team.code, "send", team.send_args())["message"].clone();
-    let id = json!({"message_id":msg["id"]});
-    let ack = team.ok(&team.review, "acknowledge", id.clone());
-    let path = team.root.path().join("v6.sqlite");
+    let automatic = team.register(&team.owner, "auto", "private");
+    let reply = team.register(&team.owner, "reply", "private");
+    let path = team.root.path().join("v12.sqlite");
     storage::backup(&team.db(), &path).unwrap();
     Connection::open(&path)
         .unwrap()
         .execute_batch(
-            "DROP TABLE delivery_receipts; DROP INDEX sent_order; PRAGMA user_version=6;",
+            "UPDATE agents SET creation_type='automatic' WHERE name='auto';
+             CREATE TABLE project_returns (pairing_id TEXT PRIMARY KEY,
+                 parent_id INTEGER NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+                 agent_id INTEGER NOT NULL UNIQUE REFERENCES agents(id) ON DELETE CASCADE);
+             INSERT INTO project_returns SELECT 'pairing',
+                 (SELECT id FROM agents WHERE name='code'), (SELECT id FROM agents WHERE name='reply');
+             CREATE TRIGGER retire_project_return AFTER DELETE ON chat_access BEGIN SELECT 1; END;
+             PRAGMA user_version=12;",
         )
         .unwrap();
     let db = storage::initialize(&path, false).unwrap();
-    let upgraded = Store::new(path, db);
-    let status = upgraded
-        .call(&sha256(&team.code), "delivery", id)
+    assert_eq!(
+        db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
+            .unwrap(),
+        13
+    );
+    for table in ["project_returns", "retire_project_return"] {
+        assert!(
+            !db.prepare("SELECT 1 FROM sqlite_schema WHERE name=?")
+                .unwrap()
+                .exists([table])
+                .unwrap()
+        );
+    }
+    let retired: Vec<String> = db
+        .prepare("SELECT name FROM agents WHERE deleted=1 ORDER BY name")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .collect::<std::result::Result<_, _>>()
+        .unwrap();
+    assert_eq!(retired, ["auto", "reply"]);
+    let upgraded = Store::new(path.clone(), db);
+    for key in [&automatic, &reply] {
+        assert!(matches!(upgraded.call(&sha256(key), "me", json!({})), Err(e) if e.status == 401));
+    }
+    let inbox = upgraded
+        .call(&sha256(&team.review), "inbox", json!({}))
         .unwrap()
         .data;
-    assert_eq!(status["created_at"], msg["created_at"]);
-    assert_eq!(status["read_at"], ack["read_at"]);
-    assert!(status["delivered_at"].is_null());
+    assert_eq!(inbox["messages"][0]["id"], sent["message"]["id"]);
+    drop(upgraded);
+    // The conversion runs once. Reopening a 3.0 database changes nothing.
+    storage::initialize(&path, false).unwrap();
 }
 
 #[test]
-fn upgrades_version_four_with_referenced_participants_and_attachment_data() {
-    let t = Team::new();
-    let mut args = t.send_args();
-    let file = t.ok(&t.code, "upload_image", t.upload_args())["attachment"]["id"].clone();
-    let unshared = t.ok(&t.code, "upload_image", t.upload_args())["attachment"]["id"].clone();
-    args["attachment_ids"] = json!([file]);
-    let message = t.ok(&t.code, "send", args)["message"].clone();
-    let device = t.ok(
-        &t.owner,
-        "invite_device",
-        json!({"agent":"alice/team/review"}),
-    );
-    let path = t.root.path().join("live.sqlite");
-    drop(t.store);
-    // Recreate the previous column names and visibility constraint.
-    let legacy = Connection::open(&path).unwrap();
-    legacy.execute_batch(
-        "PRAGMA foreign_keys=OFF;
-         BEGIN;
-         DROP VIEW paired_chats;
-         DROP TRIGGER demote_admin_chats;
-         DROP TRIGGER clear_chat_access;
-         DROP TABLE chat_access;
-         DROP VIEW agent_directory;
-         DROP TRIGGER register_namespace;
-         DROP INDEX live_namespaces;
-         CREATE UNIQUE INDEX live_workspaces ON namespace_registry(namespace) WHERE deleted_by IS NULL;
-         ALTER TABLE namespace_registry RENAME COLUMN namespace TO workspace;
-         ALTER TABLE namespace_registry RENAME TO workspace_registry;
-         ALTER TABLE retired_namespace_agents RENAME COLUMN namespace_id TO workspace_id;
-         ALTER TABLE retired_namespace_agents RENAME TO retired_workspace_agents;
-         ALTER TABLE retired_namespace_owners RENAME TO retired_workspace_owners;
-         ALTER TABLE namespace_sequences RENAME COLUMN namespace TO workspace;
-         ALTER TABLE namespace_sequences RENAME TO workspace_sequences;
-         ALTER TABLE server_admins RENAME COLUMN namespace TO workspace;
-         ALTER TABLE owners RENAME COLUMN namespace TO workspace;
-         CREATE TRIGGER register_workspace AFTER INSERT ON owners BEGIN SELECT 1; END;
-         CREATE TABLE original_agents(id INTEGER PRIMARY KEY, workspace TEXT, owner TEXT, name TEXT, visibility TEXT, active INTEGER, token_hash TEXT, deleted INTEGER);
-         INSERT INTO original_agents SELECT id,namespace,owner,name,
-             CASE visibility WHEN 'namespace' THEN 'workspace' ELSE visibility END AS visibility,
-             active,token_hash,deleted FROM agents;
-         DROP TABLE agents;
-         ALTER TABLE original_agents RENAME TO agents;
-         PRAGMA user_version=4;
-         COMMIT;"
-    ).unwrap();
-    drop(legacy);
-    let db = storage::initialize(&path, false).unwrap();
-    assert!(
-        !db.prepare("PRAGMA foreign_key_check")
+fn databases_older_than_2_4_are_refused() {
+    let team = Team::new();
+    for version in [4, 7, 11] {
+        let path = team.root.path().join(format!("v{version}.sqlite"));
+        storage::backup(&team.db(), &path).unwrap();
+        Connection::open(&path)
             .unwrap()
-            .exists([])
-            .unwrap()
-    );
-    let store = Store::new(path.clone(), db);
-    let reviewer = sha256(&t.review);
-    assert_eq!(
-        store
-            .call(&sha256(&t.code), "identity", json!({}))
-            .unwrap()
-            .data["visibility"],
-        "namespace"
-    );
-    store
-        .call(
-            &sha256(device["invitation"].as_str().unwrap()),
-            "check_device",
-            json!({"namespace":"team","agent":"alice/team/review"}),
-        )
-        .unwrap();
-    let inbox = store.call(&reviewer, "inbox", json!({})).unwrap().data;
-    assert_eq!(inbox["messages"][0], message);
-    assert_eq!(
-        store
-            .call(&reviewer, "get_image", json!({"attachment_id":file}))
-            .unwrap()
-            .data["attachment"]["id"],
-        file
-    );
-    let owner = sha256(&t.owner);
-    let directory = store.call(&owner, "agents", json!({})).unwrap().data;
-    let code = directory["agents"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|row| row["agent"] == "alice/team/code")
-        .unwrap();
-    store
-        .call(
-            &owner,
-            "delete_agent",
-            json!({"name":"code","agent_id":code["agent_id"]}),
-        )
-        .unwrap();
-    let check = Connection::open(path).unwrap();
-    let mut image = check.prepare("SELECT 1 FROM images WHERE id=?").unwrap();
-    assert!(image.exists([file.as_str().unwrap()]).unwrap());
-    assert!(!image.exists([unshared.as_str().unwrap()]).unwrap());
+            .pragma_update(None, "user_version", version)
+            .unwrap();
+        assert_eq!(
+            storage::initialize(&path, false).unwrap_err().code,
+            "incompatible_database"
+        );
+    }
 }
 
 #[test]
@@ -1253,142 +1098,6 @@ fn remote_recovery_requires_a_disabled_claim_and_expires_without_changing_roles(
 }
 
 #[test]
-fn confirmed_project_return_has_one_peer_and_expires_with_its_pairing() {
-    let t = Team::new();
-    let access = new_token().unwrap();
-    let secret = new_token().unwrap();
-    let name = suprowire::project_return_name(&sha256(&access));
-    let args = json!({"name":name,"visibility":"private","creation_type":"automatic",
-                    "project_for":"alice/team/code","token":secret});
-    t.store
-        .observe(&sha256(&t.code), "claude", Some(&sha256(&access)))
-        .unwrap();
-    t.denied(&access, "register", args.clone(), 401);
-    t.ok(&access, "confirm_chat", json!({}));
-    t.denied(&t.code, "register", args.clone(), 401);
-    for (field, value) in [
-        ("visibility", "namespace"),
-        ("project_for", "alice/team/review"),
-        ("name", "other"),
-        ("creation_type", "manual"),
-    ] {
-        let mut bad = args.clone();
-        bad[field] = json!(value);
-        t.denied(&access, "register", bad, 401);
-    }
-    let registered = t.ok(&access, "register", args.clone());
-    assert_eq!(t.ok(&access, "register", args.clone()), registered);
-    let mut overwrite = args.clone();
-    overwrite["token"] = json!(new_token().unwrap());
-    t.denied(&access, "register", overwrite, 401);
-    let peer = &registered["agent"];
-    assert_eq!(
-        t.ok(&secret, "identity", json!({}))["contacts"],
-        json!([{"agent":"alice/team/code"}])
-    );
-    assert!(
-        !t.ok(&t.code, "identity", json!({}))["contacts"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|c| c["agent"] == *peer)
-    );
-    t.denied(&secret, "send", t.send_args(), 404);
-    let mut direct = t.send_args();
-    direct["to"] = peer.clone();
-    t.denied(&t.code, "send", direct.clone(), 404);
-    t.denied(&t.review, "send", direct, 404);
-    t.denied(&secret, "agents", json!({}), 401);
-    t.denied(
-        &t.owner,
-        "visibility",
-        json!({"name":name,"visibility":"namespace"}),
-        401,
-    );
-    t.denied(&t.owner, "invite_device", json!({"agent":peer}), 404);
-    assert!(
-        t.store
-            .observe(
-                &sha256(&secret),
-                "claude",
-                Some(&sha256(new_token().unwrap()))
-            )
-            .is_err()
-    );
-    let sent_file = t.ok(&secret, "upload_image", t.upload_args())["attachment"]["id"].clone();
-    let draft = t.ok(&secret, "upload_image", t.upload_args())["attachment"]["id"].clone();
-    let mut own = t.send_args();
-    own["to"] = json!("alice/team/code");
-    own["attachment_ids"] = json!([sent_file]);
-    let message = t.ok(&secret, "send", own);
-    t.ok(
-        &t.code,
-        "reply",
-        json!({"thread_id":message["message"]["thread_id"],"body":"ok","idempotency_key":"return-reply"}),
-    );
-    t.ok(&access, "forget_chat", json!({}));
-    assert_eq!(
-        t.denied(&secret, "identity", json!({}), 410).code,
-        "project_return_retired"
-    );
-    t.ok(&t.code, "get_image", json!({"attachment_id":sent_file}));
-    assert!(
-        !t.db()
-            .prepare("SELECT 1 FROM images WHERE id=?")
-            .unwrap()
-            .exists([draft.as_str().unwrap()])
-            .unwrap()
-    );
-    t.denied(&access, "register", args, 401);
-    t.ok(&t.code, "identity", json!({}));
-}
-
-#[test]
-fn return_credentials_never_revive_after_revocation_deletion_or_parent_rotation() {
-    for action in ["revoke", "delete_agent", "rotate"] {
-        let t = Team::new();
-        let access = new_token().unwrap();
-        let key = new_token().unwrap();
-        let name = suprowire::project_return_name(&sha256(&access));
-        t.store
-            .observe(&sha256(&t.code), "codex", Some(&sha256(&access)))
-            .unwrap();
-        t.ok(&access, "confirm_chat", json!({}));
-        let request = json!({"name":name,"token":key,"visibility":"private","creation_type":"automatic","project_for":"alice/team/code"});
-        t.ok(&access, "register", request.clone());
-        let id = t.ok(&key, "identity", json!({}))["agent_id"].clone();
-        assert!(id.is_i64());
-        t.ok(&key, "upload_image", t.upload_args());
-        let args = match action {
-            "revoke" => json!({"name":name}),
-            "delete_agent" => json!({"name":name,"agent_id":id}),
-            _ => json!({"name":"code","token":new_token().unwrap()}),
-        };
-        t.ok(&t.owner, action, args);
-        assert_eq!(
-            t.denied(&key, "me", json!({}), 410).code,
-            "project_return_retired"
-        );
-        assert_eq!(
-            t.db()
-                .query_row("SELECT count(*) FROM images", [], |row| row
-                    .get::<_, i64>(0))
-                .unwrap(),
-            0
-        );
-        if action == "rotate" {
-            t.denied(&access, "register", request, 401);
-        } else {
-            t.ok(&t.code, "identity", json!({}));
-            assert_eq!(
-                t.denied(&access, "register", request, 410).code,
-                "project_return_retired"
-            );
-        }
-    }
-}
-
-#[test]
 fn server_authority_is_bound_to_one_confirmed_receiver_not_a_mailbox_or_owner() {
     let t = Team::new();
     t.db()
@@ -1557,36 +1266,6 @@ fn losing_namespace_admin_removes_grants_and_cannot_revoke_the_last_owner() {
     t.denied(&t.owner, "chat_role", json!({"agent":agent}), 404);
 }
 
-#[test]
-fn schema_seven_upgrade_does_not_confer_server_authority_on_any_receiver() {
-    let t = Team::new();
-    let path = t.root.path().join("v7.sqlite");
-    storage::backup(&t.db(), &path).unwrap();
-    Connection::open(&path)
-        .unwrap()
-        .execute_batch(
-            "DROP VIEW paired_chats;
-        DROP TRIGGER demote_admin_chats; DROP TRIGGER clear_chat_access;
-        DROP TABLE chat_access; PRAGMA user_version=7;",
-        )
-        .unwrap();
-    let db = storage::initialize(&path, false).unwrap();
-    assert_eq!(
-        db.query_row("SELECT count(*) FROM chat_access", [], |r| r
-            .get::<_, i64>(0))
-            .unwrap(),
-        0
-    );
-    let store = Store::new(path, db);
-    store.observe(&sha256(&t.review), "codex", None).unwrap();
-    assert_eq!(
-        store
-            .call(&sha256(&t.review), "me", json!({}))
-            .unwrap()
-            .data["role"],
-        "agent"
-    );
-}
 
 #[test]
 fn return_tag_is_immutable_and_visible_only_in_the_initiators_inbox() {

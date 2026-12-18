@@ -17,19 +17,18 @@ macro_rules! schema {
 pub const CURRENT: &str = schema!();
 // SQLite requires a non-NULL default when adding a required column to a
 // populated table. Fresh installations and the register API have no default.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 pub const ADD_CREATION_TYPE: &str = concat!(
     "ALTER TABLE agents ADD COLUMN creation_type TEXT NOT NULL DEFAULT 'manual'
         CHECK (creation_type IN ('manual', 'generated', 'automatic'));",
     include_str!("creation-type.sql")
 );
-pub const UPGRADE: &str = concat!(
-    include_str!("upgrade-v4.sql"),
-    schema!(),
-    "INSERT INTO agents(id,namespace,owner,name,visibility,active,token_hash,deleted,creation_type)
-     SELECT id,workspace,owner,name,CASE visibility WHEN 'workspace' THEN 'namespace' ELSE visibility END,
-            active,token_hash,deleted,'manual' FROM saved_agents;
-     INSERT INTO device_invitations SELECT * FROM saved_devices;
-     DROP TABLE saved_agents;
-     DROP TABLE saved_devices;",
-    include_str!("creation-type.sql")
-);
+/// The one conversion, from a 2.4 database. Automatic addresses and their
+/// private return peers have no chat in 3.0. Retire them like deleted addresses.
+pub const FROM_2_4: &str = "
+    DROP TRIGGER IF EXISTS retire_project_return;
+    DROP TRIGGER IF EXISTS remove_retired_drafts;
+    UPDATE agents SET active=0, deleted=1
+        WHERE deleted=0 AND (creation_type='automatic' OR id IN (SELECT agent_id FROM project_returns));
+    DROP TABLE IF EXISTS project_returns;
+";

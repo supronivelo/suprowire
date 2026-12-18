@@ -10,9 +10,12 @@ const receiverTag = "receiver:" + receiverVersion;
 const MiB = 1024 * 1024;
 const activities = new Set(["working", "idle", "sleeping", "waiting", "problem"]);
 
-// Only canonical release versions below 2.3.0 predate activity reporting.
-// The lack of a negotiated activity feed alone proves no version.
-const predatesActivity = /^(?:[01]\.(?:0|[1-9]\d*)|2\.[0-2])\.(?:0|[1-9]\d*)$/;
+// Every client request names its version. Clients older than 3.0, or
+// without the header, update through /health and the release channel.
+function supportedClient(reported) {
+  const major = /^(0|[1-9]\d*)\./.exec(reported ?? "");
+  return major !== null && Number(major[1]) >= 3;
+}
 
 // Original event sockets carry a bare credential hash. Only negotiated event
 // sockets keep a single replaceable observation in the hibernation attachment.
@@ -33,21 +36,6 @@ function unavailable() {
 }
 function wrongKey() {
   return failure(401, "unauthorized", "Valid credentials for this operation are required.");
-}
-
-function namespaceOf(address) {
-  const parts = address.split("/");
-  return parts.length === 2 ? "default" : parts[1];
-}
-
-// Older receivers mark a cross-workspace envelope as unverified, then
-// advance past it. Refuse that inbox page until a capable client reads it.
-function checkInbox(page) {
-  if (page.messages.some(m => m.read_at === null && namespaceOf(m.sender) !== namespaceOf(m.recipient))) {
-    throw JSON.stringify({ status: 409, error: {
-      code: "upgrade_required", message: "Update SuproWire to receive messages between workspaces.",
-    } });
-  }
 }
 
 export default {
@@ -95,9 +83,9 @@ export class Mailbox extends DurableObject {
     };
     ctx.storage.transactionSync(() => {
       const columns = sql.exec("PRAGMA table_info(agents)").toArray();
-      const upgrade = columns.some(column => column.name === "workspace");
       const addCreationType = columns.length > 0 && !columns.some(column => column.name === "creation_type");
-      sql.exec(schema(upgrade, addCreationType));
+      const from24 = sql.exec("SELECT 1 FROM sqlite_schema WHERE name='project_returns'").toArray().length > 0;
+      sql.exec(schema(addCreationType, from24));
       sql.exec(`CREATE TABLE IF NOT EXISTS file_parts (
                 image_id TEXT NOT NULL REFERENCES images(id),
                 part INTEGER NOT NULL, data BLOB NOT NULL,
@@ -143,6 +131,10 @@ export class Mailbox extends DurableObject {
         return Response.json({ service: "suprowire", status: "ok", api: 1, version: version(),
           revision: this.env.REVISION }, { headers });
       }
+      if (!supportedClient(req.headers.get("suprowire-version"))) {
+        return failure(426, "upgrade_required",
+          "This server needs SuproWire 3.0 or later. Run 'suprowire update now' or reinstall the client.");
+      }
       const route = path.slice("/v1/".length);
       const key = await digest(req.headers.get("authorization").slice(7));
       // Only a new direct route uses a second credential. A reply is
@@ -186,8 +178,6 @@ export class Mailbox extends DurableObject {
           }
           return this.checkResult(result, route, ownerDigest);
         });
-        if (route === "suprowire_inbox" && this.managed && this.directRecipient &&
-            req.headers.get("suprowire-direct") !== "1") checkInbox(result.data);
         if (route === "disable_member") this.closeRevoked();
         this.hints(result);
         if (route === "agents") {
@@ -270,8 +260,7 @@ export class Mailbox extends DurableObject {
     if (route === "rpc") {
       const [client, server] = Object.values(new WebSocketPair());
       this.ctx.acceptWebSocket(server);
-      const direct = this.managed && req.headers.get("suprowire-direct") === "1";
-      server.serializeAttachment({ rpc: key, ...(direct && { direct: true }) });
+      server.serializeAttachment({ rpc: key });
       return new Response(null, { status: 101, webSocket: client, headers });
     }
     if (this.ctx.getWebSockets(tag).some(socket => socket.readyState === WebSocket.OPEN)) {
@@ -285,14 +274,9 @@ export class Mailbox extends DurableObject {
     });
     const activity = req.headers.get("suprowire-activity") === "1";
     const info = activity && req.headers.get("suprowire-activity-info") === "1";
-    // Keep only current-version or pre-activity classification for this
-    // managed connection. Neither tag grants any privileges.
+    // Mark a current-version receiver for the managed directory. The tag grants no privileges.
     const tags = [tag];
-    if (this.managed) {
-      const reported = req.headers.get("suprowire-version");
-      if (reported === receiverVersion) tags.push(receiverTag);
-      if (!activity && predatesActivity.test(reported)) tags.push("activity:outdated");
-    }
+    if (this.managed && req.headers.get("suprowire-version") === receiverVersion) tags.push(receiverTag);
     this.ctx.acceptWebSocket(server, tags);
     server.serializeAttachment(activity ? { events: key, ...(info && { activityInfo: true }) } : key);
     server.send(JSON.stringify({ type: "ready", ...(activity && { activity: 1, activity_sleeping: 1 }), ...(info && { activity_info: 1 }) }));
@@ -378,7 +362,6 @@ export class Mailbox extends DurableObject {
     try {
       const result = this.ctx.storage.transactionSync(() =>
         this.checkResult(JSON.parse(rpc(this.query, key, bytes, this.directRecipient?.())), "rpc"));
-      if (result.inbox && this.managed && this.directRecipient && attachment.direct !== true) checkInbox(result.data);
       this.hints(result);
       if (result.identity) this.#addContactStates(result.data);
       ws.send(JSON.stringify({ data: result.data }));

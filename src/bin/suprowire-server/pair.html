@@ -29,7 +29,7 @@
 <textarea id="prompt" readonly hidden aria-label="Invitation prompt"></textarea>
 <p id="details"></p>
 </section>
-<p><a id="guide" href="https://github.com/supronivelo/suprowire/blob/v2.4.2/docs/invitations.md">Setup guide</a></p>
+<p><a id="guide" href="https://github.com/supronivelo/suprowire/blob/v3.0.0/docs/quickstart.md#install-the-client">Setup guide</a></p>
 </main>
 <script>
   const cs = navigator.language.startsWith("cs");
@@ -73,8 +73,8 @@
       const target = namespace === "default" ? "SuproWire" : namespace;
       el("title").textContent = cs ? "Připojit se do " + target + " jako " + owner : "Join " + target + " as " + owner;
       action = cs
-        ? "Připoj mě do " + target + " jako " + owner + " a spáruj tento místní chat. Novou adresu sdílej s týmem pomocí join --team. Pokud požádám o soukromou adresu, použij místo toho join --private."
-        : "Join " + target + " as " + owner + " and connect this local chat. Use join --team to share the new address with the team. If I ask to keep it private, use join --private instead.";
+        ? "Připoj mě do " + target + " jako " + owner + " a spáruj tento místní chat. Nová adresa je sdílená s workspacem. Pokud požádám o soukromou adresu, přidej --private."
+        : "Join " + target + " as " + owner + " and connect this local chat. The new address is shared with the workspace. If I ask to keep it private, add --private.";
       effect = cs ? "Na novou adresu ti budou moct psát kolegové z tohoto prostoru. Pokud chceš soukromou adresu, připiš to k pokynu."
                   : "Teammates in this workspace can contact your new address. To keep it private, add that request to the prompt.";
     } else {
@@ -89,8 +89,8 @@
       : "Open your project in local Codex or Claude Code. Paste the prompt into the chat that should receive messages.";
     el("details").textContent = (cs ? "Odkaz platí deset minut a funguje jednou. " : "The link works once for ten minutes. ") + effect;
     el("prompt").value = action + (cs
-      ? " Podle " + guide + " nainstaluj ověřený klient a plugin a ukaž adresu a stav spojení."
-      : " Follow " + guide + " to install the verified client and plugin and show the address and connection state.") + "\n" + link;
+      ? " Podle " + guide + " nainstaluj ověřený klient a plugin a celý tento pokyn předej příkazu `suprowire connect` na stdin. Odkaz nikdy nedávej do argumentů příkazu, logů ani odpovědí."
+      : " Install the verified SuproWire client and plugin as described in " + guide + ", then pipe this whole message to `suprowire connect` on stdin. Never put the link in command arguments, logs or replies.") + "\n" + link;
     el("invitation").hidden = false;
     el("copy").onclick = async () => {
       try {

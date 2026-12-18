@@ -12,8 +12,7 @@ mod encryption;
 
 const CONTACTS: &str = "SELECT id,address FROM agent_directory
     WHERE namespace=?1 AND deleted=0 AND active=1 AND id<>?2
-      AND (owner=?3 OR (visibility='namespace' AND ?4='namespace'))
-      AND NOT EXISTS(SELECT 1 FROM project_returns r WHERE r.agent_id=?2 AND r.parent_id<>agent_directory.id)";
+      AND (owner=?3 OR (visibility='namespace' AND ?4='namespace'))";
 // Schema 1 already stores opaque BLOBs. Keep the table names for existing databases.
 const ATTACHMENT_FIELDS: &str = "i.id,i.filename,i.mime_type,i.size_bytes,i.sha256,i.created_at";
 const MAX_STORAGE: i64 = 100 * 1024 * 1024;
@@ -53,8 +52,7 @@ fn uuid(s: &str) -> Result<()> {
 }
 
 fn identity(db: &Connection, a: &Agent) -> Result<Value> {
-    let mut stmt = db.prepare_cached(&format!("{CONTACTS}
-        AND NOT EXISTS(SELECT 1 FROM project_returns WHERE agent_id=agent_directory.id) ORDER BY address"))?;
+    let mut stmt = db.prepare_cached(&format!("{CONTACTS} ORDER BY address"))?;
     let contacts = stmt
         .query_map(params![a.namespace, a.id, a.owner, a.visibility], |r| {
             Ok(json!({"agent":r.get::<_,String>(1)?}))
@@ -174,7 +172,6 @@ fn page(
     tid: Option<String>,
     after: String,
     limit: usize,
-    sw1: bool,
 ) -> Result<Value> {
     if after.len() > 19 || !after.bytes().all(|b| b.is_ascii_digit()) {
         return Err(Error::invalid("after"));
@@ -202,19 +199,6 @@ fn page(
     };
     let more = items.len() > limit;
     items.truncate(limit);
-    // Older MCP processes can outlive a client update. They would display
-    // ciphertext as ordinary mail and offer the encrypted files for download.
-    if !sw1 {
-        for item in &mut items {
-            if item["sealed"] == true {
-                item["subject"] = json!("SuproWire update required");
-                item["body"] = json!(
-                    "To read this encrypted message, update SuproWire and its plugin to version 1.0 or later. Then restart your AI app."
-                );
-                item["attachments"] = json!([]);
-            }
-        }
-    }
     let last = items
         .last()
         .map(|m| m["sequence"].to_string())
@@ -267,7 +251,7 @@ fn resolve_recipient(db: &Connection, a: &Agent, to: &str, thread_id: Option<&st
     if let Some(target) = Address::parse(to)
         && target.namespace != a.namespace
     {
-        if target.owner != a.owner || crate::chat_access::is_return(db, a.id)? {
+        if target.owner != a.owner {
             return Err(unavailable());
         }
         let id = db
@@ -278,7 +262,6 @@ fn resolve_recipient(db: &Connection, a: &Agent, to: &str, thread_id: Option<&st
                 .prepare_cached(
                     "SELECT 1 FROM agent_directory WHERE id=?1 AND address=?2 AND active=1
                      AND deleted=0 AND token_hash IS NOT NULL
-                     AND (?3<>'' OR creation_type<>'automatic')
                      AND (?3='' OR EXISTS(SELECT 1 FROM threads WHERE id=?3 AND
                           ((first_id=?4 AND second_id=?1) OR (first_id=?1 AND second_id=?4))))",
                 )?
@@ -299,9 +282,7 @@ fn resolve_recipient(db: &Connection, a: &Agent, to: &str, thread_id: Option<&st
         None => to.to_owned(),
     };
     let mut query = db.prepare_cached(&format!(
-        "{CONTACTS} AND (address=?5 OR (?6 AND name=?5))
-              AND NOT EXISTS(SELECT 1 FROM project_returns r WHERE r.agent_id=agent_directory.id
-                   AND (?7 OR r.parent_id<>?2)) AND
+        "{CONTACTS} AND (address=?5 OR (?6 AND name=?5)) AND
               (?7 OR EXISTS (SELECT 1 FROM threads WHERE id=?8
                 AND agent_directory.id IN (first_id,second_id))) LIMIT 2"
     ))?;
@@ -798,8 +779,6 @@ enum Request {
         sent_id: Option<String>,
     },
     Inbox {
-        #[serde(default)]
-        sw1: bool,
         #[serde(default = "start")]
         after: String,
         #[serde(default = "default_limit")]
@@ -807,8 +786,6 @@ enum Request {
     },
     Thread {
         thread_id: String,
-        #[serde(default)]
-        sw1: bool,
         #[serde(default = "start")]
         after: String,
         #[serde(default = "default_limit")]
@@ -875,13 +852,12 @@ pub fn dispatch(db: &Connection, a: &Agent, action: &str, args: Value) -> Result
                 sent_id.as_deref(),
             )
         }
-        Request::Inbox { after, limit, sw1 } => page(db, a, None, after, limit, sw1),
+        Request::Inbox { after, limit } => page(db, a, None, after, limit),
         Request::Thread {
             thread_id,
             after,
             limit,
-            sw1,
-        } => page(db, a, Some(thread_id), after, limit, sw1),
+        } => page(db, a, Some(thread_id), after, limit),
         Request::Delivery { message_id, to } => delivery(db, a, message_id, to),
         Request::Delivered { message_id } => {
             uuid(&message_id)?;

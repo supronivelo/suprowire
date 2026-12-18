@@ -22,7 +22,6 @@ pub fn invite(db: &Connection, ws: &str, owner: &str, agent: &str) -> Result<Val
         "INSERT INTO device_invitations(agent_id,invitation_hash,source_hash,expires)
          SELECT id,?1,token_hash,?2 FROM agent_directory
          WHERE namespace=?3 AND owner=?4 AND address=?5 AND active=1 AND deleted=0
-         AND NOT EXISTS(SELECT 1 FROM project_returns WHERE agent_id=agent_directory.id)
          ON CONFLICT(agent_id) DO UPDATE SET invitation_hash=excluded.invitation_hash,
            source_hash=excluded.source_hash,expires=excluded.expires",
         params![proof, expires.unix_timestamp(), ws, owner, agent],

@@ -23,9 +23,6 @@ pub fn observe(db: &Connection, key: &str, digest: Option<&str>) -> Result<()> {
     if current.as_deref() == digest {
         return Ok(());
     }
-    if digest.is_some() && is_return(db, id)? {
-        return Err(unauthorized());
-    }
     db.execute("DELETE FROM chat_access WHERE agent_id=?", [id])?;
     if let Some(hash) = digest {
         if hash.len() != 64
@@ -78,100 +75,6 @@ pub fn identity(db: &Connection, key: &str) -> Result<Option<Value>> {
             },
         )
         .optional()?)
-}
-
-pub fn is_return(db: &Connection, agent_id: i64) -> Result<bool> {
-    Ok(db
-        .prepare_cached("SELECT 1 FROM project_returns WHERE agent_id=?")?
-        .exists([agent_id])?)
-}
-
-pub fn retired_return() -> Error {
-    Error::new(
-        410,
-        "project_return_retired",
-        "This pairing's return address is no longer active.",
-    )
-}
-
-/// A confirmed receiver can open only its own return peer. No owner
-/// credential is issued. This shares the registration transaction and quotas.
-pub fn project_return(db: &Connection, key: &str, args: Value) -> Result<Value> {
-    #[derive(serde::Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct Registration {
-        project_for: String,
-        name: String,
-        visibility: String,
-        creation_type: String,
-        token: String,
-    }
-    let input: Registration =
-        serde_json::from_value(args).map_err(|_| Error::invalid("project return"))?;
-    let target = Address::parse(&input.project_for).ok_or_else(unauthorized)?;
-    if input.name != suprowire::project_return_name(key)
-        || input.visibility != "private"
-        || input.creation_type != "automatic"
-    {
-        return Err(unauthorized());
-    }
-    let (parent, pairing) = db.query_row(
-        "SELECT agent_id,pairing_id FROM paired_chats WHERE access_hash=? AND confirmed=1 AND address=?",
-        [key, &input.project_for], |r| Ok((r.get::<_,i64>(0)?,r.get::<_,String>(1)?))
-    ).optional()?.ok_or_else(unauthorized)?;
-    let digest = crate::accounts::digest(&input.token)?;
-    let address = Address {
-        owner: target.owner,
-        namespace: target.namespace,
-        agent: &input.name,
-    }
-    .to_string();
-    if let Some((active, ok)) = db
-        .query_row(
-            "SELECT a.active=1 AND a.deleted=0, a.token_hash IS ? AND a.address=?
-         FROM project_returns r JOIN agent_directory a ON a.id=r.agent_id WHERE r.pairing_id=?",
-            [&digest, &address, &pairing],
-            |r| Ok((r.get::<_, bool>(0)?, r.get::<_, bool>(1)?)),
-        )
-        .optional()?
-    {
-        if !active {
-            return Err(retired_return());
-        }
-        if !ok {
-            return Err(unauthorized());
-        }
-    } else {
-        // Never adopt or reactivate a same-named mailbox, even on a retry.
-        if db
-            .prepare("SELECT 1 FROM agent_directory WHERE address=? AND deleted=0")?
-            .exists([&address])?
-        {
-            return Err(Error::new(
-                409,
-                "already_exists",
-                "This return address is unavailable.",
-            ));
-        }
-        issue(db, &digest)?;
-        crate::accounts::insert_agent(
-            db,
-            target.namespace,
-            target.owner,
-            &input.name,
-            "private",
-            &digest,
-            "automatic",
-        )?;
-        db.execute(
-            "INSERT INTO project_returns(pairing_id,parent_id,agent_id)
-            SELECT ?,?,id FROM agents WHERE token_hash=?",
-            params![pairing, parent, digest],
-        )?;
-    }
-    Ok(
-        json!({"namespace":target.namespace,"agent":address,"visibility":"private","creation_type":"automatic"}),
-    )
 }
 
 pub fn role(

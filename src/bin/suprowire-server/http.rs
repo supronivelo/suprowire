@@ -235,6 +235,15 @@ async fn boundary(req: Request, next: Next) -> Response {
             "forbidden",
             "Origins and query parameters are unsupported.",
         ))
+    } else if req.uri().path().starts_with("/v1/")
+        && !suprowire::supported_client(
+            req.headers()
+                .get(suprowire::VERSION_HEADER)
+                .and_then(|v| v.to_str().ok()),
+        )
+    {
+        // Older clients still reach /health and update themselves.
+        failure(suprowire::upgrade_required())
     } else {
         next.run(req).await
     };

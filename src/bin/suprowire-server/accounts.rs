@@ -242,15 +242,6 @@ fn find_agent(db: &Connection, key: &str) -> Result<Option<Agent>> {
             ))
         })
         .optional()?;
-    // Unlike ordinary revoked mailboxes, a return address cannot be rotated
-    // or restored. Let the client retire only the affected reply route.
-    if result.as_ref().is_none_or(|(_, deleted)| *deleted)
-        && db.prepare_cached(
-            "SELECT 1 FROM agents a JOIN project_returns r ON r.agent_id=a.id WHERE a.token_hash=?",
-        )?.exists([key])?
-    {
-        return Err(crate::chat_access::retired_return());
-    }
     let retired = match &result {
         Some((_, deleted)) => *deleted,
         None => db
@@ -372,9 +363,6 @@ pub(crate) fn insert_agent(
 }
 
 pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<Value> {
-    if action == "register" && args.get("project_for").is_some() {
-        return crate::chat_access::project_return(db, key, args);
-    }
     if action == "me"
         && args.as_object().is_some_and(|o| o.is_empty())
         && let Some(a) = find_agent(db, key)?
@@ -514,9 +502,6 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
             new_name,
         } => {
             valid_name(new_name)?;
-            if crate::chat_access::is_return(db, *agent_id)? {
-                return Err(unauthorized());
-            }
             let old = suprowire::Address::parse(agent)
                 .filter(|a| a.owner == user && a.namespace == ws)
                 .ok_or_else(|| Error::invalid("address"))?;
@@ -607,7 +592,8 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
     } = &command
     {
         check_visibility(visibility)?;
-        if !matches!(creation_type.as_str(), "manual" | "generated" | "automatic") {
+        // 3.0 has no automatic addresses. Only the 2.4 conversion retires old ones.
+        if !matches!(creation_type.as_str(), "manual" | "generated") {
             return Err(Error::invalid("creation_type"));
         }
         let key = digest(token)?;
@@ -631,9 +617,6 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
     } else {
         let (id, old, prior, active, original) =
             row.ok_or_else(|| Error::new(404, "not_found", "No such agent under this account."))?;
-        if !matches!(command, Manage::Revoke { .. }) && crate::chat_access::is_return(db, id)? {
-            return Err(unauthorized());
-        }
         let visibility = match command {
             Manage::Rotate {
                 token,

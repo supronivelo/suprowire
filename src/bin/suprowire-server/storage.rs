@@ -25,6 +25,9 @@ fn connect(path: &Path) -> Result<Connection> {
     Ok(db)
 }
 
+/// 3.0 baseline. A 2.4 database (version 12) converts once.
+const SCHEMA: i64 = 13;
+
 pub fn initialize(path: &Path, create: bool) -> Result<Connection> {
     if !create && !path.is_file() {
         return Err(Error::new(404, "not_found", "Database does not exist."));
@@ -35,26 +38,25 @@ pub fn initialize(path: &Path, create: bool) -> Result<Connection> {
     let mut db = connect(path)?;
     let id: i64 = db.query_row("PRAGMA application_id", [], |r| r.get(0))?;
     let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-    if id == 0x41524c59 && matches!(version, 4..=12) {
-        if version != 12 {
+    if id == 0x41524c59 && matches!(version, 12 | SCHEMA) {
+        if version != SCHEMA {
             let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
             match tx.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? {
-                4 => tx.execute_batch(crate::schema::UPGRADE)?,
-                5 => tx.execute_batch(include_str!("receivers.sql"))?,
-                6..=12 => {}
+                12 => tx.execute_batch(crate::schema::FROM_2_4)?,
+                SCHEMA => {}
                 _ => return Err(Error::invalid("schema version")),
             }
-            tx.execute_batch(include_str!("receipts.sql"))?;
-            tx.execute_batch(include_str!("chat_access.sql"))?;
-            tx.execute_batch(include_str!("returns.sql"))?;
-            tx.execute_batch(include_str!("encryption.sql"))?;
-            if !tx.column_exists(None, "agents", "creation_type")? {
-                tx.execute_batch(crate::schema::ADD_CREATION_TYPE)?;
-            }
-            tx.execute_batch("PRAGMA user_version=12;")?;
+            tx.execute_batch(crate::schema::CURRENT)?;
+            tx.execute_batch(&format!("PRAGMA user_version={SCHEMA};"))?;
             tx.commit()?;
         }
         return Ok(db);
+    }
+    if id == 0x41524c59 {
+        return Err(Error::local(
+            "incompatible_database",
+            "This database predates SuproWire 2.4. Upgrade it with a 2.4 server first, then start 3.0.",
+        ));
     }
     if id != 0
         || version != 0
@@ -70,7 +72,9 @@ pub fn initialize(path: &Path, create: bool) -> Result<Connection> {
     db.execute_batch("PRAGMA journal_mode=WAL;")?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     tx.execute_batch(crate::schema::CURRENT)?;
-    tx.execute_batch("PRAGMA application_id=0x41524C59; PRAGMA user_version=12;")?;
+    tx.execute_batch(&format!(
+        "PRAGMA application_id=0x41524C59; PRAGMA user_version={SCHEMA};"
+    ))?;
     tx.commit()?;
     Ok(db)
 }

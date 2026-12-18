@@ -17,6 +17,25 @@ use uuid::Uuid;
 pub const PAIR_PAGE: &str = include_str!("bin/suprowire-server/pair.html");
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// Every request carries the client version. Servers refuse clients older than 3.0.
+pub const VERSION_HEADER: &str = "suprowire-version";
+
+/// A missing or malformed version counts as an old client.
+pub fn supported_client(version: Option<&str>) -> bool {
+    version
+        .and_then(|v| v.split('.').next())
+        .and_then(|major| major.parse::<u32>().ok())
+        .is_some_and(|major| major >= 3)
+}
+
+pub fn upgrade_required() -> Error {
+    Error::new(
+        426,
+        "upgrade_required",
+        "This server needs SuproWire 3.0 or later. Run 'suprowire update now' or reinstall the client.",
+    )
+}
+
 pub type Result<T> = std::result::Result<T, Error>;
 
 /// Only safe messages cross the HTTP, MCP and terminal boundaries.
@@ -279,15 +298,6 @@ pub fn address_hash(sender: &str, recipient: &str) -> String {
 
 pub fn sha256(bytes: impl AsRef<[u8]>) -> String {
     sha256_finish(Sha256::new().chain_update(bytes))
-}
-
-/// One private return peer per pairing. Never expose a credential digest,
-/// a host session, or a checkout path as part of the address.
-pub fn project_return_name(access_digest: &str) -> String {
-    format!(
-        "reply-{}",
-        &sha256(format!("project-return:{access_digest}"))[..20]
-    )
 }
 
 pub fn sha256_finish(hasher: Sha256) -> String {

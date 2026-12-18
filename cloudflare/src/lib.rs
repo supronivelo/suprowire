@@ -29,19 +29,18 @@ fn failure(e: Error) -> JsValue {
         .into()
 }
 
+/// A Durable Object last opened by a 2.x core converts once before the 3.0 schema.
 #[wasm_bindgen]
-pub fn schema(upgrade: bool, add_creation_type: bool) -> String {
-    if upgrade {
-        database_schema::UPGRADE.into()
-    } else if add_creation_type {
-        format!(
-            "{}{}",
-            database_schema::ADD_CREATION_TYPE,
-            database_schema::CURRENT
-        )
-    } else {
-        database_schema::CURRENT.into()
+pub fn schema(add_creation_type: bool, from_2_4: bool) -> String {
+    let mut sql = String::new();
+    if add_creation_type {
+        sql.push_str(database_schema::ADD_CREATION_TYPE);
     }
+    if from_2_4 {
+        sql.push_str(database_schema::FROM_2_4);
+    }
+    sql.push_str(database_schema::CURRENT);
+    sql
 }
 
 #[wasm_bindgen]
