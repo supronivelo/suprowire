@@ -21,6 +21,8 @@ function staged(version) {
   const locales = { en: "/", cs: "/cs/", de: "/de/" };
   for (const prefix of Object.values(locales)) {
     add(prefix);
+    // The Cloud quickstart is the one translated guide.
+    add(prefix + "quickstart/");
     const path = prefix + "upgrade/";
     const heading = add(path).toString().match(/<h1\b[^>]*>([^<]*)<\/h1>/i)?.[1];
     if (!heading?.endsWith("SuproWire " + version))

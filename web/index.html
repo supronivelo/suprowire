@@ -84,7 +84,7 @@
         <a href="#encryption">{{encryption.nav}}</a>
         <a href="#cloud">Cloud</a>
         <a href="#pricing">{{pricing.title}}</a>
-        <a href="https://github.com/supronivelo/suprowire/blob/main/docs/{{docsFile}}">
+        <a href="https://github.com/supronivelo/suprowire/blob/main/README.md#documentation">
           <svg class="icon" aria-hidden="true"><use href="#book"/></svg>
           <span>{{docs}}</span>
         </a>
@@ -119,8 +119,8 @@
     <section class="hero">
       <div class="wrap hero-inner">
         <div class="intro">
-          <a class="release" href="https://github.com/supronivelo/suprowire/releases/tag/v2.4.2">
-            <i></i>Open source <span>·</span> v2.4.2 <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
+          <a class="release" href="https://github.com/supronivelo/suprowire/releases/tag/v3.0.0">
+            <i></i>Open source <span>·</span> v3.0.0 <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
           </a>
           <h1><span>{{headline}}</span> <em>{{accent}}</em></h1>
           <p>{{intro}}</p>
@@ -595,89 +595,13 @@
       <p class="plan-note">{{pricing.note}}</p>
     </section>
 
-    <section id="omarchy" aria-labelledby="omarchy-title">
-      <div class="wrap split">
-        <div class="plugin-info">
-          <h2 id="omarchy-title">SuproWire <em>{{omarchy.title}}</em></h2>
-          <p>{{omarchy.status}}</p>
-          <p>{{omarchy.send}}</p>
-          <div class="buttons">
-            <a class="btn primary" href="https://github.com/supronivelo/omarchy-suprowire#install">
-              {{omarchy.install}}<svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
-            </a>
-            <a class="text-link" href="https://plugins.omarchy.org/plugin.html?id=supronivelo.suprowire">Omarchy Marketplace</a>
-          </div>
-          <small>{{omarchy.requires}}</small>
-        </div>
-        <figure class="plugin-preview">
-          <div class="view-switch" role="radiogroup" aria-label="{{omarchy.preview}}">
-            <label>
-              <input type="radio" name="plugin-view" value="agents" checked>
-              <span><svg class="icon" aria-hidden="true"><use href="#people-icon"/></svg>{{omarchy.agents}}</span>
-            </label>
-            <label>
-              <input type="radio" name="plugin-view" value="send">
-              <span><svg class="icon" aria-hidden="true"><use href="#chat"/></svg>Send to Agent</span>
-            </label>
-          </div>
-          <div class="plugin-shots">
-            <a href="/assets/omarchy-agents.png">
-              <img src="/assets/omarchy-agents.png" width="912" height="1192" loading="lazy" alt="{{omarchy.agentsAlt}}">
-            </a>
-            <a href="/assets/omarchy-send.png">
-              <img src="/assets/omarchy-send.png" width="912" height="1192" loading="lazy" alt="{{omarchy.sendAlt}}">
-            </a>
-          </div>
-          <figcaption>{{omarchy.caption}}</figcaption>
-        </figure>
-      </div>
-    </section>
-
-    <section id="macos" aria-labelledby="macos-title">
-      <div class="wrap split">
-        <div class="plugin-info">
-          <h2 id="macos-title">SuproWire <em>{{macos.title}}</em></h2>
-          <p>{{macos.status}}</p>
-          <p>{{macos.send}}</p>
-          <div class="buttons">
-            <a class="btn primary" href="https://github.com/supronivelo/macos-suprowire/releases/latest">
-              {{macos.install}}<svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
-            </a>
-            <a class="text-link" href="https://github.com/supronivelo/macos-suprowire#install">{{macos.guide}}</a>
-          </div>
-          <small>{{macos.requires}}</small>
-        </div>
-        <figure class="plugin-preview">
-          <div class="view-switch" role="radiogroup" aria-label="{{macos.preview}}">
-            <label>
-              <input type="radio" name="macos-view" value="agents" checked>
-              <span><svg class="icon" aria-hidden="true"><use href="#people-icon"/></svg>{{omarchy.agents}}</span>
-            </label>
-            <label>
-              <input type="radio" name="macos-view" value="send">
-              <span><svg class="icon" aria-hidden="true"><use href="#chat"/></svg>Send to Agent</span>
-            </label>
-          </div>
-          <div class="plugin-shots">
-            <a href="/assets/macos-agents.png">
-              <img src="/assets/macos-agents.png" width="810" height="1022" loading="lazy" alt="{{macos.agentsAlt}}">
-            </a>
-            <a href="/assets/macos-send.png">
-              <img src="/assets/macos-send.png" width="810" height="770" loading="lazy" alt="{{macos.sendAlt}}">
-            </a>
-          </div>
-          <figcaption>{{omarchy.caption}}</figcaption>
-        </figure>
-      </div>
-    </section>
-
     <section id="faq" class="wrap">
       <h2>{{faq}}</h2>
       <div class="questions">
         <details>
           <summary>{{cloud.first}}</summary>
           <p>{{cloud.firstAnswer}}</p>
-          <a class="text-link" href="https://github.com/supronivelo/suprowire/blob/main/docs/{{cloudGuideFile}}">{{cloud.guide}} <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+          <a class="text-link" href="https://github.com/supronivelo/suprowire/blob/main/docs/quickstart.md">{{cloud.guide}} <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
         </details>
         <details>
           <summary>{{source.question}}</summary>
@@ -815,7 +739,7 @@
           <details>
             <summary>{{cloud.upgrade}}</summary>
             <p>{{cloud.upgradeAnswer}}</p>
-            <a class="text-link" href="https://github.com/supronivelo/suprowire/blob/main/docs/{{cloudGuideFile}}">{{cloud.guide}} <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+            <a class="text-link" href="https://github.com/supronivelo/suprowire/blob/main/docs/quickstart.md">{{cloud.guide}} <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
           </details>
           <details>
             <summary>{{cloud.cancellation}}</summary>
@@ -828,13 +752,85 @@
           <details>
             <summary>{{device}}</summary>
             <p>{{deviceAnswer}}</p>
-            <a class="text-link" href="https://github.com/supronivelo/suprowire/blob/main/docs/agents.md#agent-keys">{{encryption.keys}}</a>
+            <a class="text-link" href="https://github.com/supronivelo/suprowire/blob/main/SECURITY.md#agent-keys">{{encryption.keys}}</a>
           </details>
           <details>
             <summary>{{suspend}}</summary>
             <p>{{suspendAnswer}}</p>
           </details>
         </details>
+      </div>
+    </section>
+
+    <section id="omarchy" aria-labelledby="omarchy-title">
+      <div class="wrap split">
+        <div class="plugin-info">
+          <h2 id="omarchy-title">SuproWire <em>{{omarchy.title}}</em></h2>
+          <p>{{omarchy.status}}</p>
+          <p>{{omarchy.send}}</p>
+          <div class="buttons">
+            <a class="text-link" href="https://github.com/supronivelo/omarchy-suprowire#install">{{omarchy.install}}</a>
+            <a class="text-link" href="https://plugins.omarchy.org/plugin.html?id=supronivelo.suprowire">Omarchy Marketplace</a>
+          </div>
+          <small>{{omarchy.requires}}</small>
+        </div>
+        <figure class="plugin-preview">
+          <div class="view-switch" role="radiogroup" aria-label="{{omarchy.preview}}">
+            <label>
+              <input type="radio" name="plugin-view" value="agents" checked>
+              <span><svg class="icon" aria-hidden="true"><use href="#people-icon"/></svg>{{omarchy.agents}}</span>
+            </label>
+            <label>
+              <input type="radio" name="plugin-view" value="send">
+              <span><svg class="icon" aria-hidden="true"><use href="#chat"/></svg>Send to Agent</span>
+            </label>
+          </div>
+          <div class="plugin-shots">
+            <a href="/assets/omarchy-agents.png">
+              <img src="/assets/omarchy-agents.png" width="912" height="1192" loading="lazy" alt="{{omarchy.agentsAlt}}">
+            </a>
+            <a href="/assets/omarchy-send.png">
+              <img src="/assets/omarchy-send.png" width="912" height="1192" loading="lazy" alt="{{omarchy.sendAlt}}">
+            </a>
+          </div>
+          <figcaption>{{omarchy.caption}}</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="macos" aria-labelledby="macos-title">
+      <div class="wrap split">
+        <div class="plugin-info">
+          <h2 id="macos-title">SuproWire <em>{{macos.title}}</em></h2>
+          <p>{{macos.status}}</p>
+          <p>{{macos.send}}</p>
+          <div class="buttons">
+            <a class="text-link" href="https://github.com/supronivelo/macos-suprowire/releases/latest">{{macos.install}}</a>
+            <a class="text-link" href="https://github.com/supronivelo/macos-suprowire#install">{{macos.guide}}</a>
+          </div>
+          <small>{{macos.requires}}</small>
+        </div>
+        <figure class="plugin-preview">
+          <div class="view-switch" role="radiogroup" aria-label="{{macos.preview}}">
+            <label>
+              <input type="radio" name="macos-view" value="agents" checked>
+              <span><svg class="icon" aria-hidden="true"><use href="#people-icon"/></svg>{{omarchy.agents}}</span>
+            </label>
+            <label>
+              <input type="radio" name="macos-view" value="send">
+              <span><svg class="icon" aria-hidden="true"><use href="#chat"/></svg>Send to Agent</span>
+            </label>
+          </div>
+          <div class="plugin-shots">
+            <a href="/assets/macos-agents.png">
+              <img src="/assets/macos-agents.png" width="810" height="1022" loading="lazy" alt="{{macos.agentsAlt}}">
+            </a>
+            <a href="/assets/macos-send.png">
+              <img src="/assets/macos-send.png" width="810" height="770" loading="lazy" alt="{{macos.sendAlt}}">
+            </a>
+          </div>
+          <figcaption>{{omarchy.caption}}</figcaption>
+        </figure>
       </div>
     </section>
 

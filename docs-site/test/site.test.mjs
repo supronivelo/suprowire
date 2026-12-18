@@ -8,20 +8,7 @@ import { parse } from "parse5";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const origin = "https://docs.suprowire.dev";
 const locales = { en: "", cs: "cs/", de: "de/" };
-const sections = [
-  "",
-  "overview",
-  "cloud",
-  "start",
-  "agents",
-  "operations",
-  "invitations",
-  "api",
-  "upgrade",
-  "security",
-  "cloudflare",
-  "contributing",
-];
+const sections = ["", "quickstart", "concepts", "self-host", "security", "protocol", "upgrade"];
 const internal =
   /cloud-local(?:\.md|\.html|\.sh|\/|$)|hosted\/providers\b|SuproWire Cloud na jednom počítači|Local sign-in and subscription providers|CLOUD_ADMIN_USER_IDS|\.wrangler\/mobile-key/i;
 
@@ -81,12 +68,14 @@ for (const [out, base] of [
     }
 
     for (const [lang, prefix] of Object.entries(locales)) {
-      const guide = readFileSync(join(dir, prefix, "cloud/index.html"), "utf8");
+      const guide = readFileSync(join(dir, prefix, "quickstart/index.html"), "utf8");
       assert.match(guide, /2 USD.*18 USD/, `Cloud billing intervals in ${lang}`);
       assert.match(guide, /50[ ,.]000/, `Trial messages in ${lang}`);
       assert.match(guide, /5 GB/, `Trial storage in ${lang}`);
       assert.match(guide, /<td>256 MB<\/td>\s*<td>256 MB<\/td>/, `Trial and Team file limits in ${lang}`);
       assert.doesNotMatch(guide, /5 USD|25 MiB/, `Outdated Cloud limits in ${lang}`);
+      assert.match(guide, /14/, `Read-only period in ${lang}`);
+      assert.doesNotMatch(guide, /namespace/i, `Retired vocabulary in ${lang}`);
       for (const section of sections) {
         const route = base + prefix + (section && section + "/");
         const page = pages.get(route);

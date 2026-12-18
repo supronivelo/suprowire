@@ -17,16 +17,17 @@ const platforms = [
 ];
 const hash = data => createHash("sha256").update(data).digest("hex");
 
-test("every localized setup and upgrade guide pins the same installer", () => {
+test("the quickstart and upgrade guide pin the same installer", () => {
   const script = source("scripts/pair.sh");
   assert.ok(script.split("\n").includes("version=" + version));
-  for (const dir of ["docs", "docs-site/translations/cs", "docs-site/translations/de"]) {
-    for (const name of ["invitations", "upgrade"]) {
-      const file = `${dir}/${name}.md`;
-      const guide = source(file);
-      assert.ok(guide.includes(`v${version}/scripts/pair.sh`), file);
-      assert.ok(guide.includes("checksum=" + hash(script)), file);
-    }
+  for (const file of ["docs/quickstart.md", "docs/upgrade.md"]) {
+    const guide = source(file);
+    assert.ok(guide.includes(`v${version}/scripts/pair.sh`), file);
+    assert.ok(guide.includes("checksum=" + hash(script)), file);
+  }
+  // Translations link to the English agent steps instead of copying the pin.
+  for (const lang of ["cs", "de"]) {
+    assert.doesNotMatch(source(`docs-site/translations/${lang}/quickstart.md`), /pair\.sh|checksum=/);
   }
 });
 

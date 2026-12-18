@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { posix as path } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fromMarkdown } from "mdast-util-from-markdown";
@@ -13,30 +13,25 @@ const assets = path.join(site, "public");
 const read = file => readFileSync(path.join(repo, file), "utf8").replaceAll("\r\n", "\n");
 const pages = groups.flatMap(group => group.pages);
 const translations = ["cs", "de"];
-const sharedSources = { "cs/overview": "docs/cesky.md", "cs/cloud": "docs/cloud.cs.md" };
 const articles = [];
 const routes = new Map();
-for (const { file, label, slug, ...labels } of pages) {
+const untranslated = new Set();
+for (const { file, label, slug, translated, ...labels } of pages) {
   if (!file) continue;
   articles.push({ file, label });
   routes.set(file, slug + "/");
+  if (!translated) {
+    untranslated.add(file);
+    continue;
+  }
   for (const lang of translations) {
-    const source = sharedSources[lang + "/" + slug] ?? `docs-site/translations/${lang}/${slug}.md`;
+    const source = `docs-site/translations/${lang}/${slug}.md`;
     articles.push({ file: source, label: labels[lang] });
     routes.set(source, lang + "/" + slug + "/");
-    // Translated articles can link to their siblings even when sourced from docs/.
-    routes.set(`docs-site/translations/${lang}/${slug}.md`, lang + "/" + slug + "/");
   }
 }
 
 const diagrams = new Set();
-const czechAnchors = {
-  "remote-access": "vzdálený-přístup",
-  "delivery-and-correlation": "doručení-a-párování-zpráv",
-  "files": "soubory",
-  "disable-and-recover-a-member": "deaktivace-a-obnova-účtu",
-  "delegate-server-access-to-one-chat": "správa-serveru-z-jednoho-vlákna",
-};
 function resolveLink(url, file) {
   if (/^(?:https?:|mailto:|\/\/)/i.test(url)) return url;
   const [name, id] = url.split("#");
@@ -44,18 +39,19 @@ function resolveLink(url, file) {
   const target = name ? path.join(path.dirname(file), name) : file;
   if (!name) return url;
   if (routes.has(target)) {
-    // The GitHub guide links to English articles. Use the Czech equivalents here.
-    if (file === "docs/cesky.md" && !routes.get(target).startsWith("cs/")) {
-      if (id && !czechAnchors[id]) throw Error(`Missing Czech anchor for ${url}`);
-      return base + "cs/" + routes.get(target) + (id ? "#" + czechAnchors[id] : "");
-    }
-    return base + routes.get(target) + fragment;
+    // A translation links to the localized fallback of an English-only page.
+    const lang = file.match(/^docs-site\/translations\/(\w+)\//)?.[1];
+    const prefix = lang && untranslated.has(target) ? lang + "/" : "";
+    return base + prefix + routes.get(target) + fragment;
   }
   if (/^docs\/images\/[\w-]+\.svg$/.test(target)) {
     diagrams.add(target);
     return base + target.slice("docs/".length);
   }
-  if (target === "LICENSE") return "https://github.com/supronivelo/suprowire/blob/main/LICENSE";
+  // Repository files outside the published guides stay on GitHub.
+  if (!target.startsWith("../") && existsSync(path.join(repo, target))) {
+    return "https://github.com/supronivelo/suprowire/blob/main/" + target + fragment;
+  }
   throw Error(`Unmapped local link in ${file}: ${url}`);
 }
 
@@ -76,16 +72,6 @@ function rewrite(markdown, file) {
 }
 
 function emit(route, data, body = "") {
-  // Cloud team invitations and self-hosted pairing links expire at different times.
-  if (route === "invitations" || route === "start") {
-    body = `These steps use your own server. For a hosted organization, follow the [SuproWire Cloud guide](${base}cloud/).\n\n` + body;
-  }
-  if (route === "cs/invitations" || route === "cs/start") {
-    body = `Tento postup platí pro vlastní server. Pro organizaci v Cloudu použij [návod pro SuproWire Cloud](${base}cs/cloud/).\n\n` + body;
-  }
-  if (route === "de/invitations" || route === "de/start") {
-    body = `Diese Anleitung gilt für einen eigenen Server. Nutzt du eine gehostete Organisation, lies die [Anleitung für SuproWire Cloud](${base}de/cloud/).\n\n` + body;
-  }
   if (body && !data.description) {
     const intro = fromMarkdown(body).children.find(node => node.type === "paragraph" && !toString(node).startsWith("|"));
     if (intro) {
@@ -98,17 +84,7 @@ function emit(route, data, body = "") {
 }
 
 function article(file, label) {
-  let md = read(file);
-  if (file === "docs/cesky.md") {
-    const start = md.indexOf("## Dva kolegové, jeden projekt");
-    if (start < 0) throw Error("Missing Czech guide introduction");
-    md = md.slice(start).split("\n[GitHub](../README.md)")[0];
-  }
-  if (file === "README.md") {
-    const start = md.indexOf("## Two teammates, one project");
-    if (start < 0) throw Error("Missing README introduction");
-    md = md.slice(start).split("\n[Download SuproWire]")[0];
-  }
+  const md = read(file);
   const heading = md.match(/^# (.+)\n/);
   const title = heading?.[1] ?? label;
   const route = routes.get(file).slice(0, -1);

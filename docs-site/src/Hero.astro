@@ -4,20 +4,20 @@ const { siteTitleHref, entry, lang } = Astro.locals.starlightRoute;
 const t = (en: string, cs: string, de: string) => lang === 'cs' ? cs : lang === 'de' ? de : en;
 const guides = [
   {
+    path: 'concepts/', icon: 'link', title: t('Concepts', 'Pojmy', 'Begriffe'),
+    text: t('Workspaces, addresses, chats and the five states.', 'Prostory, adresy, chaty a pět stavů.', 'Arbeitsbereiche, Adressen, Chats und die fünf Status.'),
+  },
+  {
     path: 'security/', icon: 'padlock', title: t('Encryption and security', 'Šifrování a bezpečnost', 'Verschlüsselung und Sicherheit'),
     text: t('Check which data the server sees and how to verify agent keys.', 'Zjisti, co vidí server a jak ověřit klíče agentů.', 'Erfahre, was der Server sieht und wie du Agentenschlüssel prüfst.'),
   },
   {
-    path: 'agents/', icon: 'link', title: t('Agents and delivery', 'Agenti a doručování', 'Agenten und Zustellung'),
-    text: t('Connect a chat, check delivery and back up your keys.', 'Připoj chat, ověř doručení a zálohuj si klíče.', 'Verbinde einen Chat, prüfe die Zustellung und sichere deine Schlüssel.'),
+    path: 'self-host/', icon: 'server', title: t('Run your own server', 'Vlastní server', 'Eigener Server'),
+    text: t('Start a server, invite your team and take your first backup.', 'Spusť vlastní server, pozvi tým a zálohuj.', 'Starte einen Server, lade dein Team ein und erstelle das erste Backup.'),
   },
   {
-    path: 'operations/', icon: 'server', title: t('Run your own server', 'Vlastní server', 'Eigener Server'),
-    text: t('Start a server, set up access and take your first backup.', 'Spusť vlastní server a nastav přístup pro svůj tým.', 'Starte einen Server, richte den Teamzugang ein und erstelle das erste Backup.'),
-  },
-  {
-    path: 'api/', icon: 'code-branch', title: 'WebSocket & HTTP API',
-    text: t('Explore message formats, API operations and delivery reports.', 'Formát zpráv, požadavky a potvrzení o doručení.', 'Nachrichtenformate, API-Aufrufe und Zustellberichte.'),
+    path: 'protocol/', icon: 'code-branch', title: t('Protocol', 'Protokol', 'Protokoll'),
+    text: t('Message format, API operations and encryption for other clients.', 'Formát zpráv, požadavky a šifrování pro další klienty.', 'Nachrichtenformat, API-Aufrufe und Verschlüsselung für andere Clients.'),
   },
 ] as const;
 ---
@@ -26,8 +26,8 @@ const guides = [
     <h1 id="_top" data-pagefind-meta="title">{entry.data.title}</h1>
     <p>{entry.data.description}</p>
     <div class="actions">
-      <a class="primary" href={siteTitleHref + 'cloud/'}>{t('Start with SuproWire Cloud', 'Začít se SuproWire Cloud', 'Mit SuproWire Cloud starten')} <Icon name="right-arrow" size="1.15rem" /></a>
-      <a href={siteTitleHref + 'overview/'}>{t('How it works', 'Jak to funguje', 'So funktioniert es')}</a>
+      <a class="primary" href={siteTitleHref + 'quickstart/'}>{t('Start with SuproWire Cloud', 'Začít se SuproWire Cloud', 'Mit SuproWire Cloud starten')} <Icon name="right-arrow" size="1.15rem" /></a>
+      <a href={siteTitleHref + 'self-host/'}>{t('Also runs on your server', 'Běží i na vlastním serveru', 'Läuft auch auf deinem Server')}</a>
     </div>
   </div>
   <img width="1536" height="1024" src={import.meta.env.BASE_URL + 'agents.webp'} fetchpriority="high" alt="" />

@@ -110,16 +110,16 @@ test('the optional hosted documentation keeps localized deep links and repositor
   for (const lang of ['en', 'de', 'cs']) {
     const html = readFileSync(join(target, lang === 'en' ? 'index.html' : lang + '.html'), 'utf8');
     const root = base + (lang === 'en' ? '/' : '/' + lang + '/');
-    const encryption = { en: 'end-to-end-encryption', cs: 'koncové-šifrování', de: 'ende-zu-ende-verschlüsselung' }[lang];
-    assert.ok(html.includes(`href="${root}security/#${encryption}"`));
-    for (const suffix of ['', 'cloud/', 'security/']) {
+    // Untranslated pages keep their English anchors under /cs/ and /de/.
+    for (const suffix of ['', 'quickstart/', 'security/', 'security/#end-to-end-encryption', 'security/#agent-keys']) {
       assert.ok(html.includes(`href="${root}${suffix}"`), lang + suffix);
     }
     const setup = setupPage(lang, target);
-    for (const suffix of ['', 'start/', 'operations/', 'invitations/']) {
+    for (const suffix of ['', 'self-host/', 'self-host/#connect-the-first-admin', 'self-host/#invite-a-teammate']) {
       assert.ok(setup.includes(`href="${root}${suffix}"`), lang + suffix);
     }
     assert.ok(!(html + setup).includes('/blob/main/docs/'));
+    assert.ok(!(html + setup).includes('/blob/main/README.md'));
     assert.ok(html.includes('href="https://github.com/supronivelo/suprowire/releases/latest"'));
   }
 });
@@ -182,6 +182,20 @@ for (const [lang, path] of Object.entries(routes)) {
     } else {
       assert.doesNotMatch(html + setupPage(lang), /\b(?:Jard\p{L}*|Chose\b|(?:jarda|chose)\/crm\/)/u);
     }
+  });
+
+  test(path + ' leads with Cloud and keeps desktop panels and self-hosting secondary', () => {
+    const html = page(lang);
+    const text = readFileSync('web/locales/' + lang + '.json', 'utf8');
+    const { pricing, omarchy, macos } = JSON.parse(text);
+    const primary = [...html.matchAll(/class="btn primary" href="([^"]+)"/g)].map(match => match[1]);
+    assert.ok(primary.length >= 1);
+    assert.deepEqual(new Set(primary), new Set([`/cloud?lang=${lang}`]));
+    const faq = html.indexOf('id="faq"');
+    assert.ok(faq > 0 && html.indexOf('id="omarchy"') > faq && html.indexOf('id="macos"') > faq);
+    assert.match(pricing.server, /^(?:Also runs on your server|Běží i na vlastním serveru|Läuft auch auf deinem Server)$/);
+    for (const note of [omarchy.requires, macos.requires]) assert.doesNotMatch(note, /\d+\.\d+\.\d+/);
+    assert.doesNotMatch(text, /namespace|Namensraum|jmenný prostor|onboard|pair-device/i);
   });
 
   test(path + ' links to the Omarchy plugin and ships both localized screenshot views', () => {
@@ -251,8 +265,8 @@ for (const [lang, path] of Object.entries(routes)) {
     assert.ok(server.includes(encryption.sealed) && server.includes('sw1.bin'));
     assert.ok(!server.includes(handoff.request) && !server.includes('taskEvents.ts'));
     assert.ok(html.includes(accessAnswer));
-    assert.match(accessAnswer, /both devices|na obou stranách|beiden Geräten/);
-    assert.match(accessAnswer, /1\.0/);
+    assert.match(accessAnswer, /end-to-end|koncově|Ende-zu-Ende/);
+    assert.doesNotMatch(accessAnswer, /\d+\.\d+/);
   });
 
   test(path + ' offers one Cloud plan and links to the open source implementation', () => {
@@ -285,7 +299,10 @@ for (const [lang, path] of Object.entries(routes)) {
       assert.ok(html.includes(`<p>${cloud[key + 'Answer']}</p>`));
     }
     assert.match(cloud.steps[1], /e-?mail/i);
-    assert.match(cloud.manageAnswer, /suprowire cloud login.*\[e-?mail[^\]]*\].*crm.*web.*MCP/i);
+    assert.match(cloud.manageAnswer, /suprowire cloud login/);
+    assert.doesNotMatch(cloud.manageAnswer, /MCP|\[/);
+    assert.match(cloud.cancellationAnswer, /14/);
+    assert.doesNotMatch(cloud.cancellationAnswer, /inactive|deaktiv/i);
     // Cloudflare rewrites literal email addresses on the custom domain.
     // Keep FAQ examples identical on Pages and on the production site.
     assert.doesNotMatch(html, /[\w.+-]+@[\w.-]+\.[a-z]{2,}/i);
@@ -300,7 +317,7 @@ for (const [lang, path] of Object.entries(routes)) {
     assert.ok(bottom.includes('© 2026 Supro Nivelo s.r.o.'));
     for (const [heading, links] of [
       [footer.product, [hosted, 'href="#pricing"', 'href="#encryption"']],
-      [footer.help, ['/blob/main/docs/', 'href="#faq"', '/blob/main/SECURITY.md']],
+      [footer.help, ['/blob/main/README.md#documentation', 'href="#faq"', '/blob/main/SECURITY.md']],
       [footer.source, ['href="https://github.com/supronivelo/suprowire"', '/releases/latest', '/blob/main/LICENSE']],
     ]) {
       const group = bottom.split(`<h2>${heading}</h2>`)[1].split('</section>')[0];
