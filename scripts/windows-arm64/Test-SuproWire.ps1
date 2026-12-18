@@ -50,6 +50,8 @@ try {
     }
     $invite = & $server bootstrap test alice --db test.sqlite3 --url "http://$($Matches[1])"
     if ($LASTEXITCODE -ne 0) { throw 'Local bootstrap failed' }
+    # A UTF-8 byte order mark from Windows PowerShell would become part of the URL.
+    $OutputEncoding = [Text.UTF8Encoding]::new($false)
     $invite | & $client enroll --profile owner | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Local enrollment failed' }
     Invoke-SuproWireTestClient register code --out code --profile owner | Out-Null
