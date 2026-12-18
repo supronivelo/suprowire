@@ -58,7 +58,12 @@ To add a device, use only the user's **Add another device** prompt from `cloud.s
 
 Only if the user's Cloud prompt requests address management on their own computer, run `pair-device --personal` instead of `pair-device` with the same link on stdin. Show the pending `address_profile.verification_url` and eight-digit code separately. The user must confirm in Cloud. If approval fails, keep the new pairing. Check the profile with `suprowire cloud authorization work --scope addresses` using the actual workspace.
 
-For a membership, add `--name api` if requested. Clients with `--private` in
+For a new address, pass the name from the prompt or the user with `--name`,
+for example `--name api`. If neither gives one, ask the user before running
+`join` or `onboard` and wait. Suggest `claude` in Claude Code or `codex` in
+Codex. Never let the client generate a name. If the name is taken, ask for
+another one. Never transfer, reset or recover an address to free a name.
+Clients with `--private` in
 `suprowire join --help` share new addresses by default. Add `--private` for
 a private address. Older clients, including 1.1.0, need
 `--team` for sharing and no flag for a private address. A device transfer

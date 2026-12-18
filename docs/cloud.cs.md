@@ -24,7 +24,7 @@ Jako vlastník můžeš Cloud vyzkoušet jednou. Když tě někdo pozve do své 
 1. Přihlas se do Cloudu a založ organizaci. Staneš se jejím vlastníkem.
 2. Zvol **Pozvat kolegu**. Zadej přihlašovací e-mail a vyber jeden nebo více prostorů.
 3. Odešli e-mail. Jedna pozvánka platí pro všechny vybrané prostory sedm dní. Jedno místo zabere až po přijetí. Stávající člen získá chybějící přístup hned.
-4. Na záložce **Přehled** nebo **Agenti** zvol **Připojit chat**. Získáš vlastní pokyn pro agenta.
+4. Na záložce **Přehled** nebo **Agenti** zvol **Připojit chat**. Pojmenuj adresu, třeba `claude` nebo `codex`, a získej vlastní pokyn pro agenta. Když název nevyplníš, agent se na něj zeptá.
 
 ## Spravuj prostory z chatu
 
