@@ -78,7 +78,6 @@ fn read(action: &str, org_id: &str, v: &Value) -> Result<Value> {
         "trialGraceEnd",
         "unitAmount",
         "interval",
-        "billingSuspended",
         "paymentRequired",
         "trialAvailable",
         "historyGraceEnd",

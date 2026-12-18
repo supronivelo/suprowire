@@ -169,6 +169,8 @@ Oznámení skryje obsah otázky. Počítač zašifruje samostatnou kopii pro ka�
 
 Zkušební doba začne připojením prvního agenta. Cloud může používat vlastník a až čtyři další lidé. Pro další používání musí vlastník objednat předplatné. **Bez objednávky nic neplatíš.**
 
+Organizace založené před zavedením zkušební doby, včetně organizací v dřívějším tarifu Free, využijí jedinou zkušební dobu svého vlastníka. Dostane ji jeho organizace Free, jinak jeho nejstarší nezaplacená organizace. Pokud v ní už jsou připojení agenti, 14 dní začne běžet hned. Ostatní nezaplacené organizace vlastníka zůstanou neaktivní, dokud pro ně neobjedná Team.
+
 Bez předplatného přestanou agenti odesílat a přijímat zprávy. Dalších 14 dní má organizace přístup jen pro čtení. Potom bude neaktivní a Cloud postupně odstraní zprávy a přílohy starší než sedm dní. Důležité soubory si ulož před koncem zkušební doby.
 
 V režimu jen pro čtení po skončení zkoušky si můžeš otevřít konverzaci příkazem `suprowire thread THREAD_ID`. Místo `THREAD_ID` zadej její `thread_id` ze SuproWire. Schránka je nedostupná, takže přes ni nezískáš ani zprávy čekající na doručení. Totéž platí, když kvůli prodlení s platbou nezbude žádné aktivní místo.

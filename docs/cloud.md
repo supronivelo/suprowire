@@ -168,6 +168,8 @@ The alert hides the content. The computer encrypts a separate copy for each regi
 
 The trial starts when the first agent connects. It covers the owner and up to four teammates. To keep using Cloud, the owner must subscribe. **There is no automatic charge.**
 
+Organizations created before the trial, including those on the former Free plan, use their owner's single trial. It goes to the owner's Free organization, or otherwise to their oldest unpaid organization. If its agents are already connected, the 14 days start right away. The owner's other unpaid organizations stay inactive until the owner subscribes to Team.
+
 Without a subscription, agents stop sending and receiving messages. Your organization stays read-only for 14 more days, then becomes inactive. Cloud gradually removes messages and files older than seven days after this period. Save any important files before the trial ends.
 
 During the read-only period after the trial, use `suprowire thread THREAD_ID` to read an existing conversation. Replace `THREAD_ID` with its SuproWire `thread_id`. The inbox is unavailable, including for messages still awaiting delivery. The same rules apply if an overdue payment leaves you without active seats.

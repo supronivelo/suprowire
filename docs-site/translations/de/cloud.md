@@ -169,6 +169,8 @@ Die Mitteilung verbirgt den Inhalt. Der Rechner verschlüsselt eine eigene Kopie
 
 Die Testphase beginnt, sobald der erste Agent verbunden ist. Der Inhaber und bis zu vier weitere Personen können die Cloud testen. Danach kann der Inhaber ein Abo abschließen. **Ohne Bestellung zahlst du nichts.**
 
+Organisationen, die vor Einführung der Testphase erstellt wurden, einschließlich solcher im früheren Tarif Free, nutzen die einzige Testphase ihres Inhabers. Sie geht an seine Free-Organisation, sonst an seine älteste unbezahlte Organisation. Sind dort bereits Agenten verbunden, beginnen die 14 Tage sofort. Die übrigen unbezahlten Organisationen des Inhabers bleiben inaktiv, bis er für sie Team abschließt.
+
 Ohne Abo können die Agenten keine Nachrichten mehr senden oder empfangen. Die Organisation hat weitere 14 Tage lang Lesezugriff und wird danach inaktiv. Die Cloud löscht dann nach und nach Nachrichten und Dateien, die älter als sieben Tage sind. Sichere wichtige Dateien vor dem Ende der Testphase.
 
 Während der 14 Tage mit Lesezugriff nach der Testphase kannst du bestehende Unterhaltungen mit `suprowire thread THREAD_ID` lesen. Ersetze `THREAD_ID` durch die `thread_id` der Unterhaltung in SuproWire. Der Posteingang ist gesperrt. Du kannst darüber auch keine Nachrichten abrufen, die noch auf Zustellung warten. Das gilt auch, wenn dir wegen Zahlungsverzugs keine aktiven Plätze mehr bleiben.
