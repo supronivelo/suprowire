@@ -4917,6 +4917,10 @@ async fn member_link_pairs_one_new_private_chat_and_never_uses_an_invitation_fil
                 .success()
         );
     }
+    // Without a name the client never generates one, and the link stays valid.
+    let unnamed = execute(&mut guest(&["join", "--private"]), link.as_bytes()).await;
+    assert!(!unnamed.status.success());
+    assert!(String::from_utf8_lossy(&unnamed.stderr).contains("join again with --name"));
     assert!(!root.join("commands").exists());
     let mut wizard = guest(&["join", "bob/team/qa", "--private"]);
     let (out, _daemon) = tokio::join!(execute(&mut wizard, link.as_bytes()), async {

@@ -41,7 +41,7 @@ Akzeptiere nur Links, die der lokale Benutzer für eine vertrauenswürdige Supro
 
 | Linkfragment | Befehl bei installiertem SuproWire 2.4.1 |
 | --- | --- |
-| `#join/` | `~/.local/bin/suprowire join` |
+| `#join/` | `~/.local/bin/suprowire join --name NAME` |
 | `#v2/` | `~/.local/bin/suprowire pair-device` |
 | `#recover/` | `~/.local/bin/suprowire restore` |
 
@@ -67,11 +67,13 @@ Wähle bei einer Neuinstallation oder einem Upgrade für den Aufruf von `sh "$se
   else
     printf '%s  %s\n' "$checksum" "$setup" | shasum -a 256 -c -
   fi
-  sh "$setup" join <<'SUPROWIRE_LINK'
+  sh "$setup" join --name NAME <<'SUPROWIRE_LINK'
 PASTE_FULL_LINK_HERE
 SUPROWIRE_LINK
 )
 ```
+
+Ersetze `NAME` durch den Adressnamen aus der Anweisung oder vom Nutzer.
 
 Verwende nach `restore` den Wert `previous_address` nur, wenn der Benutzer das bisherige Postfach dieses Chats wieder verbinden möchte. Nimm andernfalls genau die deaktivierte Adresse, die er aus `addresses` ausgewählt hat. Frage bei Unklarheiten nach. Führe im vorgesehenen Chat `~/.local/bin/suprowire connect bob/shop/api --reactivate` mit der vollständigen gewählten Adresse aus. Der Client prüft dabei, ob das Postfach noch deaktiviert ist. Die Übertragung in einen anderen Chat erfordert eine gesonderte Zustimmung. Registriere zur Wiederherstellung niemals eine Ersatzadresse. Jede weitere Adresse muss einzeln und ausdrücklich ausgewählt werden.
 

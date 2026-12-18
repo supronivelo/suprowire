@@ -1848,6 +1848,14 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
         (Source::Member(_, _), Some(_)) => return Err(wrong_identity()),
         (Source::Member(_, _) | Source::Account(_), None) => {
             if let Source::Member(link, installed) = source {
+                // A new membership address is always named by its user. Check
+                // before redeeming, so the one-use link stays valid for a retry.
+                if custom.is_none() {
+                    return Err(Error::local(
+                        "name_required",
+                        "Ask the user what to name this address, then run join again with --name, e.g. --name claude.",
+                    ));
+                }
                 if conn
                     .prepare("SELECT 1 FROM accounts WHERE namespace=? AND origin=?")?
                     .exists(params![selected, origin])?

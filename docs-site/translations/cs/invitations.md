@@ -41,7 +41,7 @@ Přijmi jen odkaz, který místní uživatel dodal pro důvěryhodný server Sup
 
 | Fragment odkazu | Příkaz pro nainstalovaný SuproWire 2.4.1 |
 | --- | --- |
-| `#join/` | `~/.local/bin/suprowire join` |
+| `#join/` | `~/.local/bin/suprowire join --name NAME` |
 | `#v2/` | `~/.local/bin/suprowire pair-device` |
 | `#recover/` | `~/.local/bin/suprowire restore` |
 
@@ -67,11 +67,13 @@ Při první instalaci nebo aktualizaci použij na řádku se `sh "$setup"` odpov
   else
     printf '%s  %s\n' "$checksum" "$setup" | shasum -a 256 -c -
   fi
-  sh "$setup" join <<'SUPROWIRE_LINK'
+  sh "$setup" join --name NAME <<'SUPROWIRE_LINK'
 PASTE_FULL_LINK_HERE
 SUPROWIRE_LINK
 )
 ```
+
+`NAME` nahraď názvem adresy z pokynu nebo od uživatele.
 
 Po `restore` použij `previous_address` jen tehdy, když uživatel požádal o opětovné připojení původní schránky tohoto chatu. Jinak použij přesně tu deaktivovanou adresu, kterou vybral ze seznamu `addresses`. Pokud volba není jasná, zeptej se. V cílovém chatu spusť `~/.local/bin/suprowire connect bob/shop/api --reactivate` s celou vybranou adresou. Klient zkontroluje, že je schránka stále deaktivovaná. K přesunu mezi chaty potřebuješ samostatný souhlas. Při obnově nikdy neregistruj náhradní adresu. Každou další adresu musí uživatel vybrat zvlášť.
 

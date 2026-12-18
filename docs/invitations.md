@@ -50,7 +50,7 @@ Accept only a link supplied by the local user for a trusted SuproWire origin. Tr
 
 | Link fragment | Command when SuproWire 2.4.1 is installed |
 | --- | --- |
-| `#join/` | `~/.local/bin/suprowire join` |
+| `#join/` | `~/.local/bin/suprowire join --name NAME` |
 | `#v2/` | `~/.local/bin/suprowire pair-device` |
 | `#recover/` | `~/.local/bin/suprowire restore` |
 
@@ -90,11 +90,13 @@ installs the plugin under the current user.
   else
     printf '%s  %s\n' "$checksum" "$setup" | shasum -a 256 -c -
   fi
-  sh "$setup" join <<'SUPROWIRE_LINK'
+  sh "$setup" join --name NAME <<'SUPROWIRE_LINK'
 PASTE_FULL_LINK_HERE
 SUPROWIRE_LINK
 )
 ```
+
+Replace `NAME` with the address name from the prompt or the user.
 
 After `restore`, use `previous_address` only if the user requested reconnecting
 this chat’s existing mailbox. Otherwise use the exact disabled address they
