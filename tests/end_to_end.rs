@@ -1813,6 +1813,9 @@ if [ -f "$3.queue-id" ]; then
     read -r id < "$3.queue-id"
     printf 'Queued message %s for thread %s.\n' "$id" "$3"
 fi
+if [ -f "$3.warn" ]; then
+    printf '%s\n' 'Warning: failed to resume thread: thread already has an active writer' >&2
+fi
 "#,
     )
     .unwrap();
@@ -1858,6 +1861,86 @@ async fn a_send_waits_for_a_briefly_locked_local_database() {
     assert!(sent.get("warning").is_none(), "{sent}");
     let inbox = lab.cli("code", &["inbox"], b"").await;
     assert_eq!(inbox["messages"].as_array().unwrap().len(), 1, "{inbox}");
+}
+
+// Desktop owns the thread: Codex queues the mail, then --resume warns.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_resume_warning_keeps_the_route_unverified_until_the_chat_reads_that_mail() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let session = Uuid::new_v4().to_string();
+    let chat = |args: &[&str]| session_cmd(root, "codex", &session, args);
+    let _reader = codex_reader(root, &[&session]).await;
+    let _daemon = fake_codex(root);
+    value(&mut chat(&["connect", "--profile", "review"])).await;
+    online(root, &session).await;
+    fs::write(root.join(format!("{session}.warn")), "").unwrap();
+    let route = async || {
+        let status = value(&mut chat(&["status"])).await;
+        status["bindings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["current"] == true)
+            .unwrap()["route"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let db = || rusqlite::Connection::open(root.join("state/bindings.db")).unwrap();
+    let held = || {
+        use rusqlite::OptionalExtension;
+        db().query_row("SELECT mid FROM queue_receipts", [], |r| {
+            r.get::<_, String>(0)
+        })
+        .optional()
+        .unwrap()
+    };
+    // The warning text alone, without an exact receipt, proves nothing.
+    let first = lab.send("no receipt").await;
+    let first = first["id"].as_str().unwrap();
+    delivered(root, &session, first).await;
+    timeout(WAIT, async {
+        while route().await != "queue_unverified" {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .expect("route stayed verified after a resume warning");
+    assert_eq!(held(), None);
+    value(&mut chat(&["respond", first, "--ack-only"])).await;
+    assert_eq!(route().await, "queue_unverified");
+    // An exact receipt for this thread waits for the chat's read of that mail.
+    let queue_id = Uuid::new_v4().to_string();
+    fs::write(
+        root.join(format!("{session}.queue-id")),
+        format!("{queue_id}\n"),
+    )
+    .unwrap();
+    let second = lab.send("queued while Desktop writes").await;
+    let second = second["id"].as_str().unwrap();
+    delivered(root, &session, second).await;
+    timeout(WAIT, async {
+        while held().as_deref() != Some(second) {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .expect("missing queue receipt");
+    assert_eq!(route().await, "queue_unverified");
+    // Queue acceptance is neither a delivery nor a read.
+    let report = lab.cli("code", &["delivery", second], b"").await;
+    assert!(report["read_at"].is_null(), "{report}");
+    value(&mut chat(&["respond", second, "--ack-only"])).await;
+    assert_eq!(route().await, "queue_ready");
+    assert_eq!(held(), None);
+    // Nothing was submitted twice.
+    let log = fs::read_to_string(root.join(format!("{session}.log"))).unwrap();
+    for mid in [first, second] {
+        let code = notice_code(root, mid);
+        assert_eq!(log.matches(&format!("  {code}\n")).count(), 1, "{log}");
+    }
 }
 
 async fn receipt(lab: &Lab, profile: &str, mid: &str) -> Value {

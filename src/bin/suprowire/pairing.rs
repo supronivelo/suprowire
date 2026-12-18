@@ -213,6 +213,7 @@ pub(crate) fn db() -> Result<Connection> {
         ("forget_work_projects", include_str!("pairing/projects.sql")),
         ("notice_cursor", include_str!("pairing/notice.sql")),
         ("waiting_notices", include_str!("pairing/handoff.sql")),
+        ("queue_receipts", include_str!("pairing/receipt.sql")),
     ] {
         if !conn
             .prepare_cached("SELECT 1 FROM sqlite_schema WHERE name=?")?
@@ -820,16 +821,7 @@ impl Binding {
     }
 
     fn set_route(&self, conn: &Connection, route: &str) -> Result<()> {
-        if conn.execute(
-            "INSERT INTO chat_state(generation,route)
-            SELECT generation,? FROM bindings WHERE generation=? AND generation IN active_receivers
-            ON CONFLICT(generation) DO UPDATE SET route=excluded.route",
-            params![route, self.generation],
-        )? == 0
-        {
-            return Err(not_paired());
-        }
-        Ok(())
+        route_in(conn, &self.generation, route)
     }
 
     pub fn can_deliver(&self, mid: &str, host: Host, session: &str) -> Result<bool> {
@@ -963,6 +955,19 @@ fn not_paired() -> Error {
         "not_paired",
         "SuproWire is off in this chat. Ask to connect it here first.",
     )
+}
+
+fn route_in(conn: &Connection, generation: &str, route: &str) -> Result<()> {
+    if conn.execute(
+        "INSERT INTO chat_state(generation,route)
+        SELECT generation,? FROM bindings WHERE generation=? AND generation IN active_receivers
+        ON CONFLICT(generation) DO UPDATE SET route=excluded.route",
+        params![route, generation],
+    )? == 0
+    {
+        return Err(not_paired());
+    }
+    Ok(())
 }
 const SELECT_ALL: &str = "SELECT host,coalesce(session,''),profile,generation,agent,origin,namespace,credential,namespace_id,agent_id,
     coalesce(paused_until>unixepoch(),0),

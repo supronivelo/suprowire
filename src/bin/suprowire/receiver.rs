@@ -565,15 +565,15 @@ impl Target {
                     .await?;
                 Ok(false)
             }
-            Self::Codex { program, session } => {
-                queue(program, session, content, false, None, plan).await
-            }
+            Self::Codex { program, session } => queue(program, session, content, false, None, plan)
+                .await
+                .map(|queued| queued == Queued::Confirmed),
             Self::Paired {
                 binding,
                 output: PairedOutput::Codex(program),
                 ..
             } => {
-                let confirmed = queue(
+                let queued = queue(
                     program,
                     &binding.session,
                     content,
@@ -581,13 +581,17 @@ impl Target {
                     Some((binding, mid)),
                     plan,
                 )
-                .await?;
-                let _ = binding.route(if confirmed {
-                    "queue_ready"
-                } else {
-                    "queue_unverified"
-                });
-                Ok(confirmed)
+                .await
+                .inspect_err(|_| {
+                    let _ = handoff::forget_receipt(binding);
+                })?;
+                let _ = match queued {
+                    Queued::Confirmed => binding.route("queue_ready"),
+                    Queued::Receipt => handoff::receipt(binding, mid),
+                    Queued::Unverified => binding.route("queue_unverified"),
+                };
+                // A queue receipt alone is acceptance, not a confirmed handoff.
+                Ok(queued == Queued::Confirmed)
             }
             Self::Paired {
                 output: PairedOutput::Desktop,
@@ -742,7 +746,7 @@ pub async fn queue_decision(
     }
     submit(&program, session, prompt, true, None, plan)
         .await
-        .map(Some)
+        .map(|(status, _)| Some(status))
 }
 
 // Only this rejection from queue/add proves that nothing was inserted.
@@ -755,6 +759,27 @@ fn archive_rejection(out: &std::process::Output, session: &str) -> bool {
         ).as_bytes()
 }
 
+// Acceptance into the queue and the result of --resume are separate. A
+// warning with the exact receipt still proves that our submission is queued.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Queued {
+    Confirmed,
+    Receipt,
+    Unverified,
+}
+
+fn queued(status: QueueStatus, receipt: bool) -> Result<Queued> {
+    match status {
+        QueueStatus::Accepted => Ok(Queued::Confirmed),
+        QueueStatus::Warning if receipt => Ok(Queued::Receipt),
+        QueueStatus::Warning => Ok(Queued::Unverified),
+        QueueStatus::Refused | QueueStatus::Uncertain => Err(Error::local(
+            "queue_failed",
+            "Codex did not confirm queue acceptance.",
+        )),
+    }
+}
+
 async fn queue(
     program: &Path,
     session: &str,
@@ -762,16 +787,10 @@ async fn queue(
     resume: bool,
     paired: Option<(&Binding, &str)>,
     plan: Option<QueuePlan>,
-) -> Result<bool> {
+) -> Result<Queued> {
     let plan = plan.ok_or_else(bad_response)?;
-    match submit(program, session, content, resume, paired, plan).await? {
-        QueueStatus::Accepted => Ok(true),
-        QueueStatus::Warning => Ok(false),
-        QueueStatus::Refused | QueueStatus::Uncertain => Err(Error::local(
-            "queue_failed",
-            "Codex did not confirm queue acceptance.",
-        )),
-    }
+    let (status, receipt) = submit(program, session, content, resume, paired, plan).await?;
+    queued(status, receipt)
 }
 
 fn queue_status(output: Option<&std::process::Output>) -> QueueStatus {
@@ -811,13 +830,14 @@ async fn submit(
     resume: bool,
     paired: Option<(&Binding, &str)>,
     plan: QueuePlan,
-) -> Result<QueueStatus> {
+) -> Result<(QueueStatus, bool)> {
     match plan {
         QueuePlan::Cli => submit_cli(program, session, content, resume, paired).await,
         QueuePlan::Shared(mut client) => {
+            // The shared queue never warns. Acceptance is already confirmed.
             let result = submit_shared(&mut client, session, content, paired).await;
             (*client).close().await;
-            result
+            result.map(|status| (status, false))
         }
     }
 }
@@ -872,7 +892,7 @@ async fn submit_cli(
     content: &str,
     resume: bool,
     paired: Option<(&Binding, &str)>,
-) -> Result<QueueStatus> {
+) -> Result<(QueueStatus, bool)> {
     let make_command = || {
         let mut command = Command::new(program);
         command.args(["queue", "--thread", session, "--message", content]);
@@ -924,20 +944,22 @@ async fn submit_cli(
         attempt
     };
     let Ok(output) = attempt else {
-        return Ok(QueueStatus::Refused);
+        return Ok((QueueStatus::Refused, false));
     };
     // A resume warning leaves delivery unconfirmed, but an exact
     // successful queue receipt still identifies our own submission.
-    if let Some(out) = &output
-        && out.status.success()
+    let receipt = output
+        .as_ref()
+        .filter(|out| out.status.success())
+        .and_then(|out| submission_id(&out.stdout, session));
+    if let Some(id) = receipt
         && let Some((binding, mid)) = paired
-        && let Some(id) = submission_id(&out.stdout, session)
         && let Err(e) = handoff::queued(binding, mid, session, id, content)
     {
         // A missing cleanup handle cannot invalidate a successful handoff.
         eprintln!("SuproWire could not record Codex queue ID: {e}");
     }
-    Ok(queue_status(output.as_ref()))
+    Ok((queue_status(output.as_ref()), receipt.is_some()))
 }
 
 pub async fn deliver_work(binding: &Binding, mid: &str, session: &str) -> Result<()> {
@@ -971,7 +993,7 @@ pub async fn deliver_work(binding: &Binding, mid: &str, session: &str) -> Result
     )
     .await
     {
-        Ok(confirmed) => work::finish_codex(binding, mid, confirmed),
+        Ok(queued) => work::finish_codex(binding, mid, queued == Queued::Confirmed),
         Err(e) if e.code == "receiver_stopped" => work::release_codex(binding, mid),
         Err(e) if e.code == "archive_pending" => {
             work::release_codex(binding, mid)?;
@@ -1433,6 +1455,29 @@ fn decision_queue_only_retries_definite_refusals() {
     );
     assert_eq!(status(9, b"", b""), QueueStatus::Uncertain);
     assert_eq!(queue_status(None), QueueStatus::Uncertain); // timeout or lost receipt
+}
+
+#[test]
+fn a_resume_warning_with_an_exact_receipt_is_acceptance_not_delivery() {
+    assert_eq!(
+        queued(QueueStatus::Accepted, false).unwrap(),
+        Queued::Confirmed
+    );
+    assert_eq!(
+        queued(QueueStatus::Accepted, true).unwrap(),
+        Queued::Confirmed
+    );
+    assert_eq!(queued(QueueStatus::Warning, true).unwrap(), Queued::Receipt);
+    assert_eq!(
+        queued(QueueStatus::Warning, false).unwrap(),
+        Queued::Unverified
+    );
+    // A receipt never turns a refusal or an uncertain launch into success.
+    for status in [QueueStatus::Refused, QueueStatus::Uncertain] {
+        for receipt in [false, true] {
+            assert_eq!(queued(status, receipt).unwrap_err().code, "queue_failed");
+        }
+    }
 }
 
 #[tokio::test]
