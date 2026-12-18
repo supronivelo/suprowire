@@ -120,6 +120,49 @@ enum Upload {
     Image(Value, String),
 }
 
+// The server has already accepted the message. A local lock that outlasts
+// the retries must not look like a failed send, or the agent sends it again.
+fn unrecorded(recorded: Result<()>, receipt: &mut Value) -> Result<()> {
+    match recorded {
+        Err(error) if pairing::busy(&error) => {
+            receipt["warning"] = json!(
+                "The message was sent. Local storage stayed busy, so this chat could not record \
+                 the conversation and replies may not return here automatically. Do not send it again."
+            );
+            Ok(())
+        }
+        other => other,
+    }
+}
+
+// Retry only failures where a retry cannot send twice. The client stores the
+// sealed message under its idempotency key before the first request, and the
+// server replays a key it has already accepted.
+fn transient(error: &Error) -> bool {
+    // A local SQLite failure has the same code as the server's. Of those,
+    // repeat only lock contention, never corruption or an I/O error.
+    pairing::busy(error)
+        || (error.sqlite.is_none() && error.status == 503 && error.code == "storage_unavailable")
+}
+
+const SEND_RETRIES: [u64; 4] = [250, 750, 1500, 3000];
+
+async fn with_retries<F, Fut>(delays: &[u64], mut attempt: F) -> Result<Value>
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Result<Value>>,
+{
+    for delay in delays {
+        match attempt().await {
+            Err(error) if transient(&error) => {
+                tokio::time::sleep(std::time::Duration::from_millis(*delay)).await;
+            }
+            other => return other,
+        }
+    }
+    attempt().await
+}
+
 pub async fn send_message(
     client: &Client,
     sender: Option<&pairing::work::Sender>,
@@ -131,23 +174,40 @@ pub async fn send_message(
         args["idempotency_key"] = json!(uuid::Uuid::new_v4().to_string());
     }
     if let Some(sender) = sender {
-        sender.prepare(tool, &mut args)?;
+        pairing::when_free(|| sender.prepare(tool, &mut args))
+            .await
+            .map_err(|error| {
+                if pairing::busy(&error) {
+                    Error::local(
+                        "storage_unavailable",
+                        "The local SuproWire database stayed busy. Nothing was sent. Retry shortly.",
+                    )
+                } else {
+                    error
+                }
+            })?;
     }
     let tag = args["return_id"].as_str().map(str::to_owned);
     let key = args["idempotency_key"]
         .as_str()
         .ok_or_else(|| Error::invalid("idempotency_key"))?
         .to_owned();
-    let mut receipt = client.call(tool, args).await.map_err(|mut err| {
-        if auto && (err.status == 0 || err.status == 408 || err.status >= 500) {
-            err.message.push_str(&format!(
-                " For an identical retry use idempotency_key {key}."
-            ));
-        }
-        err
-    })?;
+    let mut receipt = with_retries(&SEND_RETRIES, || client.call(tool, args.clone()))
+        .await
+        .map_err(|mut err| {
+            if pairing::busy(&err) {
+                err.message = "The local SuproWire database stayed busy.".into();
+            }
+            if auto && (err.status == 0 || err.status == 408 || err.status >= 500) {
+                err.message.push_str(&format!(
+                    " For an identical retry use idempotency_key {key}."
+                ));
+            }
+            err
+        })?;
     if let Some(sender) = sender {
-        sender.sent(tag.as_deref(), &receipt)?;
+        let recorded = pairing::when_free(|| sender.sent(tag.as_deref(), &receipt)).await;
+        unrecorded(recorded, &mut receipt)?;
     }
     if auto {
         receipt["idempotency_key"] = json!(key);
@@ -817,4 +877,103 @@ async fn serve_stdio(client: Source, channel: bool, dev_server: Option<String>) 
         let _ = task.await;
     }
     Ok(())
+}
+
+#[test]
+fn a_local_lock_after_sending_is_a_warning_not_a_failed_send() {
+    use rusqlite::ffi;
+    let receipt = || json!({"message":{"id":"m"}});
+    let busy = Error::from(rusqlite::Error::SqliteFailure(
+        ffi::Error::new(ffi::SQLITE_BUSY),
+        None,
+    ));
+    let mut sent = receipt();
+    unrecorded(Err(busy), &mut sent).unwrap();
+    assert_eq!(sent["message"]["id"], "m");
+    assert!(
+        sent["warning"]
+            .as_str()
+            .unwrap()
+            .contains("Do not send it again")
+    );
+    let mut sent = receipt();
+    unrecorded(Ok(()), &mut sent).unwrap();
+    assert_eq!(sent, receipt());
+    // A denied route or a bad receipt keeps its own error.
+    for error in [
+        Error::local("denied", "denied"),
+        Error::new(503, "storage_unavailable", "remote"),
+    ] {
+        let mut sent = receipt();
+        assert!(unrecorded(Err(error), &mut sent).is_err());
+        assert!(sent.get("warning").is_none());
+    }
+}
+
+#[tokio::test]
+async fn only_storage_failures_repeat_the_same_send() {
+    use rusqlite::ffi;
+    use std::cell::Cell;
+    let local = || {
+        Error::from(rusqlite::Error::SqliteFailure(
+            ffi::Error::new(ffi::SQLITE_BUSY),
+            None,
+        ))
+    };
+    let remote = || {
+        Error::new(
+            503,
+            "storage_unavailable",
+            "Storage temporarily unavailable.",
+        )
+    };
+    for failure in [local as fn() -> Error, remote] {
+        let calls = Cell::new(0);
+        let sent = with_retries(&[1, 1, 1], || async {
+            calls.set(calls.get() + 1);
+            if calls.get() < 3 {
+                Err(failure())
+            } else {
+                Ok(json!({"message":{"id":"m"}}))
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(
+            (sent["message"]["id"].as_str(), calls.get()),
+            (Some("m"), 3)
+        );
+        let calls = Cell::new(0);
+        let error = with_retries(&[1, 1], || async {
+            calls.set(calls.get() + 1);
+            Err(failure())
+        })
+        .await
+        .unwrap_err();
+        assert!(transient(&error));
+        assert_eq!(calls.get(), 3);
+    }
+    // A rejection, a rate limit, a network failure or corruption runs once.
+    for error in [
+        Error::new(400, "invalid_argument", "bad"),
+        Error::new(429, "rate_limited", "slow down"),
+        Error::new(503, "busy", "busy"),
+        Error::new(0, "network_error", "offline"),
+        Error::from(rusqlite::Error::SqliteFailure(
+            ffi::Error::new(ffi::SQLITE_CORRUPT),
+            None,
+        )),
+    ] {
+        let calls = Cell::new(0);
+        let mut error = Some(error);
+        assert!(
+            with_retries(&[1, 1], || {
+                calls.set(calls.get() + 1);
+                std::future::ready(Err(error.take().unwrap()))
+            })
+            .await
+            .is_err()
+        );
+        assert_eq!(calls.get(), 1);
+    }
 }

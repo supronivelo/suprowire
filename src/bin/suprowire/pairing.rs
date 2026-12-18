@@ -70,9 +70,56 @@ impl Host {
     }
 }
 
+// Receivers, monitors, MCP servers and CLI calls share this file. With a
+// rollback journal every reader blocks a writer, and a send can fail with
+// SQLITE_BUSY. In WAL mode only writers wait for each other. Older clients
+// read and write the same file transparently. The switch needs a moment
+// without other connections; never wait for it, a later open tries again.
+fn prefer_wal(conn: &Connection) {
+    // rusqlite opens every connection with a five-second busy timeout.
+    if conn.busy_timeout(Duration::ZERO).is_ok()
+        && conn
+            .query_row("PRAGMA journal_mode", [], |r| r.get::<_, String>(0))
+            .is_ok_and(|mode| !mode.eq_ignore_ascii_case("wal"))
+    {
+        let _ = conn.query_row("PRAGMA journal_mode=WAL", [], |r| r.get::<_, String>(0));
+    }
+}
+
+/// True for SQLite lock contention on a local database, never for a remote error.
+pub(crate) fn busy(error: &Error) -> bool {
+    error.sqlite.is_some_and(|sqlite| {
+        matches!(
+            sqlite.code,
+            rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked
+        )
+    })
+}
+
+const BUSY_RETRIES: [u64; 5] = [100, 250, 500, 1000, 2000];
+
+/// Retry a purely local step while another process holds the database.
+/// Never use this for a network request or a host submission.
+pub(crate) async fn when_free<T>(step: impl FnMut() -> Result<T>) -> Result<T> {
+    when_free_after(&BUSY_RETRIES, step).await
+}
+
+async fn when_free_after<T>(delays: &[u64], mut step: impl FnMut() -> Result<T>) -> Result<T> {
+    for delay in delays {
+        match step() {
+            Err(error) if busy(&error) => {
+                tokio::time::sleep(Duration::from_millis(*delay)).await;
+            }
+            other => return other,
+        }
+    }
+    step()
+}
+
 pub(crate) fn db() -> Result<Connection> {
     let path = receiver::state_dir(None)?.join("bindings.db");
     let mut conn = files::database(&path, files::Database::Receiver)?;
+    prefer_wal(&conn);
     conn.busy_timeout(Duration::from_secs(3))?;
     conn.execute_batch("PRAGMA trusted_schema=OFF;")?;
     if conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? != 7 {

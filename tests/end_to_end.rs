@@ -1718,6 +1718,42 @@ fi
         .unwrap()
 }
 
+// Another local process holds the write lock for longer than one busy
+// timeout. The send waits for it instead of reporting a storage failure.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_send_waits_for_a_briefly_locked_local_database() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let session = Uuid::new_v4().to_string();
+    let chat = |args: &[&str]| session_cmd(root, "codex", &session, args);
+    let _daemon = fake_codex(root);
+    value(&mut chat(&["connect", "--profile", "review"])).await;
+    let db = rusqlite::Connection::open(root.join("state/bindings.db")).unwrap();
+    timeout(WAIT, async {
+        while db
+            .query_row("PRAGMA journal_mode", [], |r| r.get::<_, String>(0))
+            .unwrap()
+            != "wal"
+        {
+            value(&mut chat(&["status"])).await;
+        }
+    })
+    .await
+    .expect("bindings.db stayed in rollback journal mode");
+    db.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(4500));
+        db.execute_batch("COMMIT").unwrap();
+    });
+    let sent = value(&mut chat(&["send", "code", "--body", "after the lock"])).await;
+    release.join().unwrap();
+    assert!(sent["message"]["id"].is_string(), "{sent}");
+    assert!(sent.get("warning").is_none(), "{sent}");
+    let inbox = lab.cli("code", &["inbox"], b"").await;
+    assert_eq!(inbox["messages"].as_array().unwrap().len(), 1, "{inbox}");
+}
+
 async fn receipt(lab: &Lab, profile: &str, mid: &str) -> Value {
     timeout(WAIT, async {
         loop {
