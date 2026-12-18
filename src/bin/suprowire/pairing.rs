@@ -1566,7 +1566,7 @@ pub struct Destination {
     #[arg(short, long)]
     pub namespace: Option<String>,
     /// Full address, e.g. alice/shop/qa or alice/qa.
-    #[arg(conflicts_with_all = ["name","profile"])]
+    #[arg(conflicts_with_all = ["name","profile"], value_parser = crate::address_arg)]
     pub address: Option<String>,
     /// Require team visibility (the default for new addresses).
     #[arg(long)]

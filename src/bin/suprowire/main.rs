@@ -80,6 +80,11 @@ fn retry_key(key: Option<String>) -> Result<String> {
     Ok(k)
 }
 
+/// The explicit default namespace is accepted and stored in canonical form.
+pub(crate) fn address_arg(input: &str) -> std::result::Result<String, std::convert::Infallible> {
+    Ok(suprowire::canonical_input(input))
+}
+
 fn validate_text(body: &str, subject: Option<&str>) -> Result<()> {
     if body.trim().is_empty() || body.contains('\0') || body.chars().count() > 16_000 {
         return Err(Error::invalid("body"));
@@ -225,7 +230,7 @@ enum Command {
         #[arg(long, conflicts_with = "profile")]
         server: Option<String>,
         /// Full sender address when this project has multiple receivers.
-        #[arg(long, conflicts_with = "profile")]
+        #[arg(long, conflicts_with = "profile", value_parser = address_arg)]
         from: Option<String>,
     },
     /// Read incoming messages without acknowledging them.
@@ -240,7 +245,7 @@ enum Command {
     Delivery {
         #[arg(required_unless_present = "to", conflicts_with = "to")]
         message_id: Option<String>,
-        #[arg(long)]
+        #[arg(long, value_parser = address_arg)]
         to: Option<String>,
     },
     /// Mark a received message as read.
@@ -259,12 +264,13 @@ enum Command {
     },
     /// Start a conversation.
     Send {
+        #[arg(value_parser = address_arg)]
         to: String,
         /// Limit selection to a configured server or Cloud organization endpoint.
         #[arg(long, conflicts_with = "profile")]
         server: Option<String>,
         /// Full project address. For your own remote Cloud agent, select the paired source workspace.
-        #[arg(long, conflicts_with = "profile")]
+        #[arg(long, conflicts_with = "profile", value_parser = address_arg)]
         from: Option<String>,
         #[arg(long)]
         subject: Option<String>,

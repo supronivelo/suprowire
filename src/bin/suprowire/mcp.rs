@@ -103,6 +103,18 @@ pub enum Source {
     Paired(Host),
 }
 
+// An agent may write the default namespace explicitly. Store and compare
+// only the canonical spelling, before any routing or validation.
+fn canonical_addresses(mut args: Value) -> Value {
+    for field in ["to", "from"] {
+        if let Some(address) = args[field].as_str() {
+            let canonical = suprowire::canonical_input(address);
+            args[field] = json!(canonical);
+        }
+    }
+    args
+}
+
 struct Call {
     dev_server: Option<String>,
     widget: bool,
@@ -697,7 +709,7 @@ impl Session {
                     thread: thread.map(str::to_owned),
                     id: id.clone(),
                     name: tool["name"].as_str().unwrap().into(),
-                    args: args.clone(),
+                    args: canonical_addresses(args.clone()),
                     modern,
                     upload_root: self.root.clone(),
                     download_root: self.download_root.clone(),
@@ -911,4 +923,17 @@ fn both_failed_records_after_sending_keep_their_codes() {
             {"step":"record_route","code":"storage_unavailable","sqlite":1811},
         ])
     );
+}
+
+#[test]
+fn an_explicit_default_namespace_becomes_the_canonical_address() {
+    assert_eq!(
+        canonical_addresses(
+            json!({"to":"alice/default/qa","from":"alice/default/code","body":"alice/default/x"})
+        ),
+        json!({"to":"alice/qa","from":"alice/code","body":"alice/default/x"})
+    );
+    let other = json!({"to":"alice/team/qa","message_id":"#123456"});
+    assert_eq!(canonical_addresses(other.clone()), other);
+    assert_eq!(canonical_addresses(json!({})), json!({}));
 }

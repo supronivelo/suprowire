@@ -227,6 +227,22 @@ impl fmt::Display for Address<'_> {
     }
 }
 
+/// Accept an address written with the explicit default namespace, such as
+/// `alice/default/qa`, and return its single canonical spelling `alice/qa`.
+/// Signatures, the directory and every comparison use the canonical form.
+/// Any other input is returned unchanged.
+pub fn canonical_input(input: &str) -> String {
+    let mut parts = input.split('/');
+    if let (Some(owner), Some(DEFAULT_NAMESPACE), Some(agent), None) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+        && name(owner)
+        && name(agent)
+    {
+        return format!("{owner}/{agent}");
+    }
+    input.to_owned()
+}
+
 /// Slashes always denote a canonical address. A colon qualifies a name
 /// with its owner inside the sending agent's own namespace.
 pub fn recipient(s: &str) -> bool {
@@ -405,6 +421,33 @@ mod tests {
         }
         assert!(canonical_id(&Uuid::new_v4().to_string()));
         assert!(!canonical_id("A022675D-7B7A-4907-9F3F-43E3A7ED3E17"));
+    }
+
+    #[test]
+    fn an_explicit_default_namespace_is_accepted_only_as_input() {
+        assert_eq!(canonical_input("alice/default/qa"), "alice/qa");
+        assert_eq!(
+            Address::parse(&canonical_input("alice/default/qa"))
+                .unwrap()
+                .namespace,
+            DEFAULT_NAMESPACE
+        );
+        // The canonical spelling stays the only one the parser accepts.
+        assert!(Address::parse("alice/default/qa").is_none());
+        for s in [
+            "alice/qa",
+            "alice/team/qa",
+            "alice/default",
+            "qa",
+            "alice:qa",
+            "alice/default/",
+            "/default/qa",
+            "alice/default/qa/x",
+            "alice/default/QA",
+            "alice/Default/qa",
+        ] {
+            assert_eq!(canonical_input(s), s);
+        }
     }
 
     fn image_bytes(fmt: ImageFormat, w: u32, h: u32) -> Vec<u8> {

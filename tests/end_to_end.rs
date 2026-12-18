@@ -5364,6 +5364,15 @@ async fn renames_preserve_paired_chats_receipts_and_history() {
             .namespace,
         "default"
     );
+    // The default namespace may be written out. It reaches the same address.
+    let sent = value(&mut session_cmd(
+        root,
+        "codex",
+        &first,
+        &["send", "alice/default/qa", "--body", "Explicit default"],
+    ))
+    .await;
+    assert_eq!(sent["message"]["recipient"], "alice/qa");
 }
 
 #[cfg(target_os = "linux")]
@@ -6656,7 +6665,7 @@ async fn first_uploads(
             ("idempotency_key", json!("x")),
             ("path", json!("../image.png")),
             ("to", Value::Null),
-            ("to", json!("alice/default/review")),
+            ("to", json!("alice/Default/review")),
             ("to", json!("alice/team/missing")),
             ("from", json!("alice/desk")),
         ] {
