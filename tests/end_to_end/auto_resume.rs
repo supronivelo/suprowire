@@ -28,6 +28,97 @@ async fn wait_for_file(path: &Path) {
 }
 
 #[tokio::test]
+async fn desktop_thread_is_queued_without_starting_or_resuming_the_cli() {
+    queue_without_resume("vscode", "Codex Desktop", false, false).await;
+}
+
+#[tokio::test]
+async fn a_live_writer_takes_precedence_over_the_threads_terminal_origin() {
+    queue_without_resume("cli", "codex-tui", true, false).await;
+}
+
+#[tokio::test]
+async fn desktop_pairing_remembers_the_frontend_of_a_terminal_created_thread() {
+    queue_without_resume("cli", "codex-tui", false, true).await;
+}
+
+async fn queue_without_resume(source: &str, origin: &str, live: bool, desktop_pairing: bool) {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let session = Uuid::new_v4().to_string();
+    let submission = Uuid::new_v4().to_string();
+    codex_origin(root, &session, source, origin);
+    let _writer = if live {
+        let dir = root.join(".codex/thread-writer-locks");
+        fs::create_dir_all(&dir).unwrap();
+        let file = fs::File::create(dir.join(format!("{session}.lock"))).unwrap();
+        file.try_lock().unwrap();
+        Some(file)
+    } else {
+        None
+    };
+    executable(
+        &root.join("codex"),
+        r#"#!/bin/sh
+set -eu
+case "$1:$2" in
+    app-server:daemon)
+        if [ "$3" = version ]; then exit 1; fi
+        echo "$*" >> forbidden
+        exit 9 ;;
+    queue:--help) echo '--thread --message --resume --remote'; exit 0 ;;
+    app-server:--stdio) ;;
+    *) echo "$*" >> forbidden; exit 9 ;;
+esac
+while IFS= read -r line; do
+    id=${line#*'"id":'}
+    id=${id%%,*}
+    case "$line" in
+        *'"method":"initialize"'*) echo '{"id":1,"result":{}}' ;;
+        *'"method":"initialized"'*) ;;
+        *'"method":"thread/read"'*)
+            printf '{"id":%s,"result":{"thread":{"id":"%s","status":{"type":"notLoaded"}}}}\n' "$id" "$SESSION" ;;
+        *'"method":"thread/queue/add"'*)
+            printf '%s\n' "$line" >> additions
+            client=${line#*'"clientUserMessageId":'}
+            client=${client%%',"input":'*}
+            input=${line#*'"input":'}
+            input=${input%%',"responsesapiClientMetadata":'*}
+            printf '{"id":%s,"result":{"queuedSubmission":{"id":"%s","clientUserMessageId":%s,"input":%s}}}\n' "$id" "$SUBMISSION" "$client" "$input" ;;
+        *) echo "$line" >> forbidden; exit 9 ;;
+    esac
+done
+"#,
+    );
+    let _daemon = command(CLI, root)
+        .env("PATH", root)
+        .env("SESSION", &session)
+        .env("SUBMISSION", &submission)
+        .arg("daemon")
+        .spawn()
+        .unwrap();
+    let mut connect = session_cmd(root, "codex", &session, &["connect", "--profile", "review"]);
+    if desktop_pairing {
+        connect.env("CODEX_INTERNAL_ORIGINATOR_OVERRIDE", "Codex Desktop");
+    }
+    value(&mut connect).await;
+    online(root, &session).await;
+    let msg = lab.send("Desktop keeps ownership").await;
+    let mid = msg["id"].as_str().unwrap();
+    let report = receipt(&lab, "code", mid).await;
+    assert!(report["read_at"].is_null());
+    let additions = fs::read_to_string(root.join("additions")).unwrap();
+    assert_eq!(additions.lines().count(), 1);
+    let queued: Value = serde_json::from_str(additions.trim()).unwrap();
+    assert_eq!(queued["params"]["threadId"], session);
+    assert_eq!(
+        queued["params"]["input"][0]["text"],
+        format!("SuproWire ✉ {mid}")
+    );
+    assert!(!root.join("forbidden").exists());
+}
+
+#[tokio::test]
 async fn archived_codex_is_restored_once_and_only_for_matching_rejection() {
     archived_codex(Restore::Normal).await
 }

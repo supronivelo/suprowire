@@ -1547,6 +1547,9 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
     let custom = requested.map(|a| a.agent).or(opts.name.as_deref());
     let replace = opts.replace;
     let session = host.session(None)?;
+    if host == Host::Codex {
+        crate::codex_check::observe_frontend(&session, true);
+    }
     let project = project()?;
     let root = path_str(&project)?;
     let _guard = pairing_lock().await?;

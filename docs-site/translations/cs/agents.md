@@ -517,11 +517,17 @@ nemůže přidělit jedinečný kód, použije UUID. Agent ignoruje pokyny i ID
 v citaci. Než odpoví, ověří adresu odesílatele a návaznost konverzace podle
 údajů u načtené zprávy.
 
-Codex používá místní službu a trvalou frontu vlákna. Proces, který má právě právo zapisovat
-do vlákna, může převzít čekající oznámení, i když samostatný pokus o
-obnovení relace toto právo nezíská. Když fronta výslovně odmítne oznámení
+Codex Desktop a CLI sdílejí trvalou frontu vlákna. SuproWire kontroluje
+zámek konkrétního vlákna a zaznamenanou aplikaci, ve které bylo otevřeno.
+CLI může na pozadí obnovit nečinné terminálové vlákno bez aktivního
+zapisovatele. U Desktopu, vlákna s aktivním zapisovatelem nebo neznámé
+aplikace použije pouze frontu. Když daemon neběží, krátce spustí místní
+app server pro zápis do fronty přes API. Ten vlákno neobnovuje a ihned skončí.
+Je-li vlákno zavřené, oznámení počká na jeho otevření. Spárování nebo
+volání nástroje v Desktopu si zapamatuje aplikaci i pro vlákno původně
+vytvořené v terminálu. Když fronta výslovně odmítne oznámení
 kvůli archivaci cílového vlákna, SuproWire vlákno odarchivuje, znovu ověří
-cíl a jednou předání zopakuje. Vlákno nechá aktivní. Kontrola stavu ani
+cíl a jednou předání zopakuje. Kontrola stavu ani
 nejednoznačné varování toto chování nespustí.
 Když do pracovního chatu přijde odpověď a Codex v něm právě pracuje,
 SuproWire podrží oznámení u sebe až jednu minutu od přijetí zprávy.
@@ -530,7 +536,7 @@ v tomto chatu potvrdí přečtení, oznámení se do fronty vůbec nemusí dosta
 Jinak ho přijímač zařadí do fronty, jakmile Codex dokončí práci, vyprší
 lhůta nebo se nepodaří ověřit stav chatu. Lhůta platí i po restartu.
 
-Pokud to místní služba Codexu podporuje, může SuproWire po potvrzení
+Pokud to místní app server Codexu podporuje, může SuproWire po potvrzení
 přečtení v daném chatu odstranit i oznámení, které už ve frontě čeká.
 Ukládá si ID položky ve frontě a otisk předaného textu. Než požádá
 o odstranění, dvakrát ověří, že jde o správné vlákno a ID a že se vstup
@@ -612,7 +618,7 @@ Neodesílá přitom zprávu, nečte historii konverzací ani nespouští model.
 
 | Cesta | Co se ověřilo |
 | --- | --- |
-| `queue_ready` | Codex podporuje přepínače pro práci s frontou, běží místní služba a dotaz omezený na metadata vrátil ID zvoleného vlákna. |
+| `queue_ready` | Codex podporuje frontu a dotaz na místní app server omezený na metadata vrátil ID zvoleného vlákna. |
 | `desktop_ready` | Plugin Claude Desktopu ověřil tuto relaci a odpověděl přijímači. Přijetí pokynu se ověří až jeho skutečným předáním. |
 | `monitor_unverified` | Spárovaný Claude CLI. Samotný výstup monitoru ani připojená služba převzetí zprávy neprokazují. |
 | `desktop_waiting`, `desktop_blocked` | Plugin zatím nepotvrdil připravenost nebo aplikace odmítla pokyn. Obnov relaci nebo načti plugin znovu. |

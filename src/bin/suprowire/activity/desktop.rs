@@ -255,6 +255,18 @@ pub(super) fn supplement(observations: &mut HashMap<String, Signal>) {
     lookup(&home, observations);
 }
 
+/// Prove that the selected thread has no live writer without taking its lock.
+/// A failed or inconclusive probe cannot authorize a background resume.
+pub(super) fn writer_free(home: &Path, session: &str) -> bool {
+    if !suprowire::canonical_id(session) {
+        return false;
+    }
+    let unloaded = ("unknown", "not_loaded");
+    let mut observations = HashMap::from([(session.to_owned(), unloaded)]);
+    live(home, &mut observations).is_some_and(|writers| writers.is_empty())
+        && observations[session] == unloaded
+}
+
 #[test]
 #[cfg(target_os = "linux")]
 fn desktop_requires_a_granted_whole_file_writer() {

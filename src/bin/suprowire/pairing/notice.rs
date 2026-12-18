@@ -62,6 +62,11 @@ impl Readers {
     }
 
     pub fn announce(&mut self, host: Host, thread: Option<&str>, loaded_view: bool) {
+        if host == Host::Codex
+            && let Ok(session) = host.session(thread)
+        {
+            crate::codex_check::observe_frontend(&session, false);
+        }
         self.register(host, thread, loaded_view, || {
             crate::receiver::state_dir(None).ok()
         });

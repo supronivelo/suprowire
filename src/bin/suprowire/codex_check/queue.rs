@@ -1,5 +1,5 @@
 //! Remove only an acknowledged, unchanged notice submitted by this receiver.
-use super::{Rpc, timeout};
+use super::{QueueClient, timeout};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{collections::HashSet, path::Path, time::Duration};
@@ -16,10 +16,10 @@ pub async fn remove_notice(
     if !canonical_id(session) || !canonical_id(submission) || digest.len() != 32 {
         return Some(false);
     }
-    timeout(Duration::from_secs(3), async {
-        let mut rpc = Rpc::running(program, true).await?;
+    timeout(Duration::from_secs(20), async {
+        let mut rpc = QueueClient::open(program).await?;
         let removed = remove(&mut rpc, session, submission, digest).await;
-        let _ = rpc.socket.close(None).await;
+        rpc.close().await;
         removed
     })
     .await
@@ -47,7 +47,7 @@ fn original(item: &Value, submission: &str, digest: &[u8]) -> bool {
 }
 
 async fn page(
-    rpc: &mut Rpc,
+    rpc: &mut QueueClient,
     session: &str,
     cursor: Option<&str>,
 ) -> Option<(Vec<Value>, Option<String>)> {
@@ -72,7 +72,7 @@ async fn page(
 }
 
 pub(super) async fn remove(
-    rpc: &mut Rpc,
+    rpc: &mut QueueClient,
     session: &str,
     submission: &str,
     digest: &[u8],
