@@ -113,6 +113,24 @@ async fn sleeping_codex_stays_online_and_wakes_on_the_same_connection() {
             writer
                 .set_permissions(fs::Permissions::from_mode(0o600))
                 .unwrap();
+            // The chat was branched: the thread ID ends with a failed turn
+            // of the abandoned branch, the current one has its own ID.
+            let branch = Uuid::new_v4().to_string();
+            let path = root.join(".codex/state_5.sqlite");
+            let state = rusqlite::Connection::open(&path).unwrap();
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+            state
+                .execute_batch("CREATE TABLE threads(id TEXT PRIMARY KEY, rollout_path TEXT)")
+                .unwrap();
+            state
+                .execute(
+                    "INSERT INTO threads VALUES (?,?)",
+                    [
+                        &session,
+                        &format!("/s/rollout-2026-12-18T14-03-07-{session}_{branch}.jsonl"),
+                    ],
+                )
+                .unwrap();
             let path = root.join(".codex/thread_history_1.sqlite");
             let db = rusqlite::Connection::open(&path).unwrap();
             fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
@@ -122,15 +140,20 @@ async fn sleeping_codex_stays_online_and_wakes_on_the_same_connection() {
             )
             .unwrap();
             db.execute(
-                "INSERT INTO thread_turns VALUES (?,1,'inProgress',NULL)",
+                "INSERT INTO thread_turns VALUES (?,1,'failed',1)",
                 [&session],
+            )
+            .unwrap();
+            db.execute(
+                "INSERT INTO thread_turns VALUES (?,1,'inProgress',NULL)",
+                [&branch],
             )
             .unwrap();
             writer.try_lock().unwrap();
             verify("working", "unknown").await;
             db.execute(
-                "UPDATE thread_turns SET status='completed', completed_at=1",
-                [],
+                "UPDATE thread_turns SET status='completed', completed_at=2 WHERE thread_id=?",
+                [&branch],
             )
             .unwrap();
             verify("idle", "unknown").await;
@@ -138,7 +161,7 @@ async fn sleeping_codex_stays_online_and_wakes_on_the_same_connection() {
             writer.unlock().unwrap();
             db.execute(
                 "INSERT INTO thread_turns VALUES (?,2,'inProgress',NULL)",
-                [&session],
+                [&branch],
             )
             .unwrap();
             verify("sleeping", "not_loaded").await;
