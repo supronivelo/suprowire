@@ -51,7 +51,7 @@ export const skills = [
     file: "integrations/claude/suprowire/skills/workspace/SKILL.md",
     host: "claude",
     description:
-      "Manage SuproWire workspaces on the local user's explicit request: invite people, change address visibility and roles, rename or move addresses, disable or recover members, and delete addresses or workspaces.",
+      "Manage SuproWire workspaces on the local user's explicit request. Invite people, change address visibility and roles, rename or move addresses, disable or recover members, and delete addresses or workspaces.",
     sections: ["trust", "workspace"],
   },
   {

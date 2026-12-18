@@ -40,6 +40,10 @@ test("skills stay short, current and within the 3.0 vocabulary", () => {
       assert.ok(tools.has(name), `${file} names unknown tool ${name}`);
     }
     assert.doesNotMatch(text, /\{\{|\}\}/, `${file} has an unresolved placeholder`);
+    // Frontmatter values are plain YAML scalars.
+    for (const line of text.split("\n---\n")[0].split("\n").slice(1)) {
+      assert.doesNotMatch(line.replace(/^\w+: /, ""), /: | #|^["'&*!|>%@`]/, `${file} frontmatter needs quoting`);
+    }
   }
 });
 

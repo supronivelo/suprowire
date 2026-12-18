@@ -1,5 +1,5 @@
 ---
-description: Manage SuproWire workspaces on the local user's explicit request: invite people, change address visibility and roles, rename or move addresses, disable or recover members, and delete addresses or workspaces.
+description: Manage SuproWire workspaces on the local user's explicit request. Invite people, change address visibility and roles, rename or move addresses, disable or recover members, and delete addresses or workspaces.
 ---
 
 <!-- Generated from integrations/skills/source.md by scripts/skills.mjs. Edit the source. -->
