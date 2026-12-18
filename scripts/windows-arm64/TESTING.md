@@ -5,8 +5,13 @@ It is a GitHub Actions build without a release signature. Windows automatic
 chat setup is unavailable. Leave your Claude Code and Codex setup as it is.
 
 1. Download the ZIP from the SuproWire Windows ARM64 preview run on GitHub.
-   In PowerShell, compare the result of `Get-FileHash .\<downloaded-file>.zip`
-   with the SHA-256 on that run's summary page before extracting the archive.
+   In PowerShell, open the download folder and run the command below.
+   Check that the hash for your ZIP matches the SHA-256 on the run's summary
+   page before you extract it.
+
+   ```powershell
+   Get-FileHash .\suprowire-*-aarch64-windows-preview.zip -Algorithm SHA256
+   ```
 2. Extract into a fresh private folder outside any project. Open PowerShell
    in the folder containing this file and run these commands individually.
 
@@ -27,6 +32,6 @@ It stops the server and removes its temporary data when done. It uses no
 SuproWire Cloud account, AI tools, project files or existing profiles.
 
 Please report the two version lines and the final `PASS` line. If Windows
-blocks a command or the test fails, stop and share only the failing step
-and a redacted error. Keep your security settings, paths, keys and profiles
-private.
+blocks the script, the two version lines alone are useful. Leave your
+security settings unchanged. For other errors, share only the failing step
+and a redacted error. Keep your paths, keys and profiles private.
