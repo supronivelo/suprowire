@@ -14,7 +14,7 @@ wrangler pages dev dist --port 4317
 Run `node web/build.mjs` again after editing the source. The build uses
 only Node.js built-ins. The static preview includes pricing and the Cloud
 overview. Sign-in, billing and account management run on the separate
-[SuproWire Cloud service](../docs/cloud.md). A static server alone cannot
+[SuproWire Cloud service](../docs/quickstart.md). A static server alone cannot
 serve the relative `/cloud`, `/terms` and `/privacy` links.
 
 To include the [documentation site](../docs-site/README.md) in this preview,
@@ -23,11 +23,14 @@ run `npm --prefix docs-site ci --ignore-scripts` and
 `SUPROWIRE_DOCS_BASE=/docs node web/build.mjs`, then serve the contents
 of `docs-site/preview/` under `/docs/` on the same origin as the website.
 English pages link to `/docs/`, Czech pages to `/docs/cs/` and German pages to `/docs/de/`.
+Only the quickstart is translated. Other pages show English with a language notice.
 The standalone build retains GitHub links unless `SUPROWIRE_DOCS_BASE` is set.
 
-## Omarchy screenshots
+## Desktop panel screenshots
 
-The `#omarchy` section shows the [Omarchy plugin](https://github.com/supronivelo/omarchy-suprowire)
+The Omarchy plugin and macOS app are maintained separately. Their sections
+sit below the FAQ with text links only, so Cloud stays the single primary
+call to action. The `#omarchy` section shows the [Omarchy plugin](https://github.com/supronivelo/omarchy-suprowire)
 with fictional agents and a draft from the CRM example. Capture both views
 in an isolated desktop with a simulated client. Keep real addresses, other
 windows and clipboard contents out of the screenshots. Update the localized
@@ -222,14 +225,14 @@ to ship. Layouts and timing can vary with the client and its settings.
   either reply or the new conversation. Check the highlighted destination
   and explanation. The radio group works with arrow keys and without
   JavaScript. Check the compact layout at phone widths. Keep the examples
-  consistent with the English and Czech `docs/images/work-threads*.svg` files.
+  consistent with `docs/images/work-threads.svg`.
 - Follow the lock in the introduction to the encryption example. Switch
   between the chat and server using the keyboard. The addresses stay visible
   in both views. The message, original filename and code appear only in the
   chat view. The example uses static sample data and works without JavaScript.
   Browsers without CSS `:has()` show both labelled views one below the other.
   Check both the localized security link and the source code link.
-- Check that the homepage offers the two Cloud plans. Follow an old
+- Check that the homepage offers one Cloud plan and that self-hosting appears only as **Also runs on your server**. Follow an old
   `#start`, `#invite` or `#join` bookmark to the dedicated setup page. Without
   JavaScript, the bookmark shows a link to the corresponding section.
 - Open the [self-hosting guide](http://127.0.0.1:4317/self-hosted). Try both
@@ -240,10 +243,10 @@ to ship. Layouts and timing can vary with the client and its settings.
 - Follow the invitation shortcut to the recipient’s instructions. Check
   that both example copy buttons copy only their own text. The recipient
   adds one line to the prompt from their private invitation. Keep these
-  examples consistent with [the invitation guide](../docs/invitations.md).
+  examples consistent with [the self-hosting guide](../docs/self-host.md#invite-a-teammate).
 - Check keyboard navigation, the phone menu and FAQ in each language.
-- When updating the local preview version in `index.html`, compare the setup prompts in
-  `locales/` with [the first connection guide](../docs/start.md).
+- When updating the release version in `index.html`, compare the setup prompts in
+  `locales/` with [the self-hosting guide](../docs/self-host.md#connect-the-first-admin).
 
 ## Assets
 

@@ -22,24 +22,20 @@ const allowedDocs = cloudOrigin ? [publicDocs] : ['', '/docs', publicDocs];
 if (!allowedDocs.includes(docsBase)) {
   throw new Error('Unsupported SUPROWIRE_DOCS_BASE');
 }
-function documentation(html, lang, docsFile) {
+function documentation(html, lang) {
   if (!docsBase) return html;
+  // Only the quickstart is translated. Other pages show English under /cs/ and /de/.
   const base = docsBase + (lang === 'en' ? '/' : '/' + lang + '/');
-  const encryption = {
-    cs: 'koncové-šifrování',
-    de: 'ende-zu-ende-verschlüsselung',
-  }[lang] ?? 'end-to-end-encryption';
-  const keys = { cs: 'klíče-agentů', de: 'agentenschlüssel' }[lang] ?? 'agent-keys';
   const links = {
-    ['docs/' + docsFile]: '',
-    'docs/start.md': 'start/',
-    'docs/agents.md#agent-keys': 'agents/#' + keys,
-    'docs/cloud.md': 'cloud/',
-    'docs/cloud.cs.md': 'cloud/',
-    'docs/operations.md': 'operations/',
-    'docs/invitations.md': 'invitations/',
+    'README.md#documentation': '',
+    'docs/quickstart.md': 'quickstart/',
+    'docs/concepts.md': 'concepts/',
+    'docs/self-host.md': 'self-host/',
+    'docs/self-host.md#connect-the-first-admin': 'self-host/#connect-the-first-admin',
+    'docs/self-host.md#invite-a-teammate': 'self-host/#invite-a-teammate',
     'SECURITY.md': 'security/',
-    'SECURITY.md#end-to-end-encryption': 'security/#' + encryption,
+    'SECURITY.md#end-to-end-encryption': 'security/#end-to-end-encryption',
+    'SECURITY.md#agent-keys': 'security/#agent-keys',
   };
   for (const [source, target] of Object.entries(links)) {
     html = html.replaceAll(`href="https://github.com/supronivelo/suprowire/blob/main/${source}"`, `href="${base}${target}"`);
@@ -140,8 +136,6 @@ function render(lang, template, path, messages) {
     cloudUrl: cloudOrigin + '/cloud?lang=' + lang,
     privacyUrl: cloudOrigin + '/privacy' + (lang === 'en' ? '' : '/' + lang),
     termsUrl: cloudOrigin + '/terms' + (lang === 'en' ? '' : '/' + lang),
-    docsFile: lang === 'cs' ? 'cesky.md' : 'agents.md',
-    cloudGuideFile: lang === 'cs' ? 'cloud.cs.md' : 'cloud.md',
   };
   const markup = {
     languageScript, bubbleStyles,
@@ -164,7 +158,7 @@ function render(lang, template, path, messages) {
     return escape(value);
   });
   // Cloudflare Pages serves cs.html at /cs, without a trailing slash.
-  writeFileSync(join(out, (route.slice(1) || 'index') + '.html'), documentation(html, lang, fields.docsFile));
+  writeFileSync(join(out, (route.slice(1) || 'index') + '.html'), documentation(html, lang));
 }
 mkdirSync(out, { recursive: true });
 for (const lang of languages) {
