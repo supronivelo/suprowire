@@ -178,15 +178,18 @@ pub(super) fn verified(
             Ok(json!({"confirmation_required":true,"url":format!("{}{path}",session.origin)}))
         }
         Kind::Pair => {
-            let Command::Pair {
-                address, private, ..
+            let Command::AddComputer {
+                workspace: space,
+                name,
+                private,
             } = command
             else {
                 return Err(bad_response());
             };
-            workspace::pair_response(
+            workspace::computer_response(
                 &v,
-                address,
+                space,
+                name.as_deref(),
                 *private,
                 &format!("{}/t/{org}", session.origin),
                 &session.device,
@@ -206,7 +209,7 @@ pub(super) fn uncertain(request: &Request, mut e: Error) -> Error {
                 " Delivery is uncertain. Check Cloud invitations. For an identical retry use request_id {}.",
                 request.data["request_id"].as_str().expect("email key"))),
             Kind::Write=>e.message.push_str(" The change may have succeeded. Check Cloud before retrying."),
-            Kind::Pair=>e.message.push_str(" A pairing prompt may have been issued. Unused links expire in ten minutes."),
+            Kind::Pair=>e.message.push_str(" A setup prompt may have been issued. Unused links expire in ten minutes."),
             _=>{}
         }
     }
@@ -220,10 +223,10 @@ pub(super) fn explain(mut e: Error) -> Error {
         }
         "forbidden" => "Check organization membership and your role.",
         "device_pending" | "device_exists" => {
-            "If you lost the code or need to change organizations or access, run 'suprowire cloud logout', then 'suprowire cloud login'. Select the organizations and choose Manage for changes."
+            "If you lost the code or need other organizations, run 'suprowire cloud logout', then 'suprowire cloud login' and select the organizations again."
         }
-        "unknown_organization" | "no_organization" | "manage_required" => {
-            "To change organizations or access, run 'suprowire cloud logout', then 'suprowire cloud login'. Select the organizations and choose Manage for changes."
+        "unknown_organization" | "no_organization" => {
+            "To use other organizations, run 'suprowire cloud logout', then 'suprowire cloud login' and select the organizations again."
         }
         "email_not_allowed" => {
             "Cloud access is restricted. The recipient's email address must be allowed before you can invite them."

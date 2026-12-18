@@ -23,7 +23,7 @@ pub struct Cloud {
 pub(super) enum Command {
     /// Start device approval. Give the user the verification URL and separate code once.
     Login,
-    /// Check device approval, scope, expiry and authorized organization IDs.
+    /// Check device approval, expiry, organization IDs and your role in each.
     Status,
     /// Revoke this computer's Cloud management session for all authorized organizations.
     Logout,
@@ -89,13 +89,14 @@ pub(super) enum Command {
         /// Address namespace from workspaces.
         workspace: String,
     },
-    /// Issue a private first-connection prompt for your own new address. Never share it.
-    Pair {
-        /// Full new address, e.g. alice/shop/code or alice/code for default.
-        address: String,
-        /// Set when the workspace name differs from the namespace in the address.
+    /// Issue a private setup prompt for a chat on another computer. Never share it.
+    AddComputer {
+        /// Workspace name from workspaces.
+        workspace: String,
+        /// Name of the new address, e.g. laptop. Required once you have an address in this workspace.
         #[arg(long)]
-        workspace: Option<String>,
+        name: Option<String>,
+        /// Keep the new address private instead of shared with the workspace.
         #[arg(long)]
         #[serde(default)]
         private: bool,
@@ -114,20 +115,8 @@ pub(super) enum Command {
     Disconnect { workspace: String },
     /// Request browser confirmation to reset your workspace access.
     Reset { workspace: String },
-    /// Request browser confirmation to change your username in this organization.
+    /// Change your username in this organization.
     Handle { handle: String },
-    /// Request browser confirmation to change your account's display name.
-    AccountName { name: String },
-    /// Request browser confirmation to create an organization.
-    OrgCreate { name: String },
-    /// Open a confirmation page for a Team plan. The user completes payment in the browser.
-    Checkout {
-        seats: u32,
-        #[arg(long,value_parser = ["month","year"])]
-        interval: String,
-    },
-    /// Request browser access to subscription management.
-    Manage,
 }
 
 #[derive(Subcommand, Deserialize)]
@@ -268,12 +257,14 @@ impl Command {
             } => lower(space),
             Invite { workspaces, .. } => workspaces.iter_mut().for_each(|w| lower(w)),
             Visibility { address, .. } => *address = suprowire::canonical_input(address),
-            Pair {
-                address, workspace, ..
+            AddComputer {
+                workspace: space,
+                name: label,
+                ..
             } => {
-                *address = suprowire::canonical_input(address);
-                if let Some(space) = workspace {
-                    lower(space);
+                lower(space);
+                if let Some(label) = label {
+                    lower(label);
                 }
             }
             _ => {}
@@ -369,19 +360,17 @@ impl Command {
                 json!({"workspace":workspace(space)?}),
                 Kind::Connect,
             ),
-            Pair {
-                address,
-                workspace: label,
-                ..
+            AddComputer {
+                workspace: space,
+                name: label,
+                private,
             } => {
-                let target =
-                    Address::parse(address).ok_or_else(|| Error::invalid("new address"))?;
-                (
-                    "pair",
-                    json!({"workspace":workspace(label.as_deref().unwrap_or(target.namespace))?,
-                    "expected_namespace":target.namespace,"expected_owner":target.owner}),
-                    Kind::Pair,
-                )
+                let mut data = json!({"workspace":workspace(space)?,"visible":!private});
+                if let Some(label) = label {
+                    check(name(label), "address name")?;
+                    data["name"] = json!(label);
+                }
+                ("addcomputer", data, Kind::Pair)
             }
             Archive { workspace: space } => {
                 check(
@@ -416,30 +405,8 @@ impl Command {
             ),
             Handle { handle } => {
                 check(name(handle), "username")?;
-                ("handle", json!({"handle":handle}), Kind::Confirm)
+                ("handle", json!({"handle":handle}), Kind::Write)
             }
-            AccountName { name } => (
-                "accountname",
-                json!({"name":display(name,100)?}),
-                Kind::Confirm,
-            ),
-            OrgCreate { name } => (
-                "orgcreate",
-                json!({"name":display(name,64)?}),
-                Kind::Confirm,
-            ),
-            Checkout { seats, interval } => {
-                check(
-                    (1..=1000).contains(seats) && matches!(interval.as_str(), "month" | "year"),
-                    "seat count or interval",
-                )?;
-                (
-                    "checkout",
-                    json!({"seats":seats,"interval":interval}),
-                    Kind::Confirm,
-                )
-            }
-            Manage => ("manage", json!({}), Kind::Confirm),
         };
         Ok(Request { action, data, kind })
     }
@@ -461,14 +428,17 @@ fn cloud_names_and_addresses_are_accepted_in_any_letter_case() {
         parse(json!({"op":"visibility","id":1,"address":"Chose/Default/Claude","visible":true}))["address"],
         "chose/claude"
     );
-    let pair = parse(json!({"op":"pair","address":"Chose/SW/Claude"}));
     assert_eq!(
-        (&pair["workspace"], &pair["expected_owner"]),
-        (&json!("sw"), &json!("chose"))
+        parse(json!({"op":"add_computer","workspace":"SW","name":"Laptop"})),
+        json!({"workspace":"sw","name":"laptop","visible":true})
+    );
+    assert_eq!(
+        parse(json!({"op":"add_computer","workspace":"sw","private":true})),
+        json!({"workspace":"sw","visible":false})
     );
     // Display names keep their spelling.
     assert_eq!(
-        parse(json!({"op":"org_create","name":"Supro Nivelo"}))["name"],
+        parse(json!({"op":"settings","name":"Supro Nivelo","description":""}))["name"],
         "Supro Nivelo"
     );
 }

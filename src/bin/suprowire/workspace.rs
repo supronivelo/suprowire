@@ -1,6 +1,6 @@
 //! Cloud management is a local CLI operation. Never use an agent, an MCP
 //! sender, or a delegated chat credential as a substitute for an owner.
-use crate::{client::bad_response, cutover, invitation};
+use crate::{client::bad_response, cutover};
 use serde_json::{Value, json};
 use suprowire::{Address, Error, Result, origin, token};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
@@ -18,43 +18,56 @@ pub(crate) fn tenant(endpoint: &str) -> Result<(&str, &str)> {
     Ok((base, org))
 }
 
-pub(crate) fn pair_response(
+/// Check an Add this computer answer before showing Cloud's prompt. It must
+/// carry exactly one setup link for this organization and never this
+/// computer's own Cloud credential.
+pub(crate) fn computer_response(
     info: &Value,
-    address: &str,
+    workspace: &str,
+    name: Option<&str>,
     private: bool,
     endpoint: &str,
     credential: &str,
 ) -> Result<Value> {
-    let target = Address::parse(address).ok_or_else(bad_response)?;
-    if info["owner"] != target.owner || info["namespace"] != target.namespace {
+    let link = info["link"].as_str().ok_or_else(bad_response)?;
+    let prompt = info["prompt"].as_str().ok_or_else(bad_response)?;
+    let address = match (&info["address"], name) {
+        (Value::Null, None) => None,
+        (Value::String(address), Some(name)) => Address::parse(address)
+            .filter(|a| a.agent == name)
+            .map(|_| address.as_str()),
+        _ => None,
+    };
+    let (kind, rest) = link
+        .strip_prefix(&format!("{endpoint}/pair#"))
+        .and_then(|rest| rest.split_once('/'))
+        .ok_or_else(bad_response)?;
+    let (scope, proof) = rest.rsplit_once('/').ok_or_else(bad_response)?;
+    let valid = match kind {
+        // The first chat in a workspace joins it, with or without a chosen name.
+        "join" => scope.split('/').count() == 2 && (name.is_none() || address.is_some()),
+        // Later computers redeem a one-time link for the new address.
+        "v2" => address == Some(scope) && proof.ends_with("-add"),
+        _ => false,
+    };
+    let links = prompt.split_whitespace().filter(|w| w.contains("/pair#"));
+    if !valid
+        || !token(proof)
+        || proof == credential
+        || info["visible"] != json!(!private)
+        || links.count() != 1
+        || !prompt.contains(link)
+        || prompt.chars().any(|c| c.is_control() && c != '\n')
+    {
         return Err(bad_response());
     }
-    let prefix = format!(
-        "{}/pair#join/{}/{}/",
-        endpoint, target.namespace, target.owner
-    );
-    let link = verified_link(&info["link"], &prefix, credential)?;
-    let visibility = if private {
-        " Add --private: keep this address private."
-    } else {
-        ""
-    };
-    let setup = invitation::SETUP;
-    let prompt = format!(
-        "Connect this chat to SuproWire Cloud as {address}. {setup} Pass the address as `suprowire connect {address}`.{visibility} Keep my other chats connected. Report the address, visibility and state.\n{link}"
-    );
-    Ok(json!({"namespace":target.namespace,"agent":address,
-                    "expires_at":expiry(info)?,"prompt":prompt}))
-}
-
-fn verified_link<'a>(value: &'a Value, prefix: &str, credential: &str) -> Result<&'a str> {
-    value
-        .as_str()
-        .filter(|link| {
-            link.strip_prefix(prefix)
-                .is_some_and(|proof| token(proof) && proof != credential)
-        })
-        .ok_or_else(bad_response)
+    Ok(json!({
+        "workspace": workspace,
+        "address": address,
+        "visibility": if private { "private" } else { "shared" },
+        "expires_at": expiry(info)?,
+        "prompt": prompt,
+    }))
 }
 
 fn expiry(info: &Value) -> Result<String> {

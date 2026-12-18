@@ -298,6 +298,9 @@ pub fn diagnostic() -> Result<Value> {
             if let Some(url) = row["server"].as_str() {
                 row["server"] = json!(crate::cutover::endpoint(url));
             }
+            if row.get("visibility").is_some() {
+                row["visibility"] = crate::visibility_label(&row["visibility"]);
+            }
         }
     }
     Ok(result)

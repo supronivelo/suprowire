@@ -29,7 +29,7 @@ const EXPIRY: i64 = 4_000_000_000_000;
 const CODE: &str = "00123456";
 
 fn active() -> Value {
-    json!({"state":"active","expires_at":EXPIRY,"scope":"manage",
+    json!({"state":"active","expires_at":EXPIRY,
         "organizations":[{"id":ORG,"name":"Example","role":"owner"}]})
 }
 
@@ -310,13 +310,10 @@ async fn device_credentials_never_require_a_mailbox_and_are_bound_to_the_exact_o
 }
 
 #[tokio::test]
-async fn scope_and_organization_must_be_unambiguous_before_a_write() {
+async fn the_organization_must_be_unambiguous_before_a_write() {
     let c = TestCloud::new().await;
     c.ok(&["login"]).await;
     c.fail(&["--org", OTHER, "create", "mp"], "no access").await;
-    c.replies.lock().unwrap().status["scope"] = json!("read");
-    c.fail(&["create", "mp"], "read-only").await;
-    c.fail(&["manage"], "read-only").await;
     c.set(
         json!({"workspaces":[{"name":"sw","namespace":"sw","token":"ignored"}],"secret":"ignore"}),
     );
@@ -406,15 +403,14 @@ async fn email_is_a_single_explicit_request_with_a_reusable_key_and_no_join_link
 async fn lost_codes_and_access_changes_explain_how_to_approve_a_new_session() {
     let c = TestCloud::new().await;
     c.ok(&["login"]).await;
-    let hint = "'suprowire cloud logout', then 'suprowire cloud login'. Select the organizations and choose Manage";
+    let hint =
+        "'suprowire cloud logout', then 'suprowire cloud login' and select the organizations";
     c.replies.lock().unwrap().status = json!({"state":"pending","expires_at":EXPIRY});
     c.fail(&["login"], "lost the code").await;
     c.fail(&["workspaces"], hint).await;
     c.replies.lock().unwrap().status = active();
     c.fail(&["login"], hint).await;
     c.fail(&["workspaces", "--org", OTHER], hint).await;
-    c.replies.lock().unwrap().status["scope"] = json!("read");
-    c.fail(&["create", "sw"], hint).await;
     assert_eq!(c.replies.lock().unwrap().starts, 1);
     assert!(c.replies.lock().unwrap().actions.is_empty());
 }
@@ -482,24 +478,59 @@ async fn a_confirmation_link_must_belong_to_the_requested_organization() {
     }
     c.set(json!({"confirmation_required":true,"path":valid}));
     assert_eq!(
-        c.ok(&["checkout", "5", "--interval", "year"]).await,
+        c.ok(&["reset", "sw"]).await,
         json!({
         "confirmation_required":true,"url":format!("{}{valid}",c.server)})
     );
-    c.check("checkout", json!({"seats":5,"interval":"year"}));
+    c.check("reset", json!({"workspace":"sw"}));
+}
+
+#[tokio::test]
+async fn add_computer_shows_only_a_setup_link_for_this_organization() {
+    let c = TestCloud::new().await;
+    c.ok(&["login"]).await;
     let proof = suprowire::new_token().unwrap();
-    let link = format!("{}/t/{ORG}/pair#join/sw/alice/{proof}", c.server);
-    c.set(json!({"link":link,"owner":"alice","namespace":"sw","expiresAt":EXPIRY}));
-    let pair = c.ok(&["pair", "alice/sw/code", "--private"]).await;
-    assert!(pair["prompt"].as_str().unwrap().contains(&link));
+    let first = format!("{}/t/{ORG}/pair#join/sw/alice/{proof}", c.server);
+    let prompt = |link: &str| {
+        format!(
+            "Connect this chat to SuproWire. Run suprowire connect --private --name code.\n{link}"
+        )
+    };
+    c.set(json!({"link":first,"prompt":prompt(&first),"address":"alice/sw/code","visible":false,"expiresAt":EXPIRY}));
+    let added = c
+        .ok(&["add-computer", "sw", "--name", "code", "--private"])
+        .await;
+    assert_eq!(added["address"], "alice/sw/code");
+    assert_eq!(added["visibility"], "private");
+    assert_eq!(added["prompt"], prompt(&first));
     c.check(
-        "pair",
-        json!({"workspace":"sw","expected_owner":"alice","expected_namespace":"sw"}),
+        "addcomputer",
+        json!({"workspace":"sw","name":"code","visible":false}),
     );
-    c.set(
-        json!({"link":link.replace(ORG,OTHER),"owner":"alice","namespace":"sw","expiresAt":EXPIRY}),
+    // A later computer redeems a one-time link for its new address.
+    let proof = format!("{}-add", &suprowire::new_token().unwrap()[..39]);
+    let next = format!("{}/t/{ORG}/pair#v2/alice/sw/laptop/{proof}", c.server);
+    c.set(json!({"link":next,"prompt":prompt(&next),"address":"alice/sw/laptop","visible":true,"expiresAt":EXPIRY}));
+    let added = c.ok(&["add-computer", "sw", "--name", "laptop"]).await;
+    assert_eq!(
+        (&added["address"], &added["visibility"]),
+        (&json!("alice/sw/laptop"), &json!("shared"))
     );
-    c.fail(&["pair", "alice/sw/code"], "Invalid response").await;
+    let wrong = [
+        json!({"link":first.replace(ORG,OTHER),"prompt":prompt(&first.replace(ORG,OTHER)),"address":"alice/sw/laptop","visible":true,"expiresAt":EXPIRY}),
+        json!({"link":next,"prompt":prompt(&next),"address":"alice/sw/other","visible":true,"expiresAt":EXPIRY}),
+        json!({"link":next,"prompt":prompt(&next),"address":"alice/sw/laptop","visible":false,"expiresAt":EXPIRY}),
+        json!({"link":next,"prompt":format!("{} {next}", prompt(&first)),"address":"alice/sw/laptop","visible":true,"expiresAt":EXPIRY}),
+        json!({"link":next.replace("-add","_add"),"prompt":prompt(&next.replace("-add","_add")),"address":"alice/sw/laptop","visible":true,"expiresAt":EXPIRY}),
+    ];
+    for response in wrong {
+        c.set(response.clone());
+        c.fail(
+            &["add-computer", "sw", "--name", "laptop"],
+            "Invalid response",
+        )
+        .await;
+    }
 }
 
 #[tokio::test]
@@ -618,27 +649,8 @@ async fn dashboard_views_and_actions_are_available_in_the_cli() {
             "handle",
             vec!["handle", "alice"],
             json!({"handle":"alice"}),
-            true,
+            false,
         ),
-        (
-            "account_name",
-            vec!["account-name", "Alice"],
-            json!({"name":"Alice"}),
-            true,
-        ),
-        (
-            "org_create",
-            vec!["org-create", "Example"],
-            json!({"name":"Example"}),
-            true,
-        ),
-        (
-            "checkout",
-            vec!["checkout", "5", "--interval", "month"],
-            json!({"seats":5,"interval":"month"}),
-            true,
-        ),
-        ("manage", vec!["manage"], json!({}), true),
     ] {
         let expected = if confirmation {
             c.set(json!({"confirmation_required":true,"path":confirm}));

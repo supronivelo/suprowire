@@ -37,21 +37,14 @@ enum Status {
     },
     Active {
         expires_at: i64,
+        /// Access follows the person's role in each organization.
         organizations: Vec<Organization>,
-        /// Access follows each organization role. Older services also report a scope.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        scope: Option<String>,
     },
 }
 
 impl Status {
-    fn select<'a>(&'a self, org: Option<&str>, kind: &Kind) -> Result<&'a str> {
-        let Self::Active {
-            organizations,
-            scope,
-            ..
-        } = self
-        else {
+    fn select<'a>(&'a self, org: Option<&str>) -> Result<&'a str> {
+        let Self::Active { organizations, .. } = self else {
             return Err(Error::local(
                 "device_pending",
                 "Complete the approval in your browser and check Cloud status.",
@@ -81,12 +74,6 @@ impl Status {
                 ));
             }
         };
-        if scope.as_deref() == Some("read") && !matches!(kind, Kind::Read | Kind::Connect) {
-            return Err(Error::local(
-                "manage_required",
-                "This device has read-only access.",
-            ));
-        }
         Ok(&selected.id)
     }
 }
@@ -99,18 +86,13 @@ async fn status(http: &CloudConnection, session: &Session) -> Result<Status> {
         return Err(bad_response());
     }
     let status: Status = serde_json::from_value(v).map_err(|_| bad_response())?;
-    if let Status::Active {
-        organizations,
-        scope,
-        ..
-    } = &status
-        && (!matches!(scope.as_deref(), None | Some("read" | "manage"))
-            || organizations.iter().any(|org| {
-                !hex(&org.id)
-                    || !matches!(org.role.as_str(), "owner" | "member")
-                    || org.name.is_empty()
-                    || org.name.chars().any(char::is_control)
-            }))
+    if let Status::Active { organizations, .. } = &status
+        && organizations.iter().any(|org| {
+            !hex(&org.id)
+                || !matches!(org.role.as_str(), "owner" | "member")
+                || org.name.is_empty()
+                || org.name.chars().any(char::is_control)
+        })
     {
         return Err(bad_response());
     }
@@ -257,7 +239,7 @@ async fn run(
     let Some(request) = request else {
         return serde_json::to_value(status).map_err(|_| bad_response());
     };
-    let org = status.select(org.as_deref(), &request.kind)?;
+    let org = status.select(org.as_deref())?;
     if request.kind == Kind::Connect {
         let workspace = request.data["workspace"]
             .as_str()
