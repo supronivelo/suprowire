@@ -72,7 +72,7 @@ function check(text, source, key) {
 
 const assets = [
   'site.css', 'site.js', 'setup.js', 'assets/suprowire-share.jpg',
-  'assets/omarchy-agents.png', 'assets/omarchy-send.png',
+  'assets/omarchy-agents.png', 'assets/omarchy-send.png', 'assets/macos-agents.png', 'assets/macos-send.png',
 ];
 function versioned(html) {
   for (const file of assets) {

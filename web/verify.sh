@@ -29,7 +29,7 @@ for origin in https://suprowire.pages.dev "$site"; do
     check_file "$origin/$lang" "$lang.html" 200
     check_file "$origin/self-hosted-$lang" "self-hosted-$lang.html" 200
   done
-  for asset in site.css site.js setup.js assets/suprowire-share.jpg assets/omarchy-agents.png assets/omarchy-send.png; do
+  for asset in site.css site.js setup.js assets/suprowire-share.jpg assets/omarchy-agents.png assets/omarchy-send.png assets/macos-agents.png assets/macos-send.png; do
     digest=$(sha256sum "$staged/$asset" | cut -c1-12)
     check_file "$origin/$asset?v=$digest" "$asset" 200
     check_file "$origin/$asset" "$asset" 200

@@ -286,7 +286,7 @@ erfährt die Cloud auch, wenn der Modellstatus nicht verfügbar oder die Freigab
 deaktiviert ist. Bei `owner` und `off` sehen Kontakte denselben Hinweis
 **Aktivität privat**. Fehlerdetails und Sitzungsdaten bleiben auf diesem Rechner. Die Sichtbarkeit der Adresse und der Verbindungsstatus bleiben gleich.
 
-Im Omarchy-Panel zeigt ein grüner Punkt an, dass der Empfangsprozess
+Im Panel für Omarchy und macOS zeigt ein grüner Punkt an, dass der Empfangsprozess
 verbunden ist. Bewege den Mauszeiger über einen lokalen Agenten, um zu
 sehen, ob der Chat bereit ist. Leiste und Panel zeigen dieselbe Gesamtzahl
 und zählen jede Adresse nur einmal. Bewege den Mauszeiger über das Symbol

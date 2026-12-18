@@ -979,11 +979,23 @@ h2 + p { color: var(--text); font-size: 18px; line-height: 1.6; margin-top: 20px
   background: radial-gradient(ellipse at 75% 55%, #d7e5ff, transparent 55%), #f6f9ff;
   border-block: 1px solid var(--line);
 }
-#omarchy .split { max-width: 1030px; padding-block: clamp(44px, 5vw, 72px) }
+/* The macOS app follows with the preview on the other side. */
+#macos {
+  background: radial-gradient(ellipse at 25% 50%, #d9f3ec, transparent 55%), #f7fcfb;
+  border-bottom: 1px solid var(--line);
+}
+:is(#omarchy, #macos) .split { max-width: 1030px; padding-block: clamp(44px, 5vw, 72px) }
 @media (min-width: 961px) {
   #omarchy .split { grid-template-columns: minmax(0, 1fr) minmax(350px, 41%); gap: 7% }
+  #macos .split { grid-template-columns: minmax(350px, 41%) minmax(0, 1fr); gap: 7% }
+  #macos .plugin-preview { order: -1 }
 }
-#omarchy-title { text-wrap: balance }
+:is(#omarchy-title, #macos-title) { text-wrap: balance }
+@supports selector(:has(*)) {
+  /* The two macOS views differ in height. Keep the caption under the visible one. */
+  #macos .plugin-preview:has([value="agents"]:checked) .plugin-shots a:last-child,
+  #macos .plugin-preview:has([value="send"]:checked) .plugin-shots a:first-child { display: none }
+}
 .plugin-info p { margin-top: 16px; max-width: 49ch; font-size: 18px; line-height: 1.6; color: var(--text); text-wrap: pretty }
 .plugin-info .buttons { gap: 12px 24px }
 .plugin-info .text-link { margin: 0; min-height: 44px }

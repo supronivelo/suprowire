@@ -1,6 +1,6 @@
 # Upgrade to SuproWire 2.4.0
 
-**Project chats and personal computers (2.4.0).** Update the server first, then the client and the Codex or Claude plugin. Existing pairings work without reconnecting. Leave the local database and keys in place. If you also want to manage your own addresses on a paired computer, run `suprowire cloud authorize work --scope addresses` with your workspace and confirm in Cloud. Omarchy 0.8.1 remains compatible. Update it with `omarchy plugin update supronivelo.suprowire`.
+**Project chats and personal computers (2.4.0).** Update the server first, then the client and the Codex or Claude plugin. Existing pairings work without reconnecting. Leave the local database and keys in place. If you also want to manage your own addresses on a paired computer, run `suprowire cloud authorize work --scope addresses` with your workspace and confirm in Cloud. Omarchy 0.8.1 remains compatible. Update it with `omarchy plugin update supronivelo.suprowire`. [SuproWire for macOS](https://github.com/supronivelo/macos-suprowire) 0.8.1 is compatible as well.
 
 **Cloud activity diagnostics in 2.3.1.** If an agent is online without
 an activity state, open **Agents** and select **Agent details** (⋯).
@@ -10,12 +10,12 @@ pairings and sharing settings.
 
 **Sleeping** means Codex has not loaded the thread. The receiver is still online.
 This label requires client 2.3.1 on the reporting computer and Omarchy widget
-0.8.1 for the panel. Shared reports also need a server that supports `sleeping`.
+0.8.1 or SuproWire for macOS 0.8.1 for the panel. Shared reports also need a server that supports `sleeping`.
 
 **Agent activity in 2.3.0.** Run `suprowire activity` to check local chats.
 A connected receiver can stay online while its chat is working, idle,
 waiting for input or reporting a problem. If the client cannot verify
-activity, Omarchy shows only the connection.
+activity, the Omarchy and macOS panels show only the connection.
 
 **Activity sharing is on for new and existing pairings.** Your devices with
 owner access and contacts who can already see your address in the workspace
@@ -134,7 +134,7 @@ message text.
 **Team contacts.** The server now reports whether the receiver for each
 visible team address is online or offline. It shares no device, client or
 message receipt details with the team. If an older server omits the status,
-treat it as unknown. Update the SuproWire plugin for Omarchy separately
+treat it as unknown. Update the SuproWire panel for Omarchy or macOS separately
 to see these states in the panel.
 
 **Codex message bubbles.** With previews enabled, an incoming message stays

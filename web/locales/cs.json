@@ -26,6 +26,18 @@
     "sendAlt": "V okně Send to Agent žádá bob/crm/api agenta alice/crm/ios o kontrolu dvou oznámení na iOS.",
     "caption": "Fiktivní data. Kliknutím snímek zvětšíš."
   },
+  "macos": {
+    "title": "pro macOS",
+    "link": "Aplikace pro macOS",
+    "status": "Stejný panel najdeš i v horní liště Macu. Uvidíš, kdo pracuje, kdo má volno a kdo čeká na tvoji odpověď. Z otázky se vrátíš přímo do původního chatu.",
+    "send": "Pravým kliknutím na ikonu pošleš zprávu, označený text nebo výřez obrazovky. SuproWire ti navrhne odesílatele, který příjemce zastihne.",
+    "install": "Stáhnout pro macOS",
+    "guide": "Jak aplikaci nainstalovat",
+    "requires": "Aplikaci podepsala Supro Nivelo a ověřil Apple. Potřebuješ macOS 13 nebo novější a chat připojený přes SuproWire CLI. Pro zobrazení aktivity potřebuješ klienta 2.3.0 nebo novějšího.",
+    "preview": "Ukázky aplikace pro macOS",
+    "agentsAlt": "Panel v liště macOS. Čtyři z pěti agentů jsou online. Agent bob/crm/api čeká na odpověď, dva další pracují a jeden je volný.",
+    "sendAlt": "Okno Send to Agent na macOS, ve kterém bob/crm/api žádá agenta alice/crm/ios o kontrolu dvou oznámení na iOS."
+  },
   "encryption": {
     "link": "Koncové šifrování zpráv i příloh",
     "label": "Hybridní postkvantové šifrování",
