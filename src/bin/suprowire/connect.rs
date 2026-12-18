@@ -103,12 +103,10 @@ pub async fn run(opts: Connect, profile: Option<&Path>) -> Result<Value> {
     }
     match link.kind.as_str() {
         "v2" => {
-            if destination.address.is_some()
-                || destination.name.is_some()
-                || destination.shared
-                || destination.private
-            {
-                return Err(Error::invalid("destination for an address move"));
+            if !names_link(&destination, &link.scope) {
+                return Err(Error::invalid(
+                    "destination (the setup link already names the address)",
+                ));
             }
             device::pair(link, Host::detect(destination.client)?).await
         }
@@ -121,6 +119,18 @@ pub async fn run(opts: Connect, profile: Option<&Path>) -> Result<Value> {
         }
         _ => invitation::join(destination, Member::new(link)?, installed).await,
     }
+}
+
+// A computer or move link names its address. A --name that repeats it is
+// harmless. Any other destination would silently be ignored, so refuse it.
+fn names_link(destination: &Destination, scope: &str) -> bool {
+    destination.address.is_none()
+        && !destination.shared
+        && !destination.private
+        && destination
+            .name
+            .as_deref()
+            .is_none_or(|name| scope.rsplit('/').next() == Some(name))
 }
 
 /// Save only the owner account for a scripted --profile. Never pairs a chat.
@@ -152,6 +162,18 @@ mod tests {
             ("v2", "bob/team/qa")
         );
         assert!(invitation::parse("no link here").unwrap().is_none());
+        let named = |name: Option<&str>, private| {
+            names_link(
+                &Destination {
+                    name: name.map(Into::into),
+                    private,
+                    ..Destination::default()
+                },
+                "bob/team/laptop",
+            )
+        };
+        assert!(named(None, false) && named(Some("laptop"), false));
+        assert!(!named(Some("desktop"), false) && !named(None, true));
         let twice = format!("{prompt} {prompt}");
         assert!(invitation::parse(&twice).is_err());
         let unknown = format!("http://127.0.0.1:9/pair#other/team/bob/{proof}");
