@@ -22,12 +22,18 @@ or personal credentials.
 Describe the user-visible change and the checks you ran. Report sensitive
 issues through the [security process](SECURITY.md).
 
+The plugin skills come from one source. Edit
+`integrations/skills/source.md`, then run `node scripts/skills.mjs` and commit
+the generated `SKILL.md` files. `node --test tests/skills.mjs` fails when they
+are stale.
+
 ## Publishing a release
 
-Update both Cargo packages and lockfiles, both plugin manifests, the fallback
-version in `web/index.html`, the invitation page, the installer and the guides.
-After editing `scripts/pair.sh`, refresh its SHA-256 in `docs/invitations.md`
-and `docs/upgrade.md`. Add release notes in `.github/release-notes/vX.Y.Z.md`.
+Release in batches rather than after every change. Update both Cargo packages
+and lockfiles, both plugin manifests, the fallback version in `web/index.html`,
+the invitation page, the installer and the guides. After editing
+`scripts/pair.sh`, refresh its SHA-256 in `docs/quickstart.md` and
+`docs/upgrade.md`. Add release notes in `.github/release-notes/vX.Y.Z.md`.
 Run the [Worker checks](cloudflare/README.md#local-checks) and
 `node --test tests/claude_desktop.mjs` as well as the Rust tests. Run
 `claude plugin validate integrations/claude/suprowire` to check host API
@@ -43,6 +49,12 @@ The publish job uses the protected `suprowire-release` environment and
 `src/bin/suprowire/release.pub`. Keep the private key out of the checkout.
 Check the signature, archives and image before deploying the matching server.
 Running managed clients [follow that server version](docs/upgrade.md).
+
+The core release covers Linux and macOS clients, both plugins and the servers.
+The Windows ZIPs are an experimental command-line build and need no manual
+checks. The Omarchy plugin and the macOS app are in maintenance and release
+separately. They read only `suprowire status --json`. Keep its `schema: 3`
+fields stable, and raise the number for any incompatible change.
 
 After **Release** succeeds, the [Pages workflow](https://github.com/supronivelo/suprowire/actions/workflows/website.yml)
 publishes the documentation and website from the signed release's commit.

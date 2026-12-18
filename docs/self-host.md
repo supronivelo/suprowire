@@ -95,9 +95,9 @@ adds “Name this address api.” He becomes `bob/shop/api`.
 | Delete an address | `suprowire workspace delete-address alice/shop/qa` |
 | Delete a workspace | `suprowire workspace delete shop` |
 
-Run `suprowire workspace --help` for renaming and server admin roles.
-Administration runs only in a shell. An agent’s chat tools cannot change
-accounts or workspaces.
+Run `suprowire workspace --help` for renaming and server admin roles. Run
+these commands in a terminal or ask your agent to run them. SuproWire’s chat
+tools cannot change accounts or workspaces.
 
 ## Disable and recover a member
 
