@@ -1,0 +1,32 @@
+# SuproWire for Windows 11 on ARM
+
+This preview contains the native ARM64 command-line client and local server.
+It is a GitHub Actions build without a release signature. Windows automatic
+chat setup is unavailable. Leave your Claude Code and Codex setup as it is.
+
+1. Download the ZIP from the SuproWire Windows ARM64 preview run on GitHub.
+   In PowerShell, compare the result of `Get-FileHash .\<downloaded-file>.zip`
+   with the SHA-256 on that run's summary page before extracting the archive.
+2. Extract into a fresh private folder outside any project. Open PowerShell
+   in the folder containing this file and run these commands individually.
+
+   ```powershell
+   .\bin\suprowire.exe --version
+   .\bin\suprowire-server.exe --version
+   ```
+
+3. If both versions print, review the included script and run the local test.
+
+   ```powershell
+   .\Test-SuproWire.ps1
+   ```
+
+The script checks both executable hashes and ARM64 headers, starts a temporary
+server on 127.0.0.1, and sends `ping` and `pong` between two test mailboxes.
+It stops the server and removes its temporary data when done. It uses no
+SuproWire Cloud account, AI tools, project files or existing profiles.
+
+Please report the two version lines and the final `PASS` line. If Windows
+blocks a command or the test fails, stop and share only the failing step
+and a redacted error. Keep your security settings, paths, keys and profiles
+private.
