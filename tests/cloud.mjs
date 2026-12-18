@@ -13,7 +13,7 @@ const resources = ["/cloud", "/app.js", "/view.js", "/style.css", "/privacy", "/
   "/terms", "/terms/cs", "/terms/de"];
 const files = Object.fromEntries(resources.map(path => [path, createHash("sha256").update(path).digest("hex")]));
 const state = { ok: true, service: "suprowire-cloud", revision, version, access: "public", billing: "stripe-live", checkoutReady: true, pricing: "trial-v1" };
-const guest = { user: null, teams: [], admin: false, access: "public", google: true, github: true, email: true, freeOnly: true,
+const guest = { user: null, teams: [], admin: false, access: "public", google: true, github: true, email: true,
   simulatedBilling: false, local: false, previewEmail: false, siteOrigin: "https://www.suprowire.dev", docsBase: "https://docs.suprowire.dev/" };
 function proof(fields = {}) {
   const payload = JSON.stringify({ service: "suprowire-cloud-v1", core, revision, version, files, ...fields });

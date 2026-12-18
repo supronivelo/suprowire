@@ -50,7 +50,7 @@ async function check(publicCore, request, key) {
   requireCheck(state.pricing === pricing, "Cloud is not ready for the trial and monthly/annual pricing");
   const guest = await json("/api/session");
   const expected = { user: null, admin: false, access: "public", google: true, github: true, email: true,
-    freeOnly: true, simulatedBilling: false, billingProvider: undefined, local: false, previewEmail: false,
+    simulatedBilling: false, billingProvider: undefined, local: false, previewEmail: false,
     siteOrigin: "https://www.suprowire.dev", docsBase: "https://docs.suprowire.dev/" };
   requireCheck(Object.entries(expected).every(([name, value]) => guest[name] === value) &&
     Array.isArray(guest.teams) && guest.teams.length === 0, "Invalid Cloud guest session");
