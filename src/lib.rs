@@ -227,11 +227,13 @@ impl fmt::Display for Address<'_> {
     }
 }
 
-/// Accept an address written with the explicit default namespace, such as
-/// `alice/default/qa`, and return its single canonical spelling `alice/qa`.
-/// Signatures, the directory and every comparison use the canonical form.
-/// Any other input is returned unchanged.
+/// Accept an address in any letter case or with the explicit default
+/// namespace, such as `Alice/Default/QA`, and return its single canonical
+/// spelling `alice/qa`. Valid names are lowercase only, so this never merges
+/// two existing addresses. Signatures, the directory and every comparison use
+/// the canonical form. Other input is only lowercased.
 pub fn canonical_input(input: &str) -> String {
+    let input = input.to_ascii_lowercase();
     let mut parts = input.split('/');
     if let (Some(owner), Some(DEFAULT_NAMESPACE), Some(agent), None) =
         (parts.next(), parts.next(), parts.next(), parts.next())
@@ -240,7 +242,7 @@ pub fn canonical_input(input: &str) -> String {
     {
         return format!("{owner}/{agent}");
     }
-    input.to_owned()
+    input
 }
 
 /// Slashes always denote a canonical address. A colon qualifies a name
@@ -426,6 +428,17 @@ mod tests {
     #[test]
     fn an_explicit_default_namespace_is_accepted_only_as_input() {
         assert_eq!(canonical_input("alice/default/qa"), "alice/qa");
+        for (input, canonical) in [
+            ("Alice/Default/QA", "alice/qa"),
+            ("alice/DEFAULT/qa", "alice/qa"),
+            ("Alice/Shop/QA", "alice/shop/qa"),
+            ("Alice/QA", "alice/qa"),
+            ("Claude", "claude"),
+            ("Bob:Review", "bob:review"),
+        ] {
+            assert_eq!(canonical_input(input), canonical);
+            assert!(recipient(&canonical_input(input)), "{input}");
+        }
         assert_eq!(
             Address::parse(&canonical_input("alice/default/qa"))
                 .unwrap()
@@ -443,8 +456,6 @@ mod tests {
             "alice/default/",
             "/default/qa",
             "alice/default/qa/x",
-            "alice/default/QA",
-            "alice/Default/qa",
         ] {
             assert_eq!(canonical_input(s), s);
         }

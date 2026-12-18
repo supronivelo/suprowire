@@ -85,6 +85,11 @@ pub(crate) fn address_arg(input: &str) -> std::result::Result<String, std::conve
     Ok(suprowire::canonical_input(input))
 }
 
+/// Names are lowercase only. Accept them in any letter case.
+pub(crate) fn name_arg(input: &str) -> std::result::Result<String, std::convert::Infallible> {
+    Ok(input.to_ascii_lowercase())
+}
+
 fn validate_text(body: &str, subject: Option<&str>) -> Result<()> {
     if body.trim().is_empty() || body.contains('\0') || body.chars().count() > 16_000 {
         return Err(Error::invalid("body"));
@@ -196,6 +201,7 @@ enum Command {
     Agents,
     /// Create an agent and save its credential to a new file.
     Register {
+        #[arg(value_parser = name_arg)]
         name: String,
         #[arg(long)]
         out: PathBuf,
@@ -207,6 +213,7 @@ enum Command {
     /// After loss or compromise, use the default. Contacts must verify the new
     /// fingerprint. Earlier mail needs the previous recovery file (keys restore).
     Rotate {
+        #[arg(value_parser = name_arg)]
         name: String,
         /// New agent profile. Existing files are never replaced.
         #[arg(long)]
@@ -217,9 +224,13 @@ enum Command {
         keep_keys_from: Option<PathBuf>,
     },
     /// Disable an agent and invalidate its token.
-    Revoke { name: String },
+    Revoke {
+        #[arg(value_parser = name_arg)]
+        name: String,
+    },
     /// Change an agent's visibility.
     Visibility {
+        #[arg(value_parser = name_arg)]
         name: String,
         #[arg(value_parser=["private","namespace"])]
         visibility: String,

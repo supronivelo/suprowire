@@ -24,7 +24,7 @@ pub struct Onboard {
     #[arg(long)]
     first_stdin: bool,
     /// First administrator's local username, overridden only at first setup.
-    #[arg(long)]
+    #[arg(long, value_parser = crate::name_arg)]
     owner: Option<String>,
     /// The client integration was already installed on this device.
     #[arg(long)]

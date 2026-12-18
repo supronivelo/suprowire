@@ -929,9 +929,9 @@ fn both_failed_records_after_sending_keep_their_codes() {
 fn an_explicit_default_namespace_becomes_the_canonical_address() {
     assert_eq!(
         canonical_addresses(
-            json!({"to":"alice/default/qa","from":"alice/default/code","body":"alice/default/x"})
+            json!({"to":"Alice/Default/QA","from":"alice/default/code","body":"Alice/default/x"})
         ),
-        json!({"to":"alice/qa","from":"alice/code","body":"alice/default/x"})
+        json!({"to":"alice/qa","from":"alice/code","body":"Alice/default/x"})
     );
     let other = json!({"to":"alice/team/qa","message_id":"#123456"});
     assert_eq!(canonical_addresses(other.clone()), other);

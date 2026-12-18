@@ -1563,7 +1563,7 @@ pub struct Destination {
     #[arg(long)]
     pub client: Option<Host>,
     /// Choose a configured namespace.
-    #[arg(short, long)]
+    #[arg(short, long, value_parser = crate::name_arg)]
     pub namespace: Option<String>,
     /// Full address, e.g. alice/shop/qa or alice/qa.
     #[arg(conflicts_with_all = ["name","profile"], value_parser = crate::address_arg)]
@@ -1575,7 +1575,7 @@ pub struct Destination {
     #[arg(long, conflicts_with = "team")]
     pub private: bool,
     /// Choose a new agent name instead of the generated one.
-    #[arg(long, conflicts_with = "profile")]
+    #[arg(long, conflicts_with = "profile", value_parser = crate::name_arg)]
     pub name: Option<String>,
     /// Move the selected address from another chat on this computer.
     #[arg(long, hide = true)]
