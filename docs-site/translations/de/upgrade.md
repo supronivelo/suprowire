@@ -1,6 +1,6 @@
 # Update auf SuproWire 2.4.0
 
-**Projektchats und eigene Computer in 2.4.0.** Aktualisiere zuerst den Server, dann den Client und das Plugin für Codex oder Claude. Vorhandene Kopplungen bleiben erhalten. Behalte die lokale Datenbank und die Schlüssel. Um eigene Adressen auf einem bereits gekoppelten Computer zu verwalten, führe `suprowire cloud authorize work --scope addresses` mit deinem Arbeitsbereich aus. Bestätige die Anfrage in der Cloud. Omarchy 0.8.1 bleibt kompatibel. Verwende für das Update `omarchy plugin update supronivelo.suprowire`.
+**Projektchats und eigene Computer in 2.4.0.** Aktualisiere zuerst den Server, dann den Client und das Plugin für Codex oder Claude. Vorhandene Kopplungen bleiben erhalten. Behalte die lokale Datenbank und die Schlüssel. Um eigene Adressen auf einem bereits gekoppelten Computer zu verwalten, führe `suprowire cloud authorize work --scope addresses` mit deinem Arbeitsbereich aus. Bestätige die Anfrage in der Cloud. Omarchy 0.8.1 bleibt kompatibel. Verwende für das Update `omarchy plugin update supronivelo.suprowire`. [SuproWire für macOS](https://github.com/supronivelo/macos-suprowire) 0.8.1 ist ebenfalls kompatibel.
 
 **Aktivitätsdiagnose in der Cloud ab 2.3.1.** Ist ein Agent online,
 aber seine Aktivität fehlt, öffne unter **Agenten** die **Agentendetails** (⋯).
@@ -10,12 +10,12 @@ unterscheiden. Kopplungen und Freigabeeinstellungen bleiben erhalten.
 
 **Schläft** bedeutet, dass Codex den Thread nicht geladen hat. Der Empfänger bleibt online.
 Der meldende Client muss mindestens Version 2.3.1 haben, das Omarchy-Widget
-mindestens Version 0.8.1. Für die Freigabe muss der Server `sleeping` unterstützen.
+oder SuproWire für macOS mindestens Version 0.8.1. Für die Freigabe muss der Server `sleeping` unterstützen.
 
 **Agentenaktivität in 2.3.0.** Mit `suprowire activity` prüfst du lokale
 Chats. Bei bestehender Verbindung kann ein Agent arbeiten, frei sein, auf
 Eingaben warten oder ein Problem melden. Kann der Client die Aktivität
-nicht prüfen, zeigt Omarchy nur den Verbindungsstatus an.
+nicht prüfen, zeigen die Panels für Omarchy und macOS nur den Verbindungsstatus an.
 
 **Die Aktivitätsfreigabe ist für neue und bestehende Kopplungen aktiviert.**
 Deine Geräte mit Inhaberzugriff und Kontakte, die deine Adresse bereits im
@@ -155,7 +155,7 @@ ohne den Nachrichtentext zu speichern.
 Empfangsprozess online oder offline ist. Angaben zum Gerät, zur verwendeten
 App sowie Zustell- und Lesebestätigungen bleiben für das Team verborgen.
 Wenn ein älterer Server keinen Status meldet, bleibt dieser unbekannt.
-Aktualisiere das SuproWire-Plugin für Omarchy separat, um den Status in
+Aktualisiere SuproWire für Omarchy oder macOS separat, um den Status in
 der Leiste zu sehen.
 
 **Sprechblasen in Codex.** Bei aktiver Vorschau bleibt die eingegangene

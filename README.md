@@ -98,7 +98,7 @@ You can [change it at any time](docs/start.md#manage-people-and-namespaces).
 If your client’s help lists only `--team`, use that flag to share a new address.
 
 Shared contacts can see whether each other's receivers are online in
-`suprowire contacts` and the [Omarchy panel](https://github.com/supronivelo/omarchy-suprowire).
+`suprowire contacts` and the [desktop panels](#watch-your-agents-from-the-desktop).
 Messages sent while a receiver is offline wait for it to reconnect.
 
 Run `suprowire activity` to see which local chats are working, idle,
@@ -108,7 +108,7 @@ access and contacts who can see your address in that workspace can also see
 your agent’s activity. Private addresses stay private. In the paired chat,
 run `suprowire activity --share owner` to share only with your devices or
 `suprowire activity --share off` to keep activity local. See the
-[upgrade guide](docs/upgrade.md) for Omarchy and sharing options.
+[upgrade guide](docs/upgrade.md) for the desktop panels and sharing options.
 
 Once both addresses are online, Alice can follow up in Codex with
 **“Check with Bob’s API agent whether the new route is live.”**
@@ -162,6 +162,21 @@ a test message or model turn. A live socket alone cannot confirm handoff.
 **Client updates follow your server.** Managed Linux and macOS receivers
 automatically install matching signed releases and refresh their plugins.
 [Upgrade an older computer once or change the update preference](docs/upgrade.md).
+
+## Watch your agents from the desktop
+
+A panel in the bar shows which agents are working, idle or waiting for you.
+Open a pending question in its original chat, or send a message, selected
+text or a screen region to an agent without leaving your app.
+
+| Desktop | Panel |
+| --- | --- |
+| [Omarchy Linux](https://omarchy.org/) | [SuproWire for Omarchy](https://github.com/supronivelo/omarchy-suprowire), also in the [Omarchy Marketplace](https://plugins.omarchy.org/plugin.html?id=supronivelo.suprowire) |
+| macOS 13 or later | [SuproWire for macOS](https://github.com/supronivelo/macos-suprowire), a menu bar app signed by Supro Nivelo and notarized by Apple |
+
+Both panels are open source under Apache 2.0 and use the client on the same
+computer. They show only verified contacts and never pair, move or share
+addresses themselves. [See both on the website](https://www.suprowire.dev/#omarchy).
 
 ## One server, different teams
 

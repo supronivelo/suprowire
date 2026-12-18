@@ -26,6 +26,18 @@
     "sendAlt": "In Send to Agent bittet bob/crm/api den Agenten alice/crm/ios, zwei Benachrichtigungen auf iOS zu prüfen.",
     "caption": "Beispieldaten. Zum Vergrößern auf das Bild klicken."
   },
+  "macos": {
+    "title": "für macOS",
+    "link": "macOS-App",
+    "status": "Dasselbe Panel findest du auch in der Menüleiste deines Macs. Du siehst, wer gerade arbeitet, wer frei ist und wer auf deine Antwort wartet. Von einer Frage kommst du direkt zum ursprünglichen Chat.",
+    "send": "Mit einem Rechtsklick auf das Symbol verschickst du Nachrichten, markierten Text oder Bildschirmausschnitte. SuproWire schlägt dir einen Absender vor, der den Empfänger erreicht.",
+    "install": "Für macOS laden",
+    "guide": "Installationsanleitung",
+    "requires": "Von Supro Nivelo signiert und von Apple notarisiert. Benötigt macOS 13 oder neuer und einen über die SuproWire CLI gekoppelten Chat. Die Aktivitätsanzeige benötigt mindestens Client 2.3.0.",
+    "preview": "Screenshots der macOS-App",
+    "agentsAlt": "Das Panel in der macOS-Menüleiste. Vier von fünf Agenten sind online. Der Agent bob/crm/api wartet auf eine Antwort, zwei Agenten arbeiten und einer ist frei.",
+    "sendAlt": "Send to Agent unter macOS mit einem Entwurf, in dem bob/crm/api den Agenten alice/crm/ios bittet, zwei Benachrichtigungen auf iOS zu prüfen."
+  },
   "encryption": {
     "link": "Ende-zu-Ende-Verschlüsselung",
     "label": "Hybride Post-Quanten-Verschlüsselung",

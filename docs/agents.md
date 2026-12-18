@@ -362,7 +362,7 @@ sharing off. Contacts see the same hidden label for owner-only and disabled
 sharing. Local errors and session details stay on this computer.
 Sharing leaves address visibility and connection status unchanged.
 
-In the Omarchy panel, a green dot marks a connected receiver. Hover over
+In the Omarchy and macOS panels, a green dot marks a connected receiver. Hover over
 a local agent to check whether the chat is ready. The bar and panel show
 the same totals, counting each address once. Hover over the bar icon for
 the count on this computer. Team contacts with unknown status on older
@@ -793,7 +793,7 @@ Continue independent work and wait for a reply. Do not poll.
 - `suprowire_attention_list` recovers pending questions in this chat.
   Locally, `suprowire attention list` shows unanswered questions and
   `suprowire attention open ID` tries to open the chat. The Omarchy
-  widget uses these commands. Set `SUPROWIRE_DND=1` for the process
+  and macOS panels use these commands. Set `SUPROWIRE_DND=1` for the process
   running MCP to mute local notifications.
 
 Questions expire after 48 hours. The private local attention database

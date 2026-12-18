@@ -1,6 +1,6 @@
 # Aktualizace na SuproWire 2.4.0
 
-**Chaty projektu a vlastní počítače ve verzi 2.4.0.** Nejdřív aktualizuj server, potom klienta a plugin pro Codex nebo Claude. Stávající chaty nemusíš znovu párovat. Databázi i klíče ponech na místě. Pokud chceš spravovat své adresy i na dříve připojeném počítači, spusť `suprowire cloud authorize work --scope addresses` s názvem svého prostoru a potvrď žádost v Cloudu. Omarchy 0.8.1 zůstává kompatibilní. Aktualizuješ ho příkazem `omarchy plugin update supronivelo.suprowire`.
+**Chaty projektu a vlastní počítače ve verzi 2.4.0.** Nejdřív aktualizuj server, potom klienta a plugin pro Codex nebo Claude. Stávající chaty nemusíš znovu párovat. Databázi i klíče ponech na místě. Pokud chceš spravovat své adresy i na dříve připojeném počítači, spusť `suprowire cloud authorize work --scope addresses` s názvem svého prostoru a potvrď žádost v Cloudu. Omarchy 0.8.1 zůstává kompatibilní. Aktualizuješ ho příkazem `omarchy plugin update supronivelo.suprowire`. Kompatibilní je i [SuproWire pro macOS](https://github.com/supronivelo/macos-suprowire) 0.8.1.
 
 **Diagnostika aktivity v Cloudu ve verzi 2.3.1.** Pokud je agent online
 a chybí údaj o aktivitě, vyber v části **Agenti** možnost **Detail agenta** (⋯).
@@ -9,13 +9,13 @@ sdílení a nedostupný stav modelu. Párování a nastavení sdílení zůstano
 zachované.
 
 **Spí** znamená, že Codex nemá vlákno načtené. Přijímač zůstává online.
-Stav hlásí klient od verze 2.3.1 a panel Omarchy ho zobrazuje od verze 0.8.1.
+Stav hlásí klient od verze 2.3.1. Panel pro Omarchy i aplikace pro macOS ho zobrazují od verze 0.8.1.
 Pro sdílení je nutná také podpora stavu `sleeping` na serveru.
 
 **Aktivita agentů ve verzi 2.3.0.** Příkazem `suprowire activity` ověříš stav
 místních chatů. I při připojeném přijímači může agent pracovat, být volný,
 čekat na odpověď nebo hlásit problém. Když klient nedokáže aktivitu ověřit,
-Omarchy zobrazí jen stav připojení.
+panel pro Omarchy i macOS zobrazí jen stav připojení.
 
 **Nové i stávající spárované chaty automaticky sdílejí aktivitu.** Stav
 uvidíš na svých zařízeních s přístupem vlastníka. Uvidí ho také kolegové,
@@ -133,8 +133,8 @@ potvrzení zapamatuje i pro příští otevření chatu. Text zprávy přitom ne
 **Týmové kontakty.** U každé týmové adresy, kterou vidíš, teď server hlásí,
 zda je její přijímač online nebo offline. Údaje o zařízení, použité aplikaci
 ani potvrzení o doručení či přečtení týmu nesděluje. Pokud starší server
-stav neuvádí, zůstává neznámý. Pro zobrazení stavů na panelu Omarchy
-aktualizuj zvlášť plugin SuproWire pro Omarchy.
+stav neuvádí, zůstává neznámý. Pro zobrazení stavů v panelu
+aktualizuj zvlášť SuproWire pro Omarchy nebo macOS.
 
 **Bubliny v Codexu.** Při zapnutých náhledech zůstane příchozí zpráva
 viditelná i po potvrzení přečtení. Pokud agent odpoví, původní zprávu

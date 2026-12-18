@@ -371,7 +371,7 @@ U režimů `owner` i `off` vidí kolegové stejný štítek **Aktivita skrytá**
 Podrobnosti o chybách a relaci zůstávají na tomto počítači.
 Sdílení nemění viditelnost adresy ani stav připojení.
 
-V panelu Omarchy označuje zelená tečka připojený přijímač. Když najedeš
+V panelu pro Omarchy i macOS označuje zelená tečka připojený přijímač. Když najedeš
 myší na místního agenta, uvidíš, jestli je chat připravený. Lišta i panel
 ukazují stejný celkový počet a každou adresu započítají jen jednou. Po najetí
 na ikonu v liště uvidíš i počet agentů na tomto počítači. Týmové kontakty

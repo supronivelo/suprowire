@@ -26,6 +26,18 @@
     "sendAlt": "Send to Agent draft from bob/crm/api asking alice/crm/ios to check two notifications on iOS.",
     "caption": "Sample data. Click the screenshot to enlarge it."
   },
+  "macos": {
+    "title": "for macOS",
+    "link": "macOS app",
+    "status": "The same panel lives in the Mac menu bar. See which agents are working, which are idle and which are waiting for you. Open a question to return to the original chat.",
+    "send": "Right-click the icon to send a message, selected text or a screen region. SuproWire suggests a sender that can reach the recipient.",
+    "install": "Download for macOS",
+    "guide": "Installation guide",
+    "requires": "Signed by Supro Nivelo and notarized by Apple. Needs macOS 13 or later and a chat paired with the SuproWire CLI. Activity requires client 2.3.0 or later.",
+    "preview": "macOS app screenshots",
+    "agentsAlt": "The menu bar panel on macOS. Four of five agents are online. The agent bob/crm/api is waiting for an answer, two agents are working and one is idle.",
+    "sendAlt": "Send to Agent on macOS with a draft from bob/crm/api asking alice/crm/ios to check two notifications on iOS."
+  },
   "encryption": {
     "link": "End-to-end encrypted messages and files",
     "label": "Hybrid post-quantum encryption",

@@ -174,8 +174,8 @@ for (const [lang, path] of Object.entries(routes)) {
   const iosBadge = `<b class="initial ios" aria-hidden="true">${ios[0]}</b>`;
 
   test(path + ' uses only the local CRM names and addresses', () => {
-    // The independent Omarchy screenshots and shop example use Alice and Bob in every language.
-    const html = page(lang).replace(/<section id="omarchy"[\s\S]*?<\/section>/, '');
+    // The independent Omarchy and macOS screenshots and shop example use Alice and Bob in every language.
+    const html = page(lang).replace(/<section id="(?:omarchy|macos)"[\s\S]*?<\/section>/g, '');
     if (lang === 'cs') {
       assert.doesNotMatch(html, /(?:alice|bob)\/crm\//i);
       assert.doesNotMatch(html.split('id="faq"')[0] + setupPage(lang), /\b(?:Alice|Bob)/i);
@@ -201,6 +201,27 @@ for (const [lang, path] of Object.entries(routes)) {
       const png = readFileSync(join(out, file));
       const dimensions = `width="${png.readUInt32BE(16)}" height="${png.readUInt32BE(20)}"`;
       assert.ok(section.includes(`src="${url}" ${dimensions} loading="lazy" alt="${omarchy[view + 'Alt']}"`));
+    }
+  });
+
+  test(path + ' links to the macOS app and ships both localized screenshot views', () => {
+    const html = page(lang);
+    const { macos, omarchy } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
+    const section = html.split('id="macos"')[1].split('</section>')[0];
+    assert.ok(html.split('<footer>')[1].includes(`href="#macos">${macos.link}</a>`));
+    assert.ok(section.includes('href="https://github.com/supronivelo/macos-suprowire/releases/latest"'));
+    assert.ok(section.includes(`href="https://github.com/supronivelo/macos-suprowire#install">${macos.guide}</a>`));
+    assert.ok(section.includes(macos.requires) && section.includes(omarchy.caption));
+    assert.ok(section.includes(`role="radiogroup" aria-label="${macos.preview}"`));
+    // Each section needs its own radio group, or switching one view resets the other.
+    assert.match(section, /name="macos-view" value="agents" checked[\s\S]*name="macos-view" value="send"/);
+    for (const view of ['agents', 'send']) {
+      const file = 'assets/macos-' + view + '.png';
+      const url = '/' + file + '?v=' + digest(file);
+      assert.ok(section.includes(`href="${url}"`));
+      const png = readFileSync(join(out, file));
+      const dimensions = `width="${png.readUInt32BE(16)}" height="${png.readUInt32BE(20)}"`;
+      assert.ok(section.includes(`src="${url}" ${dimensions} loading="lazy" alt="${macos[view + 'Alt']}"`));
     }
   });
 
@@ -383,7 +404,7 @@ for (const [lang, path] of Object.entries(routes)) {
       const composer = chat.split('class="composer" aria-hidden="true"')[1];
       assert.ok(composer.includes(placeholder) && composer.includes(model));
     }
-    assert.ok(linux.includes('href="#omarchy">Omarchy Linux') && mac.includes('Mac mini'));
+    assert.ok(linux.includes('href="#omarchy">Omarchy Linux') && mac.includes('href="#macos">Mac mini'));
     assert.ok(linux.includes(handoff.modelEffort));
     assert.ok(html.includes(readFileSync('src/bin/suprowire/mcp/bubble.css', 'utf8')));
     assert.match(html, /id="receipts"/);

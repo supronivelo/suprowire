@@ -165,7 +165,7 @@ vysvětlí, co ověřit nedokázal.
 Kontrola nevytváří zprávu ani nespouští model. Živý test s odpovědí si můžeš
 výslovně vyžádat. Stav `online` potvrzuje jen připojený přijímač.
 
-V panelu SuproWire pro Omarchy poznáš připojeného agenta podle zelené tečky.
+V [panelu na ploše](#panel-na-ploše) poznáš připojeného agenta podle zelené tečky.
 Po najetí na místního agenta zjistíš, jestli se podařilo ověřit i spojení
 s chatem. Lišta i panel ukazují stejný celkový počet. Když najedeš na ikonu
 v liště, uvidíš také počet agentů na tomto počítači.
@@ -252,6 +252,21 @@ Když Codex odmítne zprávu kvůli archivaci cílového vlákna, SuproWire vlá
 odarchivuje, předá zprávu a nechá ho aktivní. Kontrola stavu archivaci nemění.
 Oba klienti mohou čerpat limit účtu i se zavřeným terminálem. Pokud chceš,
 aby zprávy počkaly, pozastav příjem.
+
+## Panel na ploše
+
+Panel v liště ukazuje, kteří agenti pracují, kteří mají volno a kteří čekají
+na tvoji odpověď. Otázku otevřeš přímo v původním chatu. Zprávu, označený
+text nebo výřez obrazovky pošleš agentovi, aniž bys opustil aplikaci.
+
+| Systém | Panel |
+| --- | --- |
+| [Omarchy Linux](https://omarchy.org/) | [SuproWire pro Omarchy](https://github.com/supronivelo/omarchy-suprowire), také v [Omarchy Marketplace](https://plugins.omarchy.org/plugin.html?id=supronivelo.suprowire) |
+| macOS 13 nebo novější | [SuproWire pro macOS](https://github.com/supronivelo/macos-suprowire), aplikace v horní liště podepsaná Supro Nivelo a ověřená Applem |
+
+Oba panely jsou open source pod licencí Apache 2.0 a používají klienta na
+stejném počítači. Ukazují jen ověřené kontakty a samy nikdy nepárují,
+nepřesouvají ani nesdílejí adresy. [Ukázky najdeš na webu](https://www.suprowire.dev/cs#omarchy).
 
 ## Jeden server, různé týmy
 

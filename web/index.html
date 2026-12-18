@@ -455,7 +455,7 @@
                   <svg class="icon mic" aria-hidden="true"><use href="#mic"/></svg><svg class="icon submit" aria-hidden="true"><use href="#send"/></svg>
                 </div>
               </div>
-              <div class="environment"><svg class="icon" aria-hidden="true"><use href="#local"/></svg>Mac mini <svg class="icon" aria-hidden="true"><use href="#dir"/></svg>crm-ios <svg class="icon" aria-hidden="true"><use href="#branch"/></svg>feat/alerts <svg class="icon" aria-hidden="true"><use href="#sliders"/></svg></div>
+              <div class="environment"><svg class="icon" aria-hidden="true"><use href="#local"/></svg><a href="#macos">Mac mini</a> <svg class="icon" aria-hidden="true"><use href="#dir"/></svg>crm-ios <svg class="icon" aria-hidden="true"><use href="#branch"/></svg>feat/alerts <svg class="icon" aria-hidden="true"><use href="#sliders"/></svg></div>
             </div>
           </div>
         </div>
@@ -626,6 +626,44 @@
             </a>
             <a href="/assets/omarchy-send.png">
               <img src="/assets/omarchy-send.png" width="912" height="1192" loading="lazy" alt="{{omarchy.sendAlt}}">
+            </a>
+          </div>
+          <figcaption>{{omarchy.caption}}</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="macos" aria-labelledby="macos-title">
+      <div class="wrap split">
+        <div class="plugin-info">
+          <h2 id="macos-title">SuproWire <em>{{macos.title}}</em></h2>
+          <p>{{macos.status}}</p>
+          <p>{{macos.send}}</p>
+          <div class="buttons">
+            <a class="btn primary" href="https://github.com/supronivelo/macos-suprowire/releases/latest">
+              {{macos.install}}<svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
+            </a>
+            <a class="text-link" href="https://github.com/supronivelo/macos-suprowire#install">{{macos.guide}}</a>
+          </div>
+          <small>{{macos.requires}}</small>
+        </div>
+        <figure class="plugin-preview">
+          <div class="view-switch" role="radiogroup" aria-label="{{macos.preview}}">
+            <label>
+              <input type="radio" name="macos-view" value="agents" checked>
+              <span><svg class="icon" aria-hidden="true"><use href="#people-icon"/></svg>{{omarchy.agents}}</span>
+            </label>
+            <label>
+              <input type="radio" name="macos-view" value="send">
+              <span><svg class="icon" aria-hidden="true"><use href="#chat"/></svg>Send to Agent</span>
+            </label>
+          </div>
+          <div class="plugin-shots">
+            <a href="/assets/macos-agents.png">
+              <img src="/assets/macos-agents.png" width="810" height="1022" loading="lazy" alt="{{macos.agentsAlt}}">
+            </a>
+            <a href="/assets/macos-send.png">
+              <img src="/assets/macos-send.png" width="810" height="770" loading="lazy" alt="{{macos.sendAlt}}">
             </a>
           </div>
           <figcaption>{{omarchy.caption}}</figcaption>
