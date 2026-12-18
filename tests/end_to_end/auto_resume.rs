@@ -197,7 +197,7 @@ async fn queue_without_resume(source: &str, origin: &str, live: bool, desktop_pa
     assert_eq!(queued["params"]["threadId"], session);
     assert_eq!(
         queued["params"]["input"][0]["text"],
-        format!("SuproWire ✉ {mid}")
+        format!("SuproWire ✉ {}", notice_code(root, mid))
     );
     value(&mut session_cmd(
         root,
@@ -281,7 +281,7 @@ async fn archived_shared_codex(pause: bool) {
         assert_eq!(request["params"]["threadId"], session);
         assert_eq!(
             request["params"]["input"][0]["text"],
-            format!("SuproWire ✉ {mid}")
+            format!("SuproWire ✉ {}", notice_code(root, mid))
         );
     }
     let restoration = fs::read_to_string(root.join("restorations")).unwrap();
@@ -441,11 +441,11 @@ fi
         assert!(!root.join("restored").exists());
         let msg = lab.send("hello").await;
         let mid = msg["id"].as_str().unwrap();
-        let line = format!("{id} SuproWire ✉ {mid}\n");
+        let line = || format!("{id} SuproWire ✉ {}\n", notice_code(root, mid));
         if matches!(mode, Restore::FailOnce) {
             wait_for_file(&root.join("failed")).await;
             tokio::time::sleep(Duration::from_millis(500)).await;
-            assert_eq!(fs::read_to_string(root.join("attempts")).unwrap(), line);
+            assert_eq!(fs::read_to_string(root.join("attempts")).unwrap(), line());
             // The receiver backs off for ten seconds after a failed RPC.
             timeout(Duration::from_secs(30), async {
                 while !root.join("restored").exists() {
@@ -465,14 +465,14 @@ fi
             })
             .await
             .unwrap();
-            assert_eq!(fs::read_to_string(root.join("attempts")).unwrap(), line);
+            assert_eq!(fs::read_to_string(root.join("attempts")).unwrap(), line());
             value(&mut session_cmd(root, "codex", &id, &["resume"])).await;
         }
         let report = receipt(&lab, "code", mid).await;
         assert!(report["read_at"].is_null());
         assert_eq!(
             fs::read_to_string(root.join("attempts")).unwrap(),
-            line.repeat(if matches!(mode, Restore::FailOnce) {
+            line().repeat(if matches!(mode, Restore::FailOnce) {
                 3
             } else {
                 2
@@ -559,7 +559,7 @@ exit 1
         "--\nFor this background turn only, use suprowire_incoming and suprowire_respond"
     ));
     assert!(args.contains("cannot inspect files or run commands"));
-    assert!(args.ends_with(&format!("\nSuproWire ✉ {mid}\n")));
+    assert!(args.ends_with(&format!("\nSuproWire ✉ {}\n", notice_code(root, mid))));
     let config: Value = serde_json::from_str(
         args.lines()
             .skip_while(|a| *a != "--mcp-config")

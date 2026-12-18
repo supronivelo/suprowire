@@ -1999,15 +1999,11 @@ fn assigned_code(root: &Path, mid: &str) -> Option<String> {
     db.query_row(
         "SELECT tag FROM notice_refs JOIN notice_targets USING(generation,mid) WHERE mid=?",
         [mid],
-        |r| r.get::<_, String>(0),
+        |r| r.get::<_, i64>(0),
     )
     .optional()
     .unwrap()
-    .map(|tag| {
-        assert_eq!(tag.len(), 6);
-        assert!(tag.bytes().all(|c| c.is_ascii_hexdigit()));
-        format!("#{tag}")
-    })
+    .map(|tag| format!("#{tag}"))
 }
 
 fn notice_code(root: &Path, mid: &str) -> String {
@@ -2209,7 +2205,7 @@ async fn codex_queue_wake_preserves_incoming_and_reply_views_for_desktop() {
     receipt(&lab, "code", mid).await;
     assert_eq!(
         fs::read_to_string(root.join(format!("{id}.log"))).unwrap(),
-        format!("SuproWire ✉ {mid}\n")
+        format!("SuproWire ✉ {}\n", notice_code(root, mid))
     );
 
     // queue --resume starts the shared MCP client without the UI extension.
@@ -2596,20 +2592,21 @@ async fn codex_previews_need_a_live_reader_for_the_exact_thread() {
     let mut mcp = codex_reader(root, &[&other]).await;
     assert_eq!(value(&mut chat(&["previews"])).await["previews"], false);
     value(&mut chat(&["previews", "on"])).await;
-    let first = lab.send("Private text with #000002").await;
+    let first = lab.send("Private text with #2").await;
     let mid = first["id"].as_str().unwrap();
     receipt(&lab, "code", mid).await;
     let log = root.join(format!("{id}.log"));
+    // Without this thread's reader the wake-up shows only the short code.
+    let code = notice_code(root, mid);
     assert_eq!(
         fs::read_to_string(&log).unwrap(),
-        format!("SuproWire ✉ {mid}\n")
+        format!("SuproWire ✉ {code}\n")
     );
-    assert!(assigned_code(root, mid).is_none());
     let read = mcp
         .call(
             "tools/call",
             json!({"_meta":{"threadId":id},
-        "name":"suprowire_incoming","arguments":{"message_id":mid}}),
+        "name":"suprowire_incoming","arguments":{"message_id":code}}),
         )
         .await;
     assert_eq!(read["result"]["structuredContent"]["message"]["id"], mid);
@@ -3113,8 +3110,10 @@ async fn desktop_keeps_notices_until_the_paired_session_accepts_them() {
     let _codex_reader = codex_reader(root, &[&right]).await;
     let legacy = value(&mut session(&right, &peek)).await;
     let mid = first["id"].as_str().unwrap();
-    assert_eq!(legacy["prompt"], format!("SuproWire ✉ {mid}"));
-    assert!(assigned_code(root, mid).is_none());
+    assert_eq!(
+        legacy["prompt"],
+        format!("SuproWire ✉ {}", notice_code(root, mid))
+    );
     assert_eq!(
         value(&mut session(&right, &["previews"])).await,
         json!({"previews":true,"has_route":true,"compact_notices":false})
@@ -4786,10 +4785,18 @@ async fn a_2_4_pairing_database_converts_once_and_drops_reply_only_mailboxes() {
         ))
         .await;
     }
-    // 2.4 kept reply-only mailboxes without a chat. 3.0 has none.
+    // 2.4 kept reply-only mailboxes without a chat and six-digit hex
+    // notice codes. 3.0 has neither and starts its decimal codes at #1.
     let db = rusqlite::Connection::open(root.join("state/bindings.db")).unwrap();
     db.execute_batch(&format!(
-        "UPDATE bindings SET session=NULL WHERE session='{other}'; PRAGMA user_version=7;"
+        "UPDATE bindings SET session=NULL WHERE session='{other}';
+         DROP TRIGGER retire_notice_ref; DROP TABLE notice_refs;
+         CREATE TABLE notice_refs (tag TEXT PRIMARY KEY NOT NULL, generation TEXT, mid TEXT,
+             UNIQUE(generation,mid)) WITHOUT ROWID;
+         CREATE TABLE notice_cursor (singleton INTEGER PRIMARY KEY, issued INTEGER NOT NULL);
+         INSERT INTO notice_cursor VALUES(1,262);
+         INSERT INTO notice_refs VALUES('000106','g','{main}');
+         PRAGMA user_version=7;"
     ))
     .unwrap();
     let status = value(command(CLI, root).args(["status", "--diagnostic"])).await;
@@ -4801,6 +4808,15 @@ async fn a_2_4_pairing_database_converts_once_and_drops_reply_only_mailboxes() {
             .unwrap(),
         8
     );
+    let (codes, cursor): (i64, bool) = db
+        .query_row(
+            "SELECT (SELECT count(*) FROM notice_refs),
+                EXISTS(SELECT 1 FROM sqlite_schema WHERE name='notice_cursor')",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!((codes, cursor), (0, false));
 }
 
 #[tokio::test]

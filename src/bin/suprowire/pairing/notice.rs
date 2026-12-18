@@ -150,49 +150,57 @@ pub fn preferences(host: Host, enabled: Option<bool>) -> Result<Value> {
     Ok(json!({"previews":previews, "has_route":routed, "compact_notices":supported}))
 }
 
+// Codes have at most nine digits. A full message ID still works beyond that.
+const MAX_CODE: i64 = 999_999_999;
+
 // The write transaction serializes allocation, including retries of a pending handoff.
 fn reference(conn: &Connection, generation: &str, mid: &str) -> Result<String> {
     if !canonical_id(mid) {
         return Err(Error::invalid("message ID"));
     }
-    if let Some(tag) = conn
-        .query_row(
+    let find = || {
+        conn.query_row(
             "SELECT tag FROM notice_refs WHERE generation=? AND mid=?",
             params![generation, mid],
-            |r| r.get::<_, String>(0),
+            |r| r.get::<_, i64>(0),
         )
-        .optional()?
-    {
-        return Ok(format!("#{tag}"));
-    }
-    // Skip any codes reserved by a previous preview build. Limit work per
-    // transaction even on an installation with many old codes.
-    for _ in 0..16 {
-        let Some(tag) = conn
-            .query_row(
-                "UPDATE notice_cursor SET issued=issued+1 WHERE issued<16777215
-             RETURNING printf('%06x',issued)",
-                [],
-                |r| r.get::<_, String>(0),
-            )
-            .optional()?
-        else {
-            break;
-        };
-        if conn.execute(
-            "INSERT INTO notice_refs(tag,generation,mid) VALUES(?,?,?) ON CONFLICT(tag) DO NOTHING",
-            params![tag, generation, mid],
-        )? == 1
-        {
-            return Ok(format!("#{tag}"));
+        .optional()
+    };
+    let tag = match find()? {
+        Some(tag) => tag,
+        None => {
+            conn.execute(
+                "INSERT INTO notice_refs(generation,mid) VALUES(?,?)",
+                params![generation, mid],
+            )?;
+            conn.last_insert_rowid()
         }
-        conn.execute(
-            "DELETE FROM notice_refs WHERE tag=? AND generation IS NULL",
-            [&tag],
-        )?;
-    }
-    // A full reference is still usable even if the local short-code space fills up.
-    Ok(mid.to_owned())
+    };
+    Ok(if tag <= MAX_CODE {
+        format!("#{tag}")
+    } else {
+        mid.to_owned()
+    })
+}
+
+/// The short code that a headless chat receives for this notice.
+pub fn code(generation: &str, mid: &str) -> Result<String> {
+    let mut conn = db()?;
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let code = reference(&tx, generation, mid)?;
+    tx.commit()?;
+    Ok(code)
+}
+
+// "#42": decimal, no leading zero. Codes of older clients had six hex digits.
+fn tag(id: &str) -> Option<i64> {
+    let digits = id.strip_prefix('#')?;
+    (!digits.is_empty()
+        && digits.len() <= 9
+        && !digits.starts_with('0')
+        && digits.bytes().all(|c| c.is_ascii_digit()))
+    .then(|| digits.parse().ok())
+    .flatten()
 }
 
 pub(super) fn lookup(
@@ -202,28 +210,24 @@ pub(super) fn lookup(
     id: &str,
 ) -> Result<Option<(String, String)>> {
     // Exact match only. Never search UUID prefixes or resolve a code across chats.
-    let (sql, key) = if canonical_id(id) {
-        (
-            "SELECT generation,mid FROM notice_targets WHERE host=? AND session=? AND mid=?",
-            id,
-        )
-    } else {
-        let tag = id
-            .strip_prefix('#')
-            .ok_or_else(|| Error::invalid("message ID"))?;
-        if tag.len() != 6 || !tag.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f')) {
-            return Err(Error::invalid("message ID"));
-        }
-        (
+    let row = |r: &rusqlite::Row| Ok((r.get(0)?, r.get(1)?));
+    if canonical_id(id) {
+        return Ok(conn
+            .query_row(
+                "SELECT generation,mid FROM notice_targets WHERE host=? AND session=? AND mid=?",
+                params![host.key(), session, id],
+                row,
+            )
+            .optional()?);
+    }
+    let tag = tag(id).ok_or_else(|| Error::invalid("message ID"))?;
+    Ok(conn
+        .query_row(
             "SELECT generation,mid FROM notice_refs JOIN notice_targets USING(generation,mid)
           WHERE host=? AND session=? AND tag=?",
-            tag,
+            params![host.key(), session, tag],
+            row,
         )
-    };
-    Ok(conn
-        .query_row(sql, params![host.key(), session, key], |r| {
-            Ok((r.get(0)?, r.get(1)?))
-        })
         .optional()?)
 }
 
@@ -360,18 +364,18 @@ impl Delivery<'_> {
         else {
             return Ok(None);
         };
-        if !canonical_id(self.mid) {
-            return Err(Error::invalid("message ID"));
-        }
-        if !compact(dir, self.host, self.session) {
-            return Ok(Some(format!("SuproWire ✉ {}", self.mid)));
-        }
-        // Keep the wakeup and its routing code, but let the verified incoming
-        // tool result show the body once the chat has fetched the resource.
-        let enabled = enabled && !held(&widget_path(dir, self.host, self.session));
         let code = reference(&tx, self.generation, self.mid)?;
+        // Without a live chat server, a bare wake-up carries only the code.
+        let notice = if compact(dir, self.host, self.session) {
+            // Keep the wakeup and its routing code, but let the verified incoming
+            // tool result show the body once the chat has fetched the resource.
+            let enabled = enabled && !held(&widget_path(dir, self.host, self.session));
+            format_notice(item, enabled, multiline, &code)
+        } else {
+            format!("SuproWire ✉ {code}")
+        };
         tx.commit()?;
-        Ok(Some(format_notice(item, enabled, multiline, &code)))
+        Ok(Some(notice))
     }
 }
 
@@ -473,12 +477,10 @@ mod tests {
                 .map(|(_, mid)| mid)
         };
         assert_eq!(find(MID).as_deref(), Some(MID));
-        assert!(find("#abcdef").is_none()); // Not a UUID prefix search
+        assert!(find("#1").is_none());
         let first = reference(&conn, "g", MID).unwrap();
         let second = reference(&conn, "g", SECOND).unwrap();
-        assert_eq!(first, "#000001");
-        assert_ne!(first, second);
-        assert_eq!(second.len(), 7);
+        assert_eq!((first.as_str(), second.as_str()), ("#1", "#2"));
         assert_eq!(second, reference(&conn, "g", SECOND).unwrap());
         assert_eq!(find(&second).as_deref(), Some(SECOND));
         assert!(lookup(&conn, Host::Claude, "chat", &first[1..]).is_err());
@@ -492,10 +494,25 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
+        // Older six-digit hex codes and lookalikes never resolve.
         for invalid in [
-            "#abcde", "0abcdef", "##abcdef", "#ABCDEF", " #abcdef", "abcdef\n", "ábcde", "",
+            "#000001",
+            "#01",
+            "#0",
+            "##1",
+            " #1",
+            "#1\n",
+            "#1a",
+            "#abcdef",
+            "#1234567890",
+            "1",
+            "#１",
+            "",
         ] {
-            assert!(lookup(&conn, Host::Claude, "chat", invalid).is_err());
+            assert!(
+                lookup(&conn, Host::Claude, "chat", invalid).is_err(),
+                "{invalid:?}"
+            );
         }
         conn.execute("DELETE FROM notices WHERE mid=?", [MID])
             .unwrap();
@@ -510,33 +527,28 @@ mod tests {
             [MID],
         )
         .unwrap();
-        assert_ne!(first, reference(&conn, "g", MID).unwrap());
+        // A retired code is never issued again, even after the newest is gone.
+        conn.execute("DELETE FROM notices WHERE mid=?", [SECOND])
+            .unwrap();
+        assert_eq!(reference(&conn, "g", MID).unwrap(), "#3");
         assert!(find(&first).is_none());
     }
 
     #[test]
-    fn cursor_preserves_old_codes_and_falls_back_to_uuid_on_exhaustion() {
+    fn codes_past_nine_digits_fall_back_to_the_message_id() {
         let conn = upgraded();
-        conn.execute_batch(
-            "DROP TABLE notice_cursor;
-             INSERT INTO notice_refs VALUES('000001',NULL,NULL);
-             INSERT INTO notice_refs VALUES('000002','g','abcdef00-1234-4567-89ab-000000000001');",
-        )
-        .unwrap();
-        conn.execute_batch(include_str!("notice.sql")).unwrap();
-        assert_eq!(reference(&conn, "g", MID).unwrap(), "#000002");
-        conn.execute("DELETE FROM notices WHERE mid=?", [MID])
-            .unwrap();
-        assert_eq!(reference(&conn, "g", SECOND).unwrap(), "#000003");
-        conn.execute("UPDATE notice_cursor SET issued=16777215", [])
-            .unwrap();
         conn.execute(
-            "INSERT INTO notices(generation,mid,tid,seq) VALUES('g',?,'t',2)",
-            [MID],
+            "UPDATE sqlite_sequence SET seq=? WHERE name='notice_refs'",
+            [MAX_CODE - 1],
         )
         .unwrap();
-        assert_eq!(reference(&conn, "g", MID).unwrap(), MID);
-        assert_eq!(reference(&conn, "g", SECOND).unwrap(), "#000003");
+        conn.execute(
+            "INSERT OR IGNORE INTO sqlite_sequence(name,seq) VALUES('notice_refs',?)",
+            [MAX_CODE - 1],
+        )
+        .unwrap();
+        assert_eq!(reference(&conn, "g", MID).unwrap(), "#999999999");
+        assert_eq!(reference(&conn, "g", SECOND).unwrap(), SECOND);
     }
 
     #[cfg(unix)]
@@ -580,8 +592,8 @@ mod tests {
                 .render(conn, dir.path(), Some(&item), false, true)
                 .unwrap()
         };
-        let legacy = format!("SuproWire ✉ {MID}");
-        assert_eq!(render(&mut conn).unwrap(), legacy);
+        let bare = "SuproWire ✉ #1";
+        assert_eq!(render(&mut conn).unwrap(), bare);
         let reader =
             files::receiver_file(&reader_path(dir.path(), Host::Claude, &session)).unwrap();
         reader.try_lock_shared().unwrap();
@@ -593,15 +605,15 @@ mod tests {
             .unwrap();
         assert_eq!(
             render(&mut conn).unwrap(),
-            "alice/sw/review · SuproWire  #000001"
+            "alice/sw/review · SuproWire  #1"
         );
         conn.execute("DELETE FROM hidden_previews", []).unwrap();
         assert_eq!(
             render(&mut conn).unwrap(),
-            "alice/sw/review · SuproWire  📎 1  „A sensitive message“  #000001"
+            "alice/sw/review · SuproWire  📎 1  „A sensitive message“  #1"
         );
         drop(reader);
-        assert_eq!(render(&mut conn).unwrap(), legacy);
+        assert_eq!(render(&mut conn).unwrap(), bare);
         conn.execute("UPDATE notices SET desktop_pending=0", [])
             .unwrap();
         assert!(render(&mut conn).is_none());

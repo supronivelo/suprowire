@@ -349,7 +349,10 @@ impl Wake {
                 // End the variadic tool list before the positional notice.
                 "--",
             ])
-            .arg(format!("{INSTRUCTIONS}\nSuproWire ✉ {mid}"))
+            .arg(format!(
+                "{INSTRUCTIONS}\nSuproWire ✉ {}",
+                super::notice::code(&binding.generation, mid)?
+            ))
             .stdout(Stdio::null());
         Ok(Some(Self {
             _lease: file,

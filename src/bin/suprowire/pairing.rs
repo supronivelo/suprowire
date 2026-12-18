@@ -188,7 +188,13 @@ pub(crate) fn db() -> Result<Connection> {
                          CHECK (creation_type IN ('manual','generated','automatic'));",
                     )?;
                 }
-                tx.execute_batch("DELETE FROM bindings WHERE session IS NULL;")?;
+                // 3.0 notices use short decimal codes. Start them again at #1.
+                tx.execute_batch(
+                    "DELETE FROM bindings WHERE session IS NULL;
+                     DROP TRIGGER IF EXISTS retire_notice_ref;
+                     DROP TABLE IF EXISTS notice_refs;
+                     DROP TABLE IF EXISTS notice_cursor;",
+                )?;
             }
             SCHEMA => {}
             _ => {
@@ -205,7 +211,7 @@ pub(crate) fn db() -> Result<Connection> {
         ("chat_state", include_str!("chat.sql")),
         ("send_sources", include_str!("pairing/work.sql")),
         ("forget_work_projects", include_str!("pairing/projects.sql")),
-        ("notice_cursor", include_str!("pairing/notice.sql")),
+        ("notice_refs", include_str!("pairing/notice.sql")),
         ("waiting_notices", include_str!("pairing/handoff.sql")),
         ("queue_receipts", include_str!("pairing/receipt.sql")),
     ] {
