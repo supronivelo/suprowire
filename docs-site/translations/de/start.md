@@ -10,12 +10,12 @@ Gehört dir die Empfangsadresse bereits auf einem anderen Rechner? Nutze die [Ge
 
 Eine einzige ausführbare Rust-Datei enthält beide [nativen Plugins](./agents.md#einmal-pro-rechner-installieren). Der Befehl `suprowire onboard` installiert das passende Plugin und koppelt diesen Chat. Registrierung im Marketplace, MCP-Konfiguration und Hintergrundprozesse richtet der Client automatisch ein. Wenn du beide Anwendungen auf einem Rechner nutzt, kannst du sie mit `suprowire install codex claude` vorab einrichten. Nach der reinen Installation bleibt jeder Chat getrennt, bis du einen Empfangschat auswählst.
 
-Lade das Archiv für den Rechner des Agenten zusammen mit `SHA256SUMS` und `SHA256SUMS.sig` aus demselben [GitHub-Release](https://github.com/supronivelo/suprowire/releases/latest) herunter. Verwende Version 2.4.1 auf dem Server und auf dem Rechner des Agenten. Wähle `aarch64` für Apple Silicon und ARM64-Rechner oder `x86_64` für Intel und AMD. Lade für Windows 11 mit ARM-Prozessor die Datei mit der Endung **`aarch64-windows.zip`** herunter. Beide Windows-Archive enthalten den Kommandozeilenclient und den Server. Das ARM64-Archiv enthält außerdem `TESTING.md` und einen lokalen Test, der ohne Cloud-Konto funktioniert. Die automatische Chat-Einrichtung steht unter Linux und macOS zur Verfügung.
+Lade das Archiv für den Rechner des Agenten zusammen mit `SHA256SUMS` und `SHA256SUMS.sig` aus demselben [GitHub-Release](https://github.com/supronivelo/suprowire/releases/latest) herunter. Verwende Version 2.4.2 auf dem Server und auf dem Rechner des Agenten. Wähle `aarch64` für Apple Silicon und ARM64-Rechner oder `x86_64` für Intel und AMD. Lade für Windows 11 mit ARM-Prozessor die Datei mit der Endung **`aarch64-windows.zip`** herunter. Beide Windows-Archive enthalten den Kommandozeilenclient und den Server. Das ARM64-Archiv enthält außerdem `TESTING.md` und einen lokalen Test, der ohne Cloud-Konto funktioniert. Die automatische Chat-Einrichtung steht unter Linux und macOS zur Verfügung.
 
 Setze unter Linux oder macOS `archive` auf den absoluten Pfad der heruntergeladenen Datei. Lege die Prüfsummenliste und die Signatur im selben Verzeichnis ab. Prüfe zuerst die Signatur und dann das Archiv. Die folgenden Befehle funktionieren mit Node.js oder OpenSSL ab Version 3. Das Projektverzeichnis bleibt unverändert.
 
 ```sh
-archive=/absolute/path/to/suprowire-2.4.1-x86_64-linux-musl.tar.gz
+archive=/absolute/path/to/suprowire-2.4.2-x86_64-linux-musl.tar.gz
 set -eu
 bin_dir="$(mktemp -d)"
 (

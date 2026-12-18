@@ -1,4 +1,6 @@
-# Upgrade to SuproWire 2.4.1
+# Upgrade to SuproWire 2.4.2
+
+**Reliability in 2.4.2.** Sending no longer fails with "Storage temporarily unavailable" while another SuproWire process uses the local database, which now switches to SQLite WAL mode. A send waits for a brief lock and never posts an accepted message twice. On a network file system, stop all clients and start them with `SUPROWIRE_SQLITE_JOURNAL=delete`. Codex Desktop threads receive notices through the shared queue without a background resume, and branched Desktop chats report their current activity. Letter case in addresses and names no longer matters, and you can write an address in the default namespace in full. `Alice/Default/QA` becomes `alice/qa`. A new address from a membership link needs `join --name NAME`. Existing pairings keep working.
 
 **Windows 11 on ARM in 2.4.1.** Download the ZIP ending in `aarch64-windows.zip` from
 [GitHub Releases](https://github.com/supronivelo/suprowire/releases/latest).
@@ -58,7 +60,7 @@ notice on supported Codex versions. Claude Code and Claude Desktop skip
 notices that are still waiting for delivery. Existing pairings stay connected.
 
 **Omarchy.** Run `omarchy plugin update supronivelo.suprowire` first.
-Use widget 0.8.1 or later. Then update both clients to 2.4.1. Use an
+Use widget 0.8.1 or later. Then update both clients to 2.4.2. Use an
 authorized source profile or authorize the paired computer below. The
 recipient sees the address you select under **Send from**. Replies go to
 the original chat. Keep existing return addresses for older threads.
@@ -231,7 +233,7 @@ the upgrade. Keep the local state directory across restarts.
 
 ### Claude Desktop on 0.13.0
 
-The Desktop listener fix from 0.13.1 is included in 2.4.1. If no managed receiver is
+The Desktop listener fix from 0.13.1 is included in 2.4.2. If no managed receiver is
 running on that computer, run `~/.local/bin/suprowire update now` after the
 server upgrade. Reload plugins once in the same Code tab with `/reload-plugins`
 or reopen that session if it still shows `waiting`. Keep the existing pairing.
@@ -291,13 +293,13 @@ are upgraded by their operators.
 ## Server
 
 1. Back up the database. For a native installation use
-   `suprowire-server backup --out /private/path/before-2.4.1.sqlite3`.
+   `suprowire-server backup --out /private/path/before-2.4.2.sqlite3`.
    For Cloudflare export the SQLite database of the existing `primary`
    Durable Object and keep the archive private.
 2. Start the new server with the same database or deploy the Worker with
    the same Durable Object binding. The Worker adds missing tables on initialization.
    The native server upgrades schemas 4 through 11 to 12. Keep the backup for rollback.
-   Check `/health` for version `2.4.1`.
+   Check `/health` for version `2.4.2`.
 3. Check `suprowire namespace list` as server administrator. The upgrade
    preserves existing names, addresses, messages and attachments.
 
@@ -309,7 +311,7 @@ updater. Keep every address paired. Do not issue a replacement invitation.
 Paste this into the original local project chat on each computer.
 
 ```text
-Upgrade SuproWire to 2.4.1 following https://github.com/supronivelo/suprowire/blob/v2.4.1/docs/upgrade.md.
+Upgrade SuproWire to 2.4.2 following https://github.com/supronivelo/suprowire/blob/v2.4.2/docs/upgrade.md.
 Keep existing profiles and sessions. Show my address and connection state.
 ```
 
@@ -326,8 +328,8 @@ OpenSSL 3+. Subsequent automatic checks run inside the Rust client.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v2.4.1/scripts/pair.sh -o "$setup"
-  checksum=399fb58f7acc0d5f59b09c93cc2fd29cf877ad0ef494d6f85ec06df9ed87e7c8
+    https://raw.githubusercontent.com/supronivelo/suprowire/v2.4.2/scripts/pair.sh -o "$setup"
+  checksum=6e5d0000419b57dfa9a7f6c031e2c70736510f9f64f2e90be7ff372aae69c2d6
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else

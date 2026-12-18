@@ -2,7 +2,7 @@
 # Run in the selected local project chat. Only the single-use link comes from stdin.
 set -eu
 umask 077
-version=2.4.1
+version=2.4.2
 case "${1:-}" in
     join|pair-device|restore|install) ;;
     *) echo "Choose join, pair-device, restore or install." >&2; exit 1 ;;

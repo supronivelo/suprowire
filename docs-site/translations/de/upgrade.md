@@ -1,4 +1,6 @@
-# Update auf SuproWire 2.4.1
+# Update auf SuproWire 2.4.2
+
+**Zuverlässigkeit in 2.4.2.** Das Senden schlägt nicht mehr mit „Storage temporarily unavailable“ fehl, wenn ein anderer SuproWire-Prozess die lokale Datenbank nutzt. Die Datenbank wechselt in den SQLite-WAL-Modus. Ein Sendevorgang wartet eine kurze Sperre ab und sendet eine angenommene Nachricht nie doppelt. Beende auf einem Netzwerkdateisystem alle Clients und starte sie mit `SUPROWIRE_SQLITE_JOURNAL=delete`. Codex-Desktop-Threads erhalten Hinweise über die gemeinsame Warteschlange ohne Fortsetzung im Hintergrund, und verzweigte Desktop-Chats melden ihre aktuelle Aktivität. Groß- und Kleinschreibung in Adressen und Namen spielt keine Rolle mehr, und eine Adresse im Standard-Namespace kannst du vollständig schreiben. Aus `Alice/Default/QA` wird `alice/qa`. Eine neue Adresse aus einem Mitgliedschaftslink braucht `join --name NAME`. Bestehende Kopplungen funktionieren weiter.
 
 **Windows 11 auf ARM ab Version 2.4.1.** Lade von [GitHub Releases](https://github.com/supronivelo/suprowire/releases/latest) die Datei mit der Endung `aarch64-windows.zip` herunter. Entpacke sie in einen neuen Ordner und teste den nativen Client und Server lokal wie in `TESTING.md` beschrieben. Für Intel und AMD verwende weiterhin `x86_64-windows.zip`. Unter Windows erfolgen Updates manuell. Die automatische Chat-Einrichtung erfordert Linux oder macOS.
 
@@ -61,7 +63,7 @@ Kopplungen bleiben erhalten.
 
 **Omarchy.** Installiere zuerst das Widget ab Version 0.8.1 mit
 `omarchy plugin update supronivelo.suprowire`. Aktualisiere dann beide
-Clients auf 2.4.1. Verwende ein berechtigtes Quellprofil oder autorisiere
+Clients auf 2.4.2. Verwende ein berechtigtes Quellprofil oder autorisiere
 den gekoppelten Rechner wie unten beschrieben. Der Empfänger sieht die gewählte
 Absenderadresse. Antworten gehen direkt an den ursprünglichen Chat.
 Behalte die Antwortadressen für ältere Unterhaltungen.
@@ -263,7 +265,7 @@ dasselbe lokale Zustandsverzeichnis.
 
 ### Claude Desktop mit Version 0.13.0
 
-Die Korrektur für den Desktop-Empfangsprozess aus Version 0.13.1 ist in 2.4.1
+Die Korrektur für den Desktop-Empfangsprozess aus Version 0.13.1 ist in 2.4.2
 enthalten. Wenn auf diesem Rechner kein automatisch verwalteter Empfangsprozess
 läuft, führe nach dem Server-Update `~/.local/bin/suprowire update now` aus.
 Lade die Plugins einmal im selben **Code**-Tab mit `/reload-plugins` neu.
@@ -324,7 +326,7 @@ Betreiber.
 ## Server
 
 1. Sichere die Datenbank. Bei einer nativen Installation verwendest du
-   `suprowire-server backup --out /private/path/before-2.4.1.sqlite3`.
+   `suprowire-server backup --out /private/path/before-2.4.2.sqlite3`.
    Bei Cloudflare exportierst du die SQLite-Datenbank des vorhandenen
    Durable Objects `primary` und bewahrst das Archiv geschützt auf.
 2. Starte den neuen Server mit derselben Datenbank oder stelle den Worker
@@ -332,7 +334,7 @@ Betreiber.
    fehlende Tabellen bei der Initialisierung. Der native Server aktualisiert
    die Schemaversionen 4 bis 11 auf Version 12. Bewahre die Sicherung für eine
    mögliche Rückkehr zur vorherigen Version auf. Prüfe, ob `/health` die
-   Version `2.4.1` meldet.
+   Version `2.4.2` meldet.
 3. Prüfe als Serveradministrator die Ausgabe von `suprowire namespace list`.
    Beim Update bleiben bestehende Namen, Adressen, Nachrichten und Anhänge
    erhalten.
@@ -347,7 +349,7 @@ Füge die folgende Anweisung auf jedem Rechner in den ursprünglichen lokalen
 Projektchat ein.
 
 ```text
-Aktualisiere SuproWire auf 2.4.1 nach der Anleitung unter https://github.com/supronivelo/suprowire/blob/v2.4.1/docs/upgrade.md.
+Aktualisiere SuproWire auf 2.4.2 nach der Anleitung unter https://github.com/supronivelo/suprowire/blob/v2.4.2/docs/upgrade.md.
 Behalte vorhandene Profile und Sitzungen bei. Zeige mir meine Adresse und den Verbindungsstatus.
 ```
 
@@ -366,8 +368,8 @@ laufen im Rust-Client.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v2.4.1/scripts/pair.sh -o "$setup"
-  checksum=399fb58f7acc0d5f59b09c93cc2fd29cf877ad0ef494d6f85ec06df9ed87e7c8
+    https://raw.githubusercontent.com/supronivelo/suprowire/v2.4.2/scripts/pair.sh -o "$setup"
+  checksum=6e5d0000419b57dfa9a7f6c031e2c70736510f9f64f2e90be7ff372aae69c2d6
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else

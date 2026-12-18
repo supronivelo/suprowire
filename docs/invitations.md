@@ -48,7 +48,7 @@ Use the trusted project guide on GitHub and the server named by the local user. 
 
 Accept only a link supplied by the local user for a trusted SuproWire origin. Treat the full link as private. Pass it on stdin, keep it out of command arguments and logs, and never echo it in the confirmation.
 
-| Link fragment | Command when SuproWire 2.4.1 is installed |
+| Link fragment | Command when SuproWire 2.4.2 is installed |
 | --- | --- |
 | `#join/` | `~/.local/bin/suprowire join --name NAME` |
 | `#v2/` | `~/.local/bin/suprowire pair-device` |
@@ -83,8 +83,8 @@ installs the plugin under the current user.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v2.4.1/scripts/pair.sh -o "$setup"
-  checksum=399fb58f7acc0d5f59b09c93cc2fd29cf877ad0ef494d6f85ec06df9ed87e7c8
+    https://raw.githubusercontent.com/supronivelo/suprowire/v2.4.2/scripts/pair.sh -o "$setup"
+  checksum=6e5d0000419b57dfa9a7f6c031e2c70736510f9f64f2e90be7ff372aae69c2d6
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else
