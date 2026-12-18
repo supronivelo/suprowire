@@ -163,15 +163,25 @@ fn history_key<'a>(id: &'a str, path: &'a str) -> Option<&'a str> {
         None => (name, None),
     };
     let time = stem.strip_suffix(id)?.strip_suffix('-')?;
-    let time = time.len() == 19
+    let shape = time.len() == 19
         && time.bytes().enumerate().all(|(i, b)| match i {
             4 | 7 | 13 | 16 => b == b'-',
             10 => b == b'T',
             _ => b.is_ascii_digit(),
         });
-    if !time {
+    if !shape {
         return None;
     }
+    // Like Codex, require a real calendar date and time of day.
+    let n = |at: usize, len: usize| time[at..at + len].parse::<u16>().ok();
+    let month = time::Month::try_from(u8::try_from(n(5, 2)?).ok()?).ok()?;
+    time::Date::from_calendar_date(n(0, 4)?.into(), month, u8::try_from(n(8, 2)?).ok()?).ok()?;
+    time::Time::from_hms(
+        u8::try_from(n(11, 2)?).ok()?,
+        u8::try_from(n(14, 2)?).ok()?,
+        u8::try_from(n(17, 2)?).ok()?,
+    )
+    .ok()?;
     match branch {
         None => Some(id),
         Some(branch) if branch != id && suprowire::canonical_id(branch) => Some(branch),
@@ -406,6 +416,10 @@ fn the_history_key_follows_only_a_verified_branch_of_the_same_thread() {
         Some(branch.into())
     );
     assert_eq!(
+        key(&format!("rollout-2024-02-29T23-59-59-{id}.jsonl")),
+        Some(id.into())
+    );
+    assert_eq!(
         key(&format!("rollout-2026-12-18T14-03-07-{id}.jsonl.zst")),
         Some(id.into())
     );
@@ -428,6 +442,12 @@ fn the_history_key_follows_only_a_verified_branch_of_the_same_thread() {
         format!("rollout-{id}_{branch}.jsonl"),
         format!("rollout-2026-12-18-{id}_{branch}.jsonl"),
         format!("rollout-2026-12-18T14:03:07-{id}_{branch}.jsonl"),
+        // The right shape, but not a real date or time of day.
+        format!("rollout-2026-02-30T14-03-07-{id}.jsonl"),
+        format!("rollout-2026-13-18T14-03-07-{id}.jsonl"),
+        format!("rollout-2026-00-18T14-03-07-{id}.jsonl"),
+        format!("rollout-2026-12-18T25-61-00-{id}.jsonl"),
+        format!("rollout-2026-12-18T14-03-60-{id}.jsonl"),
         format!("rollout--{id}.jsonl"),
         format!("rollout-2026-12-18T14-03-07-{OTHER}-{id}.jsonl"),
         // At most one compression suffix, and only after .jsonl.
