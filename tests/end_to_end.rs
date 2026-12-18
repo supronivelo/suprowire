@@ -1593,11 +1593,12 @@ fn codex_origin(root: &Path, session: &str, source: &str, originator: &str) {
     let db = rusqlite::Connection::open(home.join("state_5.sqlite")).unwrap();
     db.busy_timeout(WAIT).unwrap();
     db.execute_batch(
-        "CREATE TABLE IF NOT EXISTS threads(id TEXT PRIMARY KEY, source TEXT, originator TEXT)",
+        "CREATE TABLE IF NOT EXISTS threads(
+            id TEXT PRIMARY KEY, source TEXT, originator TEXT, rollout_path TEXT)",
     )
     .unwrap();
     db.execute(
-        "INSERT OR IGNORE INTO threads VALUES (?,?,?)",
+        "INSERT OR IGNORE INTO threads(id,source,originator) VALUES (?,?,?)",
         rusqlite::params![session, source, originator],
     )
     .unwrap();

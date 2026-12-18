@@ -119,18 +119,18 @@ async fn sleeping_codex_stays_online_and_wakes_on_the_same_connection() {
             let path = root.join(".codex/state_5.sqlite");
             let state = rusqlite::Connection::open(&path).unwrap();
             fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
-            state
-                .execute_batch("CREATE TABLE threads(id TEXT PRIMARY KEY, rollout_path TEXT)")
-                .unwrap();
-            state
-                .execute(
-                    "INSERT INTO threads VALUES (?,?)",
-                    [
-                        &session,
-                        &format!("/s/rollout-2026-12-18T14-03-07-{session}_{branch}.jsonl"),
-                    ],
-                )
-                .unwrap();
+            assert_eq!(
+                state
+                    .execute(
+                        "UPDATE threads SET rollout_path=? WHERE id=?",
+                        [
+                            &format!("/s/rollout-2026-12-18T14-03-07-{session}_{branch}.jsonl"),
+                            &session,
+                        ],
+                    )
+                    .unwrap(),
+                1
+            );
             let path = root.join(".codex/thread_history_1.sqlite");
             let db = rusqlite::Connection::open(&path).unwrap();
             fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
