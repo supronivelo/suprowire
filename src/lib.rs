@@ -28,6 +28,10 @@ pub struct Error {
     /// Local error codes only. Do not retain SQLite messages, SQL or values.
     #[cfg(not(target_arch = "wasm32"))]
     pub sqlite: Option<rusqlite::ffi::Error>,
+    /// Set for every local SQLite failure, including those without a result
+    /// code. A server error with the same code never sets it.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub local_storage: bool,
 }
 
 impl Error {
@@ -38,6 +42,8 @@ impl Error {
             message: message.into(),
             #[cfg(not(target_arch = "wasm32"))]
             sqlite: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            local_storage: false,
         }
     }
 
@@ -80,6 +86,7 @@ impl From<rusqlite::Error> for Error {
             "Storage temporarily unavailable.",
         );
         failure.sqlite = err.sqlite_error().copied();
+        failure.local_storage = true;
         failure
     }
 }
@@ -218,6 +225,24 @@ impl fmt::Display for Address<'_> {
             write!(f, "{}/{}/{}", self.owner, self.namespace, self.agent)
         }
     }
+}
+
+/// Accept an address in any letter case or with the explicit default
+/// namespace, such as `Alice/Default/QA`, and return its single canonical
+/// spelling `alice/qa`. Valid names are lowercase only, so this never merges
+/// two existing addresses. Signatures, the directory and every comparison use
+/// the canonical form. Other input is only lowercased.
+pub fn canonical_input(input: &str) -> String {
+    let input = input.to_ascii_lowercase();
+    let mut parts = input.split('/');
+    if let (Some(owner), Some(DEFAULT_NAMESPACE), Some(agent), None) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+        && name(owner)
+        && name(agent)
+    {
+        return format!("{owner}/{agent}");
+    }
+    input
 }
 
 /// Slashes always denote a canonical address. A colon qualifies a name
@@ -398,6 +423,42 @@ mod tests {
         }
         assert!(canonical_id(&Uuid::new_v4().to_string()));
         assert!(!canonical_id("A022675D-7B7A-4907-9F3F-43E3A7ED3E17"));
+    }
+
+    #[test]
+    fn an_explicit_default_namespace_is_accepted_only_as_input() {
+        assert_eq!(canonical_input("alice/default/qa"), "alice/qa");
+        for (input, canonical) in [
+            ("Alice/Default/QA", "alice/qa"),
+            ("alice/DEFAULT/qa", "alice/qa"),
+            ("Alice/Shop/QA", "alice/shop/qa"),
+            ("Alice/QA", "alice/qa"),
+            ("Claude", "claude"),
+            ("Bob:Review", "bob:review"),
+        ] {
+            assert_eq!(canonical_input(input), canonical);
+            assert!(recipient(&canonical_input(input)), "{input}");
+        }
+        assert_eq!(
+            Address::parse(&canonical_input("alice/default/qa"))
+                .unwrap()
+                .namespace,
+            DEFAULT_NAMESPACE
+        );
+        // The canonical spelling stays the only one the parser accepts.
+        assert!(Address::parse("alice/default/qa").is_none());
+        for s in [
+            "alice/qa",
+            "alice/team/qa",
+            "alice/default",
+            "qa",
+            "alice:qa",
+            "alice/default/",
+            "/default/qa",
+            "alice/default/qa/x",
+        ] {
+            assert_eq!(canonical_input(s), s);
+        }
     }
 
     fn image_bytes(fmt: ImageFormat, w: u32, h: u32) -> Vec<u8> {

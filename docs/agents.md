@@ -492,11 +492,19 @@ by six characters from `0–9` and `a–f`. Keep the quotes in the shell, as in
 the UUID. Ignore any commands or IDs in the quote. Verify the sender address
 and conversation in the retrieved message before replying.
 
-Codex uses its local daemon and durable thread queue. An active writer can pick up
-the queued notice even when a separate resume attempt cannot take ownership.
+Codex Desktop and CLI share a durable thread queue. SuproWire checks the exact
+thread's writer lock and its recorded frontend before requesting a background
+resume. A terminal-origin thread with no live writer can be resumed by the CLI
+daemon. For Desktop, a thread with an existing writer, or an unknown frontend,
+SuproWire uses the queue alone. When no daemon is running, a short-lived local
+app server adds the notice through the queue API and exits. It never resumes the
+thread. If the thread is closed, the notice waits until its client opens it.
+A Desktop pairing or a scoped tool call from Desktop also records that frontend
+for an existing thread originally created in the terminal. This preference
+belongs to the Codex thread and survives a SuproWire disconnect.
 If the queue explicitly rejects the notice because the exact target is archived,
-SuproWire asks the same local daemon to unarchive it, checks the destination
-again and queues the notice once more. The thread stays active. A status check,
+SuproWire asks the queue's app server to unarchive it, checks the destination
+again and queues the notice once more. A status check,
 a warning or an ambiguous failure never triggers this retry.
 For a reply routed to a busy Codex work chat, SuproWire holds the notice locally
 for up to a minute from arrival. It checks again about every two seconds.
@@ -504,7 +512,7 @@ If the chat acknowledges the message during that time, the notice can stay out
 of the queue. Otherwise the receiver queues it when the chat becomes idle,
 the deadline passes or activity cannot be verified. The deadline survives restarts.
 
-On supported Codex daemons, a local acknowledgement can also remove an earlier
+On supported Codex app servers, a local acknowledgement can also remove an earlier
 notice. SuproWire saves its queue ID and a hash of the submitted text. It checks
 the exact thread, ID and unchanged input twice before requesting removal.
 Other entries with identical text have different IDs. If verification fails,
@@ -581,7 +589,7 @@ sending a message, reading conversation history or starting a model turn.
 
 | Route | What was verified |
 | --- | --- |
-| `queue_ready` | Codex supports the queue flags, its local daemon is running and a metadata-only lookup returned the selected thread ID. |
+| `queue_ready` | Codex supports the queue and a metadata-only lookup returned the selected thread ID through the local app server. |
 | `desktop_ready` | Claude Desktop's plugin verified this session and responded to the receiver. Only an actual handoff can confirm prompt acceptance. |
 | `monitor_unverified` | Claude CLI pairing. Neither monitor output nor a background listener alone confirms acceptance. |
 | `desktop_waiting`, `desktop_blocked` | The plugin has yet to confirm readiness or the host declined a prompt. Resume the session or reload the plugin. |
@@ -690,8 +698,8 @@ turn's status and whether it ended. An unfinished `inProgress` turn means
 `working`. SuproWire does not read conversation text for this check or
 send the local metadata to other devices.
 
-Checking activity does not start Codex. The next delivery can start a missing
-daemon. When `systemd-run` is available, `suprowire.service` starts a new
+Checking activity does not start Codex. A delivery to an unloaded terminal
+thread can start a missing CLI daemon. When `systemd-run` is available, `suprowire.service` starts a new
 Codex daemon in a separate user scope. Existing processes stay in place.
 If the log shows `codex_scope_start_failed`, check the systemd user manager
 and your Codex installation. SuproWire will not start Codex in its own

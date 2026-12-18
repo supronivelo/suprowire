@@ -103,6 +103,18 @@ pub enum Source {
     Paired(Host),
 }
 
+// An agent may write the default namespace explicitly. Store and compare
+// only the canonical spelling, before any routing or validation.
+fn canonical_addresses(mut args: Value) -> Value {
+    for field in ["to", "from"] {
+        if let Some(address) = args[field].as_str() {
+            let canonical = suprowire::canonical_input(address);
+            args[field] = json!(canonical);
+        }
+    }
+    args
+}
+
 struct Call {
     dev_server: Option<String>,
     widget: bool,
@@ -120,6 +132,20 @@ enum Upload {
     Image(Value, String),
 }
 
+// The server has already accepted the message. A local storage failure
+// while recording the route must not look like a failed send, or the agent
+// sends it again. A denied route or a bad receipt remains an error.
+fn unrecorded(recorded: Result<()>, receipt: &mut Value) -> Result<()> {
+    crate::encryption::sent_anyway(
+        recorded,
+        receipt,
+        "record_route",
+        "The message was sent. Do not send it again. Local storage failed, so this chat \
+         could not record the conversation: replies may not return here automatically \
+         and a delivery check by this message ID may be unavailable from this chat.",
+    )
+}
+
 pub async fn send_message(
     client: &Client,
     sender: Option<&pairing::work::Sender>,
@@ -131,7 +157,18 @@ pub async fn send_message(
         args["idempotency_key"] = json!(uuid::Uuid::new_v4().to_string());
     }
     if let Some(sender) = sender {
-        sender.prepare(tool, &mut args)?;
+        pairing::when_free(|| sender.prepare(tool, &mut args))
+            .await
+            .map_err(|error| {
+                if pairing::busy(&error) {
+                    Error::local(
+                        "storage_unavailable",
+                        "The local SuproWire database stayed busy. Nothing was sent. Retry shortly.",
+                    )
+                } else {
+                    error
+                }
+            })?;
     }
     let tag = args["return_id"].as_str().map(str::to_owned);
     let key = args["idempotency_key"]
@@ -139,6 +176,9 @@ pub async fn send_message(
         .ok_or_else(|| Error::invalid("idempotency_key"))?
         .to_owned();
     let mut receipt = client.call(tool, args).await.map_err(|mut err| {
+        if pairing::busy(&err) {
+            err.message = "The local SuproWire database stayed busy.".into();
+        }
         if auto && (err.status == 0 || err.status == 408 || err.status >= 500) {
             err.message.push_str(&format!(
                 " For an identical retry use idempotency_key {key}."
@@ -147,7 +187,8 @@ pub async fn send_message(
         err
     })?;
     if let Some(sender) = sender {
-        sender.sent(tag.as_deref(), &receipt)?;
+        let recorded = pairing::when_free(|| sender.sent(tag.as_deref(), &receipt)).await;
+        unrecorded(recorded, &mut receipt)?;
     }
     if auto {
         receipt["idempotency_key"] = json!(key);
@@ -668,7 +709,7 @@ impl Session {
                     thread: thread.map(str::to_owned),
                     id: id.clone(),
                     name: tool["name"].as_str().unwrap().into(),
-                    args: args.clone(),
+                    args: canonical_addresses(args.clone()),
                     modern,
                     upload_root: self.root.clone(),
                     download_root: self.download_root.clone(),
@@ -817,4 +858,82 @@ async fn serve_stdio(client: Source, channel: bool, dev_server: Option<String>) 
         let _ = task.await;
     }
     Ok(())
+}
+
+#[test]
+fn a_local_failure_after_sending_is_a_warning_not_a_failed_send() {
+    use rusqlite::ffi;
+    let receipt = || json!({"message":{"id":"m"}});
+    let local = |code| Error::from(rusqlite::Error::SqliteFailure(ffi::Error::new(code), None));
+    for (error, sqlite) in [
+        (local(ffi::SQLITE_BUSY), json!(5)),
+        (local(ffi::SQLITE_CONSTRAINT_TRIGGER), json!(1811)),
+        (
+            Error::from(rusqlite::Error::QueryReturnedNoRows),
+            Value::Null,
+        ),
+    ] {
+        let mut sent = receipt();
+        unrecorded(Err(error), &mut sent).unwrap();
+        assert_eq!(sent["message"]["id"], "m");
+        let warning = sent["warning"].as_str().unwrap();
+        assert!(warning.contains("Do not send it again"), "{warning}");
+        assert!(warning.contains("delivery check"), "{warning}");
+        let failure = json!({"step":"record_route","code":"storage_unavailable","sqlite":sqlite});
+        assert_eq!(sent["local_error"], failure);
+        assert_eq!(sent["local_errors"], json!([failure]));
+    }
+    let mut sent = receipt();
+    unrecorded(Ok(()), &mut sent).unwrap();
+    assert_eq!(sent, receipt());
+    // A denied route or a bad receipt keeps its own error.
+    for error in [
+        Error::local("wrong_chat", "denied"),
+        Error::local("bad_response", "bad"),
+    ] {
+        let mut sent = receipt();
+        assert!(unrecorded(Err(error), &mut sent).is_err());
+        assert!(sent.get("warning").is_none());
+    }
+}
+
+#[test]
+fn both_failed_records_after_sending_keep_their_codes() {
+    use rusqlite::ffi;
+    let local = |code| Error::from(rusqlite::Error::SqliteFailure(ffi::Error::new(code), None));
+    let mut sent = json!({"message":{"id":"m"}});
+    crate::encryption::sent_anyway(
+        Err(local(ffi::SQLITE_CONSTRAINT_PRIMARYKEY)),
+        &mut sent,
+        "confirm_attempt",
+        "First.",
+    )
+    .unwrap();
+    unrecorded(Err(local(ffi::SQLITE_CONSTRAINT_TRIGGER)), &mut sent).unwrap();
+    let warning = sent["warning"].as_str().unwrap();
+    assert!(
+        warning.starts_with("First. The message was sent."),
+        "{warning}"
+    );
+    assert_eq!(sent["local_error"]["step"], "confirm_attempt");
+    assert_eq!(
+        sent["local_errors"],
+        json!([
+            {"step":"confirm_attempt","code":"storage_unavailable","sqlite":1555},
+            {"step":"record_route","code":"storage_unavailable","sqlite":1811},
+        ])
+    );
+}
+
+#[test]
+fn an_explicit_default_namespace_becomes_the_canonical_address() {
+    assert_eq!(
+        canonical_addresses(
+            json!({"to":"Alice/Default/QA","from":"alice/default/code","body":"Alice/default/x"})
+        ),
+        json!({"to":"alice/qa","from":"alice/code","body":"Alice/default/x"})
+    );
+    let other = json!({"to":"alice/team/qa","message_id":"#123456"});
+    assert_eq!(canonical_addresses(other.clone()), other);
+    assert_eq!(canonical_addresses(json!({})), json!({}));
 }

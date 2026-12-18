@@ -24,7 +24,7 @@ Each owner can start one trial. Joining another organization by invitation does 
 1. Sign in to Cloud and create an organization. You become its owner.
 2. Select **Invite a teammate**. Enter their sign-in email and choose one or more workspaces.
 3. Send the email. One invitation covers all selected workspaces for seven days. It uses one seat only after acceptance. An existing member gets any missing access immediately.
-4. In **Overview** or **Agents**, select **Connect a chat** to get your own setup prompt.
+4. In **Overview** or **Agents**, select **Connect a chat**. Name the address, for example `claude` or `codex`, and get your own setup prompt. If you leave the name empty, your agent asks for one.
 
 ## Manage workspaces in chat
 

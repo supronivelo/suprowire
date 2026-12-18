@@ -41,7 +41,7 @@ Přijmi jen odkaz, který místní uživatel dodal pro důvěryhodný server Sup
 
 | Fragment odkazu | Příkaz pro nainstalovaný SuproWire 2.4.1 |
 | --- | --- |
-| `#join/` | `~/.local/bin/suprowire join` |
+| `#join/` | `~/.local/bin/suprowire join --name NAME` |
 | `#v2/` | `~/.local/bin/suprowire pair-device` |
 | `#recover/` | `~/.local/bin/suprowire restore` |
 
@@ -49,7 +49,7 @@ K přidání zařízení použij jen pokyn, který uživatel získal přes **Př
 
 Pokud uživatel v pokynu z Cloudu žádá správu adres na svém počítači, použij `pair-device --personal` se stejným odkazem na standardním vstupu. U čekající žádosti ukaž zvlášť `address_profile.verification_url` a osmimístný kód. Žádost musí v Cloudu potvrdit uživatel. Pokud potvrzení selže, ponech párování v platnosti. Profil ověříš příkazem `suprowire cloud authorization work --scope addresses` s názvem daného prostoru.
 
-Při vstupu do týmu přidej na přání uživatele `--name api`. Pokud `suprowire join --help` nabízí `--private`, nová adresa je ve výchozím nastavení sdílená s týmem. Pro soukromou adresu přidej `--private`. U starších klientů, například ve verzi 1.1.0, použij pro sdílení `--team` a pro soukromou adresu oba příznaky vynech. Při přesunu na jiné zařízení si adresa zachová viditelnost. Pokud jsou nastavená obě ID hostitelských aplikací, podle skutečného chatu použij `--client codex` nebo `--client claude`.
+Novou adresu pojmenuj přes `--name` názvem z pokynu nebo od uživatele, například `--name api`. Když název chybí, před spuštěním `join` nebo `onboard` se uživatele zeptej a počkej na odpověď. V Claude Code navrhni `claude`, v Codexu `codex`. Nikdy nenech klienta vygenerovat název. Pokud je název obsazený, zeptej se na jiný. Kvůli volnému názvu nikdy adresu nepřesouvej, neobnovuj ani neresetuj. Pokud `suprowire join --help` nabízí `--private`, nová adresa je ve výchozím nastavení sdílená s týmem. Pro soukromou adresu přidej `--private`. U starších klientů, například ve verzi 1.1.0, použij pro sdílení `--team` a pro soukromou adresu oba příznaky vynech. Při přesunu na jiné zařízení si adresa zachová viditelnost. Pokud jsou nastavená obě ID hostitelských aplikací, podle skutečného chatu použij `--client codex` nebo `--client claude`.
 
 Při první instalaci nebo aktualizaci použij na řádku se `sh "$setup"` odpovídající dílčí příkaz z tabulky. Zástupný text nahraď celým odkazem včetně fragmentu. K první kontrole podpisu použij Node.js nebo OpenSSL od verze 3. Instalační skript ověří archiv vydání i spustitelný soubor v Rustu a nainstaluje plugin pro aktuálního uživatele.
 
@@ -67,11 +67,13 @@ Při první instalaci nebo aktualizaci použij na řádku se `sh "$setup"` odpov
   else
     printf '%s  %s\n' "$checksum" "$setup" | shasum -a 256 -c -
   fi
-  sh "$setup" join <<'SUPROWIRE_LINK'
+  sh "$setup" join --name NAME <<'SUPROWIRE_LINK'
 PASTE_FULL_LINK_HERE
 SUPROWIRE_LINK
 )
 ```
+
+`NAME` nahraď názvem adresy z pokynu nebo od uživatele.
 
 Po `restore` použij `previous_address` jen tehdy, když uživatel požádal o opětovné připojení původní schránky tohoto chatu. Jinak použij přesně tu deaktivovanou adresu, kterou vybral ze seznamu `addresses`. Pokud volba není jasná, zeptej se. V cílovém chatu spusť `~/.local/bin/suprowire connect bob/shop/api --reactivate` s celou vybranou adresou. Klient zkontroluje, že je schránka stále deaktivovaná. K přesunu mezi chaty potřebuješ samostatný souhlas. Při obnově nikdy neregistruj náhradní adresu. Každou další adresu musí uživatel vybrat zvlášť.
 

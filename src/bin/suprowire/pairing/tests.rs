@@ -235,3 +235,112 @@ fn receiver_scan_recovers_after_a_real_sqlite_lock() {
     assert_eq!(result.len(), 1);
     assert_eq!(result[0].generation, "before");
 }
+
+#[test]
+fn bindings_switch_to_wal_without_waiting_for_another_reader() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("bindings.db");
+    let mode = |conn: &Connection| {
+        conn.query_row("PRAGMA journal_mode", [], |r| r.get::<_, String>(0))
+            .unwrap()
+    };
+    let reader = files::database(&path, files::Database::Receiver).unwrap();
+    reader
+        .execute_batch("CREATE TABLE t(x); INSERT INTO t VALUES(1);")
+        .unwrap();
+    assert_eq!(mode(&reader), "delete");
+    // An open read transaction prevents the switch. It must not block.
+    reader.execute_batch("BEGIN").unwrap();
+    reader
+        .query_row("SELECT x FROM t", [], |r| r.get::<_, i64>(0))
+        .unwrap();
+    let conn = files::database(&path, files::Database::Receiver).unwrap();
+    let started = std::time::Instant::now();
+    assert_eq!(journal(&conn, "wal"), Some(false));
+    assert!(started.elapsed() < Duration::from_secs(1));
+    assert_eq!(mode(&conn), "delete");
+    reader.execute_batch("COMMIT").unwrap();
+    assert_eq!(journal(&conn, "wal"), Some(true));
+    assert_eq!(mode(&conn), "wal");
+    // The mode persists for every later connection, including older clients.
+    drop(conn);
+    let later = files::database(&path, files::Database::Receiver).unwrap();
+    assert_eq!(mode(&later), "wal");
+    assert_eq!(journal(&later, "wal"), Some(true));
+    assert_eq!(mode(&later), "wal");
+    // An explicit rollback journal reports when another reader prevents it.
+    let reader = files::database(&path, files::Database::Receiver).unwrap();
+    reader.execute_batch("BEGIN").unwrap();
+    reader
+        .query_row("SELECT x FROM t", [], |r| r.get::<_, i64>(0))
+        .unwrap();
+    assert_eq!(journal(&later, "delete"), Some(false));
+    assert_eq!(mode(&later), "wal");
+    drop(reader);
+    // The opt-out returns to a rollback journal once no one else reads.
+    assert_eq!(journal(&later, "delete"), Some(true));
+    assert_eq!(mode(&later), "delete");
+    // An exclusive lock hides the mode. That is unknown, not WAL.
+    let writer = files::database(&path, files::Database::Receiver).unwrap();
+    writer.execute_batch("BEGIN EXCLUSIVE").unwrap();
+    let blocked = files::database(&path, files::Database::Receiver).unwrap();
+    assert_eq!(journal(&blocked, "delete"), None);
+    writer.execute_batch("ROLLBACK").unwrap();
+    assert_eq!(journal(&blocked, "delete"), Some(true));
+}
+
+#[tokio::test]
+async fn only_local_lock_contention_is_retried() {
+    use rusqlite::ffi;
+    let failure = |code| Error::from(rusqlite::Error::SqliteFailure(ffi::Error::new(code), None));
+    for code in [
+        ffi::SQLITE_BUSY,
+        ffi::SQLITE_LOCKED,
+        ffi::SQLITE_BUSY_SNAPSHOT,
+    ] {
+        assert!(busy(&failure(code)));
+        // Busy twice, then free: the step runs three times and succeeds.
+        let mut calls = 0;
+        let result = when_free_after(&[1, 1, 1], || {
+            calls += 1;
+            if calls < 3 {
+                Err(failure(code))
+            } else {
+                Ok(calls)
+            }
+        })
+        .await;
+        assert_eq!(result.unwrap(), 3);
+        // Still busy after every retry: the last busy error is returned.
+        let mut calls = 0;
+        let result: Result<()> = when_free_after(&[1, 1], || {
+            calls += 1;
+            Err(failure(code))
+        })
+        .await;
+        assert!(busy(&result.unwrap_err()));
+        assert_eq!(calls, 3);
+    }
+    // A remote storage error, corruption or any other failure runs once.
+    for error in [
+        Error::new(
+            503,
+            "storage_unavailable",
+            "Storage temporarily unavailable.",
+        ),
+        failure(ffi::SQLITE_CORRUPT),
+        failure(ffi::SQLITE_IOERR),
+        Error::from(rusqlite::Error::QueryReturnedNoRows),
+    ] {
+        assert!(!busy(&error));
+        let mut calls = 0;
+        let mut error = Some(error);
+        let result: Result<()> = when_free_after(&[1, 1], || {
+            calls += 1;
+            Err(error.take().unwrap())
+        })
+        .await;
+        assert!(result.is_err());
+        assert_eq!(calls, 1);
+    }
+}

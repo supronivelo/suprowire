@@ -41,7 +41,7 @@ Akzeptiere nur Links, die der lokale Benutzer für eine vertrauenswürdige Supro
 
 | Linkfragment | Befehl bei installiertem SuproWire 2.4.1 |
 | --- | --- |
-| `#join/` | `~/.local/bin/suprowire join` |
+| `#join/` | `~/.local/bin/suprowire join --name NAME` |
 | `#v2/` | `~/.local/bin/suprowire pair-device` |
 | `#recover/` | `~/.local/bin/suprowire restore` |
 
@@ -49,7 +49,7 @@ Verwende zum Hinzufügen eines Geräts nur die Anweisung, die der Benutzer über
 
 Nur wenn die Cloud-Anweisung des Benutzers die Adressverwaltung auf seinem eigenen Computer verlangt, verwende `pair-device --personal` mit demselben Link auf der Standardeingabe. Zeige bei einer ausstehenden Anfrage `address_profile.verification_url` und den achtstelligen Code getrennt an. Der Benutzer muss die Anfrage in der Cloud bestätigen. Behalte die Kopplung auch bei einem Fehler. Prüfe das Profil mit `suprowire cloud authorization work --scope addresses` für den gewählten Arbeitsbereich.
 
-Ergänze beim Beitritt auf Wunsch `--name api`. Wenn `suprowire join --help` die Option `--private` anzeigt, gibt der Client neue Adressen standardmäßig für das Team frei. Ergänze für eine private Adresse `--private`. Ältere Clients wie Version 1.1.0 benötigen `--team` für die Freigabe und keine der beiden Optionen für eine private Adresse. Beim Gerätewechsel bleibt die Sichtbarkeit erhalten. Sind beide Host-IDs gesetzt, gib mit `--client codex` oder `--client claude` den tatsächlichen Chat an.
+Benenne eine neue Adresse mit `--name` und dem Namen aus der Anweisung oder vom Nutzer, zum Beispiel `--name api`. Fehlt er, frag den Nutzer vor `join` oder `onboard` und warte auf die Antwort. Schlage in Claude Code `claude` und in Codex `codex` vor. Lass den Client nie einen Namen erzeugen. Ist der Name vergeben, frag nach einem anderen. Verschiebe, setze oder stelle nie eine Adresse zurück, um einen Namen freizumachen. Wenn `suprowire join --help` die Option `--private` anzeigt, gibt der Client neue Adressen standardmäßig für das Team frei. Ergänze für eine private Adresse `--private`. Ältere Clients wie Version 1.1.0 benötigen `--team` für die Freigabe und keine der beiden Optionen für eine private Adresse. Beim Gerätewechsel bleibt die Sichtbarkeit erhalten. Sind beide Host-IDs gesetzt, gib mit `--client codex` oder `--client claude` den tatsächlichen Chat an.
 
 Wähle bei einer Neuinstallation oder einem Upgrade für den Aufruf von `sh "$setup"` im folgenden Skript den passenden Unterbefehl aus der Tabelle. Ersetze den Platzhalter durch den vollständigen Link einschließlich Fragment. Für die erste Signaturprüfung brauchst du Node.js oder OpenSSL ab Version 3. Das Installationsskript prüft das Release-Archiv und die ausführbare Rust-Datei und installiert das Plugin für den aktuellen Benutzer.
 
@@ -67,11 +67,13 @@ Wähle bei einer Neuinstallation oder einem Upgrade für den Aufruf von `sh "$se
   else
     printf '%s  %s\n' "$checksum" "$setup" | shasum -a 256 -c -
   fi
-  sh "$setup" join <<'SUPROWIRE_LINK'
+  sh "$setup" join --name NAME <<'SUPROWIRE_LINK'
 PASTE_FULL_LINK_HERE
 SUPROWIRE_LINK
 )
 ```
+
+Ersetze `NAME` durch den Adressnamen aus der Anweisung oder vom Nutzer.
 
 Verwende nach `restore` den Wert `previous_address` nur, wenn der Benutzer das bisherige Postfach dieses Chats wieder verbinden möchte. Nimm andernfalls genau die deaktivierte Adresse, die er aus `addresses` ausgewählt hat. Frage bei Unklarheiten nach. Führe im vorgesehenen Chat `~/.local/bin/suprowire connect bob/shop/api --reactivate` mit der vollständigen gewählten Adresse aus. Der Client prüft dabei, ob das Postfach noch deaktiviert ist. Die Übertragung in einen anderen Chat erfordert eine gesonderte Zustimmung. Registriere zur Wiederherstellung niemals eine Ersatzadresse. Jede weitere Adresse muss einzeln und ausdrücklich ausgewählt werden.
 

@@ -120,9 +120,9 @@ fn remedy(row: &Value) -> Option<&'static str> {
         ("online" | "waiting", _, "claude") => {
             Some("Reload plugins or reopen this same Claude Code session.")
         }
-        ("online" | "waiting" | "missing_codex" | "codex_unavailable", _, "codex") => {
-            Some("Check the Codex CLI, local daemon and selected thread, then reconnect here.")
-        }
+        ("online" | "waiting" | "missing_codex" | "codex_unavailable", _, "codex") => Some(
+            "Check the local Codex installation and reopen the selected chat to verify its queue.",
+        ),
         ("connecting" | "reconnecting", _, _) => {
             Some("Check server connectivity and recheck status.")
         }

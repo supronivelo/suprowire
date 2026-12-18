@@ -57,8 +57,61 @@ fn record_read(
               WHERE generation=? AND mid=? AND desktop_pending=1",
             params![generation, mid],
         )?;
+        // The chat took over the exact mail whose queue receipt arrived with
+        // a --resume warning. Any later route has already removed the receipt.
+        tx.execute(
+            "UPDATE chat_state SET route='queue_ready'
+              WHERE generation=?1 AND route='queue_unverified' AND generation IN active_receivers
+                AND EXISTS (SELECT 1 FROM queue_receipts WHERE generation=?1 AND mid=?2 AND session=?3)",
+            params![generation, mid, session],
+        )?;
     }
     tx.commit()?;
+    Ok(())
+}
+
+/// Codex accepted this mail into the queue, but a --resume warning leaves
+/// its delivery unconfirmed. Keep queue_unverified until the destination chat
+/// acknowledges the same mail, which may already have happened.
+pub fn receipt(binding: &Binding, mid: &str) -> Result<()> {
+    receipt_in(&mut db()?, &binding.generation, mid, &binding.session)
+}
+
+fn receipt_in(conn: &mut Connection, generation: &str, mid: &str, session: &str) -> Result<()> {
+    // Serialize with a concurrent acknowledgement before reading its result.
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let acknowledged = tx
+        .prepare(
+            "SELECT 1 FROM notice_handoffs
+              WHERE generation=? AND mid=? AND host='codex' AND session=? AND acknowledged=1",
+        )?
+        .exists(params![generation, mid, session])?;
+    // Setting the route supersedes an older receipt of this chat.
+    super::route_in(
+        &tx,
+        generation,
+        if acknowledged {
+            "queue_ready"
+        } else {
+            "queue_unverified"
+        },
+    )?;
+    if !acknowledged {
+        tx.execute(
+            "INSERT INTO queue_receipts(generation,mid,session) VALUES(?,?,?)",
+            params![generation, mid, session],
+        )?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+/// A later failure or uncertain handoff must not let an older read restore the route.
+pub fn forget_receipt(binding: &Binding) -> Result<()> {
+    db()?.execute(
+        "DELETE FROM queue_receipts WHERE generation=?",
+        [&binding.generation],
+    )?;
     Ok(())
 }
 
@@ -245,6 +298,8 @@ mod tests {
              VALUES ('g','a','work',1,1),('g','b','work',2,1),('g','c','other',3,1);",
             include_str!("handoff.sql"),
             include_str!("handoff.sql"),
+            include_str!("receipt.sql"),
+            include_str!("receipt.sql"),
         ] {
             c.execute_batch(sql).unwrap();
         }
@@ -457,5 +512,121 @@ mod tests {
             pending(&c, "g").unwrap(),
             Some(("b".into(), SESSION.into()))
         );
+    }
+
+    // A main Codex chat whose CLI queued mail while Desktop held the thread.
+    fn main_chat() -> Connection {
+        let c = upgrade();
+        c.execute(
+            "INSERT INTO bindings VALUES('project2','codex',?,'profile2','server','test',
+              'alice/test/codex','h','online','key2',1,2,NULL)",
+            [SESSION],
+        )
+        .unwrap();
+        c.execute_batch(
+            "INSERT INTO notices(generation,mid,tid,seq,desktop_pending)
+             VALUES ('h','m1','main',1,0),('h','m2','main',2,0);",
+        )
+        .unwrap();
+        c
+    }
+
+    fn route(c: &Connection) -> String {
+        c.query_row(
+            "SELECT route FROM chat_state WHERE generation='h'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap()
+    }
+
+    fn read(c: &Connection, generation: &str, mid: &str, host: &str, session: &str) {
+        acknowledged(
+            c,
+            generation,
+            mid,
+            host,
+            session,
+            &json!({"message_id":mid,"read_at":STAMP}),
+        )
+        .unwrap();
+    }
+
+    fn held(c: &Connection) -> i64 {
+        c.query_row("SELECT count(*) FROM queue_receipts", [], |r| r.get(0))
+            .unwrap()
+    }
+
+    #[test]
+    fn a_read_of_the_queued_mail_restores_the_route_in_either_order() {
+        // The CLI result arrives first; only the destination's read of m1 counts.
+        let mut c = main_chat();
+        receipt_in(&mut c, "h", "m1", SESSION).unwrap();
+        assert_eq!(route(&c), "queue_unverified");
+        read(&c, "h", "m2", "codex", SESSION);
+        read(&c, "h", "m1", "codex", OTHER);
+        read(&c, "h", "m1", "claude", SESSION);
+        read(&c, "g", "m1", "codex", SESSION);
+        assert_eq!(route(&c), "queue_unverified");
+        read(&c, "h", "m1", "codex", SESSION);
+        assert_eq!(route(&c), "queue_ready");
+        assert_eq!(held(&c), 0);
+        // The chat reads the mail before the CLI reports the resume warning.
+        let mut c = main_chat();
+        read(&c, "h", "m1", "codex", SESSION);
+        receipt_in(&mut c, "h", "m1", SESSION).unwrap();
+        assert_eq!(route(&c), "queue_ready");
+        assert_eq!(held(&c), 0);
+        // A read of other mail is not a handoff of this one.
+        let mut c = main_chat();
+        read(&c, "h", "m2", "codex", SESSION);
+        receipt_in(&mut c, "h", "m1", SESSION).unwrap();
+        assert_eq!(route(&c), "queue_unverified");
+    }
+
+    #[test]
+    fn a_late_read_cannot_override_a_newer_outcome_or_pairing() {
+        // A newer receipt replaces the older one.
+        let mut c = main_chat();
+        receipt_in(&mut c, "h", "m1", SESSION).unwrap();
+        receipt_in(&mut c, "h", "m2", SESSION).unwrap();
+        assert_eq!(held(&c), 1);
+        read(&c, "h", "m1", "codex", SESSION);
+        assert_eq!(route(&c), "queue_unverified");
+        read(&c, "h", "m2", "codex", SESSION);
+        assert_eq!(route(&c), "queue_ready");
+        // A newer route from this or an older client, a removed receipt
+        // after a failure, or a changed pairing supersedes the receipt.
+        for newer in [
+            "UPDATE chat_state SET route='queue_unverified' WHERE generation='h'",
+            "UPDATE chat_state SET route='desktop_blocked' WHERE generation='h'",
+            "DELETE FROM queue_receipts WHERE generation='h'",
+            "UPDATE bindings SET session='03333333-2222-7333-8444-555555555555' WHERE generation='h'",
+            "UPDATE bindings SET generation='moved' WHERE generation='h'",
+            "DELETE FROM bindings WHERE generation='h'",
+        ] {
+            let mut c = main_chat();
+            receipt_in(&mut c, "h", "m1", SESSION).unwrap();
+            c.execute(newer, []).unwrap();
+            assert_eq!(held(&c), 0, "{newer}");
+            read(&c, "h", "m1", "codex", SESSION);
+            let restored: i64 = c
+                .query_row(
+                    "SELECT count(*) FROM chat_state WHERE route='queue_ready'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(restored, 0, "{newer}");
+        }
+        // A disabled chat records neither a route nor a receipt.
+        let mut c = main_chat();
+        c.execute(
+            "UPDATE bindings SET state='disabled' WHERE generation='h'",
+            [],
+        )
+        .unwrap();
+        assert!(receipt_in(&mut c, "h", "m1", SESSION).is_err());
+        assert_eq!(held(&c), 0);
     }
 }

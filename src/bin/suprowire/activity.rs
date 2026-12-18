@@ -166,6 +166,40 @@ async fn codex(sessions: &[String]) -> std::collections::HashMap<String, Signal>
     signals
 }
 
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub(crate) fn codex_writer_free(home: &Path, session: &str) -> bool {
+    desktop::writer_free(home, session)
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub(crate) fn codex_writer_busy(session: &str) -> Option<bool> {
+    let mut signals =
+        std::collections::HashMap::from([(session.to_owned(), ("unknown", "not_loaded"))]);
+    desktop::supplement(&mut signals);
+    match signals.get(session)?.0 {
+        "working" | "waiting" => Some(true),
+        "idle" | "sleeping" => Some(false),
+        _ => None,
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+pub(crate) fn codex_writer_busy(_: &str) -> Option<bool> {
+    None
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+pub(crate) fn codex_writer_free(home: &Path, session: &str) -> bool {
+    // Codex removes writer files on normal shutdown. Without a read-only
+    // lock query, an existing file is possible ownership, even after a crash.
+    canonical_id(session)
+        && home
+            .join("thread-writer-locks")
+            .join(format!("{session}.lock"))
+            .symlink_metadata()
+            .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+}
+
 pub async fn list() -> Result<Value> {
     let dir = receiver::state_dir(None)?;
     let chats = connected(&dir)?;

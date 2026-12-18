@@ -28,6 +28,314 @@ async fn wait_for_file(path: &Path) {
 }
 
 #[tokio::test]
+async fn desktop_thread_is_queued_without_starting_or_resuming_the_cli() {
+    queue_without_resume("vscode", "Codex Desktop", false, false).await;
+}
+
+#[tokio::test]
+async fn a_live_writer_takes_precedence_over_the_threads_terminal_origin() {
+    queue_without_resume("cli", "codex-tui", true, false).await;
+}
+
+#[tokio::test]
+async fn desktop_pairing_remembers_the_frontend_of_a_terminal_created_thread() {
+    queue_without_resume("cli", "codex-tui", false, true).await;
+}
+
+#[tokio::test]
+async fn desktop_tool_observation_survives_headless_tool_calls() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let session = Uuid::new_v4().to_string();
+    let submission = Uuid::new_v4().to_string();
+    codex_origin(root, &session, "cli", "codex-tui");
+    let _daemon = shared_codex(root, &session, &submission);
+    let chat = |args: &[&str]| session_cmd(root, "codex", &session, args);
+    value(&mut chat(&["connect", "--profile", "review"])).await;
+    online(root, &session).await;
+    let preference = root.join(format!("state/codex-primary-{session}"));
+    assert_eq!(fs::read_to_string(&preference).unwrap(), "terminal");
+    for frontend in ["Codex Desktop", "codex-tui"] {
+        let mut mcp = Mcp::new(
+            command(CLI, root)
+                .env("CODEX_INTERNAL_ORIGINATOR_OVERRIDE", frontend)
+                .args(["mcp", "--paired", "codex"]),
+        );
+        mcp.call("initialize", json!({})).await;
+        mcp.call("tools/list", json!({"_meta":{"threadId":session}}))
+            .await;
+        mcp.close().await;
+        assert_eq!(fs::read_to_string(&preference).unwrap(), "desktop");
+    }
+    let message = lab.send("Remember Desktop after it closes").await;
+    assert!(receipt(&lab, "code", message["id"].as_str().unwrap()).await["read_at"].is_null());
+    assert!(!root.join("forbidden").exists());
+    let mut reconnect = chat(&["connect"]);
+    reconnect.env("CODEX_INTERNAL_ORIGINATOR_OVERRIDE", "codex-tui");
+    value(&mut reconnect).await;
+    assert_eq!(fs::read_to_string(&preference).unwrap(), "terminal");
+}
+
+pub(super) fn shared_codex(root: &Path, session: &str, submission: &str) -> Child {
+    executable(
+        &root.join("codex"),
+        r#"#!/bin/sh
+set -eu
+case "$1:$2" in
+    app-server:daemon)
+        if [ "$3" = version ]; then exit 1; fi
+        echo "$*" >> forbidden
+        exit 9 ;;
+    queue:--help) echo '--thread --message --resume --remote'; exit 0 ;;
+    app-server:--stdio) ;;
+    *) echo "$*" >> forbidden; exit 9 ;;
+esac
+while IFS= read -r line; do
+    id=${line#*'"id":'}
+    id=${id%%,*}
+    case "$line" in
+        *'"method":"initialize"'*) echo '{"id":1,"result":{}}' ;;
+        *'"method":"initialized"'*) ;;
+        *'"method":"thread/read"'*)
+            if [ -f slow-probe ]; then /bin/sleep 2.2; fi
+            archived=false
+            if [ -f archive ] && [ ! -f restored ]; then archived=true; fi
+            printf '{"id":%s,"result":{"thread":{"id":"%s","archived":%s,"status":{"type":"notLoaded"}}}}\n' "$id" "$SESSION" "$archived" ;;
+        *'"method":"thread/queue/add"'*)
+            printf '%s\n' "$line" >> additions
+            if [ -f archive ] && [ ! -f restored ]; then
+                printf '{"id":%s,"error":{"code":-32600,"message":"session %s is archived. Run `codex unarchive %s` to unarchive it first."}}\n' "$id" "$SESSION" "$SESSION"
+                continue
+            fi
+            client=${line#*'"clientUserMessageId":'}
+            client=${client%%',"input":'*}
+            input=${line#*'"input":'}
+            input=${input%%',"responsesapiClientMetadata":'*}
+            item=$(printf '{"id":"%s","clientUserMessageId":%s,"input":%s,"responsesapiClientMetadata":null}' "$SUBMISSION" "$client" "$input")
+            printf '%s\n' "$item" > queued-item
+            if [ -f uncertain ]; then
+                printf '{"id":%s,"result":{"queuedSubmission":{"id":"%s","clientUserMessageId":"%s","input":%s}}}\n' "$id" "$SUBMISSION" "$SUBMISSION" "$input"
+            else
+                printf '{"id":%s,"result":{"queuedSubmission":%s}}\n' "$id" "$item"
+            fi ;;
+        *'"method":"thread/unarchive"'*)
+            printf '%s\n' "$line" >> restorations
+            if [ -f hold-restoration ]; then
+                while [ ! -f finish-restoration ]; do /bin/sleep 0.05; done
+            fi
+            : > restored
+            printf '{"id":%s,"result":{"thread":{"id":"%s","archived":false}}}\n' "$id" "$SESSION" ;;
+        *'"method":"thread/queue/list"'*)
+            item=''
+            if [ -f queued-item ] && [ ! -f deleted ]; then IFS= read -r item < queued-item; fi
+            printf '{"id":%s,"result":{"data":[%s],"nextCursor":null}}\n' "$id" "$item" ;;
+        *'"method":"thread/queue/delete"'*)
+            printf '%s\n' "$line" >> deletions
+            : > deleted
+            printf '{"id":%s,"result":{"deleted":true}}\n' "$id" ;;
+        *) echo "$line" >> forbidden; exit 9 ;;
+    esac
+done
+"#,
+    );
+    command(CLI, root)
+        .env("PATH", root)
+        .env("SESSION", session)
+        .env("SUBMISSION", submission)
+        .arg("daemon")
+        .spawn()
+        .unwrap()
+}
+
+async fn queue_without_resume(source: &str, origin: &str, live: bool, desktop_pairing: bool) {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let session = Uuid::new_v4().to_string();
+    let submission = Uuid::new_v4().to_string();
+    codex_origin(root, &session, source, origin);
+    let _writer = if live {
+        let dir = root.join(".codex/thread-writer-locks");
+        fs::create_dir_all(&dir).unwrap();
+        let file = fs::File::create(dir.join(format!("{session}.lock"))).unwrap();
+        file.try_lock().unwrap();
+        Some(file)
+    } else {
+        None
+    };
+    if source == "vscode" {
+        // A cold stdio app server can take longer than the daemon probe.
+        fs::write(root.join("slow-probe"), "").unwrap();
+    }
+    let _daemon = shared_codex(root, &session, &submission);
+    let mut connect = session_cmd(root, "codex", &session, &["connect", "--profile", "review"]);
+    if desktop_pairing {
+        connect.env("CODEX_INTERNAL_ORIGINATOR_OVERRIDE", "Codex Desktop");
+    }
+    value(&mut connect).await;
+    online(root, &session).await;
+    let status = value(&mut session_cmd(root, "codex", &session, &["status"])).await;
+    let row = status["bindings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["current"] == true)
+        .unwrap();
+    assert_eq!(row["route"], "queue_ready");
+    let msg = lab.send("Desktop keeps ownership").await;
+    let mid = msg["id"].as_str().unwrap();
+    let report = receipt(&lab, "code", mid).await;
+    assert!(report["read_at"].is_null());
+    let additions = fs::read_to_string(root.join("additions")).unwrap();
+    assert_eq!(additions.lines().count(), 1);
+    let queued: Value = serde_json::from_str(additions.trim()).unwrap();
+    assert_eq!(queued["params"]["threadId"], session);
+    assert_eq!(
+        queued["params"]["input"][0]["text"],
+        format!("SuproWire ✉ {mid}")
+    );
+    value(&mut session_cmd(
+        root,
+        "codex",
+        &session,
+        &["incoming", mid],
+    ))
+    .await;
+    value(&mut session_cmd(
+        root,
+        "codex",
+        &session,
+        &["respond", mid, "--ack-only"],
+    ))
+    .await;
+    wait_for_file(&root.join("deleted")).await;
+    let deletion = fs::read_to_string(root.join("deletions")).unwrap();
+    assert_eq!(deletion.lines().count(), 1);
+    let deletion: Value = serde_json::from_str(deletion.trim()).unwrap();
+    assert_eq!(
+        deletion["params"],
+        json!({"threadId":session,"queuedSubmissionId":submission})
+    );
+    assert!(!root.join("forbidden").exists());
+}
+
+#[tokio::test]
+async fn shared_queue_restores_an_archived_desktop_thread_once() {
+    archived_shared_codex(false).await;
+}
+
+#[tokio::test]
+async fn shared_queue_rechecks_a_paused_pairing_after_unarchive() {
+    archived_shared_codex(true).await;
+}
+
+async fn archived_shared_codex(pause: bool) {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let session = Uuid::new_v4().to_string();
+    let submission = Uuid::new_v4().to_string();
+    codex_origin(root, &session, "vscode", "Codex Desktop");
+    fs::write(root.join("archive"), "").unwrap();
+    if pause {
+        fs::write(root.join("hold-restoration"), "").unwrap();
+    }
+    let _daemon = shared_codex(root, &session, &submission);
+    let chat = |args: &[&str]| session_cmd(root, "codex", &session, args);
+    value(&mut chat(&["connect", "--profile", "review"])).await;
+    online(root, &session).await;
+    let message = lab.send("Archived Desktop thread").await;
+    let mid = message["id"].as_str().unwrap();
+    wait_for_file(&root.join("restorations")).await;
+    if pause {
+        let paused = value(&mut chat(&["pause", "--for", "1h"])).await;
+        assert_eq!(paused["paused"], true);
+        fs::write(root.join("finish-restoration"), "").unwrap();
+        let lock = root.join(format!("state/codex-{session}.lock"));
+        timeout(WAIT, async {
+            while fs::File::open(&lock).unwrap().try_lock_shared().is_err() {
+                tokio::time::sleep(Duration::from_millis(40)).await;
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(
+            fs::read_to_string(root.join("additions"))
+                .unwrap()
+                .lines()
+                .count(),
+            1
+        );
+        assert!(lab.cli("code", &["delivery", mid], b"").await["delivered_at"].is_null());
+        value(&mut chat(&["resume"])).await;
+    }
+    assert!(receipt(&lab, "code", mid).await["read_at"].is_null());
+    let attempts = fs::read_to_string(root.join("additions")).unwrap();
+    assert_eq!(attempts.lines().count(), 2);
+    for line in attempts.lines() {
+        let request: Value = serde_json::from_str(line).unwrap();
+        assert_eq!(request["params"]["threadId"], session);
+        assert_eq!(
+            request["params"]["input"][0]["text"],
+            format!("SuproWire ✉ {mid}")
+        );
+    }
+    let restoration = fs::read_to_string(root.join("restorations")).unwrap();
+    assert_eq!(restoration.lines().count(), 1);
+    let restoration: Value = serde_json::from_str(restoration.trim()).unwrap();
+    assert_eq!(restoration["params"], json!({"threadId":session}));
+    assert!(!root.join("forbidden").exists());
+}
+
+#[tokio::test]
+async fn uncertain_shared_queue_receipt_does_not_retry_or_acknowledge() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let session = Uuid::new_v4().to_string();
+    let submission = Uuid::new_v4().to_string();
+    codex_origin(root, &session, "vscode", "Codex Desktop");
+    fs::write(root.join("uncertain"), "").unwrap();
+    let mut daemon = shared_codex(root, &session, &submission);
+    let chat = |args: &[&str]| session_cmd(root, "codex", &session, args);
+    value(&mut chat(&["connect", "--profile", "review"])).await;
+    online(root, &session).await;
+    let message = lab.send("Queue receipt must match").await;
+    let mid = message["id"].as_str().unwrap();
+    wait_for_file(&root.join("additions")).await;
+    let uncertain = async || {
+        timeout(WAIT, async {
+            loop {
+                let status = value(&mut chat(&["status"])).await;
+                let row = status["bindings"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|r| r["current"] == true)
+                    .unwrap();
+                if row["state"] == "uncertain" {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        })
+        .await
+        .unwrap();
+    };
+    uncertain().await;
+    daemon.kill().await.unwrap();
+    let _next = shared_codex(root, &session, &submission);
+    uncertain().await;
+    let report = lab.cli("code", &["delivery", mid], b"").await;
+    assert!(report["delivered_at"].is_null() && report["read_at"].is_null());
+    assert_eq!(
+        fs::read_to_string(root.join("additions"))
+            .unwrap()
+            .lines()
+            .count(),
+        1
+    );
+    assert!(!root.join("forbidden").exists());
+}
+
+#[tokio::test]
 async fn archived_codex_is_restored_once_and_only_for_matching_rejection() {
     archived_codex(Restore::Normal).await
 }

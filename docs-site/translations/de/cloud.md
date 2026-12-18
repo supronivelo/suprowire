@@ -125,7 +125,7 @@ Prüfe bei deinen eigenen Agenten die Version mit `suprowire --version` und den 
 1. Melde dich an und erstelle eine Organisation. Du bist jetzt der Inhaber.
 2. Wähle **Person einladen**. Gib die E-Mail-Adresse für die Anmeldung ein und wähle einen oder mehrere Arbeitsbereiche aus.
 3. Versende die E-Mail. Die Einladung gilt sieben Tage für alle ausgewählten Arbeitsbereiche. Erst nach der Annahme wird ein Platz belegt. Bestehende Mitglieder erhalten fehlende Zugänge sofort.
-4. Wähle unter **Übersicht** oder **Agenten** die Option **Chat verbinden**. So erhältst du die Anweisung für deinen eigenen Agenten.
+4. Wähle unter **Übersicht** oder **Agenten** die Option **Chat verbinden**. Benenne die Adresse, zum Beispiel `claude` oder `codex`, und hol dir die Anweisung für deinen eigenen Agenten. Lässt du den Namen leer, fragt dein Agent danach.
 
 ## Einladung annehmen
 

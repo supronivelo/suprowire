@@ -70,9 +70,98 @@ impl Host {
     }
 }
 
+// Receivers, monitors, MCP servers and CLI calls share this file. With a
+// rollback journal every reader blocks a writer, and a send can fail with
+// SQLITE_BUSY. In WAL mode only writers wait for each other. Older clients
+// read and write the same file transparently. The switch needs a moment
+// without other connections; never wait for it, a later open tries again.
+// WAL needs shared memory on one host. SUPROWIRE_SQLITE_JOURNAL=delete keeps
+// a rollback journal, for example on a network file system.
+// Some(false) only for a mode that SQLite reported. A busy file leaves the
+// mode unknown, and a later open checks it again.
+fn journal(conn: &Connection, wanted: &str) -> Option<bool> {
+    let mode = || conn.query_row("PRAGMA journal_mode", [], |r| r.get::<_, String>(0));
+    // rusqlite opens every connection with a five-second busy timeout.
+    if conn.busy_timeout(Duration::ZERO).is_ok()
+        && mode().is_ok_and(|mode| !mode.eq_ignore_ascii_case(wanted))
+    {
+        let _ = conn.query_row(&format!("PRAGMA journal_mode={wanted}"), [], |r| {
+            r.get::<_, String>(0)
+        });
+    }
+    mode().ok().map(|mode| mode.eq_ignore_ascii_case(wanted))
+}
+
+// An explicit rollback journal is a requirement, not a preference. Say once
+// per process that it applies only after every client has closed the file.
+fn require_journal(conn: &Connection, wanted: &str) {
+    static WARNED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if journal(conn, wanted) == Some(false)
+        && wanted != "wal"
+        && !WARNED.swap(true, std::sync::atomic::Ordering::Relaxed)
+    {
+        eprintln!(
+            "SuproWire: bindings.db still uses WAL. SUPROWIRE_SQLITE_JOURNAL={wanted} applies once \
+             every SuproWire client has closed it. Stop all clients and start them with this setting."
+        );
+    }
+}
+
+fn wanted_journal() -> &'static str {
+    match std::env::var("SUPROWIRE_SQLITE_JOURNAL").as_deref() {
+        Ok("delete") => "delete",
+        _ => "wal",
+    }
+}
+
+/// True for SQLite lock contention on a local database, never for a remote error.
+pub(crate) fn busy(error: &Error) -> bool {
+    error.sqlite.is_some_and(|sqlite| {
+        matches!(
+            sqlite.code,
+            rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked
+        )
+    })
+}
+
+pub(crate) const BUSY_RETRIES: [u64; 5] = [100, 250, 500, 1000, 2000];
+
+/// Retry a purely local step while another process holds the database.
+/// Never use this for a network request or a host submission.
+pub(crate) async fn when_free<T>(step: impl FnMut() -> Result<T>) -> Result<T> {
+    when_free_after(&BUSY_RETRIES, step).await
+}
+
+async fn when_free_after<T>(delays: &[u64], mut step: impl FnMut() -> Result<T>) -> Result<T> {
+    retry(delays, busy, || std::future::ready(step())).await
+}
+
+/// Repeat a step after each delay while `again` matches its error. The
+/// caller decides which failures leave nothing behind to repeat.
+pub(crate) async fn retry<T, F, Fut>(
+    delays: &[u64],
+    again: impl Fn(&Error) -> bool,
+    mut step: F,
+) -> Result<T>
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Result<T>>,
+{
+    for delay in delays {
+        match step().await {
+            Err(error) if again(&error) => {
+                tokio::time::sleep(Duration::from_millis(*delay)).await;
+            }
+            other => return other,
+        }
+    }
+    step().await
+}
+
 pub(crate) fn db() -> Result<Connection> {
     let path = receiver::state_dir(None)?.join("bindings.db");
     let mut conn = files::database(&path, files::Database::Receiver)?;
+    require_journal(&conn, wanted_journal());
     conn.busy_timeout(Duration::from_secs(3))?;
     conn.execute_batch("PRAGMA trusted_schema=OFF;")?;
     if conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? != 7 {
@@ -124,6 +213,7 @@ pub(crate) fn db() -> Result<Connection> {
         ("forget_work_projects", include_str!("pairing/projects.sql")),
         ("notice_cursor", include_str!("pairing/notice.sql")),
         ("waiting_notices", include_str!("pairing/handoff.sql")),
+        ("queue_receipts", include_str!("pairing/receipt.sql")),
     ] {
         if !conn
             .prepare_cached("SELECT 1 FROM sqlite_schema WHERE name=?")?
@@ -731,16 +821,7 @@ impl Binding {
     }
 
     fn set_route(&self, conn: &Connection, route: &str) -> Result<()> {
-        if conn.execute(
-            "INSERT INTO chat_state(generation,route)
-            SELECT generation,? FROM bindings WHERE generation=? AND generation IN active_receivers
-            ON CONFLICT(generation) DO UPDATE SET route=excluded.route",
-            params![route, self.generation],
-        )? == 0
-        {
-            return Err(not_paired());
-        }
-        Ok(())
+        route_in(conn, &self.generation, route)
     }
 
     pub fn can_deliver(&self, mid: &str, host: Host, session: &str) -> Result<bool> {
@@ -874,6 +955,19 @@ fn not_paired() -> Error {
         "not_paired",
         "SuproWire is off in this chat. Ask to connect it here first.",
     )
+}
+
+fn route_in(conn: &Connection, generation: &str, route: &str) -> Result<()> {
+    if conn.execute(
+        "INSERT INTO chat_state(generation,route)
+        SELECT generation,? FROM bindings WHERE generation=? AND generation IN active_receivers
+        ON CONFLICT(generation) DO UPDATE SET route=excluded.route",
+        params![route, generation],
+    )? == 0
+    {
+        return Err(not_paired());
+    }
+    Ok(())
 }
 const SELECT_ALL: &str = "SELECT host,coalesce(session,''),profile,generation,agent,origin,namespace,credential,namespace_id,agent_id,
     coalesce(paused_until>unixepoch(),0),
@@ -1469,10 +1563,10 @@ pub struct Destination {
     #[arg(long)]
     pub client: Option<Host>,
     /// Choose a configured namespace.
-    #[arg(short, long)]
+    #[arg(short, long, value_parser = crate::name_arg)]
     pub namespace: Option<String>,
     /// Full address, e.g. alice/shop/qa or alice/qa.
-    #[arg(conflicts_with_all = ["name","profile"])]
+    #[arg(conflicts_with_all = ["name","profile"], value_parser = crate::address_arg)]
     pub address: Option<String>,
     /// Require team visibility (the default for new addresses).
     #[arg(long)]
@@ -1481,7 +1575,7 @@ pub struct Destination {
     #[arg(long, conflicts_with = "team")]
     pub private: bool,
     /// Choose a new agent name instead of the generated one.
-    #[arg(long, conflicts_with = "profile")]
+    #[arg(long, conflicts_with = "profile", value_parser = crate::name_arg)]
     pub name: Option<String>,
     /// Move the selected address from another chat on this computer.
     #[arg(long, hide = true)]
@@ -1547,6 +1641,9 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
     let custom = requested.map(|a| a.agent).or(opts.name.as_deref());
     let replace = opts.replace;
     let session = host.session(None)?;
+    if host == Host::Codex {
+        crate::codex_check::observe_frontend(&session, true);
+    }
     let project = project()?;
     let root = path_str(&project)?;
     let _guard = pairing_lock().await?;
@@ -1756,6 +1853,14 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
         (Source::Member(_, _), Some(_)) => return Err(wrong_identity()),
         (Source::Member(_, _) | Source::Account(_), None) => {
             if let Source::Member(link, installed) = source {
+                // A new membership address is always named by its user. Check
+                // before redeeming, so the one-use link stays valid for a retry.
+                if custom.is_none() {
+                    return Err(Error::local(
+                        "name_required",
+                        "Ask the user what to name this address, then run join again with --name, e.g. --name claude.",
+                    ));
+                }
                 if conn
                     .prepare("SELECT 1 FROM accounts WHERE namespace=? AND origin=?")?
                     .exists(params![selected, origin])?

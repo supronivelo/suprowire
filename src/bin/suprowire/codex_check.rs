@@ -3,9 +3,11 @@
 use std::{path::Path, process::Stdio, time::Duration};
 use tokio::{process::Command, time::timeout};
 
-#[cfg(unix)]
+mod local;
+mod primary;
 mod queue;
-#[cfg(unix)]
+pub(crate) use local::{QueueAdd, QueueClient};
+pub(crate) use primary::{may_resume, observe_frontend};
 pub use queue::remove_notice;
 #[cfg(unix)]
 use {
@@ -19,6 +21,7 @@ use {
 };
 
 const PROBE_TIMEOUT: Duration = Duration::from_millis(1800);
+const SHARED_PROBE_TIMEOUT: Duration = Duration::from_secs(15);
 
 type Activity = (&'static str, &'static str);
 type ActivityMap = std::collections::HashMap<String, Activity>;
@@ -60,7 +63,6 @@ fn control_socket() -> Option<std::path::PathBuf> {
     (info.file_type().is_socket() && suprowire::files::private(&info)).then_some(path)
 }
 
-#[cfg(unix)]
 pub(super) fn codex_home() -> Option<std::path::PathBuf> {
     std::env::var_os("CODEX_HOME")
         .map(std::path::PathBuf::from)
@@ -187,7 +189,15 @@ async fn read_activity(path: &str, sessions: &[&str], out: &mut ActivityMap) -> 
 }
 
 pub async fn check(program: &Path, session: &str) -> &'static str {
-    timeout(PROBE_TIMEOUT, probe(program, session))
+    let terminal = may_resume(session);
+    // The shared path can need a cold stdio app-server start. Give its
+    // metadata-only verification a separate budget from a daemon probe.
+    let budget = if terminal {
+        PROBE_TIMEOUT
+    } else {
+        SHARED_PROBE_TIMEOUT
+    };
+    timeout(budget, probe(program, session, terminal))
         .await
         .ok()
         .flatten()
@@ -206,7 +216,7 @@ async fn inspect(program: &Path, args: &[&str]) -> Option<Vec<u8>> {
     output.status.success().then_some(output.stdout)
 }
 
-async fn probe(program: &Path, _session: &str) -> Option<&'static str> {
+async fn probe(program: &Path, session: &str, terminal: bool) -> Option<&'static str> {
     let help = inspect(program, &["queue", "--help"]).await?;
     let help = std::str::from_utf8(&help).ok()?;
     if !["--thread", "--message", "--resume"]
@@ -220,14 +230,32 @@ async fn probe(program: &Path, _session: &str) -> Option<&'static str> {
         if !help.contains("--remote") {
             return Some("queue_unavailable");
         }
-        let info = daemon(program).await?;
-        if info["status"] != "running" {
-            return Some("daemon_unavailable");
-        }
-        thread(info["socketPath"].as_str()?, _session).await
     }
-    #[cfg(not(unix))]
-    None
+    if terminal {
+        #[cfg(unix)]
+        {
+            let info = daemon(program).await?;
+            if info["status"] != "running" {
+                return Some("daemon_unavailable");
+            }
+            return thread(info["socketPath"].as_str()?, session).await;
+        }
+        #[cfg(not(unix))]
+        return None;
+    }
+    // A Desktop or other externally owned thread uses the shared queue.
+    // Verify its metadata through a queue-only connection, without starting
+    // the CLI daemon or loading the selected thread.
+    let mut client = QueueClient::open(program).await?;
+    let info = client.metadata(session).await;
+    client.close().await;
+    info.map(|info| {
+        if info["id"] == session && info["archived"] != true {
+            "queue_ready"
+        } else {
+            "thread_unverified"
+        }
+    })
 }
 
 // A daemon started by the Linux receiver must outlive a service restart.
@@ -323,7 +351,7 @@ impl Rpc {
         Some(rpc)
     }
 
-    async fn request(&mut self, method: &str, params: Value) -> Option<Value> {
+    async fn exchange(&mut self, method: &str, params: Value) -> Option<Value> {
         self.id += 1;
         let req = json!({"method":method,"id":self.id,"params":params});
         self.socket
@@ -332,7 +360,7 @@ impl Rpc {
             .ok()?;
         while let Some(Ok(frame)) = self.socket.next().await {
             let Message::Text(text) = frame else { continue };
-            let mut reply: Value = serde_json::from_str(&text).ok()?;
+            let reply: Value = serde_json::from_str(&text).ok()?;
             if reply.get("id").is_none() && reply["method"].is_string() {
                 // Discard a scan if Codex reports a concurrent queue mutation.
                 if reply["method"] == "thread/queue/changed" && method == "thread/queue/list" {
@@ -340,15 +368,18 @@ impl Rpc {
                 }
                 continue;
             }
-            if reply["id"] != self.id
-                || reply.get("error").is_some()
-                || !reply["result"].is_object()
-            {
+            if reply["id"] != self.id || reply.get("method").is_some() {
                 return None;
             }
-            return Some(reply["result"].take());
+            return Some(reply);
         }
         None
+    }
+
+    async fn request(&mut self, method: &str, params: Value) -> Option<Value> {
+        let mut reply = self.exchange(method, params).await?;
+        (reply.get("error").is_none() && reply["result"].is_object())
+            .then(|| reply["result"].take())
     }
 
     async fn metadata(&mut self, session: &str) -> Option<Value> {
@@ -402,10 +433,15 @@ pub async fn active(program: &Path, session: &str) -> Option<bool> {
             .await?
             .metadata(session)
             .await?;
+        if info["status"]["type"] == "notLoaded" {
+            return None;
+        }
         activity(info, session)
     })
     .await
-    .ok()?
+    .ok()
+    .flatten()
+    .or_else(|| crate::activity::codex_writer_busy(session))
 }
 
 #[cfg(unix)]
@@ -421,13 +457,8 @@ fn activity(info: Value, session: &str) -> Option<bool> {
 }
 
 #[cfg(not(unix))]
-pub async fn active(_: &Path, _: &str) -> Option<bool> {
-    None
-}
-
-#[cfg(not(unix))]
-pub async fn remove_notice(_: &Path, _: &str, _: &str, _: &[u8]) -> Option<bool> {
-    None
+pub async fn active(_: &Path, session: &str) -> Option<bool> {
+    crate::activity::codex_writer_busy(session)
 }
 
 #[cfg(all(test, unix))]
@@ -513,9 +544,10 @@ mod tests {
                 .await
                 .unwrap();
             if queue {
+                let mut client = super::QueueClient::daemon(rpc);
                 let result =
-                    super::queue::remove(&mut rpc, THREAD, NOTICE, &Sha256::digest(TEXT)).await;
-                let _ = rpc.socket.close(None).await;
+                    super::queue::remove(&mut client, THREAD, NOTICE, &Sha256::digest(TEXT)).await;
+                client.close().await;
                 result
             } else {
                 super::activity(rpc.metadata(THREAD).await?, THREAD)

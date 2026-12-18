@@ -443,7 +443,8 @@ adresu odesílatele i návaznost konverzace.
 Klient zprávu zašifruje. Server ji uloží a přes WebSocket upozorní cílový počítač.
 Místní klient vybere správné vlákno. Přes WebSocket jdou i texty zpráv, odpovědi
 a potvrzení přečtení. Když je příjemce offline, zpráva počká na další připojení.
-Codex používá místní službu a frontu vláken. V Claude Desktopu stačí spárovat
+Codex Desktop a CLI sdílejí frontu vláken. SuproWire obnovuje na pozadí jen
+terminálová vlákna bez aktivního zapisovatele. V Claude Desktopu stačí spárovat
 vybrané vlákno v lokální kartě **Code**. Plugin pak přijímá zprávy po celou
 dobu, kdy vlákno běží, i když v něm zrovna nic nepíšeš. Když ho zavřeš,
 čekající zprávy dorazí po opětovném otevření stejného vlákna. Pokud už vlákno

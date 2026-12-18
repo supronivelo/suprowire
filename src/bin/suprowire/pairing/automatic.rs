@@ -155,29 +155,35 @@ async fn project_return(
         return Err(wrong_identity());
     }
     let _guard = super::pairing_lock().await?;
-    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    if paired_target(&tx, project, to, origin)?
-        .is_none_or(|b| b.generation != parent.generation || b.agent != parent.agent)
-    {
-        return Err(unavailable());
-    }
-    super::verify_direct_source(
-        &tx,
-        &agent,
-        agent.paired.as_ref().ok_or_else(wrong_identity)?,
-    )?;
-    let generation = Uuid::new_v4().to_string();
-    // Inherit the proven checkout, never the transient worktree of the first caller.
-    let added=tx.execute("INSERT INTO bindings(project,host,profile,origin,namespace,agent,generation,credential,state,namespace_id,agent_id,visibility,creation_type)
-        SELECT project,?1,?2,origin,namespace,?3,?4,?5,'waiting',namespace_id,?6,'private','automatic'
-        FROM bindings WHERE generation=?7 ON CONFLICT(origin,agent) DO NOTHING",
-        params![host.key(),super::private_path(&path)?,address,generation,fingerprint(&json!(peer.token)),positive_id(&info,"agent_id")?,parent.generation])?;
-    if added != 1 {
-        return Err(unavailable());
-    }
-    tx.execute("INSERT INTO work_senders VALUES(?)", [&generation])?;
-    tx.commit()?;
-    work::by_generation(conn, &generation)
+    // The address now exists on the server. Repeat only this local step,
+    // never the registration, while another process holds the database.
+    let generation = super::when_free(|| {
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if paired_target(&tx, project, to, origin)?
+            .is_none_or(|b| b.generation != parent.generation || b.agent != parent.agent)
+        {
+            return Err(unavailable());
+        }
+        super::verify_direct_source(
+            &tx,
+            &agent,
+            agent.paired.as_ref().ok_or_else(wrong_identity)?,
+        )?;
+        let generation = Uuid::new_v4().to_string();
+        // Inherit the proven checkout, never the transient worktree of the first caller.
+        let added=tx.execute("INSERT INTO bindings(project,host,profile,origin,namespace,agent,generation,credential,state,namespace_id,agent_id,visibility,creation_type)
+            SELECT project,?1,?2,origin,namespace,?3,?4,?5,'waiting',namespace_id,?6,'private','automatic'
+            FROM bindings WHERE generation=?7 ON CONFLICT(origin,agent) DO NOTHING",
+            params![host.key(),super::private_path(&path)?,address,generation,fingerprint(&json!(peer.token)),positive_id(&info,"agent_id")?,parent.generation])?;
+        if added != 1 {
+            return Err(unavailable());
+        }
+        tx.execute("INSERT INTO work_senders VALUES(?)", [&generation])?;
+        tx.commit()?;
+        Ok(generation)
+    })
+    .await?;
+    super::when_free(|| work::by_generation(conn, &generation)).await
 }
 
 #[derive(PartialEq)]
@@ -396,47 +402,53 @@ pub(super) async fn sender(
     // Recheck local authorization under the pairing lock after the network
     // calls. A simultaneous disconnect, recovery or account change wins.
     let _guard = super::pairing_lock().await?;
-    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    if account(&tx, host, to, root, origin)? != selected {
-        return Err(unavailable());
-    }
-    let generation = Uuid::new_v4().to_string();
-    let added = tx.execute(
-        "INSERT INTO bindings(project,host,profile,origin,namespace,agent,generation,credential,state,namespace_id,agent_id,visibility,creation_type)
-         VALUES(?,?,?,?,?,?,?,?,'waiting',?,?,?,?) ON CONFLICT(origin,agent) DO NOTHING",
-        params![
-            root, host.key(), path, selected.origin, selected.namespace, agent, generation,
-            credential, namespace_id, agent_id, visibility, profile::creation_type(&info)
-        ],
-    )?;
-    let generation = if added == 1 {
-        tx.execute("INSERT INTO work_senders VALUES(?)", [&generation])?;
-        generation
-    } else {
-        // An allocation collision can reuse only this exact private credential.
-        // Borrowing a connected sender never changes its pairing.
-        if visibility != "private"
-            || selected.first.as_ref() == Some(&path)
-            || selected.owner.is_none()
-        {
+    // The address now exists on the server. Repeat only this local step,
+    // never the registration, while another process holds the database.
+    let generation = super::when_free(|| {
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if account(&tx, host, to, root, origin)? != selected {
             return Err(unavailable());
         }
-        let existing: String = tx.query_row(
-            "SELECT generation FROM bindings JOIN work_senders USING(generation)
-             WHERE origin=? AND agent=? AND host=? AND profile=? AND credential=?
-             AND namespace_id=? AND agent_id=? AND visibility='private' AND state NOT IN ('off','disabled')
-             AND session IS NULL",
-            params![selected.origin, agent, host.key(), path, credential, namespace_id, agent_id],
-            |r| r.get(0),
-        ).optional()?.ok_or_else(unavailable)?;
-        tx.execute(
-            "INSERT OR IGNORE INTO work_projects(generation,project) VALUES(?,?)",
-            params![existing, root],
+        let generation = Uuid::new_v4().to_string();
+        let added = tx.execute(
+            "INSERT INTO bindings(project,host,profile,origin,namespace,agent,generation,credential,state,namespace_id,agent_id,visibility,creation_type)
+             VALUES(?,?,?,?,?,?,?,?,'waiting',?,?,?,?) ON CONFLICT(origin,agent) DO NOTHING",
+            params![
+                root, host.key(), path, selected.origin, selected.namespace, agent, generation,
+                credential, namespace_id, agent_id, visibility, profile::creation_type(&info)
+            ],
         )?;
-        existing
-    };
-    tx.commit()?;
-    work::by_generation(&conn, &generation)
+        let generation = if added == 1 {
+            tx.execute("INSERT INTO work_senders VALUES(?)", [&generation])?;
+            generation
+        } else {
+            // An allocation collision can reuse only this exact private credential.
+            // Borrowing a connected sender never changes its pairing.
+            if visibility != "private"
+                || selected.first.as_ref() == Some(&path)
+                || selected.owner.is_none()
+            {
+                return Err(unavailable());
+            }
+            let existing: String = tx.query_row(
+                "SELECT generation FROM bindings JOIN work_senders USING(generation)
+                 WHERE origin=? AND agent=? AND host=? AND profile=? AND credential=?
+                 AND namespace_id=? AND agent_id=? AND visibility='private' AND state NOT IN ('off','disabled')
+                 AND session IS NULL",
+                params![selected.origin, agent, host.key(), path, credential, namespace_id, agent_id],
+                |r| r.get(0),
+            ).optional()?.ok_or_else(unavailable)?;
+            tx.execute(
+                "INSERT OR IGNORE INTO work_projects(generation,project) VALUES(?,?)",
+                params![existing, root],
+            )?;
+            existing
+        };
+        tx.commit()?;
+        Ok(generation)
+    })
+    .await?;
+    super::when_free(|| work::by_generation(&conn, &generation)).await
 }
 
 fn has_primary(conn: &Connection, parent: &Binding) -> Result<bool> {

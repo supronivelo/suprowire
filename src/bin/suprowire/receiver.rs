@@ -1,6 +1,7 @@
 //! Durable per-mailbox delivery. The downstream handoff is never a read receipt.
 use crate::{
     client::{Client, bad_response},
+    codex_check::{self, QueueAdd, QueueClient},
     mcp::Output,
     pairing::{
         Binding, Host, claude_cli, handoff, notice as paired,
@@ -352,6 +353,7 @@ impl Ledger {
         seq: i64,
     ) -> Result<bool> {
         let mut wake = None;
+        let mut plan = None;
         let content = if let Target::Paired {
             binding, output, ..
         } = target
@@ -387,11 +389,10 @@ impl Ledger {
                     }
                     PairedOutput::Desktop | PairedOutput::Spool => {
                         binding.record(mid, tid, seq, true)?;
-                        return target.deliver(mid, tid, "").await;
+                        return target.deliver(mid, tid, "", None).await;
                     }
                     PairedOutput::Codex(program) => {
-                        #[cfg(unix)]
-                        ensure_daemon(program).await?;
+                        plan = Some(prepare_queue(program, &binding.session, true).await?);
                     }
                     PairedOutput::Monitor => {}
                 },
@@ -406,6 +407,9 @@ impl Ledger {
             if item.get("return_id").is_some() {
                 return Ok(false);
             }
+            if let Target::Codex { program, session } = target {
+                plan = Some(prepare_queue(program, session, false).await?);
+            }
             notice(mid, tid)?
         };
 
@@ -416,7 +420,7 @@ impl Ledger {
         )?;
         let result = match wake {
             Some((turn, binding)) => turn.run(binding, mid).await,
-            None => target.deliver(mid, tid, &content).await,
+            None => target.deliver(mid, tid, &content, plan).await,
         };
         if let Err(e) = &result {
             // Clear the pending marker only when no handoff could have
@@ -544,7 +548,13 @@ impl Target {
     }
 
     /// True only for a host-confirmed handoff. Pipes and wake-up signals do not count.
-    async fn deliver(&self, mid: &str, tid: &str, content: &str) -> Result<bool> {
+    async fn deliver(
+        &self,
+        mid: &str,
+        tid: &str,
+        content: &str,
+        plan: Option<QueuePlan>,
+    ) -> Result<bool> {
         match self {
             Self::Channel(output) => {
                 output
@@ -555,26 +565,33 @@ impl Target {
                     .await?;
                 Ok(false)
             }
-            Self::Codex { program, session } => queue(program, session, content, false, None).await,
+            Self::Codex { program, session } => queue(program, session, content, false, None, plan)
+                .await
+                .map(|queued| queued == Queued::Confirmed),
             Self::Paired {
                 binding,
                 output: PairedOutput::Codex(program),
                 ..
             } => {
-                let confirmed = queue(
+                let queued = queue(
                     program,
                     &binding.session,
                     content,
                     true,
                     Some((binding, mid)),
+                    plan,
                 )
-                .await?;
-                let _ = binding.route(if confirmed {
-                    "queue_ready"
-                } else {
-                    "queue_unverified"
-                });
-                Ok(confirmed)
+                .await
+                .inspect_err(|_| {
+                    let _ = handoff::forget_receipt(binding);
+                })?;
+                let _ = match queued {
+                    Queued::Confirmed => binding.route("queue_ready"),
+                    Queued::Receipt => handoff::receipt(binding, mid),
+                    Queued::Unverified => binding.route("queue_unverified"),
+                };
+                // A queue receipt alone is acceptance, not a confirmed handoff.
+                Ok(queued == Queued::Confirmed)
             }
             Self::Paired {
                 output: PairedOutput::Desktop,
@@ -650,6 +667,34 @@ async fn ensure_daemon_with(
     ))
 }
 
+enum QueuePlan {
+    Cli,
+    Shared(Box<QueueClient>),
+}
+
+async fn prepare_queue(program: &Path, session: &str, resume: bool) -> Result<QueuePlan> {
+    if codex_check::may_resume(session) {
+        #[cfg(unix)]
+        if resume {
+            ensure_daemon(program).await?;
+        }
+        if codex_check::may_resume(session) {
+            return Ok(QueuePlan::Cli);
+        }
+    }
+    // A Desktop thread (or another live writer) must never be resumed by
+    // the CLI. The queue is shared with the app server that owns the thread.
+    QueueClient::open(program)
+        .await
+        .map(|client| QueuePlan::Shared(Box::new(client)))
+        .ok_or_else(|| {
+            Error::local(
+                "codex_unavailable",
+                "Codex's shared queue is unavailable. Delivery will be retried.",
+            )
+        })
+}
+
 // This identifier comes only from the successful, local CLI invocation.
 // Unknown formats preserve ordinary delivery without granting cleanup rights.
 fn submission_id<'a>(stdout: &'a [u8], session: &str) -> Option<&'a str> {
@@ -679,21 +724,29 @@ pub async fn queue_decision(
     validate_id(session)?;
     let program = codex_path()?;
     #[cfg(unix)]
-    ensure_daemon(&program).await?;
-    // A verified archive or mismatched thread must not be resumed. Older
-    // Codex versions without a metadata socket still support the mail queue.
-    if crate::codex_check::check(&program, session).await == "thread_unverified" {
-        return Ok(None);
-    }
-    #[cfg(unix)]
     let _delivery = crate::updates::HANDOFF.read().await;
     let _guard = work_lock(session)?;
+    // Opening the queue is a preflight: failure must precede the durable
+    // claim, but there is no reason to open a helper before the work lock.
+    let mut plan = prepare_queue(&program, session, true).await?;
+    // A verified archive or mismatched thread must not be resumed. Older
+    // Codex versions without a metadata socket still support the mail queue.
+    let unavailable = match &mut plan {
+        QueuePlan::Cli => codex_check::check(&program, session).await == "thread_unverified",
+        QueuePlan::Shared(client) => client
+            .metadata(session)
+            .await
+            .is_some_and(|thread| thread["id"] != session || thread["archived"] == true),
+    };
+    if unavailable {
+        return Ok(None);
+    }
     if !claim()? {
         return Ok(None);
     }
-    submit(&program, session, prompt, true, None)
+    submit(&program, session, prompt, true, None, plan)
         .await
-        .map(Some)
+        .map(|(status, _)| Some(status))
 }
 
 // Only this rejection from queue/add proves that nothing was inserted.
@@ -706,21 +759,38 @@ fn archive_rejection(out: &std::process::Output, session: &str) -> bool {
         ).as_bytes()
 }
 
+// Acceptance into the queue and the result of --resume are separate. A
+// warning with the exact receipt still proves that our submission is queued.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Queued {
+    Confirmed,
+    Receipt,
+    Unverified,
+}
+
+fn queued(status: QueueStatus, receipt: bool) -> Result<Queued> {
+    match status {
+        QueueStatus::Accepted => Ok(Queued::Confirmed),
+        QueueStatus::Warning if receipt => Ok(Queued::Receipt),
+        QueueStatus::Warning => Ok(Queued::Unverified),
+        QueueStatus::Refused | QueueStatus::Uncertain => Err(Error::local(
+            "queue_failed",
+            "Codex did not confirm queue acceptance.",
+        )),
+    }
+}
+
 async fn queue(
     program: &Path,
     session: &str,
     content: &str,
     resume: bool,
     paired: Option<(&Binding, &str)>,
-) -> Result<bool> {
-    match submit(program, session, content, resume, paired).await? {
-        QueueStatus::Accepted => Ok(true),
-        QueueStatus::Warning => Ok(false),
-        QueueStatus::Refused | QueueStatus::Uncertain => Err(Error::local(
-            "queue_failed",
-            "Codex did not confirm queue acceptance.",
-        )),
-    }
+    plan: Option<QueuePlan>,
+) -> Result<Queued> {
+    let plan = plan.ok_or_else(bad_response)?;
+    let (status, receipt) = submit(program, session, content, resume, paired, plan).await?;
+    queued(status, receipt)
 }
 
 fn queue_status(output: Option<&std::process::Output>) -> QueueStatus {
@@ -759,20 +829,90 @@ async fn submit(
     content: &str,
     resume: bool,
     paired: Option<(&Binding, &str)>,
-) -> Result<QueueStatus> {
-    let mut command = Command::new(program);
-    command.args(["queue", "--thread", session, "--message", content]);
-    if resume {
-        command.arg("--resume");
-        #[cfg(unix)]
-        command.args(["--remote", "unix://"]);
+    plan: QueuePlan,
+) -> Result<(QueueStatus, bool)> {
+    match plan {
+        QueuePlan::Cli => submit_cli(program, session, content, resume, paired).await,
+        QueuePlan::Shared(mut client) => {
+            // The shared queue never warns. Acceptance is already confirmed.
+            let result = submit_shared(&mut client, session, content, paired).await;
+            (*client).close().await;
+            result.map(|status| (status, false))
+        }
     }
-    command
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
-    let attempt = queue_once(&mut command).await;
+}
+
+async fn submit_shared(
+    client: &mut QueueClient,
+    session: &str,
+    content: &str,
+    paired: Option<(&Binding, &str)>,
+) -> Result<QueueStatus> {
+    let mut outcome = client.add(session, content).await;
+    if matches!(outcome, QueueAdd::Archived)
+        && let Some((binding, mid)) = paired
+    {
+        if !binding.can_deliver(mid, Host::Codex, session)? {
+            return Err(crate::pairing::stopped());
+        }
+        let pending = || {
+            Error::local(
+                "archive_pending",
+                "Codex refused mail for the archived thread. Delivery will resume later.",
+            )
+        };
+        if !client.unarchive(session).await {
+            return Err(pending());
+        }
+        if !binding.can_deliver(mid, Host::Codex, session)? {
+            return Err(crate::pairing::stopped());
+        }
+        outcome = client.add(session, content).await;
+        if matches!(outcome, QueueAdd::Archived) {
+            return Err(pending());
+        }
+    }
+    Ok(match outcome {
+        QueueAdd::Accepted(id) => {
+            if let Some((binding, mid)) = paired
+                && let Err(e) = handoff::queued(binding, mid, session, &id, content)
+            {
+                eprintln!("SuproWire could not record Codex queue ID: {e}");
+            }
+            QueueStatus::Accepted
+        }
+        QueueAdd::Archived => QueueStatus::Refused,
+        QueueAdd::Uncertain => QueueStatus::Uncertain,
+    })
+}
+
+async fn submit_cli(
+    program: &Path,
+    session: &str,
+    content: &str,
+    resume: bool,
+    paired: Option<(&Binding, &str)>,
+) -> Result<(QueueStatus, bool)> {
+    let make_command = || {
+        let mut command = Command::new(program);
+        command.args(["queue", "--thread", session, "--message", content]);
+        if resume {
+            // The user may have opened this chat while the daemon was starting
+            // or while an archive was restored. Recheck before every attempt.
+            if codex_check::may_resume(session) {
+                command.arg("--resume");
+            }
+            #[cfg(unix)]
+            command.args(["--remote", "unix://"]);
+        }
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
+        command
+    };
+    let attempt = queue_once(&mut make_command()).await;
     // Only paired mail can restore an archive. Mobile decisions and direct
     // queue calls retain their own refusal and recovery behavior.
     #[cfg(unix)]
@@ -795,7 +935,7 @@ async fn submit(
         if !binding.can_deliver(mid, Host::Codex, session)? {
             return Err(crate::pairing::stopped());
         }
-        let retry = queue_once(&mut command).await;
+        let retry = queue_once(&mut make_command()).await;
         if retry.is_err() || matches!(&retry, Ok(Some(out)) if archive_rejection(out, session)) {
             return Err(pending());
         }
@@ -804,20 +944,22 @@ async fn submit(
         attempt
     };
     let Ok(output) = attempt else {
-        return Ok(QueueStatus::Refused);
+        return Ok((QueueStatus::Refused, false));
     };
     // A resume warning leaves delivery unconfirmed, but an exact
     // successful queue receipt still identifies our own submission.
-    if let Some(out) = &output
-        && out.status.success()
+    let receipt = output
+        .as_ref()
+        .filter(|out| out.status.success())
+        .and_then(|out| submission_id(&out.stdout, session));
+    if let Some(id) = receipt
         && let Some((binding, mid)) = paired
-        && let Some(id) = submission_id(&out.stdout, session)
         && let Err(e) = handoff::queued(binding, mid, session, id, content)
     {
         // A missing cleanup handle cannot invalidate a successful handoff.
         eprintln!("SuproWire could not record Codex queue ID: {e}");
     }
-    Ok(queue_status(output.as_ref()))
+    Ok((queue_status(output.as_ref()), receipt.is_some()))
 }
 
 pub async fn deliver_work(binding: &Binding, mid: &str, session: &str) -> Result<()> {
@@ -830,8 +972,6 @@ pub async fn deliver_work(binding: &Binding, mid: &str, session: &str) -> Result
         return Ok(());
     }
     #[cfg(unix)]
-    ensure_daemon(&program).await?;
-    #[cfg(unix)]
     let _delivery = crate::updates::HANDOFF.read().await;
     let _guard = work_lock(session)?;
     let Some(content) =
@@ -839,11 +979,21 @@ pub async fn deliver_work(binding: &Binding, mid: &str, session: &str) -> Result
     else {
         return Ok(());
     };
+    let plan = prepare_queue(&program, session, true).await?;
     if !work::claim_codex(binding, mid, session)? {
         return Ok(());
     }
-    match queue(&program, session, &content, true, Some((binding, mid))).await {
-        Ok(confirmed) => work::finish_codex(binding, mid, confirmed),
+    match queue(
+        &program,
+        session,
+        &content,
+        true,
+        Some((binding, mid)),
+        Some(plan),
+    )
+    .await
+    {
+        Ok(queued) => work::finish_codex(binding, mid, queued == Queued::Confirmed),
         Err(e) if e.code == "receiver_stopped" => work::release_codex(binding, mid),
         Err(e) if e.code == "archive_pending" => {
             work::release_codex(binding, mid)?;
@@ -1305,6 +1455,29 @@ fn decision_queue_only_retries_definite_refusals() {
     );
     assert_eq!(status(9, b"", b""), QueueStatus::Uncertain);
     assert_eq!(queue_status(None), QueueStatus::Uncertain); // timeout or lost receipt
+}
+
+#[test]
+fn a_resume_warning_with_an_exact_receipt_is_acceptance_not_delivery() {
+    assert_eq!(
+        queued(QueueStatus::Accepted, false).unwrap(),
+        Queued::Confirmed
+    );
+    assert_eq!(
+        queued(QueueStatus::Accepted, true).unwrap(),
+        Queued::Confirmed
+    );
+    assert_eq!(queued(QueueStatus::Warning, true).unwrap(), Queued::Receipt);
+    assert_eq!(
+        queued(QueueStatus::Warning, false).unwrap(),
+        Queued::Unverified
+    );
+    // A receipt never turns a refusal or an uncertain launch into success.
+    for status in [QueueStatus::Refused, QueueStatus::Uncertain] {
+        for receipt in [false, true] {
+            assert_eq!(queued(status, receipt).unwrap_err().code, "queue_failed");
+        }
+    }
 }
 
 #[tokio::test]
