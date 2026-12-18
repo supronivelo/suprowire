@@ -6,38 +6,46 @@ use crate::{
     pairing::{self, Destination, Host, Source},
     profile,
 };
-use clap::Args;
 use serde_json::{Value, json};
-use std::{io::Read, path::Path};
+use std::path::Path;
 use suprowire::{Error, Result, fingerprint, member_link, name, token};
 
-pub const GUIDE: &str = concat!(
-    "https://github.com/supronivelo/suprowire/blob/v",
+/// The one instruction every setup prompt gives the receiving chat.
+pub const SETUP: &str = concat!(
+    "Install the verified SuproWire client and plugin as described in https://github.com/supronivelo/suprowire/blob/v",
     env!("CARGO_PKG_VERSION"),
-    "/docs/invitations.md"
+    "/docs/quickstart.md#install-the-client, then pipe this whole message to `suprowire connect` on stdin. Never put the link in command arguments, logs or replies."
 );
 
-/// Read the entire fragment from stdin, never from argv or a query parameter.
-pub fn read(kind: &str) -> Result<(Client, String)> {
-    let invalid = || Error::invalid("SuproWire invitation link");
-    let mut line = String::new();
-    std::io::stdin()
-        .take(2049)
-        .read_to_string(&mut line)
-        .map_err(|_| invalid())?;
-    if line.len() > 2048 {
-        return Err(invalid());
+/// A setup link: its kind (join, recover or v2), an exchange client for the proof and its scope.
+pub struct Link {
+    pub kind: String,
+    pub client: Client,
+    pub scope: String,
+}
+
+/// Find the one SuproWire link in a pasted setup prompt. Links travel on stdin, never in argv.
+pub fn parse(text: &str) -> Result<Option<Link>> {
+    let invalid = || Error::invalid("SuproWire setup link");
+    let mut links = text.split_whitespace().filter(|w| w.contains("/pair#"));
+    let Some(word) = links.next() else {
+        return Ok(None);
+    };
+    if links.next().is_some() {
+        return Err(Error::invalid("setup prompt (more than one link)"));
     }
-    let (url, fragment) = line.trim().split_once("/pair#").ok_or_else(invalid)?;
-    let (prefix, rest) = fragment.split_once('/').ok_or_else(invalid)?;
+    let word = word.trim_matches(|c: char| matches!(c, '<' | '>' | '(' | ')' | '"' | '\'' | '`' | '.' | ',' | ';'));
+    let (url, fragment) = word.split_once("/pair#").ok_or_else(invalid)?;
+    let (kind, rest) = fragment.split_once('/').ok_or_else(invalid)?;
     let (scope, proof) = rest.rsplit_once('/').ok_or_else(invalid)?;
-    if prefix != kind || !token(proof) || url.ends_with('/') {
+    if !matches!(kind, "join" | "recover" | "v2") || !token(proof) || url.ends_with('/') {
         return Err(invalid());
     }
-    Ok((
-        Client::new(&crate::cutover::setup_origin(url)?, proof.into())?,
-        scope.into(),
-    ))
+    Ok(Some(Link {
+        kind: kind.into(),
+        client: Client::new(&crate::cutover::setup_origin(url)?, proof.into())?,
+        scope: scope.into(),
+    }))
 }
 
 pub async fn invite(client: &Client, owner: &str) -> Result<Value> {
@@ -55,15 +63,15 @@ pub fn account_link(client: &Client, owner: &str, info: Value, recovery: bool) -
     let target = if namespace == suprowire::DEFAULT_NAMESPACE {
         "SuproWire".to_owned()
     } else {
-        format!("the SuproWire namespace {namespace}")
+        format!("the SuproWire workspace {namespace}")
     };
     let prompt = if recovery {
         format!(
-            "Restore my existing account {owner} in {target} using {GUIDE}. Reconnect only this chat's previous address if it matches. Otherwise show my disabled addresses and ask which to reconnect.\n{link}"
+            "Restore my existing account {owner} in {target}. {SETUP} Reconnect only this chat's previous address if it matches. Otherwise show my disabled addresses and ask which to reconnect.\n{link}"
         )
     } else {
         format!(
-            "Join {target} as {owner} and connect this local project chat. Follow {GUIDE} to install the verified client and plugin. Use join --team to share the new address with the team. If I ask to keep it private, use join --private instead. Show my address, visibility and connection state.\n{link}"
+            "Join {target} as {owner} and connect this chat. {SETUP} The new address is shared with the workspace. If I ask to keep it private, add --private. Show my address, visibility and state.\n{link}"
         )
     };
     Ok(
@@ -79,16 +87,21 @@ pub struct Member {
 }
 
 impl Member {
-    pub fn read(recovery: bool) -> Result<Self> {
-        let (client, scope) = read(if recovery { "recover" } else { "join" })?;
-        let (namespace, owner) = scope
+    pub fn new(link: Link) -> Result<Self> {
+        let recovery = match link.kind.as_str() {
+            "join" => false,
+            "recover" => true,
+            _ => return Err(Error::invalid("membership link")),
+        };
+        let (namespace, owner) = link
+            .scope
             .split_once('/')
             .filter(|(ns, owner)| name(ns) && name(owner))
             .ok_or_else(|| Error::invalid("membership link"))?;
         Ok(Self {
-            client,
             namespace: namespace.into(),
             owner: owner.into(),
+            client: link.client,
             recovery,
         })
     }
@@ -146,20 +159,9 @@ impl Member {
     }
 }
 
-#[derive(Args)]
-pub struct Join {
-    #[command(flatten)]
-    destination: Destination,
-    /// The plugin is already installed on this computer.
-    #[arg(long)]
-    installed: bool,
-}
-
-pub async fn join(mut opts: Join) -> Result<Value> {
-    let link = Member::read(false)?;
-    let dest = &mut opts.destination;
+pub async fn join(mut dest: Destination, link: Member, installed: bool) -> Result<Value> {
     if dest
-        .namespace
+        .workspace
         .as_deref()
         .is_some_and(|s| s != link.namespace)
         || dest
@@ -169,31 +171,16 @@ pub async fn join(mut opts: Join) -> Result<Value> {
     {
         return Err(Error::invalid("invited destination"));
     }
-    dest.namespace = Some(link.namespace.clone());
-    pairing::connect_from(opts.destination, Source::Member(&link, opts.installed)).await
+    dest.workspace = Some(link.namespace.clone());
+    pairing::connect_from(dest, Source::Member(&link, installed)).await
 }
 
-#[derive(Args)]
-pub struct Restore {
-    /// Host of the current chat (automatically detected unless nested).
-    #[arg(long, conflicts_with = "profile")]
-    client: Option<Host>,
-    /// The plugin is already installed on this computer.
-    #[arg(long, conflicts_with = "profile")]
-    installed: bool,
-}
-
-pub async fn restore(opts: Restore, profile: Option<&Path>) -> Result<Value> {
-    let link = Member::read(true)?;
-    if let Some(path) = profile {
-        return link.enroll(path).await;
-    }
-    let host = Host::detect(opts.client)?;
+pub async fn restore(link: Member, host: Host, installed: bool) -> Result<Value> {
     let session = host.session(None)?;
     let _guard = pairing::pairing_lock().await?;
     let path = link.destination(host, &session)?;
     pairing::check_recovery(link.client.identity(), &link.namespace, &link.owner, &path)?;
-    let mut info = link.save(&path, host, opts.installed).await?;
+    let mut info = link.save(&path, host, installed).await?;
     let saved = profile::load(&path)?;
     let directory = saved.call("agents", json!({})).await?;
     let agents = directory["agents"].as_array().ok_or_else(bad_response)?;
@@ -203,7 +190,7 @@ pub async fn restore(opts: Restore, profile: Option<&Path>) -> Result<Value> {
     info["addresses"] = json!(
         agents
             .iter()
-            .map(|a| json!({"agent":a["agent"],"state":a["state"],"visibility":a["visibility"]}))
+            .map(|a| json!({"agent":a["agent"],"state":a["state"],"visibility":crate::visibility_label(&a["visibility"])}))
             .collect::<Vec<_>>()
     );
     Ok(info)

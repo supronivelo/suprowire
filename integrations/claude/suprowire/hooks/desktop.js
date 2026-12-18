@@ -32,7 +32,7 @@ function reportActivity($, receiver, status) {
     let exitCode
     try {
       const result = await $.process.run(
-        [receiver.bin, 'desktop-activity', state],
+        [receiver.bin, 'internal', 'desktop-activity', state],
         { env: receiver.env, timeoutMs: 600 },
       )
       exitCode = result.exitCode
@@ -70,7 +70,7 @@ async function drain($, receiver) {
       // Claude permits direct host API calls only. The session round trip
       // verifies the hook without submitting a synthetic prompt.
       const read = await $.process.run(
-        [receiver.bin, 'desktop-next', ...receiver.receipt, '--ready'],
+        [receiver.bin, 'internal', 'desktop-next', ...receiver.receipt, '--ready'],
         { env: receiver.env },
       )
       if (read.exitCode !== 0) throw new Error('SuproWire queue read failed')
@@ -99,7 +99,7 @@ async function drain($, receiver) {
       if (active !== receiver || await $.session.id() !== receiver.id) return
       if (accepted?.text !== notice.prompt) {
         receiver.paused = true
-        await $.process.run([receiver.bin, 'desktop-next', '--blocked'], { env: receiver.env })
+        await $.process.run([receiver.bin, 'internal', 'desktop-next', '--blocked'], { env: receiver.env })
         // turn.complete can unpause and signal us while --blocked is running.
         continue
       }
@@ -124,7 +124,7 @@ async function listen($, receiver) {
   while (active === receiver) {
     try {
       const stream = $.process.spawn({
-        argv: [receiver.bin, 'monitor', '--desktop'],
+        argv: [receiver.bin, 'internal', 'monitor', '--desktop'],
         env: receiver.env,
       })
       receiver.stream = stream

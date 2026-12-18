@@ -78,7 +78,7 @@ pub fn pairing_key(path: &Path, url: &str) -> Result<Client> {
 pub fn creation_type(info: &Value) -> Option<&str> {
     info["creation_type"]
         .as_str()
-        .filter(|kind| matches!(*kind, "manual" | "generated" | "automatic"))
+        .filter(|kind| matches!(*kind, "manual" | "generated"))
 }
 
 fn confirmed(action: &str, args: &Value, result: &Value) -> Result<Value> {
@@ -129,23 +129,6 @@ fn confirmed(action: &str, args: &Value, result: &Value) -> Result<Value> {
         if action == "register" && (kind.is_none() || kind != creation_type(args)) {
             return Err(bad_response());
         }
-        if action == "cloud_workspace"
-            && (args["action"] != "sender"
-                || result["visibility"] != "private"
-                || kind != Some("automatic")
-                || !args["to"]
-                    .as_str()
-                    .and_then(Address::parse)
-                    .is_some_and(|target| {
-                        target.namespace == ws
-                            && result["agent"]
-                                .as_str()
-                                .and_then(Address::parse)
-                                .is_some_and(|agent| agent.owner == target.owner)
-                    }))
-        {
-            return Err(bad_response());
-        }
         // Rotation can already have replaced the old credential. An absent
         // creation type must not prevent recovery of the new key.
         let mut info =
@@ -165,10 +148,10 @@ fn rotation_preserves_creation_type_without_requiring_it_for_key_recovery() {
     let rotated = confirmed("rotate", &args, &reply).unwrap();
     assert!(rotated.get("creation_type").is_none());
     assert!(confirmed("register", &registration, &reply).is_err());
-    reply["creation_type"] = json!("automatic");
+    reply["creation_type"] = json!("generated");
     assert_eq!(
         confirmed("rotate", &args, &reply).unwrap()["creation_type"],
-        "automatic"
+        "generated"
     );
     assert!(confirmed("register", &registration, &reply).is_err());
     reply["agent"] = json!("alice/dev/other");
@@ -355,7 +338,7 @@ async fn provision_inner(
     fs::remove_file(pending)?;
     if matches!(
         action,
-        "register" | "rotate" | "redeem_device" | "cloud_workspace"
+        "register" | "rotate" | "redeem_device"
     ) {
         // The credential has already committed. A failed key announcement
         // must not repeat enrollment. The receiver announces it again.

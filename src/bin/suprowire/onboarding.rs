@@ -9,27 +9,9 @@ use clap::{Args, Subcommand};
 use serde_json::{Value, json};
 use std::{
     env,
-    io::Read,
     path::{Path, PathBuf},
 };
 use suprowire::{Error, Result, name, sha256, token};
-
-#[derive(Args)]
-pub struct Onboard {
-    /// Your SuproWire HTTPS origin (loopback HTTP is allowed).
-    url: String,
-    #[command(flatten)]
-    destination: Destination,
-    /// Read the installation proof from the host over a private pipe.
-    #[arg(long)]
-    first_stdin: bool,
-    /// First administrator's local username, overridden only at first setup.
-    #[arg(long, value_parser = crate::name_arg)]
-    owner: Option<String>,
-    /// The client integration was already installed on this device.
-    #[arg(long)]
-    installed: bool,
-}
 
 pub(crate) fn private_dir(url: &str) -> Result<PathBuf> {
     let base = env::var_os("XDG_DATA_HOME")
@@ -39,83 +21,73 @@ pub(crate) fn private_dir(url: &str) -> Result<PathBuf> {
         .ok_or_else(|| Error::invalid("home directory"))?;
     Ok(base.join("suprowire").join(&sha256(url)[..16]))
 }
-pub async fn onboard(mut opts: Onboard) -> Result<Value> {
-    let url = crate::cutover::setup_origin(&opts.url)?;
-    let host = Host::detect(opts.destination.client)?;
+/// First setup of a new self-hosted server with the installation key from `suprowire-server first-key`.
+pub async fn first_install(
+    mut dest: Destination,
+    server: &str,
+    proof: &str,
+    owner: Option<String>,
+    installed: bool,
+) -> Result<Value> {
+    let url = crate::cutover::setup_origin(server)?;
+    let host = Host::detect(dest.client)?;
     host.session(None)?;
-    let address = opts.destination.requested()?;
-    let requested = address
+    let address = dest.requested()?;
+    let namespace = address
         .map(|a| a.namespace)
-        .or(opts.destination.namespace.as_deref());
-    let mut admin = None;
-    let ws = if opts.first_stdin {
-        let mut input = String::new();
-        std::io::stdin().take(256).read_to_string(&mut input)?;
-        if !token(input.trim()) {
-            return Err(Error::invalid("installation proof"));
-        }
-        let owner = opts
-            .owner
-            .or_else(|| address.map(|a| a.owner.to_owned()))
-            .or_else(|| env::var("USER").ok().filter(|s| name(s)))
-            .unwrap_or_else(|| "admin".into());
-        if !name(&owner) || address.is_some_and(|a| a.owner != owner) {
-            return Err(Error::invalid("owner"));
-        }
-        let namespace = requested.unwrap_or(suprowire::DEFAULT_NAMESPACE);
-        let path = private_dir(&url)?.join(namespace).join("owner.json");
-        if !path.try_exists()? {
-            let client = Client::new(&url, input.trim().into())?;
-            profile::provision(
-                &client,
-                &path,
-                "claim",
-                json!({"namespace":namespace,"owner":owner}),
-            )
-            .await?;
-        }
-        let saved = profile::load(&path)?;
-        if saved.identity() != url {
-            return Err(Error::invalid("saved server"));
-        }
-        let info = saved.call("me", json!({})).await?;
-        if info["namespace"] != namespace || info["owner"] != owner || info["server_admin"] != true
-        {
-            return Err(Error::invalid("server administrator"));
-        }
-        pairing::remember_owner(&path, &info)?;
-        admin = Some(info["server_admin"] == true);
-        namespace.to_owned()
-    } else if let Some(ws) = pairing::namespace_for(&url, requested)? {
-        ws
-    } else {
-        return Err(Error::local(
-            "setup_required",
-            "No account is configured for this server. On a new installation pipe suprowire-server first-key into onboard --first-stdin. Otherwise pipe a membership link into suprowire join or configure an existing profile.",
-        ));
-    };
-    opts.destination.namespace = Some(ws);
-    opts.destination.client = Some(host);
-    if !opts.installed {
+        .or(dest.workspace.as_deref())
+        .unwrap_or(suprowire::DEFAULT_NAMESPACE)
+        .to_owned();
+    if !token(proof) {
+        return Err(Error::invalid("installation key"));
+    }
+    let owner = owner
+        .or_else(|| address.map(|a| a.owner.to_owned()))
+        .or_else(|| env::var("USER").ok().filter(|s| name(s)))
+        .unwrap_or_else(|| "admin".into());
+    if !name(&owner) || address.is_some_and(|a| a.owner != owner) {
+        return Err(Error::invalid("owner"));
+    }
+    let path = private_dir(&url)?.join(&namespace).join("owner.json");
+    if !path.try_exists()? {
+        let client = Client::new(&url, proof.into())?;
+        profile::provision(
+            &client,
+            &path,
+            "claim",
+            json!({"namespace":namespace,"owner":owner}),
+        )
+        .await?;
+    }
+    let saved = profile::load(&path)?;
+    if saved.identity() != url {
+        return Err(Error::invalid("saved server"));
+    }
+    let info = saved.call("me", json!({})).await?;
+    if info["namespace"] != namespace || info["owner"] != owner || info["server_admin"] != true {
+        return Err(Error::invalid("server administrator"));
+    }
+    pairing::remember_owner(&path, &info)?;
+    dest.workspace = Some(namespace);
+    dest.client = Some(host);
+    if !installed {
         install::install(vec![host]).await?;
     }
-    let mut result = pairing::connect(opts.destination, None, Some(&url)).await?;
-    if let Some(admin) = admin {
-        result["server_admin"] = json!(admin)
-    }
+    let mut result = pairing::connect(dest, None, Some(&url)).await?;
+    result["server_admin"] = json!(true);
     Ok(result)
 }
 
 #[derive(Args)]
-pub struct Namespace {
+pub struct Workspace {
     /// Select the exact server URL or Cloud organization endpoint.
-    #[arg(long, requires="namespace", conflicts_with_all=["chat","profile"])]
+    #[arg(long, requires="workspace", conflicts_with_all=["chat","profile"])]
     server: Option<String>,
-    /// Local owner account to use. Defaults to the primary namespace.
-    #[arg(short, long, conflicts_with = "profile")]
-    namespace: Option<String>,
+    /// Local owner account to use. Defaults to the primary workspace.
+    #[arg(short, long, conflicts_with = "profile", value_parser = crate::name_arg)]
+    workspace: Option<String>,
     /// Use only this paired chat's separate management credential.
-    #[arg(long,conflicts_with_all=["profile","namespace"])]
+    #[arg(long,conflicts_with_all=["profile","workspace"])]
     chat: bool,
     /// Host of this chat when automatic detection is ambiguous.
     #[arg(long, requires = "chat")]
@@ -131,50 +103,50 @@ enum Management {
     Agents,
     /// Permanently delete one of your receiving addresses (OWNER/[NAMESPACE/]NAME).
     DeleteAddress { address: String },
-    /// Give a second computer a single-use link to take over one of your existing addresses.
-    InviteDevice { address: String },
-    /// Set which of your agents teammates can contact.
+    /// Advanced: give another computer a single-use link that moves one of your addresses there.
+    MoveAddress { address: String },
+    /// Set which of your addresses teammates can contact.
     Visibility {
         name: String,
-        #[arg(value_parser=["private","namespace"])]
+        #[arg(value_parser=["private","shared"])]
         visibility: String,
     },
-    /// Rename a namespace on this server (server admin). Keep members and mail.
-    Rename { namespace: String, new_name: String },
+    /// Rename a workspace on this server (server admin). Keep members and mail.
+    Rename { workspace: String, new_name: String },
     /// Change the last part of your address without replacing the mailbox.
     RenameAddress { address: String, new_name: String },
-    /// List the namespaces on this server (server admin).
+    /// List the workspaces on this server (server admin).
     List,
-    /// Create a namespace and keep a separate owner key locally.
+    /// Create a workspace and keep a separate owner key locally.
     Create { name: String },
-    /// Permanently delete the named namespace, its members, mailboxes, messages and files (server admin).
+    /// Permanently delete the named workspace, its members, mailboxes, messages and files (server admin).
     Delete { name: String },
-    /// List members, access state and roles. A server admin can select another namespace.
+    /// List members, access state and roles. A server admin can select another workspace.
     Members {
-        #[arg(value_name = "NAMESPACE")]
+        #[arg(value_name = "WORKSPACE")]
         target: Option<String>,
     },
-    /// Disable a claimed account and all its addresses in one namespace (server admin).
+    /// Disable a claimed account and all its addresses in one workspace (server admin).
     Disable {
-        #[arg(value_name = "NAMESPACE")]
+        #[arg(value_name = "WORKSPACE")]
         target: String,
         owner: String,
     },
-    /// Issue a ten-minute recovery link for a disabled account (server admin).
+    /// Issue a ten-minute recovery setup prompt for a disabled account (server admin).
     Recover {
-        #[arg(value_name = "NAMESPACE")]
+        #[arg(value_name = "WORKSPACE")]
         target: String,
         owner: String,
     },
-    /// Create a ten-minute membership link and a copyable prompt (namespace admin).
+    /// Create a ten-minute setup prompt for a new member (workspace admin).
     Invite { owner: String },
-    /// Set a member's role in this namespace.
+    /// Set a member's role in this workspace.
     Role {
         owner: String,
         #[arg(value_parser=["member","admin"])]
         role: String,
     },
-    /// Separately delegate or remove server authority for a namespace admin.
+    /// Separately delegate or remove server authority for a workspace admin.
     ServerRole {
         owner: String,
         #[arg(value_parser=["grant","revoke"])]
@@ -188,23 +160,23 @@ enum Management {
     },
 }
 
-pub async fn manage(options: Namespace, explicit: Option<&Path>) -> Result<Value> {
+pub async fn manage(options: Workspace, explicit: Option<&Path>) -> Result<Value> {
     let scope = match &options.command {
         Management::DeleteAddress { address }
-        | Management::InviteDevice { address }
+        | Management::MoveAddress { address }
         | Management::RenameAddress { address, .. } => {
             let parsed =
                 suprowire::Address::parse(address).ok_or_else(|| Error::invalid("address"))?;
             if options
-                .namespace
+                .workspace
                 .as_deref()
                 .is_some_and(|ns| ns != parsed.namespace)
             {
-                return Err(Error::invalid("address namespace"));
+                return Err(Error::invalid("address workspace"));
             }
             Some(parsed.namespace)
         }
-        _ => options.namespace.as_deref(),
+        _ => options.workspace.as_deref(),
     };
     let client = if options.chat {
         pairing::current_access(Host::detect(options.client)?).await?
@@ -228,15 +200,18 @@ pub async fn manage(options: Namespace, explicit: Option<&Path>) -> Result<Value
         Management::Me => client.call("me", json!({})).await,
         Management::Agents => client.call("agents", json!({})).await,
         Management::DeleteAddress { address } => pairing::delete_address(&client, &address).await,
-        Management::InviteDevice { address } => crate::device::invite(&client, &address).await,
+        Management::MoveAddress { address } => crate::device::invite(&client, &address).await,
         Management::Delete { name } => pairing::delete_namespace(&client, &name).await,
         Management::Visibility { name, visibility } => {
             client
-                .call("visibility", json!({"name":name,"visibility":visibility}))
+                .call(
+                    "visibility",
+                    json!({"name":name,"visibility":crate::visibility_wire(&visibility)}),
+                )
                 .await
         }
         Management::Rename {
-            namespace,
+            workspace: namespace,
             new_name,
         } => {
             let directory = client.call("namespaces", json!({})).await?;

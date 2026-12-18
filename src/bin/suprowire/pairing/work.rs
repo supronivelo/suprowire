@@ -28,15 +28,8 @@ pub(crate) fn by_generation(conn: &Connection, generation: &str) -> Result<Bindi
         )
         .optional()?
         .ok_or_else(denied)?;
-    if binding.session.is_empty()
-        && let Some(parent) = super::automatic::return_parent(&binding)?
-        && !conn.query_row(
-            "SELECT EXISTS(SELECT 1 FROM bindings WHERE generation=? AND generation IN active_receivers
-                AND session IS NOT NULL AND origin=? AND namespace_id=?)",
-            params![parent, binding.origin, binding.namespace_id],
-            |r| r.get::<_,bool>(0),
-        )?
-    {
+    // Every address belongs to a chat. A mailbox without one never sends or receives here.
+    if binding.session.is_empty() {
         return Err(denied());
     }
     Ok(binding)
@@ -112,32 +105,15 @@ pub(super) fn project_sender(
         .is_some();
     let mut eligible = Vec::new();
     for candidate in candidates {
+        if candidate.session.is_empty() {
+            continue;
+        }
         if from.is_none()
             && to.is_some_and(|s| {
-                (!multiple || !suprowire::name(s))
-                    && super::automatic::matches_contact(&candidate.agent, s)
+                (!multiple || !suprowire::name(s)) && matches_contact(&candidate.agent, s)
             })
         {
             continue;
-        }
-        if candidate.session.is_empty() {
-            if super::automatic::source_workspace(&candidate)?.is_some() {
-                continue;
-            }
-            if let Some(parent) = super::automatic::return_parent(&candidate)? {
-                // A reply peer never competes for contacts or for a different
-                // recipient. Losing the original project removes its authority.
-                let Some(to) = to else { continue };
-                if !scope.contains(parent)
-                    || !by_generation(conn, parent).is_ok_and(|b| {
-                        !b.session.is_empty()
-                            && b.origin == candidate.origin
-                            && super::automatic::matches_contact(&b.agent, to)
-                    })
-                {
-                    continue;
-                }
-            }
         }
         eligible.push(candidate);
     }
@@ -162,19 +138,24 @@ pub(super) fn project_sender(
     select_sender(candidates, host, &scope, target)
 }
 
-pub(super) async fn check_return_target(
-    conn: &Connection,
-    sender: &Binding,
-    to: Option<&str>,
-) -> Result<()> {
-    if let Some(short) = to.filter(|s| suprowire::name(s))
-        && sender.session.is_empty()
-        && let Some(parent) = super::automatic::return_parent(sender)?
-    {
-        let pairing = by_generation(conn, parent)?;
-        super::automatic::check_short_name(&pairing, short).await?;
-    }
-    Ok(())
+fn matches_contact(address: &str, to: &str) -> bool {
+    Address::parse(address).is_some_and(|a| {
+        address == to || a.agent == to || to.split_once(':') == Some((a.owner, a.agent))
+    })
+}
+
+/// No automatic addresses: a chat sends as its project's address or connects first.
+fn no_sender(to: Option<&str>) -> Error {
+    let workspace = to
+        .and_then(Address::parse)
+        .map(|a| format!(" in workspace {}", a.namespace))
+        .unwrap_or_default();
+    Error::local(
+        "no_project_sender",
+        format!(
+            "This project has no SuproWire address{workspace}. Run 'suprowire connect' in this chat to give it one, then send again."
+        ),
+    )
 }
 
 fn select_sender(
@@ -354,9 +335,6 @@ fn direct_source(
     {
         return Err(super::wrong_identity());
     }
-    if crate::cloud::device::sender(&source.origin, &source.agent)?.is_some() {
-        return Ok(Some(source));
-    }
     let source_id = conn
         .query_row(
             "SELECT namespace_id,owner FROM accounts
@@ -365,11 +343,10 @@ fn direct_source(
             |r| Ok((r.get::<_, Option<i64>>(0)?,r.get::<_,String>(1)?)),
         )
         .optional()?
-        .filter(|(_,path)|!crate::cloud::device::address_profile(Path::new(path)))
         .map(|(id,_)|id)
         .ok_or_else(|| {
             missing_sender(&format!(
-                "Connect the owner profile for source workspace {0} on this device or run `suprowire cloud authorize {0}` for send-only access.",
+                "Connect a chat in source workspace {} on this computer with 'suprowire connect'.",
                 source.namespace
             ))
         })?;
@@ -393,18 +370,6 @@ fn check_target_origin(conn: &Connection, target: Address<'_>, source: &str) -> 
         ));
     }
     Ok(())
-}
-
-// Legacy cross-workspace sends used a private mailbox in the destination.
-pub(super) fn uses_source(binding: &Binding, source: &Binding, to: Option<&str>) -> Result<bool> {
-    Ok(binding.session.is_empty()
-        && binding.origin == source.origin
-        && to.and_then(Address::parse).is_some_and(|target| {
-            target.namespace == binding.namespace
-                && Address::parse(&source.agent).is_some_and(|a| a.owner == target.owner)
-                && Address::parse(&binding.agent).is_some_and(|a| a.owner == target.owner)
-        })
-        && super::automatic::source_workspace(binding)? == Some(&source.namespace))
 }
 
 fn sent_to(conn: &Connection, host: Host, session: &str, to: &str) -> Result<Option<String>> {
@@ -450,7 +415,6 @@ fn retry_sender(
     host: Host,
     session: &str,
     from: Option<&str>,
-    to: Option<&str>,
     key: &Value,
     root: Option<&Path>,
 ) -> Result<Option<Sender>> {
@@ -473,20 +437,8 @@ fn retry_sender(
     if !direct && !Scope::selected(conn, root)?.contains(&generation) {
         return Err(denied());
     }
-    if let Some(from) = from.filter(|s| *s != binding.agent) {
-        // The original private route must still be active. Its authorizing
-        // chat may have moved or disconnected since the first attempt.
-        let source = conn
-            .query_row(
-                &format!("{SELECT_ALL} WHERE origin=? AND agent=?"),
-                params![binding.origin, from],
-                Binding::row,
-            )
-            .optional()?
-            .ok_or_else(denied)?;
-        if !uses_source(&binding, &source, to)? {
-            return Err(denied());
-        }
+    if from.is_some_and(|s| s != binding.agent) {
+        return Err(denied());
     }
     Ok(Some(Sender {
         binding,
@@ -654,7 +606,7 @@ pub(super) async fn resolve_at(
     }
     if sending
         && let Some(key) = args.get("idempotency_key")
-        && let Some(sender) = retry_sender(&conn, host, &session, from, to, key, root)?
+        && let Some(sender) = retry_sender(&conn, host, &session, from, key, root)?
     {
         if origin.is_some_and(|o| o != sender.binding.origin) {
             return Err(denied());
@@ -705,30 +657,13 @@ pub(super) async fn resolve_at(
     } else {
         origin
     };
-    let automatic = (sending || targeted_upload) && from.is_none();
-    let attached = args
-        .get("attachment_ids")
-        .is_some_and(|ids| ids.as_array().is_none_or(|a| !a.is_empty()));
-    let binding = match project_sender(&conn, host, from, to, origin, root) {
-        Err(e) if e.code == "no_project_sender" && automatic => {
-            if attached {
-                // A new sender cannot own a previously uploaded attachment.
-                return Err(denied());
-            }
-            super::automatic::sender(
-                host,
-                to.ok_or_else(|| Error::invalid("recipient"))?,
-                origin,
-                root,
-            )
-            .await?
+    let binding = project_sender(&conn, host, from, to, origin, root).map_err(|e| {
+        if e.code == "no_project_sender" && from.is_none() {
+            no_sender(to)
+        } else {
+            e
         }
-        result => {
-            let binding = result?;
-            check_return_target(&conn, &binding, to).await?;
-            binding
-        }
-    };
+    })?;
     Ok(Sender {
         binding,
         work: Some((host, session)),
@@ -758,17 +693,7 @@ impl Sender {
         let mut conn = db()?;
         let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         // A disconnect can win while a short name or a key is being resolved.
-        if let Err(e) = by_generation(&tx, generation) {
-            // The receiver may have learned about the retirement after
-            // sender selection and already removed the local return route.
-            if e.code == "wrong_chat"
-                && self.binding.session.is_empty()
-                && super::automatic::return_parent(&self.binding)?.is_some()
-            {
-                return Err(crate::client::retired_project_return());
-            }
-            return Err(e);
-        }
+        by_generation(&tx, generation)?;
         let (host, session) = self
             .work
             .as_ref()
@@ -942,18 +867,6 @@ pub fn destination(binding: &Binding, item: &Value, tid: &str) -> Result<Destina
         "codex" | "claude" if canonical_id(&session) => Ok(Destination::Work),
         _ => Err(denied()),
     }
-}
-
-// The 0.15.0 ledger could stop on a work reply. Preserve uncertainty in
-// the originating chat before releasing that cursor. Main notices and
-// previous pairings can never satisfy this lookup.
-pub fn isolate_legacy(binding: &Binding, mid: &str, seq: i64) -> Result<bool> {
-    Ok(db()?.execute(
-        "UPDATE notices SET desktop_pending=2 WHERE generation=? AND mid=? AND seq=?
-         AND EXISTS (SELECT 1 FROM notice_targets WHERE generation=notices.generation
-            AND mid=notices.mid AND host='codex' AND return_id IS NOT NULL)",
-        params![binding.generation, mid, seq],
-    )? == 1)
 }
 
 pub fn uncertain_codex(conn: &Connection, generation: &str) -> Result<Vec<Value>> {

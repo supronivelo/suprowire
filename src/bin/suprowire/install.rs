@@ -424,7 +424,7 @@ async fn service(home: &Path) -> Result<()> {
             r#"<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
 <key>Label</key><string>dev.suprowire</string>
-<key>ProgramArguments</key><array><string>{dir}/.local/bin/suprowire</string><string>daemon</string></array>
+<key>ProgramArguments</key><array><string>{dir}/.local/bin/suprowire</string><string>internal</string><string>daemon</string></array>
 <key>EnvironmentVariables</key><dict><key>PATH</key><string>{path}</string>
 <key>SUPROWIRE_STATE_DIR</key><string>{state}</string></dict>
 <key>RunAtLoad</key><true/><key>KeepAlive</key><true/>

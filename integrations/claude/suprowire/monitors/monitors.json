@@ -2,7 +2,7 @@
   {
     "name": "inbox",
     "description": "SuproWire private inbox for this session",
-    "command": "if [ \"$CLAUDE_CODE_ENTRYPOINT\" != claude-desktop ]; then exec \"$HOME/.local/bin/suprowire\" monitor; fi",
+    "command": "if [ \"$CLAUDE_CODE_ENTRYPOINT\" != claude-desktop ]; then exec \"$HOME/.local/bin/suprowire\" internal monitor; fi",
     "when": "always"
   }
 ]

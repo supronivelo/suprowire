@@ -94,9 +94,7 @@ async fn contacts(chat: &Binding, listing: bool) -> Result<Value> {
             |r| r.get(0),
         )
         .optional()?;
-    let owner = if let Some(device) = crate::cloud::device::sender(&chat.origin, &chat.agent)? {
-        device
-    } else if let Some(path) = path {
+    let owner = if let Some(path) = path {
         profile::load(path.as_ref())?
     } else {
         return if listing {
@@ -265,9 +263,7 @@ async fn execute(options: Desktop, preparing: &mut bool) -> Result<Value> {
             let sender =
                 work::resolve_at(chat.host, session, "suprowire_send", &mut args, Some(&root))
                     .await?;
-            if sender.binding.generation != chat.generation
-                && !work::uses_source(&sender.binding, &chat, Some(&to))?
-            {
+            if sender.binding.generation != chat.generation {
                 return Err(wrong_identity());
             }
             check_source(&chat)?;
@@ -316,22 +312,8 @@ async fn execute(options: Desktop, preparing: &mut bool) -> Result<Value> {
                 }
                 return Ok(result);
             }
-            let to: String = db()?
-                .query_row(
-                    "SELECT recipient FROM work_sent WHERE generation=? AND mid=?",
-                    params![sender.binding.generation, message_id],
-                    |r| r.get(0),
-                )
-                .optional()?
-                .ok_or_else(wrong_identity)?;
-            if !work::uses_source(&sender.binding, &chat, Some(&to))? {
-                return Err(wrong_identity());
-            }
-            sender
-                .binding
-                .client()?
-                .call("suprowire_delivery", args)
-                .await
+            Err(wrong_identity())
+
         }
     }
 }

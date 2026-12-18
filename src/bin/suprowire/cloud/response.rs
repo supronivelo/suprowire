@@ -116,9 +116,6 @@ fn read(action: &str, org_id: &str, v: &Value) -> Result<Value> {
         "billing" => {
             json!({"plan":v["plan"].as_str().ok_or_else(bad_response)?,"billing":fields(&v["billing"],BILLING)?,"limits":fields(&v["limits"],LIMITS)?})
         }
-        "permissions" => json!({
-            "workspacePermissions":list(&v["workspacePermissions"],&["workspace","scope","enabled"])?,
-            "senderPermissions":list(&v["senderPermissions"],&["workspace","enabled"])?}),
         "account" => {
             json!({"account":fields(&v["account"],&["name","email","handle","mailboxHandle","id"])?})
         }

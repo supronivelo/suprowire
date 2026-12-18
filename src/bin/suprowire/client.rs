@@ -288,14 +288,9 @@ impl Client {
         if action == "suprowire_delivery" {
             return Ok(None);
         }
-        if let Some(device) = crate::cloud::device::sender(self.identity(), &expected.address)? {
-            let mut proof = header::HeaderValue::from_str(&device.token).map_err(|_| missing())?;
-            proof.set_sensitive(true);
-            return Ok(Some(proof));
-        }
         let path = crate::pairing::owner_path_for(Some(source), Some(self.identity()))
             .map_err(|e| if e.code == "no_owner" { missing() } else { e })?;
-        if !path.try_exists()? || crate::cloud::device::address_profile(&path) {
+        if !path.try_exists()? {
             return Err(missing());
         }
         let owner = crate::profile::load(&path)?;
@@ -312,11 +307,10 @@ impl Client {
         let source = self.direct_source(action, &args);
         if source.is_none()
             && suprowire::realtime(action)
-            && let Some(data) = timeout(Duration::from_secs(45), self.exchange(action, &args))
-                .await
-                .map_err(|_| network())??
         {
-            return Ok(data);
+            return timeout(Duration::from_secs(45), self.exchange(action, &args))
+                .await
+                .map_err(|_| network())?;
         }
         let body = serde_json::to_vec(&args).map_err(|_| Error::invalid("request"))?;
         drop(args);
@@ -325,20 +319,7 @@ impl Client {
                 Some(ws) => self.direct_proof(action, ws)?,
                 None => None,
             };
-            let result = self.post(action, body, None, proof).await;
-            if let (Some(ws), Err(e)) = (source, &result)
-                && e.status == 403 && e.code == "sender_permission_required"
-            {
-                if action == "suprowire_delivery" {
-                    return Err(Error::new(403, "sender_permission_required",
-                        "The original conversation's sending permission is disabled. Check delivery with the sent message ID."));
-                }
-                let (base, org) = crate::workspace::tenant(self.endpoint())?;
-                return Err(Error::new(403, "sender_permission_required", format!(
-                    "Enable sending to your own agents from {ws} at {base}/cloud?team={org}&workspace={ws}&permission=sender#workspaces."
-                )));
-            }
-            json_response(result?).await
+            json_response(self.post(action, body, None, proof).await?).await
         })
         .await
         .map_err(|_| network())?
@@ -545,7 +526,9 @@ impl Client {
         if let Some(value) = proof {
             request = request.header("suprowire-owner", value);
         }
-        request = request.header(header::AUTHORIZATION, self.authorization()?);
+        request = request
+            .header(suprowire::VERSION_HEADER, suprowire::VERSION)
+            .header(header::AUTHORIZATION, self.authorization()?);
         let req = request
             .body(Full::new(body.into()))
             .map_err(|_| network())?;
@@ -555,7 +538,7 @@ impl Client {
     // One in-flight RPC per connection. Taking the socket out of the pool
     // discards it on cancellation or any uncertain response. Never replay a
     // submitted write over HTTP after a socket failure.
-    async fn exchange(&self, action: &str, args: &Value) -> Result<Option<Value>> {
+    async fn exchange(&self, action: &str, args: &Value) -> Result<Value> {
         use tungstenite::Message;
         let mut slot = self.rpc.lock().await;
         let mut socket = if let Some((socket, _)) = slot
@@ -564,27 +547,7 @@ impl Client {
         {
             socket
         } else {
-            match self.socket("rpc", MAX_RESPONSE, None, None).await {
-                Ok(ws) => ws,
-                // Older servers support authenticated HTTP and only the events socket.
-                // A new edge Worker forwarding an upgrade to an older Durable
-                // Object can receive 415 until that object has switched versions.
-                Err(e) if e.code == "handshake" && matches!(e.status, 404 | 405 | 415 | 426) => {
-                    return Ok(None);
-                }
-                Err(e) if e.code == "handshake" && e.status == 410 => {
-                    // A WebSocket upgrade has no reliable error body. Check
-                    // this credential over HTTP without replaying the action.
-                    if let Err(reason) = self.post("me", "{}", None, None).await
-                        && reason.status == 410
-                        && reason.code == "project_return_retired"
-                    {
-                        return Err(reason);
-                    }
-                    return Err(e);
-                }
-                Err(e) => return Err(e),
-            }
+            self.socket("rpc", MAX_RESPONSE, None, None).await?
         };
         let request = json!({"action":action,"args":args}).to_string();
         socket
@@ -603,7 +566,7 @@ impl Client {
         };
         if let Some(data) = response.get("data").filter(|d| d.is_object()) {
             *slot = Some((socket, Instant::now()));
-            return Ok(Some(data.clone()));
+            return Ok(data.clone());
         }
         let status = response["status"]
             .as_u64()
@@ -624,17 +587,15 @@ impl Client {
         let mut req = url.into_client_request().map_err(|_| network())?;
         req.headers_mut()
             .insert(header::AUTHORIZATION, self.authorization()?);
+        req.headers_mut().insert(
+            suprowire::VERSION_HEADER,
+            header::HeaderValue::from_static(suprowire::VERSION),
+        );
         if crate::workspace::tenant(self.endpoint()).is_ok() {
             req.headers_mut()
                 .insert("suprowire-direct", header::HeaderValue::from_static("1"));
         }
         if let Some(kind) = client {
-            if self.endpoint.starts_with(cutover::CLOUD) {
-                req.headers_mut().insert(
-                    "suprowire-version",
-                    header::HeaderValue::from_static(suprowire::VERSION),
-                );
-            }
             req.headers_mut().insert(
                 "suprowire-client",
                 kind.parse().map_err(|_| Error::invalid("client"))?,
@@ -694,14 +655,6 @@ impl Client {
     }
 }
 
-pub(crate) fn retired_project_return() -> Error {
-    Error::new(
-        410,
-        "project_return_retired",
-        "The private return address is no longer active. To enable questions from other project chats again, disconnect and reconnect the original paired chat with its existing address.",
-    )
-}
-
 // Server-provided free text can contain credentials.
 fn rejection(status: u16, error: &Value) -> Error {
     let code = error["error"]["code"]
@@ -719,7 +672,6 @@ fn rejection(status: u16, error: &Value) -> Error {
         }
         "pairing_unavailable" => "No confirmed chat for this address. Check the address and let the updated receiver connect.".to_owned(),
         "pairing_changed" => "The chat changed. Verify the current pairing before granting access.".to_owned(),
-        "project_return_retired" if status == 410 => return retired_project_return(),
         "namespace_admin_required" => "The chat must belong to an active namespace administrator.".to_owned(),
         "upgrade_required" => "Update SuproWire on this device to receive messages between Cloud workspaces.".to_owned(),
         "recipient_upgrade_required" => "Update SuproWire on the receiving device and let it connect before sending between workspaces.".to_owned(),
@@ -852,7 +804,7 @@ mod endpoint_tests {
         assert_eq!(event.uri().to_string(), format!("{ws}/v1/events"));
         assert_eq!(rpc.uri().to_string(), format!("{ws}/v1/rpc"));
         assert_eq!(event.headers()["suprowire-version"], suprowire::VERSION);
-        assert!(!rpc.headers().contains_key("suprowire-version"));
+        assert_eq!(rpc.headers()["suprowire-version"], suprowire::VERSION);
         assert_eq!(rpc.headers()["suprowire-direct"], "1");
         assert_eq!(event.headers()["suprowire-direct"], "1");
         assert!(!rpc.headers().contains_key("suprowire-owner"));
@@ -884,7 +836,7 @@ mod endpoint_tests {
         let req = local
             .socket_request("events", Some("claude"), None)
             .unwrap();
-        assert!(!req.headers().contains_key("suprowire-version"));
+        assert_eq!(req.headers()["suprowire-version"], suprowire::VERSION);
         let org = "0123456789abcdef0123456789abcdef";
         for (endpoint, diagnostics) in [
             ("http://127.0.0.1:8000".to_owned(), false),

@@ -28,7 +28,7 @@ fn direct_owner_proof_stops_after_a_move_even_when_the_credential_is_unchanged()
     }
     conn.execute(
         "INSERT INTO bindings VALUES('project','codex','first',?1,?2,'team',
-         'alice/team/code','before','online',?3,11,23,'private')",
+         'alice/team/code','before','online',?3,11,23,'private','manual')",
         params![
             file.path().to_str(),
             TENANT,
@@ -55,7 +55,6 @@ fn owner_rename_keeps_the_chat_and_requires_the_original_cloud_binding() {
     let (file, client) = profile_file();
     let mut conn = Connection::open_in_memory().unwrap();
     conn.execute_batch(include_str!("../bindings.sql")).unwrap();
-    upgrade_creation_type(&mut conn).unwrap();
     let mut binding = Binding {
         host: Host::Codex,
         session: "session".into(),
@@ -219,7 +218,7 @@ fn receiver_scan_recovers_after_a_real_sqlite_lock() {
     writer
         .execute(
             "INSERT INTO bindings VALUES('project','codex','first','profile','server','team',
-         'alice/team/code','before','online','abc',11,23,'private')",
+         'alice/team/code','before','online','abc',11,23,'private','manual')",
             [],
         )
         .unwrap();

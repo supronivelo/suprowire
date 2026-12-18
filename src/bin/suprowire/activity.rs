@@ -1,5 +1,5 @@
 //! Optional local observations, independent of delivery and contact permissions.
-//! Only the current coarse state is shared, with authorized contacts by default.
+//! Only the current coarse state is shared, with your own computers by default.
 mod sharing;
 pub(crate) use sharing::Preference;
 pub use sharing::{Audience, copy_remote, reports, share};

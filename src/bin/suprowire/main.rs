@@ -5,6 +5,7 @@ mod attention_sync;
 mod client;
 mod cloud;
 mod codex_check;
+mod connect;
 mod cutover;
 mod device;
 mod encryption;
@@ -165,84 +166,91 @@ impl Message {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Install the local plugin, use or initialize a server and pair this chat.
-    Onboard(onboarding::Onboard),
-    /// Install the plugin and pair this chat to an existing address. Read the device link from stdin.
-    PairDevice(device::PairDevice),
-    /// Create namespaces, invite people or delegate administration.
-    Namespace(onboarding::Namespace),
-    /// Manage SuproWire Cloud with a browser-approved device. No paired mailbox required.
-    Cloud(cloud::Cloud),
-    /// Manage SuproWire Cloud workspaces and issue first-time pairing links.
-    Workspace(workspace::Workspace),
-    /// See pending decisions on this device or return to the original chat.
-    Attention {
+    /// Connect this chat. Pipe a setup prompt or link on stdin, or use an account on this computer.
+    Connect(connect::Connect),
+    /// Show your chats and computers: Ready, Online, Offline, Paused or Needs action.
+    Status {
+        /// Show this computer's account and session details only.
+        #[arg(long)]
+        diagnostic: bool,
+        /// Print JSON (schema 3) instead of a table.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Pause automatic delivery in this chat until a deadline. Keep the pairing.
+    Pause(pause::Pause),
+    /// Resume this chat and let its receiver catch up.
+    Resume {
+        #[arg(long)]
+        client: Option<Host>,
+    },
+    /// Stop automatic delivery to the calling chat without deleting mail or keys.
+    Disconnect {
+        #[arg(long)]
+        client: Option<Host>,
+    },
+    /// Check the preview preference for this chat, or change it with on or off.
+    Previews {
+        #[arg(value_parser = ["on", "off"])]
+        mode: Option<String>,
+        #[arg(long)]
+        client: Option<Host>,
+    },
+    /// Let SuproWire resume this closed Claude Code CLI session to answer mail. Off by default.
+    Background {
+        #[arg(value_parser = ["on", "off"])]
+        mode: Option<String>,
+        #[arg(long)]
+        client: Option<Host>,
+    },
+    /// Show current local chat activity, or choose who may see it.
+    Activity {
+        /// Choose who sees this chat's activity. Defaults to you only.
+        #[arg(long, value_enum, conflicts_with = "profile")]
+        share: Option<activity::Audience>,
+        #[arg(long, requires = "share")]
+        client: Option<Host>,
+    },
+    /// See open questions on this computer or return to the original chat.
+    Questions {
         #[command(subcommand)]
         action: attention::Action,
     },
+    /// Manage workspaces, members, addresses and administration.
+    Workspace(onboarding::Workspace),
+    /// Manage SuproWire Cloud with a browser-approved computer. No paired mailbox required.
+    Cloud(cloud::Cloud),
     /// Address your own Cloud agents from an explicitly selected desktop pairing.
     Desktop(pairing::desktop::Desktop),
-    /// Read a one-use membership link from stdin, install the plugin and pair this chat.
-    Join(invitation::Join),
-    /// Restore a disabled account from a one-use recovery link on stdin.
-    Restore(invitation::Restore),
-    /// Read a membership link from stdin and save only the local account (--profile).
-    Enroll,
-    /// Save a recovery file, restore history or check a contact's fingerprint.
-    Keys {
-        #[arg(long, conflicts_with = "profile")]
-        client: Option<Host>,
-        #[command(subcommand)]
-        action: encryption::Keys,
-    },
-    /// Show the owner or agent bound to a profile.
-    Me,
-    /// List agents owned by this profile.
-    Agents,
-    /// Create an agent and save its credential to a new file.
-    Register {
-        #[arg(value_parser = name_arg)]
-        name: String,
-        #[arg(long)]
-        out: PathBuf,
-        #[arg(long,default_value="private",value_parser=["private","namespace"])]
-        visibility: String,
-    },
-    /// Replace an agent's credential and encryption keys. Can reactivate a revoked agent.
-    ///
-    /// After loss or compromise, use the default. Contacts must verify the new
-    /// fingerprint. Earlier mail needs the previous recovery file (keys restore).
-    Rotate {
-        #[arg(value_parser = name_arg)]
-        name: String,
-        /// New agent profile. Existing files are never replaced.
-        #[arg(long)]
-        out: PathBuf,
-        /// Planned renewal only. Copy the keys, history and trusted contacts
-        /// from this same agent's active, trusted profile on this device.
-        #[arg(long, value_name = "OLD_AGENT_PATH")]
-        keep_keys_from: Option<PathBuf>,
-    },
-    /// Disable an agent and invalidate its token.
-    Revoke {
-        #[arg(value_parser = name_arg)]
-        name: String,
-    },
-    /// Change an agent's visibility.
-    Visibility {
-        #[arg(value_parser = name_arg)]
-        name: String,
-        #[arg(value_parser=["private","namespace"])]
-        visibility: String,
-    },
-    /// Show the current agent and available contacts.
+    /// Show the current address and available contacts.
     Contacts {
         /// Limit selection to a configured server or Cloud organization endpoint.
         #[arg(long, conflicts_with = "profile")]
         server: Option<String>,
-        /// Full sender address when this project has multiple receivers.
+        /// Full sender address when this project has several addresses.
         #[arg(long, conflicts_with = "profile", value_parser = address_arg)]
         from: Option<String>,
+    },
+    /// Start a conversation.
+    Send {
+        #[arg(value_parser = address_arg)]
+        to: String,
+        /// Limit selection to a configured server or Cloud organization endpoint.
+        #[arg(long, conflicts_with = "profile")]
+        server: Option<String>,
+        /// Full project address when this project has several addresses.
+        #[arg(long, conflicts_with = "profile", value_parser = address_arg)]
+        from: Option<String>,
+        #[arg(long)]
+        subject: Option<String>,
+        #[command(flatten)]
+        message: Message,
+    },
+    /// Write to an existing conversation.
+    Reply {
+        thread_id: String,
+        #[command(flatten)]
+        message: Message,
     },
     /// Read incoming messages without acknowledging them.
     Inbox(Page),
@@ -273,26 +281,12 @@ enum Command {
         #[arg(long)]
         out: PathBuf,
     },
-    /// Start a conversation.
-    Send {
-        #[arg(value_parser = address_arg)]
-        to: String,
-        /// Limit selection to a configured server or Cloud organization endpoint.
+    /// Save a recovery file, restore history or check a contact's fingerprint.
+    Keys {
         #[arg(long, conflicts_with = "profile")]
-        server: Option<String>,
-        /// Full project address. For your own remote Cloud agent, select the paired source workspace.
-        #[arg(long, conflicts_with = "profile", value_parser = address_arg)]
-        from: Option<String>,
-        #[arg(long)]
-        subject: Option<String>,
-        #[command(flatten)]
-        message: Message,
-    },
-    /// Write to an existing conversation.
-    Reply {
-        thread_id: String,
-        #[command(flatten)]
-        message: Message,
+        client: Option<Host>,
+        #[command(subcommand)]
+        action: encryption::Keys,
     },
     /// Install native client plugins, paired MCP and automatic delivery.
     Install {
@@ -305,9 +299,16 @@ enum Command {
         #[arg(value_enum, default_value = "check")]
         action: updates::Action,
     },
-    #[cfg(unix)]
+    /// Services, plugin hooks and scripted profiles. Not for everyday use.
     #[command(hide = true)]
-    RefreshPlugins,
+    Internal {
+        #[command(subcommand)]
+        command: Internal,
+    },
+}
+
+#[derive(Subcommand)]
+enum Internal {
     /// Configure this machine once. The owner profile enables creation of project agents.
     Setup {
         #[arg(long)]
@@ -315,49 +316,47 @@ enum Command {
         #[arg(long)]
         claude_profile: Option<PathBuf>,
     },
-    /// Enable automatic text responses in the calling chat for this project.
-    Connect {
-        /// Select the server URL or Cloud organization endpoint for a shared namespace name.
-        #[arg(long, conflicts_with = "profile")]
-        server: Option<String>,
-        #[command(flatten)]
-        destination: pairing::Destination,
-        /// Re-enable this exact disabled address with a fresh key after account recovery.
-        #[arg(long, requires="address", conflicts_with_all=["team","private","profile"])]
-        reactivate: bool,
-    },
-    /// Show local chats and receiver connections visible to your owner accounts.
-    Status {
-        /// Show this computer's account and session details only.
+    /// Read a membership link from stdin and save only the local account (--profile).
+    Enroll,
+    /// Show the owner or agent bound to a profile.
+    Me,
+    /// List agents owned by this profile.
+    Agents,
+    /// Create an agent and save its credential to a new file.
+    Register {
+        #[arg(value_parser = name_arg)]
+        name: String,
         #[arg(long)]
-        diagnostic: bool,
+        out: PathBuf,
+        #[arg(long, default_value = "private", value_parser = ["private", "shared"])]
+        visibility: String,
     },
-    /// Show current local chat activity without contacting a SuproWire server.
-    Activity {
-        /// Choose who sees this chat's activity. Defaults to authorized contacts and your own devices.
-        #[arg(long, value_enum, conflicts_with = "profile")]
-        share: Option<activity::Audience>,
-        #[arg(long, requires = "share")]
-        client: Option<Host>,
-    },
-    /// Pause automatic delivery in this chat until a deadline. Keep the pairing.
-    Pause(pause::Pause),
-    /// Resume this chat and let its receiver catch up.
-    Resume {
+    /// Replace an agent's credential and encryption keys. Can reactivate a revoked agent.
+    ///
+    /// After loss or compromise, use the default. Contacts must verify the new
+    /// fingerprint. Earlier mail needs the previous recovery file (keys restore).
+    Rotate {
+        #[arg(value_parser = name_arg)]
+        name: String,
+        /// New agent profile. Existing files are never replaced.
         #[arg(long)]
-        client: Option<Host>,
+        out: PathBuf,
+        /// Planned renewal only. Copy the keys, history and trusted contacts
+        /// from this same agent's active, trusted profile on this device.
+        #[arg(long, value_name = "OLD_AGENT_PATH")]
+        keep_keys_from: Option<PathBuf>,
     },
-    /// Stop automatic delivery to the calling chat without deleting mail or keys.
-    Disconnect {
-        #[arg(long)]
-        client: Option<Host>,
+    /// Disable an agent and invalidate its token.
+    Revoke {
+        #[arg(value_parser = name_arg)]
+        name: String,
     },
-    /// Check the preview preference for this chat, or change it with on or off.
-    Previews {
-        #[arg(value_parser = ["on", "off"])]
-        mode: Option<String>,
-        #[arg(long)]
-        client: Option<Host>,
+    /// Change an agent's visibility.
+    Visibility {
+        #[arg(value_parser = name_arg)]
+        name: String,
+        #[arg(value_parser = ["private", "shared"])]
+        visibility: String,
     },
     /// Fetch one pending automatic delivery in its receiving chat.
     Incoming { message_id: String },
@@ -382,13 +381,11 @@ enum Command {
         desktop: bool,
     },
     /// A short-lived observation from the Claude Desktop session.
-    #[command(hide = true)]
     DesktopActivity {
         #[arg(value_enum)]
         state: activity::DesktopState,
     },
     /// Fetch or confirm a delivery for the calling Claude Desktop session.
-    #[command(hide = true)]
     DesktopNext {
         #[arg(long, num_args=2, value_names=["GENERATION","MESSAGE_ID"])]
         accepted: Vec<String>,
@@ -404,9 +401,6 @@ enum Command {
         /// Resolve the calling session on each tool call instead of using a fixed profile.
         #[arg(long,conflicts_with_all=["channel","profile"])]
         paired: Option<Host>,
-        /// Separate Cloud development session. Only HTTP loopback is supported.
-        #[arg(long, requires = "paired", hide = true)]
-        dev_server: Option<String>,
     },
     /// Queue metadata-only notices in a pinned Codex CLI session.
     Receive {
@@ -423,31 +417,39 @@ enum Command {
         #[arg(long)]
         retry: bool,
     },
+    /// Refresh installed plugins and services after an update.
+    #[cfg(unix)]
+    RefreshPlugins,
+}
+
+/// Users see Private or Shared. The protocol keeps its stored value.
+pub(crate) fn visibility_wire(value: &str) -> &str {
+    if value == "shared" { "namespace" } else { value }
+}
+
+pub(crate) fn visibility_label(value: &Value) -> Value {
+    match value.as_str() {
+        Some("namespace") => json!("shared"),
+        _ => value.clone(),
+    }
 }
 
 async fn run(cli: Cli, failure: &mut ExitCode) -> Result<()> {
     use Command::*;
     let profile = cli.profile.as_deref();
-    let connecting = matches!(
-        &cli.command,
-        Onboard(_) | Connect { .. } | Join(_) | PairDevice(_)
-    );
+    let connecting = matches!(&cli.command, Connect(_));
     let result = match cli.command {
-        Onboard(opts) => onboarding::onboard(opts).await?,
-        Join(opts) => invitation::join(opts).await?,
-        Restore(opts) => invitation::restore(opts, profile).await?,
-        PairDevice(opts) => device::pair(opts).await?,
-        Namespace(opts) => onboarding::manage(opts, profile).await?,
+        Connect(opts) => connect::run(opts, profile).await?,
+        Workspace(opts) => onboarding::manage(opts, profile).await?,
         Cloud(opts) => {
             if profile.is_some() {
                 return Err(Error::invalid("--profile for Cloud management"));
             }
             cloud::manage(opts).await?
         }
-        Workspace(opts) => workspace::manage(opts, profile).await?,
-        Attention { action } => {
+        Questions { action } => {
             if profile.is_some() {
-                return Err(Error::invalid("--profile for attention"));
+                return Err(Error::invalid("--profile for questions"));
             }
             attention::run(action).await?
         }
@@ -474,73 +476,31 @@ async fn run(cli: Cli, failure: &mut ExitCode) -> Result<()> {
         }
         #[cfg(unix)]
         Update { action } => updates::run(action).await?,
-        #[cfg(unix)]
-        RefreshPlugins => install::refresh_plugins().await?,
-        Setup {
-            codex_profile,
-            claude_profile,
-        } => pairing::setup(profile, codex_profile.as_deref(), claude_profile.as_deref()).await?,
-        Connect {
-            destination,
-            server,
-            reactivate: true,
-        } => {
-            pairing::connect_from(destination, pairing::Source::Reactivate(server.as_deref()))
-                .await?
-        }
-        Connect {
-            destination,
-            server,
-            ..
-        } => pairing::connect(destination, profile, server.as_deref()).await?,
         Activity { share: None, .. } => activity::list().await?,
         Activity {
             share: Some(audience),
             client,
         } => activity::share(Host::detect(client)?, audience)?,
-
-        DesktopActivity { state } => activity::report(state).inspect_err(|e| {
-            // The desktop hook should retry transient failures, not inactive sessions.
-            if e.code == "not_paired" {
-                *failure = ExitCode::from(3);
-            }
-        })?,
-        Status { diagnostic: true } => status::diagnostic()?,
-        Status { diagnostic: false } => status::overview().await?,
+        Status {
+            diagnostic: true, ..
+        } => status::diagnostic()?,
+        Status { json, .. } => status::render(status::overview().await?, json)?,
         Pause(opts) => opts.run()?,
         Resume { client } => pairing::set_pause(Host::detect(client)?, None)?,
         Disconnect { client } => pairing::disconnect(Host::detect(client)?).await?,
         Previews { mode, client } => {
             pairing::notice::preferences(Host::detect(client)?, mode.map(|v| v == "on"))?
         }
-        Incoming { message_id } => {
-            let (binding, mid) = pairing::work::notice(Host::detect(None)?, None, &message_id)?;
-            pairing::handle(&binding, &mid, pairing::Action::Read).await?
-        }
-        Respond {
-            message_id, body, ..
-        } => {
-            let (binding, mid) = pairing::work::notice(Host::detect(None)?, None, &message_id)?;
-            pairing::handle(&binding, &mid, pairing::Action::Answer(body.as_deref())).await?
+        Background { mode, client } => {
+            pairing::claude_cli::preference(Host::detect(client)?, mode.map(|v| v == "on")).await?
         }
         Keys { action, client } if profile.is_none() => {
             let client = pairing::current(Host::detect(client)?, None)?.client()?;
             encryption::manage(&client, action).await?
         }
-        Daemon => return pairing::supervise(Host::Codex, false).await,
-        Monitor { desktop } => return pairing::supervise(Host::Claude, desktop).await,
-        DesktopNext {
-            accepted,
-            ready,
-            blocked,
-        } => pairing::desktop_next(&accepted, ready, blocked).await?,
-        Mcp {
-            paired: Some(host),
-            dev_server,
-            ..
-        } => return mcp::serve(mcp::Source::Paired(host), false, dev_server).await,
+        Internal { command } => return internal(command, profile, failure).await,
         mut command => {
-            // Validate before a first send can allocate an address. Read stdin only once.
+            // Validate before a send. Read stdin only once.
             match &mut command {
                 Send {
                     to,
@@ -559,94 +519,77 @@ async fn run(cli: Cli, failure: &mut ExitCode) -> Result<()> {
             if let Some(path) = profile {
                 return run_profile(path, command, None).await;
             }
-            if matches!(
-                command,
-                Me | Contacts { .. }
-                    | Inbox(_)
-                    | Thread { .. }
-                    | Delivery { .. }
-                    | Ack { .. }
-                    | Send { .. }
-                    | Reply { .. }
-                    | Resolve { .. }
-                    | Download { .. }
-                    | Upload { .. }
-            ) && let Ok(host) = Host::detect(None)
-            {
-                let mut args = json!({});
-                let tool = match &command {
-                    Send {
-                        to,
-                        from,
-                        server,
-                        message,
-                        ..
-                    } => {
-                        if !message.attachments.is_empty() {
-                            args["attachment_ids"] = json!(message.attachments);
-                        }
-                        if let Some(key) = &message.idempotency_key {
-                            args["idempotency_key"] = json!(key);
-                        }
+            let Ok(host) = Host::detect(None) else {
+                Cli::command()
+                    .error(
+                        ErrorKind::MissingRequiredArgument,
+                        "--profile <PROFILE> is required outside a connected chat",
+                    )
+                    .exit()
+            };
+            let mut args = json!({});
+            let tool = match &command {
+                Send {
+                    to,
+                    from,
+                    server,
+                    message,
+                    ..
+                } => {
+                    if !message.attachments.is_empty() {
+                        args["attachment_ids"] = json!(message.attachments);
+                    }
+                    if let Some(key) = &message.idempotency_key {
+                        args["idempotency_key"] = json!(key);
+                    }
+                    args["to"] = json!(to);
+                    if let Some(server) = server {
+                        args["server"] = json!(server);
+                    }
+                    if let Some(from) = from {
+                        args["from"] = json!(from);
+                    }
+                    "suprowire_send"
+                }
+                Contacts { from, server } => {
+                    if let Some(server) = server {
+                        args["server"] = json!(server);
+                    }
+                    if let Some(from) = from {
+                        args["from"] = json!(from);
+                    }
+                    "suprowire_identity"
+                }
+                Thread { thread_id, .. } | Reply { thread_id, .. } => {
+                    args["thread_id"] = json!(thread_id);
+                    "suprowire_thread"
+                }
+                Delivery { message_id, to } => {
+                    if let Some(id) = message_id {
+                        args["message_id"] = json!(id);
+                    }
+                    if let Some(to) = to {
                         args["to"] = json!(to);
-                        if let Some(server) = server {
-                            args["server"] = json!(server);
-                        }
-                        if let Some(from) = from {
-                            args["from"] = json!(from);
-                        }
-                        "suprowire_send"
                     }
-                    Contacts { from, server } => {
-                        if let Some(server) = server {
-                            args["server"] = json!(server);
-                        }
-                        if let Some(from) = from {
-                            args["from"] = json!(from);
-                        }
-                        "suprowire_identity"
-                    }
-                    Thread { thread_id, .. } | Reply { thread_id, .. } => {
-                        args["thread_id"] = json!(thread_id);
-                        "suprowire_thread"
-                    }
-                    Delivery { message_id, to } => {
-                        if let Some(id) = message_id {
-                            args["message_id"] = json!(id);
-                        }
-                        if let Some(to) = to {
-                            args["to"] = json!(to);
-                        }
-                        "suprowire_delivery"
-                    }
-                    Upload { .. } => "suprowire_upload_file",
-                    Resolve { message_id, .. } => {
-                        args["message_id"] = json!(message_id);
-                        "resolve"
-                    }
-                    Download { attachment_id, .. } => {
-                        args["attachment_id"] = json!(attachment_id);
-                        "suprowire_get_file"
-                    }
-                    _ => "paired_only",
-                };
-                let sender = pairing::work::resolve(host, None, tool, &mut args).await?;
-                let command = if tool == "suprowire_delivery" && args["message_id"].is_string() {
-                    Delivery {
-                        message_id: args["message_id"].as_str().map(str::to_owned),
-                        to: None,
-                    }
-                } else {
-                    command
-                };
-                return run_profile(&sender.binding.profile, command, Some(&sender)).await;
-            }
-            Cli::command()
-                .error(
-                    ErrorKind::MissingRequiredArgument,
-                    "--profile <PROFILE> is required",
-                )
-                .exit()
+                    "suprowire_delivery"
+                }
+                Upload { .. } => "suprowire_upload_file",
+                Download { attachment_id, .. } => {
+                    args["attachment_id"] = json!(attachment_id);
+                    "suprowire_get_file"
+                }
+                _ => "paired_only",
+            };
+            let sender = pairing::work::resolve(host, None, tool, &mut args).await?;
+            let command = if tool == "suprowire_delivery" && args["message_id"].is_string() {
+                Delivery {
+                    message_id: args["message_id"].as_str().map(str::to_owned),
+                    to: None,
+                }
+            } else {
+                command
+            };
+            return run_profile(&sender.binding.profile, command, Some(&sender)).await;
         }
     };
     let result = if connecting {
@@ -654,7 +597,127 @@ async fn run(cli: Cli, failure: &mut ExitCode) -> Result<()> {
     } else {
         result
     };
-    println!("{result:#}");
+    print(&result);
+    Ok(())
+}
+
+fn print(result: &Value) {
+    // A table was already written by the command itself.
+    if !result.is_null() {
+        println!("{result:#}");
+    }
+}
+
+async fn internal(command: Internal, profile: Option<&Path>, failure: &mut ExitCode) -> Result<()> {
+    use Internal::*;
+    let result = match command {
+        Setup {
+            codex_profile,
+            claude_profile,
+        } => pairing::setup(profile, codex_profile.as_deref(), claude_profile.as_deref()).await?,
+        #[cfg(unix)]
+        RefreshPlugins => install::refresh_plugins().await?,
+        Incoming { message_id } => {
+            let (binding, mid) = pairing::work::notice(Host::detect(None)?, None, &message_id)?;
+            pairing::handle(&binding, &mid, pairing::Action::Read).await?
+        }
+        Respond {
+            message_id, body, ..
+        } => {
+            let (binding, mid) = pairing::work::notice(Host::detect(None)?, None, &message_id)?;
+            pairing::handle(&binding, &mid, pairing::Action::Answer(body.as_deref())).await?
+        }
+        Daemon => return pairing::supervise(Host::Codex, false).await,
+        Monitor { desktop } => return pairing::supervise(Host::Claude, desktop).await,
+        DesktopNext {
+            accepted,
+            ready,
+            blocked,
+        } => pairing::desktop_next(&accepted, ready, blocked).await?,
+        DesktopActivity { state } => activity::report(state).inspect_err(|e| {
+            // The desktop hook should retry transient failures, not inactive sessions.
+            if e.code == "not_paired" {
+                *failure = ExitCode::from(3);
+            }
+        })?,
+        Mcp {
+            paired: Some(host),
+            ..
+        } => return mcp::serve(mcp::Source::Paired(host), false).await,
+        Resolve {
+            message_id,
+            state_dir,
+            retry,
+        } if profile.is_none() => {
+            let host = Host::detect(None)?;
+            let mut args = json!({"message_id":message_id});
+            let sender = pairing::work::resolve(host, None, "resolve", &mut args).await?;
+            return receiver::resolve(sender.binding.client()?, message_id, state_dir, retry).await;
+        }
+        Enroll => connect::enroll(profile.ok_or_else(|| Error::invalid("--profile"))?).await?,
+        command => {
+            let Some(path) = profile else {
+                Cli::command()
+                    .error(
+                        ErrorKind::MissingRequiredArgument,
+                        "--profile <PROFILE> is required",
+                    )
+                    .exit()
+            };
+            let client = profile::load(path)?;
+            match command {
+                Mcp { channel, .. } => {
+                    return mcp::serve(mcp::Source::Fixed(client), channel).await;
+                }
+                Receive { thread, state_dir } => {
+                    return receiver::receive(client, thread, state_dir).await;
+                }
+                Resolve {
+                    message_id,
+                    state_dir,
+                    retry,
+                } => return receiver::resolve(client, message_id, state_dir, retry).await,
+                Register {
+                    name,
+                    visibility,
+                    out,
+                } => {
+                    profile::provision(
+                        &client,
+                        &out,
+                        "register",
+                        json!({"name":name,"visibility":visibility_wire(&visibility),"creation_type":"manual"}),
+                    )
+                    .await?
+                }
+                Rotate {
+                    name,
+                    out,
+                    keep_keys_from,
+                } => {
+                    if keep_keys_from.is_none() {
+                        eprintln!(
+                            "Warning: This replaces the encryption keys. Contacts must verify the new fingerprint. Earlier mail needs the previous recovery file (keys restore). Use --keep-keys-from only for a trusted, active profile on this device."
+                        );
+                    }
+                    profile::rotate(&client, &out, &name, keep_keys_from.as_deref()).await?
+                }
+                Me => client.call("me", json!({})).await?,
+                Agents => client.call("agents", json!({})).await?,
+                Revoke { name } => client.call("revoke", json!({"name":name})).await?,
+                Visibility { name, visibility } => {
+                    client
+                        .call(
+                            "visibility",
+                            json!({"name":name,"visibility":visibility_wire(&visibility)}),
+                        )
+                        .await?
+                }
+                _ => unreachable!(),
+            }
+        }
+    };
+    print(&result);
     Ok(())
 }
 
@@ -664,164 +727,117 @@ async fn run_profile(
     sender: Option<&pairing::work::Sender>,
 ) -> Result<()> {
     use Command::*;
-    let result = if let Enroll = command {
-        invitation::Member::read(false)?.enroll(path).await?
-    } else {
-        let client = match sender {
-            Some(source) => source.binding.client()?,
-            None => profile::load(path)?,
-        };
-        match command {
-            #[cfg(unix)]
-            Update { .. } | RefreshPlugins => unreachable!(),
-            Enroll
-            | Join(_)
-            | Restore(_)
-            | Onboard(_)
-            | PairDevice(_)
-            | Namespace(_)
-            | Cloud(_)
-            | Workspace(_)
-            | Attention { .. }
-            | Desktop(_)
-            | Install { .. }
-            | Setup { .. }
-            | Connect { .. }
-            | Activity { .. }
-            | DesktopActivity { .. }
-            | Status { .. }
-            | Pause(_)
-            | Resume { .. }
-            | Disconnect { .. }
-            | Previews { .. }
-            | Incoming { .. }
-            | Respond { .. }
-            | Daemon
-            | Monitor { .. }
-            | DesktopNext { .. } => unreachable!(),
-            Mcp { channel, .. } => {
-                return mcp::serve(mcp::Source::Fixed(client), channel, None).await;
-            }
-            Receive { thread, state_dir } => {
-                return receiver::receive(client, thread, state_dir).await;
-            }
-            Resolve {
-                message_id,
-                state_dir,
-                retry,
-            } => return receiver::resolve(client, message_id, state_dir, retry).await,
-            Register {
-                name,
-                visibility,
-                out,
-            } => {
-                profile::provision(
-                    &client,
-                    &out,
-                    "register",
-                    json!({"name":name,"visibility":visibility,"creation_type":"manual"}),
+    let client = match sender {
+        Some(source) => source.binding.client()?,
+        None => profile::load(path)?,
+    };
+    let result = match command {
+        Keys { action, .. } => encryption::manage(&client, action).await?,
+        Contacts { .. } => client.call("suprowire_identity", json!({})).await?,
+        Inbox(p) => {
+            client
+                .call("suprowire_inbox", json!({"after":p.after,"limit":p.limit}))
+                .await?
+        }
+        Thread { thread_id, page: p } => {
+            client
+                .call(
+                    "suprowire_thread",
+                    json!({"thread_id":thread_id,"after":p.after,"limit":p.limit}),
                 )
                 .await?
+        }
+        Delivery { message_id, to } => {
+            let args = match (message_id, to) {
+                (Some(id), None) if canonical_id(&id) => json!({"message_id":id}),
+                (None, Some(to)) if suprowire::recipient(&to) => json!({"to":to}),
+                _ => return Err(Error::invalid("message ID or recipient")),
+            };
+            client.call("suprowire_delivery", args).await?
+        }
+        Ack { message_id } => {
+            let ack = client
+                .call("suprowire_acknowledge", json!({"message_id":message_id}))
+                .await?;
+            if let Some(sender) = sender {
+                pairing::handoff::direct_ack(&sender.binding, &message_id, &ack)?;
             }
-            Rotate {
-                name,
-                out,
-                keep_keys_from,
-            } => {
-                if keep_keys_from.is_none() {
-                    eprintln!(
-                        "Warning: This replaces the encryption keys. Contacts must verify the new fingerprint. Earlier mail needs the previous recovery file (keys restore). Use --keep-keys-from only for a trusted, active profile on this device."
-                    );
-                }
-                profile::rotate(&client, &out, &name, keep_keys_from.as_deref()).await?
+            ack
+        }
+        Upload {
+            path,
+            idempotency_key,
+        } => {
+            let info =
+                attachments::upload_file(&client, None, path, retry_key(idempotency_key)?).await?;
+            if let Some(sender) = sender {
+                sender.uploaded(&info)?;
             }
-            Keys { action, .. } => encryption::manage(&client, action).await?,
-            Me => client.call("me", json!({})).await?,
-            Agents => client.call("agents", json!({})).await?,
-            Revoke { name } => client.call("revoke", json!({"name":name})).await?,
-            Visibility { name, visibility } => {
-                client
-                    .call("visibility", json!({"name":name,"visibility":visibility}))
-                    .await?
+            info
+        }
+        Download { attachment_id, out } => {
+            attachments::download(&client, attachment_id, attachments::Destination::Path(out))
+                .await?
+        }
+        Send {
+            to,
+            subject,
+            message,
+            ..
+        } => {
+            let mut args = message.payload(&client, sender).await?;
+            args["to"] = Value::String(to);
+            if let Some(subject) = subject {
+                args["subject"] = Value::String(subject);
             }
-            Contacts { .. } => client.call("suprowire_identity", json!({})).await?,
-            Inbox(p) => {
-                client
-                    .call("suprowire_inbox", json!({"after":p.after,"limit":p.limit}))
-                    .await?
+            mcp::send_message(&client, sender, "suprowire_send", args).await?
+        }
+        Reply { thread_id, message } => {
+            if !canonical_id(&thread_id) {
+                return Err(Error::invalid("thread_id"));
             }
-            Thread { thread_id, page: p } => {
-                client
-                    .call(
-                        "suprowire_thread",
-                        json!({"thread_id":thread_id,"after":p.after,"limit":p.limit}),
-                    )
-                    .await?
-            }
-            Delivery { message_id, to } => {
-                let args = match (message_id, to) {
-                    (Some(id), None) if canonical_id(&id) => json!({"message_id":id}),
-                    (None, Some(to)) if suprowire::recipient(&to) => json!({"to":to}),
-                    _ => return Err(Error::invalid("message ID or recipient")),
-                };
-                client.call("suprowire_delivery", args).await?
-            }
-            Ack { message_id } => {
-                let ack = client
-                    .call("suprowire_acknowledge", json!({"message_id":message_id}))
-                    .await?;
-                if let Some(sender) = sender {
-                    pairing::handoff::direct_ack(&sender.binding, &message_id, &ack)?;
-                }
-                ack
-            }
-            Upload {
-                path,
-                idempotency_key,
-            } => {
-                let info =
-                    attachments::upload_file(&client, None, path, retry_key(idempotency_key)?)
-                        .await?;
-                if let Some(sender) = sender {
-                    sender.uploaded(&info)?;
-                }
-                info
-            }
-            Download { attachment_id, out } => {
-                attachments::download(&client, attachment_id, attachments::Destination::Path(out))
-                    .await?
-            }
-            Send {
-                to,
-                subject,
-                message,
-                ..
-            } => {
-                let mut args = message.payload(&client, sender).await?;
-                args["to"] = Value::String(to);
-                if let Some(subject) = subject {
-                    args["subject"] = Value::String(subject);
-                }
-                mcp::send_message(&client, sender, "suprowire_send", args).await?
-            }
-            Reply { thread_id, message } => {
-                if !canonical_id(&thread_id) {
-                    return Err(Error::invalid("thread_id"));
-                }
-                let mut args = message.payload(&client, sender).await?;
-                args["thread_id"] = Value::String(thread_id);
-                mcp::send_message(&client, sender, "suprowire_reply", args).await?
-            }
+            let mut args = message.payload(&client, sender).await?;
+            args["thread_id"] = Value::String(thread_id);
+            mcp::send_message(&client, sender, "suprowire_reply", args).await?
+        }
+        _ => {
+            return Err(Error::local(
+                "paired_only",
+                "This command runs in a connected chat, not with --profile.",
+            ));
         }
     };
-    println!("{result:#}");
+    print(&result);
     Ok(())
+}
+
+/// Services, plugin hooks and updaters installed by a 2.x release start these
+/// by their old top-level names until they are refreshed. People never type them.
+const ENTRY_POINTS: [&str; 6] = [
+    "daemon",
+    "monitor",
+    "mcp",
+    "desktop-next",
+    "desktop-activity",
+    "refresh-plugins",
+];
+
+fn entry_points(args: impl Iterator<Item = std::ffi::OsString>) -> Vec<std::ffi::OsString> {
+    let mut args: Vec<_> = args.collect();
+    if args
+        .get(1)
+        .and_then(|a| a.to_str())
+        .is_some_and(|a| ENTRY_POINTS.contains(&a))
+    {
+        args.insert(1, "internal".into());
+    }
+    args
 }
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
     let mut failure = ExitCode::FAILURE;
-    match run(Cli::parse(), &mut failure).await {
+    match run(Cli::parse_from(entry_points(std::env::args_os())), &mut failure).await {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("suprowire: {e}");

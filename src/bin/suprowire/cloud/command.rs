@@ -1,5 +1,5 @@
-//! Typed, shared CLI and local MCP commands. An action never accepts an API
-//! path, a device token, or an arbitrary request body.
+//! Typed Cloud CLI commands. An action never accepts an API path, a device
+//! token, or an arbitrary request body.
 use clap::{Args, Subcommand};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -18,19 +18,6 @@ pub struct Cloud {
     pub(super) command: Command,
 }
 
-#[derive(Args, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct Selection {
-    /// Source address namespace on this computer.
-    pub workspace: String,
-    /// Optional exact local address to prove ownership.
-    #[arg(long)]
-    pub from: Option<String>,
-    /// Send between workspaces (default), manage workspaces, or manage your own addresses.
-    #[arg(long, value_parser = ["send","manage","addresses"])]
-    pub scope: Option<String>,
-}
-
 #[derive(Subcommand, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub(super) enum Command {
@@ -40,27 +27,6 @@ pub(super) enum Command {
     Status,
     /// Revoke this computer's Cloud management session for all authorized organizations.
     Logout,
-    /// Request browser approval for this paired computer. Default to sending to your own agents.
-    Authorize {
-        #[command(flatten)]
-        #[serde(flatten)]
-        selection: Selection,
-        /// Name shown in Cloud. Use a recognizable name for this computer.
-        #[arg(long)]
-        name: Option<String>,
-    },
-    /// Check this computer's workspace authorization without starting a request.
-    Authorization(Selection),
-    /// List this owner's additional devices for a connected workspace.
-    Devices(Selection),
-    /// Revoke one additional authorization by its exact ID. Keeps chat pairings.
-    RevokeDevice {
-        #[command(flatten)]
-        #[serde(flatten)]
-        selection: Selection,
-        /// Device ID from devices.
-        id: String,
-    },
     /// Show the organization overview and plan.
     Overview,
     /// Show the organization name and description.
@@ -77,8 +43,6 @@ pub(super) enum Command {
     Activity,
     /// Show billing and seat counts.
     Billing,
-    /// Show workspace and cross-workspace sender permissions.
-    Permissions,
     /// Show your account profile.
     Account,
     /// List pending email invitations. Use resend and revoke for explicit changes.
@@ -116,8 +80,8 @@ pub(super) enum Command {
     Visibility {
         id: u64,
         address: String,
-        /// True shares the agent with the workspace, false keeps it private.
-        #[arg(value_name = "private|team", action = clap::ArgAction::Set, value_parser = visibility)]
+        /// Shared lets the workspace contact the agent, private keeps it to you.
+        #[arg(value_name = "private|shared", action = clap::ArgAction::Set, value_parser = visibility)]
         visible: bool,
     },
     /// Return the Cloud page for connecting a chat in this workspace.
@@ -150,18 +114,6 @@ pub(super) enum Command {
     Disconnect { workspace: String },
     /// Request browser confirmation to reset your workspace access.
     Reset { workspace: String },
-    /// Request browser confirmation to enable or disable workspace management for an enrolled account.
-    WorkspacePermission {
-        workspace: String,
-        #[arg(value_name = "on|off", action = clap::ArgAction::Set, value_parser = enabled)]
-        enabled: bool,
-    },
-    /// Request browser confirmation to enable or disable sending between your own workspaces.
-    SenderPermission {
-        workspace: String,
-        #[arg(value_name = "on|off", action = clap::ArgAction::Set, value_parser = enabled)]
-        enabled: bool,
-    },
     /// Request browser confirmation to change your username in this organization.
     Handle { handle: String },
     /// Request browser confirmation to change your account's display name.
@@ -210,17 +162,9 @@ pub(super) struct Delivery {
 
 fn visibility(value: &str) -> std::result::Result<bool, &'static str> {
     match value {
-        "team" => Ok(true),
+        "shared" => Ok(true),
         "private" => Ok(false),
-        _ => Err("Choose private or team."),
-    }
-}
-
-fn enabled(value: &str) -> std::result::Result<bool, &'static str> {
-    match value {
-        "on" => Ok(true),
-        "off" => Ok(false),
-        _ => Err("Choose on or off."),
+        _ => Err("Choose private or shared."),
     }
 }
 
@@ -302,15 +246,6 @@ fn lower(s: &mut str) {
     s.make_ascii_lowercase();
 }
 
-impl Selection {
-    fn lowercase(&mut self) {
-        lower(&mut self.workspace);
-        if let Some(from) = &mut self.from {
-            *from = suprowire::canonical_input(from);
-        }
-    }
-}
-
 impl Command {
     /// Addresses, workspaces and usernames are lowercase only. Accept them in
     /// any letter case, from the CLI and from MCP alike. Display names and
@@ -318,10 +253,6 @@ impl Command {
     pub(super) fn lowercase(&mut self) {
         use Command::*;
         match self {
-            Authorize { selection, .. }
-            | Authorization(selection)
-            | Devices(selection)
-            | RevokeDevice { selection, .. } => selection.lowercase(),
             Create { name: space }
             | Access {
                 workspace: space, ..
@@ -330,12 +261,6 @@ impl Command {
             | Archive { workspace: space }
             | Disconnect { workspace: space }
             | Reset { workspace: space }
-            | WorkspacePermission {
-                workspace: space, ..
-            }
-            | SenderPermission {
-                workspace: space, ..
-            }
             | Handle { handle: space } => lower(space),
             Remove {
                 workspace: Some(space),
@@ -358,13 +283,7 @@ impl Command {
     pub(super) fn request(&self) -> Result<Request> {
         use Command::*;
         let (action, data, kind) = match self {
-            Login
-            | Status
-            | Logout
-            | Authorize { .. }
-            | Authorization(_)
-            | Devices(_)
-            | RevokeDevice { .. } => return Err(Error::invalid("Cloud operation")),
+            Login | Status | Logout => return Err(Error::invalid("Cloud operation")),
             Overview => ("overview", json!({}), Kind::Read),
             Org => ("org", json!({}), Kind::Read),
             Members => ("members", json!({}), Kind::Read),
@@ -373,7 +292,6 @@ impl Command {
             Usage => ("usage", json!({}), Kind::Read),
             Activity => ("activity", json!({}), Kind::Read),
             Billing => ("billing", json!({}), Kind::Read),
-            Permissions => ("permissions", json!({}), Kind::Read),
             Account => ("account", json!({}), Kind::Read),
             Invitations {
                 command: None | Some(Invitation::List),
@@ -494,22 +412,6 @@ impl Command {
             Reset { workspace: space } => (
                 "reset",
                 json!({"workspace":workspace(space)?}),
-                Kind::Confirm,
-            ),
-            WorkspacePermission {
-                workspace: space,
-                enabled,
-            } => (
-                "workspacepermission",
-                json!({"workspace":workspace(space)?,"enabled":enabled}),
-                Kind::Confirm,
-            ),
-            SenderPermission {
-                workspace: space,
-                enabled,
-            } => (
-                "senderpermission",
-                json!({"workspace":workspace(space)?,"enabled":enabled}),
                 Kind::Confirm,
             ),
             Handle { handle } => {

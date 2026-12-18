@@ -8,32 +8,212 @@ use suprowire::{Address, Error, Result, canonical_id};
 use tokio::time::{Instant, sleep, timeout};
 
 fn connected(state: &Value) -> bool {
-    matches!(state.as_str(), Some("online" | "replies_only"))
+    state == "online"
 }
 
-fn present(mut row: Value) -> Value {
-    let fields = row.as_object_mut().unwrap();
-    fields.remove("agent_id");
-    fields.remove("server");
-    fields.remove("same_project");
-    if fields.get("namespace").and_then(Value::as_str) == Some(suprowire::DEFAULT_NAMESPACE) {
-        fields.remove("namespace");
+/// The five states people see. Receiver details stay in --diagnostic.
+fn human(row: &Value) -> &'static str {
+    if row["uncertain_work"].is_array() || row["withheld_messages"].as_i64() > Some(0) {
+        return "needs_action";
     }
-    if let Some(Value::String(id)) = fields.remove("session")
-        && fields["client"] == "codex"
-        && canonical_id(&id)
+    match row["state"].as_str().unwrap_or("unknown") {
+        "paused" => "paused",
+        "online" => match row["route"].as_str().unwrap_or("unverified") {
+            // A Claude CLI monitor that holds its session lock receives directly.
+            "queue_ready" | "desktop_ready" | "monitor_unverified" => "ready",
+            "desktop_blocked" | "queue_unavailable" => "needs_action",
+            _ => "online",
+        },
+        "waiting" | "offline" | "registered" | "off" | "unknown" | "connecting"
+        | "reconnecting" => "offline",
+        _ => "needs_action",
+    }
+}
+
+fn next_step(row: &Value, state: &str) -> Option<String> {
+    let local = row["session"].is_string();
+    let client = row["client"].as_str().unwrap_or_default();
+    Some(match state {
+        "ready" => return None,
+        "paused" => format!(
+            "Paused until {}. Run 'suprowire resume' in this chat to resume now.",
+            row["paused_until"].as_str().unwrap_or("the deadline")
+        ),
+        "online" | "offline" if !local => return None,
+        "online" | "offline" => match (row["state"].as_str(), client) {
+            (Some("connecting" | "reconnecting"), _) => {
+                "Check the connection to the server. Mail waits on the server.".into()
+            }
+            (Some("unknown"), _) => {
+                "The account could not be reached. Check the connection and run status again."
+                    .into()
+            }
+            (_, "codex") if state == "online" => {
+                "Open this Codex chat. Waiting mail arrives there.".into()
+            }
+            (_, "codex") => "Run 'suprowire install codex' to restart the SuproWire service, then open this chat.".into(),
+            _ => "Reopen this Claude Code session or reload its plugins. Waiting mail arrives there.".into(),
+        },
+        _ => {
+            if let Some(step) = row["withheld_next_step"].as_str() {
+                return Some(step.into());
+            }
+            if row["uncertain_work"].is_array() {
+                return Some(
+                    "Check the chat for the previous notice, then run 'suprowire status --diagnostic'.".into(),
+                );
+            }
+            match (row["state"].as_str(), row["route"].as_str(), client) {
+                (Some("disabled"), _, _) => {
+                    "This address is disabled. Ask the workspace owner to restore access.".into()
+                }
+                (Some("uncertain"), _, _) => {
+                    "Check the chat for the previous notice before resolving delivery.".into()
+                }
+                (_, Some("desktop_blocked"), _) => {
+                    "Claude declined the prompt. Resume this Code session or reload the plugin."
+                        .into()
+                }
+                (_, _, "codex") => "Check the Codex installation and reopen this chat.".into(),
+                _ => "Run 'suprowire status --diagnostic' for details.".into(),
+            }
+        }
+    })
+}
+
+/// Schema 3 rows: what a person or a status widget needs, nothing more.
+fn present(row: Value) -> Value {
+    let state = human(&row);
+    let mut item = json!({"agent":row["agent"],"client":row["client"],"state":state});
+    if let Some(ns) = row["namespace"]
+        .as_str()
+        .filter(|ns| *ns != suprowire::DEFAULT_NAMESPACE)
     {
-        fields.insert("thread".into(), json!(format!("codex://threads/{id}")));
+        item["workspace"] = json!(ns);
     }
-    if !connected(&fields["state"]) || !fields.contains_key("route") {
-        fields.insert("route".into(), json!("unverified"));
+    for key in [
+        "project",
+        "current",
+        "paused_until",
+        "previews",
+        "activity",
+        "activity_sharing",
+        "creation_type",
+        "server_admin",
+    ] {
+        if let Some(value) = row.get(key).filter(|v| !v.is_null()) {
+            item[key] = value.clone();
+        }
     }
-    if fields.get("current").and_then(Value::as_bool) == Some(true)
-        && let Some(hint) = remedy(&row)
+    if row["visibility"].is_string() {
+        item["visibility"] = crate::visibility_label(&row["visibility"]);
+    }
+    if let Some(id) = row["session"].as_str()
+        && row["client"] == "codex"
+        && canonical_id(id)
     {
-        row["next_step"] = json!(hint);
+        item["thread"] = json!(format!("codex://threads/{id}"));
     }
-    row
+    if let Some(step) = next_step(&row, state) {
+        item["next_step"] = json!(step);
+    }
+    item
+}
+
+fn label(state: &str) -> &'static str {
+    match state {
+        "ready" => "Ready",
+        "online" => "Online (chat closed)",
+        "offline" => "Offline",
+        "paused" => "Paused",
+        _ => "Needs action",
+    }
+}
+
+/// Print a table for people. --json keeps the machine contract.
+pub fn render(mut result: Value, json: bool) -> Result<Value> {
+    result["schema"] = json!(3);
+    if json {
+        return Ok(result);
+    }
+    print!("{}", table(&result));
+    Ok(Value::Null)
+}
+
+fn table(result: &Value) -> String {
+    let rows = result["chats"].as_array().cloned().unwrap_or_default();
+    let mut out = String::new();
+    if rows.is_empty() {
+        out.push_str("No connected chats. Run 'suprowire connect' in a chat to start.\n");
+    } else {
+        let lines: Vec<[String; 5]> = rows
+            .iter()
+            .map(|r| {
+                let here = if r["current"] == true { " (this chat)" } else { "" };
+                [
+                    format!("{}{here}", r["agent"].as_str().unwrap_or("?")),
+                    r["client"].as_str().unwrap_or("").into(),
+                    r["project"].as_str().unwrap_or("-").into(),
+                    match r["visibility"].as_str() {
+                        Some("shared") => "Shared".into(),
+                        Some("private") => "Private".into(),
+                        _ => "-".into(),
+                    },
+                    label(r["state"].as_str().unwrap_or("")).into(),
+                ]
+            })
+            .collect();
+        let head = ["ADDRESS", "CLIENT", "PROJECT", "VISIBILITY", "STATE"];
+        let widths: Vec<usize> = (0..5)
+            .map(|i| {
+                lines
+                    .iter()
+                    .map(|l| l[i].chars().count())
+                    .chain([head[i].len()])
+                    .max()
+                    .unwrap_or(0)
+            })
+            .collect();
+        let mut line = |cells: [&str; 5]| {
+            let text = cells
+                .iter()
+                .zip(&widths)
+                .map(|(c, w)| format!("{c:<w$}"))
+                .collect::<Vec<_>>()
+                .join("  ");
+            out.push_str(text.trim_end());
+            out.push('\n');
+        };
+        line(head);
+        for l in &lines {
+            line([&l[0], &l[1], &l[2], &l[3], &l[4]]);
+        }
+        let steps: Vec<_> = rows
+            .iter()
+            .filter_map(|r| Some((r["agent"].as_str()?, r["next_step"].as_str()?)))
+            .collect();
+        if !steps.is_empty() {
+            out.push('\n');
+            for (agent, step) in steps {
+                out.push_str(&format!("{agent}: {step}\n"));
+            }
+        }
+    }
+    if let Some(n) = result["unavailable_accounts"].as_u64() {
+        out.push_str(&format!(
+            "\n{n} account(s) could not be reached. Their chats may be shown as Offline.\n"
+        ));
+    }
+    if let Some(status) = result["update"]["status"].as_str() {
+        let target = result["update"]["target"].as_str().unwrap_or("a newer version");
+        let line = match status {
+            "available" => format!("Update {target} is available. Run 'suprowire update now'."),
+            "server_older" => format!("The server runs {target}, older than this client."),
+            _ => format!("The last update check failed ({status}). Run 'suprowire update now'."),
+        };
+        out.push_str(&format!("\n{line}\n"));
+    }
+    out
 }
 
 pub async fn confirmation(paired: Value) -> Result<Value> {
@@ -57,76 +237,23 @@ pub async fn confirmation(paired: Value) -> Result<Value> {
             ) || (here["state"] == "online" && here["route"] == "desktop_waiting"))
         {
             let mut result = present(here.clone());
+            result["schema"] = json!(3);
             if let Some(admin) = paired.get("server_admin") {
                 result["server_admin"] = admin.clone();
             }
-            if let Some(access) = paired.get("address_profile") {
-                result["address_profile"] = access.clone();
-            }
-            if result["visibility"] == "namespace"
+            if result["visibility"] == "shared"
                 && let Some(notice) = paired.get("visibility_notice")
             {
                 result["visibility_notice"] = notice.clone();
             }
+            for key in ["restored", "previous_address", "addresses"] {
+                if let Some(value) = paired.get(key) {
+                    result[key] = value.clone();
+                }
+            }
             return Ok(result);
         }
         sleep(Duration::from_millis(100)).await;
-    }
-}
-
-fn remedy(row: &Value) -> Option<&'static str> {
-    if matches!(row["state"].as_str(), Some("online" | "waiting")) {
-        match row["background"]["state"].as_str() {
-            Some("needs_monitor") => {
-                return Some(
-                    "Claude CLI background delivery is waiting for the original terminal. Reopen that session with its usual profile and reload the plugin.",
-                );
-            }
-            Some("rate_limited") => {
-                return Some(
-                    "The background limit is six turns in ten minutes. Wait for a slot or open the original terminal.",
-                );
-            }
-            Some("session_active") => {
-                return Some(
-                    "Claude reports this session is already running. Reload its plugin to receive messages here.",
-                );
-            }
-            Some(_) if row["background"]["service_running"] == false => {
-                return Some(
-                    "The login service is unavailable. Keep this Claude CLI session open or reinstall the SuproWire service.",
-                );
-            }
-            _ => {}
-        }
-    }
-    match (
-        row["state"].as_str()?,
-        row["route"].as_str(),
-        row["client"].as_str()?,
-    ) {
-        ("uncertain", _, _) => {
-            Some("Check the selected chat for the previous notice before resolving delivery.")
-        }
-        ("disabled", _, _) => Some("This address is disabled. Check access with its owner."),
-        ("paused", _, _) => Some("Wait for the deadline or resume this chat."),
-        ("online", Some("queue_ready" | "desktop_ready"), _) => None,
-        ("online", Some("monitor_unverified"), _) => Some(
-            "The terminal monitor cannot confirm chat handoff. The login service resumes the paired Claude CLI session automatically and uses model allowance even with the terminal closed.",
-        ),
-        ("online", Some("desktop_blocked"), _) => {
-            Some("Claude declined the prompt. Resume this Code session or reload the plugin.")
-        }
-        ("online" | "waiting", _, "claude") => {
-            Some("Reload plugins or reopen this same Claude Code session.")
-        }
-        ("online" | "waiting" | "missing_codex" | "codex_unavailable", _, "codex") => Some(
-            "Check the local Codex installation and reopen the selected chat to verify its queue.",
-        ),
-        ("connecting" | "reconnecting", _, _) => {
-            Some("Check server connectivity and recheck status.")
-        }
-        _ => None,
     }
 }
 
@@ -148,6 +275,7 @@ async fn directory(account: &Value) -> Result<Value> {
 /// the CLI boundary, after computing receiver state from the original ledger.
 pub fn diagnostic() -> Result<Value> {
     let mut result = pairing::status()?;
+    result["schema"] = json!(3);
     for group in ["accounts", "bindings"] {
         for row in result[group].as_array_mut().unwrap() {
             if let Some(url) = row["server"].as_str() {
@@ -228,7 +356,7 @@ pub async fn overview() -> Result<Value> {
                     }
                     continue;
                 }
-                if state == "online" && !connected(&row["state"]) && row["replies_only"] != true {
+                if state == "online" && !connected(&row["state"]) {
                     // A stored local assignment does not identify a live socket elsewhere.
                     row["state"] = json!(state);
                     row["client"] = json!(client);
@@ -278,7 +406,7 @@ pub async fn overview() -> Result<Value> {
             item
         })
         .collect::<Vec<_>>();
-    let mut result = json!({"bindings":visible});
+    let mut result = json!({"schema":3,"chats":visible});
     #[cfg(unix)]
     if let Some(update) = crate::updates::notice() {
         result["update"] = update;

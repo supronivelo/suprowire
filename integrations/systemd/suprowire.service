@@ -2,7 +2,7 @@
 Description=SuproWire delivery to paired Codex and Claude CLI sessions
 
 [Service]
-ExecStart="%h/.local/bin/suprowire" daemon
+ExecStart="%h/.local/bin/suprowire" internal daemon
 Restart=on-failure
 RestartSec=5s
 UMask=0077

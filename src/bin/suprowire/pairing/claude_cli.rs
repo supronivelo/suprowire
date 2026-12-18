@@ -27,14 +27,49 @@ fn now() -> i64 {
     time::OffsetDateTime::now_utc().unix_timestamp()
 }
 
+/// A Claude CLI pairing that asked for background resume needs the login service.
 pub fn has_pairing() -> Result<bool> {
-    Ok(db()?
-        .prepare(
-            "SELECT 1 FROM bindings JOIN chat_state USING(generation)
+    let conn = db()?;
+    let mut stmt = conn.prepare(
+        "SELECT generation FROM bindings JOIN chat_state USING(generation)
          WHERE host='claude' AND session IS NOT NULL AND route='monitor_unverified'
          AND generation IN active_receivers",
-        )?
-        .exists([])?)
+    )?;
+    let generations = stmt
+        .query_map([], |r| r.get::<_, String>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(generations.iter().any(|g| enabled(g)))
+}
+
+pub fn enabled(generation: &str) -> bool {
+    Profile::load(generation).is_ok_and(|p| p.enabled)
+}
+
+/// Turn background resume on or off for the calling Claude Code CLI chat.
+pub async fn preference(host: Host, mode: Option<bool>) -> Result<Value> {
+    let binding = super::current(host, None)?;
+    if binding.host != Host::Claude || !terminal(&binding)? {
+        return Err(Error::local(
+            "not_claude_cli",
+            "Background resume is available only in a Claude Code CLI chat.",
+        ));
+    }
+    let mut profile = Profile::load(&binding.generation)?;
+    if let Some(on) = mode {
+        profile.enabled = on;
+        profile.save(&binding)?;
+        if on {
+            let home = env::home_dir().ok_or_else(|| Error::invalid("home directory"))?;
+            install::ensure_claude_service(&home).await?;
+        }
+    }
+    let mut result = json!({"agent":binding.agent,"background":if profile.enabled {"on"} else {"off"}});
+    result["note"] = json!(if profile.enabled {
+        "When this session is closed, SuproWire resumes it to answer mail. Each turn uses model allowance, at most six in ten minutes."
+    } else {
+        "Mail waits until you reopen this session."
+    });
+    Ok(result)
 }
 
 pub fn terminal(binding: &Binding) -> Result<bool> {
@@ -57,6 +92,9 @@ fn settings(generation: &str) -> Result<PathBuf> {
 // or CLI output. The CLI pairing, monitor and exclusive wake lease write here.
 #[derive(Default, Deserialize, Serialize)]
 struct Profile {
+    /// Background resume uses model allowance. Off until the user turns it on.
+    #[serde(default)]
+    enabled: bool,
     config: Option<PathBuf>,
     program: Option<PathBuf>,
     wait_for_monitor: bool,
@@ -105,7 +143,9 @@ pub fn deferred(binding: &Binding) -> bool {
 
 pub fn status(generation: &str) -> Result<Value> {
     let profile = Profile::load(generation)?;
-    let state = if profile.wait_for_monitor {
+    let state = if !profile.enabled {
+        "off"
+    } else if profile.wait_for_monitor {
         "needs_monitor"
     } else if profile.attempts.len() >= LIMIT {
         "rate_limited"
@@ -273,7 +313,7 @@ impl Wake {
         // Never put a sender, subject, preview or body on the command line.
         // Use the host-supplied session identity in MCP, never a spoofed ID.
         let config = json!({"mcpServers":{"plugin_suprowire_suprowire":{
-            "command":env::current_exe()?, "args":["mcp","--paired","claude"],
+            "command":env::current_exe()?, "args":["internal","mcp","--paired","claude"],
             "env":{(NOTICE):mid, "SUPROWIRE_STATE_DIR":receiver::state_dir(None)?}
         }}});
         command

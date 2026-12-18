@@ -293,7 +293,7 @@ mod tests {
             include_str!("../bindings.sql"),
             include_str!("../chat.sql"),
             include_str!("work.sql"),
-            "INSERT INTO bindings VALUES('project','claude','main','profile','server','test','alice/test/agent','g','online','key',1,1,NULL);
+            "INSERT INTO bindings VALUES('project','claude','main','profile','server','test','alice/test/agent','g','online','key',1,1,NULL,'manual');
              INSERT INTO notices(generation,mid,tid,seq,desktop_pending)
              VALUES ('g','a','work',1,1),('g','b','work',2,1),('g','c','other',3,1);",
             include_str!("handoff.sql"),
@@ -519,7 +519,7 @@ mod tests {
         let c = upgrade();
         c.execute(
             "INSERT INTO bindings VALUES('project2','codex',?,'profile2','server','test',
-              'alice/test/codex','h','online','key2',1,2,NULL)",
+              'alice/test/codex','h','online','key2',1,2,NULL,'manual')",
             [SESSION],
         )
         .unwrap();

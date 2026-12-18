@@ -5,7 +5,6 @@ use crate::{
     pairing::{self, Destination, Host, Source},
     profile,
 };
-use clap::Args;
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use suprowire::{Address, Error, Result, fingerprint, name, token};
@@ -67,62 +66,30 @@ pub async fn invite(client: &Client, agent: &str) -> Result<Value> {
         return Err(bad_response());
     }
     let link = format!("{}/pair#v2/{agent}/{proof}", client.endpoint());
-    let guide = invitation::GUIDE;
+    let setup = invitation::SETUP;
     let prompt = format!(
-        "Pair this local project chat with {agent} using this single-use SuproWire link. Follow {guide} to install the verified client and plugin. Show the connection state.\n{link}"
+        "Move my SuproWire address {agent} to this chat. {setup} Show the state.\n{link}"
     );
     Ok(
         json!({"namespace":namespace,"agent":agent,"expires_at":info["expires_at"],"link":link,"prompt":prompt}),
     )
 }
 
-#[derive(Args)]
-pub struct PairDevice {
-    /// Host of the current chat (automatically detected unless nested).
-    #[arg(long)]
-    client: Option<Host>,
-    /// Also start browser approval to manage your own addresses on this trusted Cloud computer.
-    #[arg(long)]
-    personal: bool,
-}
-
-pub async fn pair(opts: PairDevice) -> Result<Value> {
-    let host = Host::detect(opts.client)?;
-    let (client, agent) = invitation::read("v2")?;
-    let namespace = Address::parse(&agent)
-        .ok_or_else(|| Error::invalid("device address"))?
+/// Move an existing address to this chat. The link proves a single redemption.
+pub async fn pair(link: invitation::Link, host: Host) -> Result<Value> {
+    let namespace = Address::parse(&link.scope)
+        .ok_or_else(|| Error::invalid("address in the link"))?
         .namespace
         .to_owned();
     let link = Link {
-        client,
+        client: link.client,
         namespace,
-        agent,
+        agent: link.scope,
     };
-    if opts.personal {
-        crate::workspace::tenant(link.client.endpoint())?;
-        if !link.client.token.ends_with("-add") {
-            return Err(Error::invalid("personal Cloud add-device link"));
-        }
-    }
     let dest = Destination {
         client: Some(host),
-        namespace: Some(link.namespace.clone()),
+        workspace: Some(link.namespace.clone()),
         ..Default::default()
     };
-    let mut result = pairing::connect_from(dest, Source::Device(&link)).await?;
-    if opts.personal {
-        // Pairing already committed. Never suggest replaying the link if the
-        // independent request for address access could not be established.
-        result["address_profile"] = match crate::cloud::device::personal(
-            link.client.endpoint(),
-            &link.agent,
-        )
-        .await
-        {
-            Ok(status) => status,
-            Err(e) => json!({"state":"unavailable","error":e.code,"instructions":
-                format!("Keep this pairing. Start 'suprowire cloud authorize {} --scope addresses --from {}' separately.",link.namespace,link.agent)}),
-        };
-    }
-    Ok(result)
+    pairing::connect_from(dest, Source::Device(&link)).await
 }

@@ -296,8 +296,13 @@ pub async fn call(host: Host, meta: Option<&str>, name: &str, args: Value) -> Re
             }
             json!({"id":id,"created":created,"host_only":data.host_only})
         }
-        "suprowire_attention_list" => return list(Some((host, &session))),
-        "suprowire_attention_answer" | "suprowire_attention_resolve" => {
+        "suprowire_questions" if args["action"] == "list" => {
+            if args.get("id").is_some() {
+                return Err(Error::invalid("id"));
+            }
+            return list(Some((host, &session)));
+        }
+        "suprowire_questions" if matches!(args["action"].as_str(), Some("answer" | "resolve")) => {
             let id = args["id"]
                 .as_str()
                 .filter(|v| canonical_id(v))
@@ -307,7 +312,7 @@ pub async fn call(host: Host, meta: Option<&str>, name: &str, args: Value) -> Re
                 .pop()
                 .ok_or_else(missing)?;
             row.binding(&pairing::db()?)?.ok_or_else(missing)?;
-            if name == "suprowire_attention_answer" {
+            if args["action"] == "answer" {
                 let text: Option<String> = local
                     .query_row(
                         "SELECT answer FROM questions WHERE id=? AND resolved=0",
@@ -330,7 +335,7 @@ pub async fn call(host: Host, meta: Option<&str>, name: &str, args: Value) -> Re
             }
             json!({"id":id,"resolved":true})
         }
-        _ => return Err(Error::invalid("attention tool")),
+        _ => return Err(Error::invalid("action")),
     };
     // A disconnected phone or slow relay must not delay the host's own prompt.
     let _ = tokio::time::timeout(Duration::from_secs(2), crate::attention_sync::tick()).await;

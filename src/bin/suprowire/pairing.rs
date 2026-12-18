@@ -1,6 +1,5 @@
 //! The network routes to an agent. Only this machine knows the local destination.
 //! Store profile paths and opaque message IDs here, never keys or message bodies.
-mod automatic;
 pub mod claude_cli;
 pub mod desktop;
 pub mod handoff;
@@ -158,55 +157,48 @@ where
     step().await
 }
 
+/// 3.0 baseline. Older databases convert once, from 2.4 only.
+const SCHEMA: i64 = 8;
+
 pub(crate) fn db() -> Result<Connection> {
     let path = receiver::state_dir(None)?.join("bindings.db");
     let mut conn = files::database(&path, files::Database::Receiver)?;
     require_journal(&conn, wanted_journal());
     conn.busy_timeout(Duration::from_secs(3))?;
     conn.execute_batch("PRAGMA trusted_schema=OFF;")?;
-    if conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? != 7 {
+    if conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? != SCHEMA {
         let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        let version = tx.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))?;
-        match version {
+        match tx.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? {
             0 => {
                 tx.execute_batch(include_str!("pairing.sql"))?;
                 tx.execute_batch(include_str!("accounts.sql"))?;
                 tx.execute_batch(include_str!("bindings.sql"))?;
             }
-            version @ (4 | 5) => {
-                if version == 4 {
-                    tx.execute_batch(include_str!("upgrade-v4.sql"))?;
+            // The one conversion: a 2.4 client. Its reply-only mailboxes and
+            // automatic return routes have no chat in 3.0.
+            7 => {
+                if !tx
+                    .prepare("SELECT 1 FROM pragma_table_info('bindings') WHERE name='creation_type'")?
+                    .exists([])?
+                {
+                    tx.execute_batch(
+                        "ALTER TABLE bindings ADD COLUMN creation_type TEXT
+                         CHECK (creation_type IN ('manual','generated','automatic'));",
+                    )?;
                 }
-                // The old table already enforced one binding per canonical mailbox.
-                tx.execute_batch("ALTER TABLE bindings RENAME TO previous_bindings")?;
-                tx.execute_batch(include_str!("bindings.sql"))?;
-                tx.execute_batch(
-                    "INSERT INTO bindings SELECT
-                    project,host,session,profile,origin,namespace,agent,
-                    generation,state,credential,namespace_id,agent_id,NULL FROM previous_bindings;
-                    DROP TABLE previous_bindings;",
-                )?;
+                tx.execute_batch("DELETE FROM bindings WHERE session IS NULL;")?;
             }
-            6 | 7 => {}
+            SCHEMA => {}
             _ => {
                 return Err(Error::local(
                     "incompatible_database",
-                    "Unsupported pairing database. Update all clients and reload the plugins.",
+                    "This pairing database predates SuproWire 2.4. Move it aside and connect again with 'suprowire connect'.",
                 ));
             }
         }
-        if (4..=6).contains(&version) {
-            // Never let an older client select one of several organizations
-            // by namespace alone. Keep existing profile paths and device IDs.
-            tx.execute_batch("ALTER TABLE accounts RENAME TO previous_accounts")?;
-            tx.execute_batch(include_str!("accounts.sql"))?;
-            tx.execute_batch("INSERT INTO accounts SELECT namespace,origin,username,owner,codex,claude,preferred,namespace_id
-                FROM previous_accounts; DROP TABLE previous_accounts;")?;
-        }
-        tx.execute_batch("PRAGMA user_version=7;")?;
+        tx.execute_batch(&format!("PRAGMA user_version={SCHEMA};"))?;
         tx.commit()?;
     }
-    upgrade_creation_type(&mut conn)?;
     for (marker, sql) in [
         ("chat_state", include_str!("chat.sql")),
         ("send_sources", include_str!("pairing/work.sql")),
@@ -225,51 +217,6 @@ pub(crate) fn db() -> Result<Connection> {
         }
     }
     Ok(conn)
-}
-
-// Keep schema 6 readable by existing local integrations. Old rows remain
-// unset until the server confirms the mailbox's original registration.
-fn upgrade_creation_type(conn: &mut Connection) -> Result<()> {
-    if conn.column_exists(None, "bindings", "creation_type")? {
-        return Ok(());
-    }
-    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-    // BEGIN IMMEDIATE alone does not invalidate cached column metadata.
-    // Query the live schema after taking the lock before attempting ALTER.
-    if !tx
-        .prepare("SELECT 1 FROM pragma_table_info('bindings') WHERE name='creation_type'")?
-        .exists([])?
-    {
-        tx.execute_batch(
-            "ALTER TABLE bindings ADD COLUMN creation_type TEXT
-             CHECK (creation_type IN ('manual','generated','automatic'));",
-        )?;
-    }
-    tx.commit()?;
-    Ok(())
-}
-
-#[test]
-fn creation_type_upgrade_rechecks_schema_after_another_client_migrates() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("bindings.db");
-    let mut first = Connection::open(&path).unwrap();
-    first.execute_batch(include_str!("bindings.sql")).unwrap();
-    let mut second = Connection::open(&path).unwrap();
-    // Both clients first see the old schema. The first client commits
-    // while the second one is waiting for its write transaction.
-    assert!(
-        !second
-            .column_exists(None, "bindings", "creation_type")
-            .unwrap()
-    );
-    upgrade_creation_type(&mut first).unwrap();
-    upgrade_creation_type(&mut second).unwrap();
-    assert!(
-        second
-            .column_exists(None, "bindings", "creation_type")
-            .unwrap()
-    );
 }
 
 // Do not block a runtime thread or report a duplicate receiver for a brief
@@ -372,7 +319,7 @@ pub async fn setup(
     let (origin, ws, user, id) = identity_key.ok_or_else(bad_response)?;
     let [owner, codex, claude] = remember(&origin, &ws, &user, id, &defaults, true, None)?;
     Ok(
-        json!({"server":crate::cutover::endpoint(&origin),"namespace":ws,"owner":user,"automatic_registration":owner,
+        json!({"server":crate::cutover::endpoint(&origin),"namespace":ws,"owner":user,"owner_profile":owner,
         "codex_profile":codex,"claude_profile":claude}),
     )
 }
@@ -518,32 +465,6 @@ pub fn remember_owner(path: &Path, info: &Value) -> Result<()> {
     save_owner(path, info, None)
 }
 
-pub(super) fn remember_address_profile(path: &Path, info: &Value, source: &Binding) -> Result<()> {
-    let id = positive_id(info, "namespace_id")?;
-    if source.namespace_id != Some(id) {
-        return Err(wrong_identity());
-    }
-    let file = private_path(path)?;
-    let mut conn = db()?;
-    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-    tx.execute(
-        "INSERT OR IGNORE INTO setup(singleton,device) VALUES(1,?)",
-        [Uuid::new_v4().to_string()],
-    )?;
-    // A concurrent primary enrollment always wins. Never run owner recovery
-    // or clear a chat just because the expected namespace ID has changed.
-    if tx.execute("INSERT INTO accounts(namespace,origin,username,owner,preferred,namespace_id)
-        VALUES(?1,?2,?3,?4,NOT EXISTS(SELECT 1 FROM accounts WHERE preferred=1),?5)
-        ON CONFLICT(origin,namespace) DO UPDATE SET owner=excluded.owner,namespace_id=excluded.namespace_id
-        WHERE username=excluded.username AND (owner IS NULL OR owner=excluded.owner)
-        AND (namespace_id IS NULL OR namespace_id=excluded.namespace_id)",
-        params![source.namespace,source.origin,info["owner"].as_str().ok_or_else(bad_response)?,file,id])?!=1 {
-        return Err(wrong_identity());
-    }
-    tx.commit()?;
-    Ok(())
-}
-
 fn save_owner(path: &Path, info: &Value, restored: Option<&[Value]>) -> Result<()> {
     let url = profile::load(path)?.identity().to_owned();
     let ws = info["namespace"]
@@ -614,10 +535,6 @@ pub(crate) fn owner_path_for(ws: Option<&str>, server: Option<&str>) -> Result<P
     })
 }
 
-pub fn namespace_for(url: &str, requested: Option<&str>) -> Result<Option<String>> {
-    server_namespace(&db()?, url, requested)
-}
-
 fn server_namespace(
     conn: &Connection,
     url: &str,
@@ -685,10 +602,6 @@ pub struct Binding {
     reporting: bool,
 }
 impl Binding {
-    pub(crate) fn origin(&self) -> &str {
-        &self.origin
-    }
-
     pub(crate) fn activity_preference(&self) -> crate::activity::Preference {
         crate::activity::Preference::new(&self.origin, self.namespace_id, self.agent_id)
     }
@@ -773,9 +686,6 @@ impl Binding {
                 params![visibility, self.generation, self.credential, creation],
             )?;
             return Ok(());
-        }
-        if self.agent_id.is_none() {
-            receiver::upgrade_ledger(&self.origin, prior, agent_id, &self.generation)?;
         }
         let tx = conn.transaction()?;
         if tx.execute(
@@ -1134,16 +1044,8 @@ pub async fn sync(origin: Option<&str>) -> Result<()> {
             if client.identity() != account.origin {
                 return Err(wrong_identity());
             }
-            match client.call("me", json!({})).await {
-                Ok(info) => account.refresh(&db()?, &client, &info),
-                Err(e)
-                    if e.status == 401
-                        && crate::cloud::device::address_profile(Path::new(&account.path)) =>
-                {
-                    crate::cloud::device::forget(Path::new(&account.path))
-                }
-                Err(e) => Err(e),
-            }
+            let info = client.call("me", json!({})).await?;
+            account.refresh(&db()?, &client, &info)
         })
         .buffer_unordered(4)
         .collect::<Vec<_>>();
@@ -1199,7 +1101,7 @@ pub fn status() -> Result<Value> {
     };
     let mut stmt = conn.prepare(
         "SELECT project,host,session,visibility,namespace,agent,origin,state,agent_id,
-        CASE WHEN paused_until>unixepoch() THEN strftime('%Y-%m-%dT%H:%M:%SZ',paused_until,'unixepoch') END,route,generation,generation IN work_senders,
+        CASE WHEN paused_until>unixepoch() THEN strftime('%Y-%m-%dT%H:%M:%SZ',paused_until,'unixepoch') END,route,generation,
         NOT EXISTS(SELECT 1 FROM hidden_previews h WHERE h.host=bindings.host AND h.session=bindings.session),
         creation_type,namespace_id
         FROM bindings LEFT JOIN chat_state USING(generation) ORDER BY namespace,project,host,agent",
@@ -1221,7 +1123,6 @@ pub fn status() -> Result<Value> {
         until: Option<String>,
         route: Option<String>,
         generation: String,
-        replies_only: bool,
         previews: bool,
         creation: Option<String>,
         namespace_id: Option<i64>,
@@ -1241,10 +1142,9 @@ pub fn status() -> Result<Value> {
                 until: row.get(9)?,
                 route: row.get(10)?,
                 generation: row.get(11)?,
-                replies_only: row.get(12)?,
-                previews: row.get(13)?,
-                creation: row.get(14)?,
-                namespace_id: row.get(15)?,
+                previews: row.get(12)?,
+                creation: row.get(13)?,
+                namespace_id: row.get(14)?,
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -1310,12 +1210,6 @@ pub fn status() -> Result<Value> {
         if state == "paused" {
             item["paused_until"] = json!(until);
         }
-        if row.replies_only {
-            item["replies_only"] = json!(true);
-            if state == "online" {
-                item["state"] = json!("replies_only");
-            }
-        }
         if let Some(id) = agent_id {
             receiver::mailbox_status(&dir, &server, id, &generation, &mut item);
         }
@@ -1334,7 +1228,6 @@ pub fn status() -> Result<Value> {
 enum Registration<'a> {
     Manual(&'a str),
     Generated(Option<&'a str>),
-    Automatic(&'a str),
 }
 
 struct Allocation {
@@ -1353,7 +1246,6 @@ async fn allocate(
     let (custom, creation) = match registration {
         Registration::Manual(name) => (Some(name), "manual"),
         Registration::Generated(retired) => (retired, "generated"),
-        Registration::Automatic(name) => (Some(name), "automatic"),
     };
     let conn = db()?;
     let (device, owner, first): (String, Option<String>, Option<String>) = conn
@@ -1562,17 +1454,17 @@ async fn reactivate(
 pub struct Destination {
     #[arg(long)]
     pub client: Option<Host>,
-    /// Choose a configured namespace.
+    /// Choose a configured workspace.
     #[arg(short, long, value_parser = crate::name_arg)]
-    pub namespace: Option<String>,
+    pub workspace: Option<String>,
     /// Full address, e.g. alice/shop/qa or alice/qa.
     #[arg(conflicts_with_all = ["name","profile"], value_parser = crate::address_arg)]
     pub address: Option<String>,
-    /// Require team visibility (the default for new addresses).
+    /// Share the new address with the workspace (the default).
     #[arg(long)]
-    pub team: bool,
-    /// Require private visibility. To change it later use 'namespace visibility'.
-    #[arg(long, conflicts_with = "team")]
+    pub shared: bool,
+    /// Keep the new address private. To change it later use 'workspace visibility'.
+    #[arg(long, conflicts_with = "shared")]
     pub private: bool,
     /// Choose a new agent name instead of the generated one.
     #[arg(long, conflicts_with = "profile", value_parser = crate::name_arg)]
@@ -1586,7 +1478,7 @@ impl Destination {
     fn requested_visibility(&self) -> Option<&'static str> {
         if self.private {
             Some("private")
-        } else if self.team {
+        } else if self.shared {
             Some("namespace")
         } else {
             None
@@ -1594,21 +1486,21 @@ impl Destination {
     }
 
     pub fn requested(&self) -> Result<Option<Address<'_>>> {
-        if self.namespace.as_deref().is_some_and(|s| !name(s))
+        if self.workspace.as_deref().is_some_and(|s| !name(s))
             || self.name.as_deref().is_some_and(|s| !name(s))
         {
-            return Err(Error::invalid("namespace or name"));
+            return Err(Error::invalid("workspace or name"));
         }
         let Some(value) = self.address.as_deref() else {
             return Ok(None);
         };
         let address = Address::parse(value).ok_or_else(|| Error::invalid("address"))?;
         if self
-            .namespace
+            .workspace
             .as_deref()
             .is_some_and(|s| s != address.namespace)
         {
-            return Err(Error::invalid("address namespace"));
+            return Err(Error::invalid("address workspace"));
         }
         Ok(Some(address))
     }
@@ -1680,7 +1572,7 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
         }
         _ => opts.address.clone(),
     };
-    let mut selected = opts.namespace.clone();
+    let mut selected = opts.workspace.clone();
     if let Some(agent) = target.as_deref() {
         let address = Address::parse(agent).ok_or_else(bad_response)?;
         if selected
@@ -1858,7 +1750,7 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
                 if custom.is_none() {
                     return Err(Error::local(
                         "name_required",
-                        "Ask the user what to name this address, then run join again with --name, e.g. --name claude.",
+                        "Ask the user what to name this address, then run connect again with --name, e.g. --name claude.",
                     ));
                 }
                 if conn
@@ -1897,12 +1789,6 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
             allocation.path
         }
     };
-    if Path::new(&path).parent() == Some(automatic::returns_dir()?.as_path()) {
-        return Err(Error::local(
-            "reply_only",
-            "This private return address belongs to the paired chat. Choose a separate address.",
-        ));
-    }
     let client = profile::load(Path::new(&path))?;
     let identity = client.call("suprowire_identity", json!({})).await?;
     let namespace = identity["namespace"]
@@ -1934,8 +1820,10 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
                 "shared_agent"
             },
             format!(
-                "This address already exists with visibility '{visibility}'. Reconnect without the visibility flag to keep it. For a new address, keep the flag and add --name <new-name> in an unpaired chat. Only if the user requests changing this address, run 'suprowire namespace -n {namespace} visibility {} {requested}'.",
-                address.agent
+                "This address already exists and is {}. Reconnect without the visibility flag to keep it. For a new address, keep the flag and add --name <new-name> in an unpaired chat. Only if the user requests changing this address, run 'suprowire workspace -w {namespace} visibility {} {}'.",
+                crate::visibility_label(&json!(visibility)).as_str().unwrap_or(visibility),
+                address.agent,
+                crate::visibility_label(&json!(requested)).as_str().unwrap_or(requested),
             ),
         ));
     }
@@ -1971,7 +1859,7 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
     if shared_by_default && visibility == "namespace" {
         let address = Address::parse(agent).ok_or_else(bad_response)?;
         result["visibility_notice"] = json!(format!(
-            "Shared with the team by default since SuproWire 1.2. If the user asked for a private address, run 'suprowire namespace -n {namespace} visibility {} private'. Use --private for new private addresses.",
+            "Shared with the workspace by default. If the user asked for a private address, run 'suprowire workspace -w {namespace} visibility {} private'. Use --private for new private addresses.",
             address.agent
         ));
     }
@@ -2107,12 +1995,7 @@ pub async fn delete_namespace(client: &Client, ws: &str) -> Result<Value> {
         let id = entry["namespace_id"]
             .as_i64()
             .filter(|id| *id > 0)
-            .ok_or_else(|| {
-                Error::local(
-                    "server_upgrade_required",
-                    "Upgrade the SuproWire server to 0.7.0 or later to delete namespaces.",
-                )
-            })?;
+            .ok_or_else(bad_response)?;
         conn.execute(
             "INSERT INTO namespace_deletions(origin,namespace,namespace_id) VALUES(?,?,?)",
             params![client.identity(), ws, id],
@@ -2212,12 +2095,7 @@ pub async fn delete_address(client: &Client, agent: &str) -> Result<Value> {
         let id = entry["agent_id"]
             .as_i64()
             .filter(|id| *id > 0)
-            .ok_or_else(|| {
-                Error::local(
-                    "server_upgrade_required",
-                    "Upgrade the SuproWire server to 0.6.0 or later to delete addresses.",
-                )
-            })?;
+            .ok_or_else(bad_response)?;
         // Persist the target before the request. A retry cannot delete a new
         // registration with the same name or remove a newly paired local chat.
         conn.execute(
@@ -2471,7 +2349,6 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
     #[cfg(unix)]
     crate::updates::watch();
     tokio::spawn(crate::attention::supervise(host, session.clone(), desktop));
-    tokio::spawn(crate::cloud::device::watch_profiles());
     // Only one local supervisor refreshes the account directory. Active
     // receivers also follow a rename immediately on socket reconnection.
     tokio::spawn(async {
@@ -2612,6 +2489,13 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
                 }
                 continue;
             }
+            // Background resume is opt-in. Otherwise mail waits for the open chat.
+            if spool && !claude_cli::enabled(&binding.generation) {
+                if let Some(task) = tasks.get(&binding.generation) {
+                    task.stop.notify_one();
+                }
+                continue;
+            }
             if spool && !tasks.contains_key(&binding.generation) && claude_cli::deferred(&binding) {
                 continue;
             }
@@ -2677,9 +2561,6 @@ async fn retire_binding(binding: &Binding, error: &Error) -> Result<()> {
     // SuproWire error with the same credential before removing any local state.
     let retired = |e: &Error| {
         matches!(e.code.as_str(), "agent_deleted" | "agent_transferred")
-            || (e.code == "project_return_retired"
-                && binding.session.is_empty()
-                && automatic::return_parent(binding).is_ok_and(|parent| parent.is_some()))
     };
     if !retired(error)
         && !matches!(binding.client()?.call("me",json!({})).await, Err(e) if retired(&e))

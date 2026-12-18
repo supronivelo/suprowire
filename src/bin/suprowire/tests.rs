@@ -147,13 +147,13 @@ async fn uncertain_provision_reuses_key_and_publishes_only_confirmed_fields() {
 
 #[test]
 fn creation_type_uses_only_registration_metadata() {
-    for kind in ["manual", "generated", "automatic"] {
-        let info =
-            json!({"creation_type":kind,"replies_only":true,"agent":"alice/team/codex-0123456789"});
+    for kind in ["manual", "generated"] {
+        let info = json!({"creation_type":kind,"agent":"alice/team/codex-0123456789"});
         assert_eq!(profile::creation_type(&info), Some(kind));
     }
     for info in [
-        json!({"agent":"alice/team/codex-0123456789","replies_only":true}),
+        json!({"agent":"alice/team/codex-0123456789"}),
+        json!({"creation_type":"automatic"}),
         json!({"creation_type":"renamed"}),
         json!({"creation_type":false}),
     ] {
@@ -369,18 +369,34 @@ async fn cloud_upload_and_download_keep_one_authenticated_file_across_parts() {
             stored.parts[part].clone(),
         )
     }
+    fn keys(state: &Shared, args: &Value) -> Value {
+        let mut record =
+            json!({"public_key":args["public_key"],"agent":"alice/team/code","agent_id":1});
+        if let Some(limit) = state.lock().unwrap().file_limit {
+            record["file_limit_bytes"] = json!(limit);
+        }
+        record
+    }
+    // Realtime actions use the RPC socket. Transfers stay on HTTP.
+    async fn rpc(
+        State(state): State<Shared>,
+        ws: axum::extract::ws::WebSocketUpgrade,
+    ) -> axum::response::Response {
+        use axum::extract::ws::Message;
+        ws.on_upgrade(move |mut socket| async move {
+            while let Some(Ok(Message::Text(text))) = socket.recv().await {
+                let request: Value = serde_json::from_str(&text).unwrap();
+                assert_eq!(request["action"], "suprowire_keys");
+                let reply = json!({"data": keys(&state, &request["args"])}).to_string();
+                if socket.send(Message::Text(reply.into())).await.is_err() {
+                    break;
+                }
+            }
+        })
+    }
     let state = Shared::default();
     let routes = Router::new()
-        .route(
-            "/v1/suprowire_keys",
-            post(|State(state): State<Shared>, Json(args): Json<Value>| async move {
-                let mut record = json!({"public_key":args["public_key"],"agent":"alice/team/code","agent_id":1});
-                if let Some(limit) = state.lock().unwrap().file_limit {
-                    record["file_limit_bytes"] = json!(limit);
-                }
-                Json(record)
-            }),
-        )
+        .route("/v1/rpc", axum::routing::get(rpc))
         .route("/v1/suprowire_upload_file", post(upload))
         .route("/v1/suprowire_get_file", post(download))
         .layer(DefaultBodyLimit::max(PART_BYTES))

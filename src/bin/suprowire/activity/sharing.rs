@@ -69,7 +69,8 @@ impl Preference {
         // Only a missing preference selects the default. Never treat a broken
         // link, invalid file or read failure as authorization to share.
         match path.symlink_metadata() {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(Audience::Contacts),
+            // Only you see a chat's activity until you choose to share it.
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(Audience::Owner),
             Ok(_) => {}
             Err(_) => return None,
         }
@@ -238,11 +239,11 @@ fn sharing_is_scoped_to_one_address_and_can_be_revoked() {
     let dir = dir.path();
     let a = Preference::new("one", Some(1), Some(2));
     let b = Preference::new("one", Some(1), Some(3));
-    assert_eq!(a.audience(dir), Some("contacts"));
+    assert_eq!(a.audience(dir), Some("owner"));
     for mode in [Audience::Owner, Audience::Contacts] {
         let value = a.configure(dir, mode).unwrap();
         assert_eq!(a.audience(dir), Some(value));
-        assert_eq!(b.audience(dir), Some("contacts"));
+        assert_eq!(b.audience(dir), Some("owner"));
     }
     a.configure(dir, Audience::Off).unwrap();
     assert_eq!(a.read(dir), Some(Audience::Off));
@@ -251,7 +252,7 @@ fn sharing_is_scoped_to_one_address_and_can_be_revoked() {
         Preference::new("two", Some(1), Some(2)),
         Preference::new("one", Some(2), Some(2)),
     ] {
-        assert_eq!(other.audience(dir), Some("contacts"));
+        assert_eq!(other.audience(dir), Some("owner"));
     }
     let saved = dir.join(a.0.as_ref().unwrap());
     assert_eq!(std::fs::read_to_string(&saved).unwrap(), "off");

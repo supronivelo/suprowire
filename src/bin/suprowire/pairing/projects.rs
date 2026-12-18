@@ -43,12 +43,6 @@ fn common_dir(root: &Path) -> Option<PathBuf> {
     Some(common.to_owned())
 }
 
-// Preserve the device-specific name used by pre-existing private senders.
-pub(super) fn main_checkout(root: &Path) -> Option<PathBuf> {
-    let common = common_dir(root)?;
-    (common.file_name()? == ".git").then_some(common.parent()?.to_owned())
-}
-
 #[derive(Default)]
 pub(super) struct Scope {
     local: HashSet<String>,

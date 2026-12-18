@@ -80,55 +80,6 @@ pub fn lock(path: &Path) -> Result<File> {
     Ok(f)
 }
 
-/// Move the 0.8 receiver cursor exactly once. Reused names may have multiple
-/// old files, so only import the one pinned to this pairing generation.
-pub fn upgrade_ledger(
-    url: &str,
-    old: suprowire::Address<'_>,
-    id: i64,
-    generation: &str,
-) -> Result<()> {
-    let dir = state_dir(None)?;
-    let new = dir
-        .join(fingerprint(&json!([url, id])))
-        .with_extension("db");
-    if new.try_exists()? {
-        return Ok(());
-    }
-    let short = format!("{}/{}", old.owner, old.agent);
-    for legacy in [
-        json!([url, old.namespace, short, id]),
-        json!([url, old.namespace, short]),
-    ] {
-        let path = dir.join(fingerprint(&legacy)).with_extension("db");
-        if !path.try_exists()? {
-            continue;
-        }
-        let source = Connection::open_with_flags(
-            &path,
-            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW,
-        )?;
-        if !source
-            .prepare("SELECT 1 FROM sqlite_schema WHERE name='destination'")?
-            .exists([])?
-            || !source
-                .prepare("SELECT 1 FROM destination WHERE generation=?")?
-                .exists([generation])?
-        {
-            continue;
-        }
-        let _lock = lock(&new.with_extension("lock"))?;
-        if new.try_exists()? {
-            return Ok(());
-        }
-        let temp = tempfile::NamedTempFile::new_in(&dir)?;
-        source.backup("main", temp.path(), None::<fn(rusqlite::backup::Progress)>)?;
-        files::publish(&temp, &new)?;
-        break;
-    }
-    Ok(())
-}
-
 struct Ledger {
     db: Connection,
     _lock: File,
@@ -154,20 +105,6 @@ pub fn mailbox_status(
     row: &mut Value,
 ) -> Option<()> {
     let db = diagnostic_db(dir, url, id, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-    if row["replies_only"] == true
-        && let Ok(count) = db.query_row(
-            "SELECT messages FROM held WHERE generation=?",
-            [generation],
-            |r| r.get::<_, i64>(0),
-        )
-    {
-        row["held_messages"] = json!(count);
-        row["next_step"] = json!(format!(
-            "No main chat received these messages. To receive unread mail, explicitly run \
-            'suprowire connect {}' in the intended chat. This retires existing reply routes.",
-            row["agent"].as_str()?
-        ));
-    }
     let mut stmt = db
         .prepare(
             "SELECT reason, count(*), min(seq) FROM withheld
@@ -195,11 +132,7 @@ pub fn mailbox_status(
         if reasons["legacy_message"].is_number() || reasons["unverified_message"].is_number() {
             hint.push_str("Ask for a new encrypted copy of any unverifiable message. ");
         }
-        let access = if row["replies_only"] == true {
-            "with the mailbox profile"
-        } else {
-            "in the paired chat"
-        };
+        let access = "in the paired chat";
         row["withheld_messages"] = json!(total);
         row["withheld_reasons"] = reasons;
         row["withheld_next_step"] = json!(format!(
@@ -321,7 +254,7 @@ impl Ledger {
                 "uncertain",
                 format!(
                     "Delivery of {id} is uncertain. Check the target, then run \
-                'suprowire resolve {id} --profile PATH' (add --retry only if absent)."
+                'suprowire internal resolve {id} --profile PATH' (add --retry only if absent)."
                 ),
             ));
         }
@@ -359,20 +292,8 @@ impl Ledger {
         } = target
         {
             match work::destination(binding, item, tid)? {
-                Destination::Retired => {
-                    // A reply-only receiver has no main chat. Count new mail
-                    // without handing it off, reading it or claiming retired
-                    // work replies. A crash before cursor advance can replay seq.
-                    if binding.session.is_empty() && item.get("return_id").is_none() {
-                        self.db.execute(
-                            "INSERT INTO held(generation,seq,messages) VALUES(?,?,1)
-                             ON CONFLICT(generation) DO UPDATE SET seq=excluded.seq,messages=messages+1
-                             WHERE held.seq<excluded.seq",
-                            params![binding.generation, seq],
-                        )?;
-                    }
-                    return Ok(false);
-                }
+                // A reply to a work route that no longer exists stays unread.
+                Destination::Retired => return Ok(false),
                 Destination::Work => {
                     // Work replies have their own durable queue. Never put a
                     // work thread's uncertainty in the main receiver cursor.
@@ -1180,14 +1101,12 @@ pub async fn watch(client: Client, target: Target, dir: Option<PathBuf>) -> Resu
         // A user who moved the mailbox to a new chat must still see unhandled mail.
         ledger.db.execute_batch(
             "CREATE TABLE IF NOT EXISTS destination(id INTEGER PRIMARY KEY,generation TEXT NOT NULL);
-             CREATE TABLE IF NOT EXISTS held(generation TEXT PRIMARY KEY,seq INTEGER NOT NULL,messages INTEGER NOT NULL);
              CREATE TABLE IF NOT EXISTS withheld(seq INTEGER PRIMARY KEY CHECK(seq>0),credential TEXT NOT NULL,reason TEXT NOT NULL);",
         )?;
         let tx = ledger.db.transaction()?;
         if tx.execute("INSERT INTO destination VALUES(1,?) ON CONFLICT(id) DO UPDATE SET generation=excluded.generation
             WHERE generation<>excluded.generation",[&binding.generation])?>0 {
             tx.execute("UPDATE progress SET cursor=0 WHERE pending_id IS NULL",[])?;
-            tx.execute("DELETE FROM held", [])?;
             tx.execute("DELETE FROM withheld", [])?;
         }
         let pending: (Option<String>, Option<i64>) = tx.query_row(
@@ -1196,11 +1115,9 @@ pub async fn watch(client: Client, target: Target, dir: Option<PathBuf>) -> Resu
             |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
         tx.commit()?;
-        if let (Some(mid), Some(seq)) = pending {
+        if let (Some(mid), Some(_)) = pending {
             if binding.host == Host::Claude && claude_cli::acknowledged(binding, &mid)? {
                 binding.confirmed(&mid)?;
-                ledger.resolve(&mid, false)?;
-            } else if work::isolate_legacy(binding, &mid, seq)? {
                 ledger.resolve(&mid, false)?;
             }
         }
@@ -1275,21 +1192,11 @@ pub async fn paired(
     spool: bool,
     stop: std::sync::Arc<tokio::sync::Notify>,
 ) -> Result<()> {
-    // Reply-only sockets have no main host session or chat administration key.
-    let replies_only = binding.session.is_empty();
-    let id = if replies_only {
-        &binding.generation
-    } else {
-        &binding.session
-    };
+    let id = &binding.session;
     validate_id(id)?;
     let _guard = lock(&state_dir(None)?.join(format!("{}-{id}.lock", binding.host.key())))?;
     binding.state("connecting")?;
     let output = match binding.host {
-        _ if replies_only => {
-            binding.route("replies_only")?;
-            PairedOutput::Spool
-        }
         Host::Codex => {
             let program = codex_path()?;
             binding.route(crate::codex_check::check(&program, &binding.session).await)?;

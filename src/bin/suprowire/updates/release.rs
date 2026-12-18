@@ -193,7 +193,7 @@ async fn unpack(dir: &Path, version: &str, path: &Path, digest: &str) -> Result<
 async fn activate(candidate: &Path, bin: &Path) -> Result<()> {
     let mut command = Command::new(candidate);
     command
-        .arg("refresh-plugins")
+        .args(["internal", "refresh-plugins"])
         .current_dir(env::home_dir().ok_or_else(plugin_failed)?)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -287,7 +287,7 @@ mod tests {
         fs::write(&bin, "original").unwrap();
         for code in [1, 0] {
             let script = format!(
-                "#!/bin/sh\ncase \"$1\" in --version) echo 'suprowire 1.0.0';; refresh-plugins) exit {code};; *) exit 99;; esac\n"
+                "#!/bin/sh\ncase \"$1 $2\" in '--version ') echo 'suprowire 1.0.0';; 'internal refresh-plugins') exit {code};; *) exit 99;; esac\n"
             );
             fs::write(folder.join("suprowire"), &script).unwrap();
             assert!(

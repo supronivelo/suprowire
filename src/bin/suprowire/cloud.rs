@@ -1,13 +1,10 @@
 //! Browser-authorized device sessions independent of all mailbox profiles.
 //! Only the browser and the CLI/MCP process share the approval workflow.
 mod command;
-pub(crate) mod device;
-mod mcp;
 mod response;
 
 pub use command::Cloud;
 use command::{Command, Kind, hex};
-pub use mcp::{call, tools};
 
 use crate::{
     client::{CloudConnection, bad_response},
@@ -41,7 +38,9 @@ enum Status {
     Active {
         expires_at: i64,
         organizations: Vec<Organization>,
-        scope: String,
+        /// Access follows each organization role. Older services also report a scope.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        scope: Option<String>,
     },
 }
 
@@ -82,7 +81,7 @@ impl Status {
                 ));
             }
         };
-        if scope == "read" && !matches!(kind, Kind::Read | Kind::Connect) {
+        if scope.as_deref() == Some("read") && !matches!(kind, Kind::Read | Kind::Connect) {
             return Err(Error::local(
                 "manage_required",
                 "This device has read-only access.",
@@ -105,7 +104,7 @@ async fn status(http: &CloudConnection, session: &Session) -> Result<Status> {
         scope,
         ..
     } = &status
-        && (!matches!(scope.as_str(), "read" | "manage")
+        && (!matches!(scope.as_deref(), None | Some("read" | "manage"))
             || organizations.iter().any(|org| {
                 !hex(&org.id)
                     || !matches!(org.role.as_str(), "owner" | "member")
@@ -149,7 +148,7 @@ async fn login(http: &CloudConnection, path: &std::path::Path) -> Result<Value> 
     Ok(
         json!({"state":"pending","verification_url":format!("{}/cloud?device={id}",http.base()),
         "code":code,"expires_at":expires,
-        "instructions":"Open the URL yourself and enter the separate code. Select the organizations and choose Manage if you need to make changes. Approve and check 'suprowire cloud status'. Never forward the code."}),
+        "instructions":"Open the URL yourself and enter the separate code. Approve that this computer is yours and check 'suprowire cloud status'. Never forward the code."}),
     )
 }
 
@@ -162,14 +161,6 @@ fn invalid_device(e: &Error) -> bool {
 
 pub async fn manage(mut options: Cloud) -> Result<Value> {
     options.command.lowercase();
-    if let Some(action) = device::Action::parse(&options.command) {
-        return device::execute(
-            action,
-            options.org.as_deref(),
-            options.dev_server.as_deref(),
-        )
-        .await;
-    }
     let result = run(options).await;
     result.map_err(response::explain)
 }
@@ -222,7 +213,7 @@ async fn run(
             Command::Logout => Ok(json!({"ok":true})),
             _ => Err(Error::local(
                 "login_required",
-                "Sign in first with 'suprowire cloud login' or suprowire_cloud_login.",
+                "Sign in first with 'suprowire cloud login'.",
             )),
         };
     }

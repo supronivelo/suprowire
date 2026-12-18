@@ -78,7 +78,7 @@ fn contact<'a>(
     let key = peer["public_key"].as_str().ok_or_else(|| {
         Error::local(
             "encryption_pending",
-            "No encryption key yet. Ask the contact to start SuproWire 1.0 or later. No message was sent.",
+            "No encryption key yet. Ask the contact to open their SuproWire chat once. No message was sent.",
         )
     })?;
     crypto::validate(key)?;
@@ -139,7 +139,7 @@ enum View {
 
 fn open_message(vault: &mut Vault, m: &mut Value, view: View) -> Result<()> {
     if m["sealed"] != true {
-        return Err(Error::local("legacy_message", "Unverified pre-1.0 mail."));
+        return Err(Error::local("legacy_message", "Unverified unencrypted mail."));
     }
     let mid = uuid(m, "id")?;
     let tid = uuid(m, "thread_id")?;
@@ -313,11 +313,10 @@ fn follow_recipient(m: &mut Value, current: &str, identity: &Value) -> Result<()
     Ok(())
 }
 
-pub async fn page(c: &Client, action: &str, mut args: Value) -> Result<Value> {
+pub async fn page(c: &Client, action: &str, args: Value) -> Result<Value> {
     let mut vault = Vault::open(c)?;
     let inbox = action == "suprowire_inbox";
     let view = if inbox { View::Inbox } else { View::Thread };
-    args["sw1"] = json!(true);
     let mut page = c.raw_call(action, args.clone()).await?;
     let mut subject = None;
     let mut mailbox = None;
@@ -402,7 +401,7 @@ async fn prepare(c: &Client, v: &mut Vault, new: bool, args: &Value) -> Result<V
             let mut first = c
                 .raw_call(
                     "suprowire_thread",
-                    json!({"thread_id":tid,"limit":1,"sw1":true}),
+                    json!({"thread_id":tid,"limit":1}),
                 )
                 .await?;
             if first["messages"][0]["thread_id"] != tid {
