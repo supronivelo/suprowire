@@ -46,6 +46,7 @@ test("verification reads the production language pages and the staged Pagefind a
   for (const prefix of ["/", "/cs/", "/de/"]) {
     assert.ok(seen.has(prefix));
     assert.ok(seen.has(prefix + "upgrade/"));
+    assert.ok(seen.has(prefix + "quickstart/"));
   }
   for (const file of ["pagefind.js", "pagefind-worker.js", "pagefind-entry.json"])
     assert.ok(seen.has("/pagefind/" + file));

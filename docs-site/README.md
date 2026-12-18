@@ -23,15 +23,15 @@ npm test
 Edit the original Markdown in the repository. The build regenerates `src/content/docs/` and `public/`. Keep hand-written content outside those directories.
 
 1. List each page in [navigation.mjs](navigation.mjs) with its slug, English source path and three sidebar labels. Add the slug to the route list in [test/site.test.mjs](test/site.test.mjs).
-2. Keep the matching Markdown files in `translations/cs/` and `translations/de/` up to date. The [Czech overview](../docs/cesky.md) and [Czech Cloud guide](../docs/cloud.cs.md) also serve as GitHub guides and live under `docs/`. Missing translations fail the build.
-3. Use relative Markdown links in articles. For example, `./agents.md` in a translation links to the agent guide in the same language. [prepare.mjs](prepare.mjs) resolves links for both builds, maps Czech overview anchors and includes only the referenced SVG diagrams. Keep local setup and provider notes out of the published selection.
+2. Only pages marked `translated` have Czech and German sources in `translations/cs/` and `translations/de/`. Today that is the Cloud quickstart. A missing translation of such a page fails the build. Other pages show the English text with a language notice under `/cs/` and `/de/`.
+3. Use relative Markdown links to repository files. A translation can link to an English-only page and gets its localized fallback route. [prepare.mjs](prepare.mjs) resolves links for both builds, sends other repository files to GitHub and includes only the referenced SVG diagrams. Keep local setup and provider notes out of the published selection.
 
 ## Publishing
 
 The [Pages workflow](../.github/workflows/website.yml) builds this site
 after each successful stable Release. It uploads only `dist/` to the
 `suprowire-docs` production branch on Cloudflare Pages. The workflow verifies
-all three language homepages, upgrade versions and search indexes at
+all three language homepages, quickstarts, upgrade versions and search indexes at
 `docs.suprowire.dev` before publishing the main website. For a retry, follow
 the [manual publication instructions](../web/README.md#publish-the-website).
 
