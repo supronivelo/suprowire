@@ -780,7 +780,9 @@ fn a_2_4_database_converts_once_and_retires_automatic_addresses() {
     assert_eq!(retired, ["auto", "reply"]);
     let upgraded = Store::new(path.clone(), db);
     for key in [&automatic, &reply] {
-        assert!(matches!(upgraded.call(&sha256(key), "me", json!({})), Err(e) if e.status == 401));
+        assert!(
+            matches!(upgraded.call(&sha256(key), "me", json!({})), Err(e) if e.code == "agent_deleted")
+        );
     }
     let inbox = upgraded
         .call(&sha256(&team.review), "inbox", json!({}))
@@ -1266,7 +1268,6 @@ fn losing_namespace_admin_removes_grants_and_cannot_revoke_the_last_owner() {
     t.denied(&t.owner, "chat_role", json!({"agent":agent}), 404);
 }
 
-
 #[test]
 fn return_tag_is_immutable_and_visible_only_in_the_initiators_inbox() {
     let t = Team::new();
@@ -1468,11 +1469,11 @@ fn sealed_messages_validate_ids_and_keys_and_replay_the_same_committed_bytes() {
     assert_eq!(answer["message"]["id"], reply["sealed_id"]);
     assert_eq!(answer["message"]["sealed"], true);
     assert_eq!(
-        t.ok(&t.review, "thread", json!({"thread_id":tid,"sw1":true}))["messages"][0],
+        t.ok(&t.review, "thread", json!({"thread_id":tid}))["messages"][0],
         message
     );
     assert_eq!(
-        t.ok(&t.code, "inbox", json!({"sw1":true}))["messages"][0],
+        t.ok(&t.code, "inbox", json!({}))["messages"][0],
         answer["message"]
     );
     t.ok(
@@ -1490,12 +1491,10 @@ fn sealed_messages_validate_ids_and_keys_and_replay_the_same_committed_bytes() {
 }
 
 #[test]
-fn inbox_and_thread_require_explicit_sw1_support_before_showing_sealed_content() {
+fn inbox_and_thread_return_sealed_content_unchanged_to_3_0_clients() {
     let t = Team::new();
     let mut legacy = t.send_args();
     legacy["body"] = json!("sw1.legacy.text.untouched");
-    let image = t.ok(&t.code, "upload_image", t.upload_args());
-    legacy["attachment_ids"] = json!([image["attachment"]["id"]]);
     let old = t.ok(&t.code, "send", legacy);
     t.ok(&t.code, "keys", json!({"public_key":public_key(1)}));
     t.ok(&t.review, "keys", json!({"public_key":public_key(2)}));
@@ -1516,33 +1515,13 @@ fn inbox_and_thread_require_explicit_sw1_support_before_showing_sealed_content()
         ("thread", json!({"thread_id":tid}), 0),
     ] {
         let page = t.ok(&t.review, action, request.clone());
-        let notice = &page["messages"][index];
-        assert_eq!(notice["subject"], "SuproWire update required");
-        let text = notice["body"].as_str().unwrap();
-        assert!(text.contains("plugin") && text.contains("1.0") && text.contains("restart"));
-        assert_eq!(notice["attachments"], json!([]));
-        assert!(!page.to_string().contains("sw1.bin"));
-        assert!(!page.to_string().contains(&public_key(1)));
-        assert!(
-            !page
-                .to_string()
-                .contains(file["attachment"]["id"].as_str().unwrap())
-        );
-        request["sw1"] = json!(false);
-        assert_eq!(t.ok(&t.review, action, request.clone()), page);
-        request["sw1"] = json!("true");
-        t.denied(&t.review, action, request.clone(), 400);
-        request["sw1"] = json!(true);
-        let full = t.ok(&t.review, action, request);
-        assert_eq!(full["messages"][index], sent["message"]);
+        assert_eq!(page["messages"][index], sent["message"]);
         if action == "inbox" {
-            assert_eq!(full["messages"][0], old["message"]);
+            assert_eq!(page["messages"][0], old["message"]);
         }
-        let mut expected = full;
-        for field in ["subject", "body", "attachments"] {
-            expected["messages"][index][field] = notice[field].clone();
-        }
-        assert_eq!(page, expected);
+        // The 2.x opt-in flag is gone with the clients that needed it.
+        request["sw1"] = json!(true);
+        t.denied(&t.review, action, request, 400);
     }
 }
 

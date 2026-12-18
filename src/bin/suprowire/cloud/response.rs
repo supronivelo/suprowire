@@ -245,7 +245,7 @@ pub(super) fn explain(mut e: Error) -> Error {
         }
         "pairing_pending" => "A pairing link is still valid. Use it or wait for it to expire.",
         "agent_changed" | "address_mismatch" => {
-            "Check the owner, namespace and exact agent address."
+            "Check the owner, workspace and exact agent address."
         }
         _ => return e,
     };

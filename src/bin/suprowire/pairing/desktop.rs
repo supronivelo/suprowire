@@ -313,7 +313,6 @@ async fn execute(options: Desktop, preparing: &mut bool) -> Result<Value> {
                 return Ok(result);
             }
             Err(wrong_identity())
-
         }
     }
 }

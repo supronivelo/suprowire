@@ -209,7 +209,10 @@ impl Call {
         };
         let files: Vec<String> =
             serde_json::from_value(files).map_err(|_| Error::invalid("files"))?;
-        let mut ids = args["attachment_ids"].as_array().cloned().unwrap_or_default();
+        let mut ids = args["attachment_ids"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
         if files.is_empty() || ids.len() + files.len() > suprowire::attachment::MAX_PER_MESSAGE {
             return Err(Error::invalid("attachments (up to four)"));
         }
@@ -227,11 +230,17 @@ impl Call {
                 .extension()
                 .and_then(|e| e.to_str())
                 .is_some_and(|e| {
-                    matches!(e.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg" | "webp")
+                    matches!(
+                        e.to_ascii_lowercase().as_str(),
+                        "png" | "jpg" | "jpeg" | "webp"
+                    )
                 });
             // Small images preview inline. Anything else travels as a file.
             let preview = if image {
-                let (root, args) = (root.clone(), json!({"path":path,"idempotency_key":upload_key}));
+                let (root, args) = (
+                    root.clone(),
+                    json!({"path":path,"idempotency_key":upload_key}),
+                );
                 tokio::task::spawn_blocking(move || attachments::upload(&root, args))
                     .await?
                     .ok()
@@ -267,7 +276,10 @@ impl Call {
     }
 
     async fn execute(self, source: Source) -> Result<Value> {
-        if matches!(self.name.as_str(), "suprowire_ask_user" | "suprowire_questions") {
+        if matches!(
+            self.name.as_str(),
+            "suprowire_ask_user" | "suprowire_questions"
+        ) {
             let Source::Paired(host) = source else {
                 return Err(Error::invalid("paired chat"));
             };
@@ -371,7 +383,8 @@ impl Call {
             if auto {
                 args["idempotency_key"] = json!(uuid::Uuid::new_v4().to_string());
             }
-            self.attach_files(&client, sender.as_ref(), &mut args).await?;
+            self.attach_files(&client, sender.as_ref(), &mut args)
+                .await?;
             send_keyed(&client, sender.as_ref(), &self.name, args, auto).await?
         } else if self.name == "suprowire_get_file" {
             let root = self
@@ -394,6 +407,9 @@ impl Call {
                 && let (Some(b), Some(mid)) = (binding, mid)
             {
                 pairing::handoff::direct_ack(b, &mid, &result)?;
+            }
+            if self.name == "suprowire_identity" {
+                result = crate::present_identity(result);
             }
             if self.name == "suprowire_get_image" {
                 let id = attachment.ok_or_else(bad_response)?;

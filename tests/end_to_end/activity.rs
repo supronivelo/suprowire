@@ -15,19 +15,20 @@ async fn sleeping_codex_stays_online_and_wakes_on_the_same_connection() {
     // Register the observer on its own installation with independent keys.
     let peer_home = tempdir().unwrap();
     let observer = || command(CLI, peer_home.path());
-    let invite = lab.cli("owner", &["namespace", "invite", "bob"], b"").await;
+    let invite = lab.cli("owner", &["workspace", "invite", "bob"], b"").await;
     success(
         execute(
-            observer().args(["enroll", "--profile", "bob"]),
+            observer().args(["internal", "enroll", "--profile", "bob"]),
             invite["link"].as_str().unwrap().as_bytes(),
         )
         .await,
     );
     value(observer().args([
+        "internal",
         "register",
         "qa",
         "--visibility",
-        "namespace",
+        "shared",
         "--out",
         "qa",
         "--profile",
@@ -70,6 +71,13 @@ async fn sleeping_codex_stays_online_and_wakes_on_the_same_connection() {
             "codex",
             &session,
             &["connect", "--profile", "code"],
+        ))
+        .await;
+        value(&mut session_cmd(
+            root,
+            "codex",
+            &session,
+            &["activity", "--share", "contacts"],
         ))
         .await;
         online(root, &session).await;
@@ -184,14 +192,14 @@ async fn desktop_activity_only_tracks_the_paired_live_session() {
     let chat = |args: &[&str]| session_cmd(root, "claude", &session, args);
     let local = || async { value(command(CLI, root).arg("activity")).await };
     value(&mut chat(&["connect", "--profile", "code"])).await;
-    let mut monitor = chat(&["monitor", "--desktop"]).spawn().unwrap();
+    let mut monitor = chat(&["internal", "monitor", "--desktop"]).spawn().unwrap();
     online(root, &session).await;
-    value(&mut chat(&["desktop-next", "--ready"])).await;
-    value(&mut chat(&["desktop-activity", "working"])).await;
+    value(&mut chat(&["internal", "desktop-next", "--ready"])).await;
+    value(&mut chat(&["internal", "desktop-activity", "working"])).await;
 
     let other = Uuid::new_v4().to_string();
     for args in [
-        &["desktop-activity", "idle"][..],
+        &["internal", "desktop-activity", "idle"][..],
         &["activity", "--share", "contacts"],
     ] {
         let out = execute(&mut session_cmd(root, "claude", &other, args), b"").await;
@@ -207,18 +215,18 @@ async fn desktop_activity_only_tracks_the_paired_live_session() {
     let expected = |state: &str, reason: &str| {
         json!({"bindings":[{
             "agent":AGENT,"client":"claude","generation":generation,
-            "activity":state,"activity_reason":reason,"sharing":"contacts"
+            "activity":state,"activity_reason":reason,"sharing":"owner"
         }]})
     };
     assert_eq!(snapshot, expected("working", "unknown"));
-    value(&mut chat(&["desktop-activity", "waiting"])).await;
+    value(&mut chat(&["internal", "desktop-activity", "waiting"])).await;
     assert_eq!(local().await, expected("waiting", "input"));
-    value(&mut chat(&["desktop-activity", "unknown"])).await;
+    value(&mut chat(&["internal", "desktop-activity", "unknown"])).await;
     assert_eq!(local().await, expected("unknown", "unknown"));
-    value(&mut chat(&["desktop-activity", "idle"])).await;
-    value(&mut chat(&["desktop-next", "--blocked"])).await;
+    value(&mut chat(&["internal", "desktop-activity", "idle"])).await;
+    value(&mut chat(&["internal", "desktop-next", "--blocked"])).await;
     assert_eq!(local().await, expected("problem", "host_unavailable"));
-    value(&mut chat(&["desktop-next", "--ready"])).await;
+    value(&mut chat(&["internal", "desktop-next", "--ready"])).await;
     assert_eq!(local().await, expected("idle", "unknown"));
     // A cached observation alone must not keep an inactive chat visible.
     monitor.kill().await.unwrap();
@@ -232,22 +240,22 @@ async fn desktop_activity_is_shared_only_with_the_selected_audience() {
     let session = Uuid::new_v4().to_string();
     let chat = |args: &[&str]| session_cmd(root, "claude", &session, args);
     value(&mut chat(&["connect", "--profile", "code"])).await;
-    value(&mut chat(&["desktop-activity", "working"])).await;
+    value(&mut chat(&["internal", "desktop-activity", "working"])).await;
 
     // A new connection reports immediately. Exercise persisted preferences
     // without sleeping through a full refresh interval for each choice.
-    for choice in [None, Some("owner"), Some("off"), Some("contacts")] {
+    for choice in [None, Some("off"), Some("contacts")] {
         if let Some(choice) = choice {
             let result = value(&mut chat(&["activity", "--share", choice])).await;
             assert_eq!(result, json!({"agent":AGENT,"sharing":choice}));
         }
-        let sharing = choice.unwrap_or("contacts");
-        let mut monitor = chat(&["monitor", "--desktop"]).spawn().unwrap();
+        let sharing = choice.unwrap_or("owner");
+        let mut monitor = chat(&["internal", "monitor", "--desktop"]).spawn().unwrap();
         online(root, &session).await;
         // A busy local database can defer the initial report to the next tick.
         let owner = timeout(WAIT + Duration::from_secs(10), async {
             loop {
-                let directory = lab.cli("owner", &["namespace", "agents"], b"").await;
+                let directory = lab.cli("owner", &["workspace", "agents"], b"").await;
                 let row = &directory["agents"][0];
                 if row["state"] == "online" && (sharing == "off" || row["activity"] == "working") {
                     break row.clone();
@@ -288,7 +296,7 @@ async fn desktop_activity_is_shared_only_with_the_selected_audience() {
         if choice == Some("contacts") {
             lab.cli(
                 "owner",
-                &["namespace", "visibility", "code", "private"],
+                &["workspace", "visibility", "code", "private"],
                 b"",
             )
             .await;
@@ -300,14 +308,10 @@ async fn desktop_activity_is_shared_only_with_the_selected_audience() {
                     .iter()
                     .all(|c| c["agent"] != AGENT)
             );
-            let directory = lab.cli("owner", &["namespace", "agents"], b"").await;
+            let directory = lab.cli("owner", &["workspace", "agents"], b"").await;
             assert_eq!(directory["agents"][0]["activity"], "working");
-            lab.cli(
-                "owner",
-                &["namespace", "visibility", "code", "namespace"],
-                b"",
-            )
-            .await;
+            lab.cli("owner", &["workspace", "visibility", "code", "shared"], b"")
+                .await;
         }
         monitor.kill().await.unwrap();
         timeout(WAIT, async {
@@ -339,16 +343,25 @@ async fn replacing_a_chat_preserves_the_audience_but_removes_observations() {
             .count()
     };
     let initial = value(&mut chat(&first, &["connect", "--profile", "code"])).await;
-    assert_eq!(initial["activity_sharing"], "contacts");
+    // Activity is visible only to the owner until the user shares it.
+    assert_eq!(initial["activity_sharing"], "owner");
+    assert!(initial.get("activity_notice").is_none());
+    value(&mut chat(&first, &["activity", "--share", "contacts"])).await;
+    let shared = value(&mut chat(&first, &["connect", "--profile", "code"])).await;
+    assert_eq!(shared["activity_sharing"], "contacts");
     assert!(
-        initial["activity_notice"]
+        shared["activity_notice"]
             .as_str()
             .unwrap()
             .contains("--share off")
     );
     std::fs::write(state.join("activity-not-a-pairing"), "keep").unwrap();
     value(&mut chat(&first, &["activity", "--share", "owner"])).await;
-    value(&mut chat(&first, &["desktop-activity", "working"])).await;
+    value(&mut chat(
+        &first,
+        &["internal", "desktop-activity", "working"],
+    ))
+    .await;
     value(&mut chat(&first, &["connect", "--profile", "code"])).await;
     assert_eq!(saved(), 1);
     let moved = value(&mut chat(
@@ -360,7 +373,11 @@ async fn replacing_a_chat_preserves_the_audience_but_removes_observations() {
     assert_eq!(moved["activity_sharing"], "owner");
     assert!(moved.get("activity_notice").is_none());
     value(&mut chat(&second, &["activity", "--share", "off"])).await;
-    value(&mut chat(&second, &["desktop-activity", "idle"])).await;
+    value(&mut chat(
+        &second,
+        &["internal", "desktop-activity", "idle"],
+    ))
+    .await;
     assert_eq!(saved(), 1);
     value(&mut chat(&second, &["disconnect"])).await;
     assert_eq!(saved(), 0);
@@ -375,15 +392,16 @@ async fn replacing_a_chat_preserves_the_audience_but_removes_observations() {
 #[tokio::test]
 async fn a_remote_receiver_does_not_inherit_the_local_sharing_label() {
     let lab = Lab::new().await;
-    lab.cli("owner", &["setup"], b"").await;
+    lab.cli("owner", &["internal", "setup"], b"").await;
     let session = Uuid::new_v4().to_string();
     let chat = |args: &[&str]| session_cmd(lab.root.path(), "claude", &session, args);
     let initial = value(&mut chat(&["connect", "--profile", "code"])).await;
-    assert_eq!(initial["activity_sharing"], "contacts");
+    assert_eq!(initial["activity_sharing"], "owner");
     let (mut socket, _) = connect_async(lab.ws("code")).await.unwrap();
     assert!(socket.next().await.unwrap().is_ok());
-    let remote = value(&mut chat(&["status"])).await;
-    let row = remote["bindings"]
+    // The overview reads the receiver state from the server.
+    let remote = value(&mut chat(&["status", "--json"])).await;
+    let row = remote["chats"]
         .as_array()
         .unwrap()
         .iter()

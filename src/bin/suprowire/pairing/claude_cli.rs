@@ -55,15 +55,25 @@ pub async fn preference(host: Host, mode: Option<bool>) -> Result<Value> {
         ));
     }
     let mut profile = Profile::load(&binding.generation)?;
+    let mut warning = None;
     if let Some(on) = mode {
         profile.enabled = on;
         profile.save(&binding)?;
-        if on {
-            let home = env::home_dir().ok_or_else(|| Error::invalid("home directory"))?;
-            install::ensure_claude_service(&home).await?;
+        // The setting stays on. Only a running receiver can resume the session.
+        if on
+            && let Some(home) = env::home_dir()
+            && install::ensure_claude_service(&home).await.is_err()
+        {
+            warning = Some(
+                "The receiver service did not start. Run 'suprowire install' on this computer.",
+            );
         }
     }
-    let mut result = json!({"agent":binding.agent,"background":if profile.enabled {"on"} else {"off"}});
+    let mut result =
+        json!({"agent":binding.agent,"background":if profile.enabled {"on"} else {"off"}});
+    if let Some(warning) = warning {
+        result["warning"] = json!(warning);
+    }
     result["note"] = json!(if profile.enabled {
         "When this session is closed, SuproWire resumes it to answer mail. Each turn uses model allowance, at most six in ten minutes."
     } else {

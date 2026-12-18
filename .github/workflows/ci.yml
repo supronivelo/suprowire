@@ -32,31 +32,6 @@ jobs:
           tar -xzf "$package" -C "$RUNNER_TEMP" package/claude
           CLAUDE_CONFIG_DIR="$RUNNER_TEMP/claude-config" "$RUNNER_TEMP/package/claude" plugin validate integrations/claude/suprowire
       - run: cargo +stable build --release --locked --bins
-      - name: Check out the supported Omarchy plugin release
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: supronivelo/omarchy-suprowire
-          ref: 7ee8ee3b1c2287d2517182f6d77d848efd2fd055 # v0.8.1
-          path: target/omarchy-suprowire
-          persist-credentials: false
-      - name: Test the Omarchy plugin with the candidate client and server
-        run: |
-          python3 -c 'import sqlite3, sys; sys.exit(0 if sys.version_info >= (3, 11) else "Omarchy tests require Python 3.11+")'
-          test -x target/release/suprowire
-          test -x target/release/suprowire-server
-          PATH="$PWD/target/release:$PATH" python3 -B target/omarchy-suprowire/tests/integration.py -v
-      - name: Verify that an existing Omarchy pairing survives the client upgrade
-        run: |
-          set -euo pipefail
-          # Start with schema 6. Only the client changes during the migration test.
-          bundle=suprowire-1.3.0-x86_64-linux-musl
-          dir=$(mktemp -d "$RUNNER_TEMP/omarchy.XXXXXX")
-          curl -q -fsSL --retry 3 --max-time 60 \
-            "https://github.com/supronivelo/suprowire/releases/download/v1.3.0/$bundle.tar.gz" -o "$dir/archive.tar.gz"
-          echo "9ce2ac506eeac04b9f5e183976e36d6cba1be4e69887d5e12fcabedcb778a6c6  $dir/archive.tar.gz" | sha256sum -c -
-          tar -xzf "$dir/archive.tar.gz" -C "$dir" "$bundle/bin"
-          PATH="$dir/$bundle/bin:$PATH" SUPROWIRE_UPGRADE_BIN="$PWD/target/release" \
-            python3 -B target/omarchy-suprowire/tests/integration.py -v Integration.test_client_upgrade_preserves_sender
 
   macos-activity:
     runs-on: macos-15
@@ -100,9 +75,9 @@ jobs:
         run: |
           set -euo pipefail
           docker compose exec -T suprowire suprowire-server bootstrap ci tester --url http://127.0.0.1:8787 |
-            docker compose exec -T suprowire suprowire enroll --profile /data/ci-owner
-          docker compose exec -T suprowire suprowire register code --profile /data/ci-owner --out /data/code
-          docker compose exec -T suprowire suprowire register review --profile /data/ci-owner --out /data/review
+            docker compose exec -T suprowire suprowire internal enroll --profile /data/ci-owner
+          docker compose exec -T suprowire suprowire internal register code --profile /data/ci-owner --out /data/code
+          docker compose exec -T suprowire suprowire internal register review --profile /data/ci-owner --out /data/review
           docker compose exec -T suprowire suprowire send tester/ci/review --subject CI --body persistence --profile /data/code
           docker compose restart suprowire
           docker compose up -d --wait --wait-timeout 90

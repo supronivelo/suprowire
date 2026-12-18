@@ -158,6 +158,25 @@ fn no_sender(to: Option<&str>) -> Error {
     )
 }
 
+/// A disabled address stays disabled. Say so rather than suggest a new one.
+fn disabled_sender(conn: &Connection, root: Option<&Path>) -> Option<Error> {
+    let scope = Scope::selected(conn, root).ok()?;
+    let agent: String = conn
+        .query_row(
+            "SELECT agent FROM bindings WHERE generation IN (SELECT value FROM json_each(?1))
+             AND state='disabled' ORDER BY agent LIMIT 1",
+            [scope.generations()],
+            |r| r.get(0),
+        )
+        .ok()?;
+    Some(Error::local(
+        "no_project_sender",
+        format!(
+            "This project's address {agent} is disabled. Ask the workspace owner to restore access."
+        ),
+    ))
+}
+
 fn select_sender(
     mut candidates: Vec<Binding>,
     host: Host,
@@ -340,10 +359,10 @@ fn direct_source(
             "SELECT namespace_id,owner FROM accounts
              WHERE origin=? AND namespace=? AND username=? AND owner IS NOT NULL",
             params![source.origin, source.namespace, target.owner],
-            |r| Ok((r.get::<_, Option<i64>>(0)?,r.get::<_,String>(1)?)),
+            |r| Ok((r.get::<_, Option<i64>>(0)?, r.get::<_, String>(1)?)),
         )
         .optional()?
-        .map(|(id,_)|id)
+        .map(|(id, _)| id)
         .ok_or_else(|| {
             missing_sender(&format!(
                 "Connect a chat in source workspace {} on this computer with 'suprowire connect'.",
@@ -659,7 +678,7 @@ pub(super) async fn resolve_at(
     };
     let binding = project_sender(&conn, host, from, to, origin, root).map_err(|e| {
         if e.code == "no_project_sender" && from.is_none() {
-            no_sender(to)
+            disabled_sender(&conn, root).unwrap_or_else(|| no_sender(to))
         } else {
             e
         }

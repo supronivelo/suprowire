@@ -149,7 +149,11 @@ fn table(result: &Value) -> String {
         let lines: Vec<[String; 5]> = rows
             .iter()
             .map(|r| {
-                let here = if r["current"] == true { " (this chat)" } else { "" };
+                let here = if r["current"] == true {
+                    " (this chat)"
+                } else {
+                    ""
+                };
                 [
                     format!("{}{here}", r["agent"].as_str().unwrap_or("?")),
                     r["client"].as_str().unwrap_or("").into(),
@@ -205,7 +209,9 @@ fn table(result: &Value) -> String {
         ));
     }
     if let Some(status) = result["update"]["status"].as_str() {
-        let target = result["update"]["target"].as_str().unwrap_or("a newer version");
+        let target = result["update"]["target"]
+            .as_str()
+            .unwrap_or("a newer version");
         let line = match status {
             "available" => format!("Update {target} is available. Run 'suprowire update now'."),
             "server_older" => format!("The server runs {target}, older than this client."),
@@ -217,6 +223,10 @@ fn table(result: &Value) -> String {
 }
 
 pub async fn confirmation(paired: Value) -> Result<Value> {
+    // An account recovery lists addresses. It pairs nothing yet.
+    if paired["session"].is_null() {
+        return Ok(paired);
+    }
     let deadline = Instant::now() + Duration::from_secs(3);
     loop {
         let local = pairing::status()?;
@@ -238,6 +248,9 @@ pub async fn confirmation(paired: Value) -> Result<Value> {
         {
             let mut result = present(here.clone());
             result["schema"] = json!(3);
+            if let Some(notice) = here.get("activity_notice") {
+                result["activity_notice"] = notice.clone();
+            }
             if let Some(admin) = paired.get("server_admin") {
                 result["server_admin"] = admin.clone();
             }
@@ -276,6 +289,10 @@ async fn directory(account: &Value) -> Result<Value> {
 pub fn diagnostic() -> Result<Value> {
     let mut result = pairing::status()?;
     result["schema"] = json!(3);
+    #[cfg(unix)]
+    if let Some(update) = crate::updates::notice() {
+        result["update"] = update;
+    }
     for group in ["accounts", "bindings"] {
         for row in result[group].as_array_mut().unwrap() {
             if let Some(url) = row["server"].as_str() {

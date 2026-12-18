@@ -33,7 +33,7 @@ fn lock_out(path: &Path) -> rusqlite::Connection {
 async fn closing_a_second_connection_preserves_process_locks_and_daemon_retries_startup() {
     let tmp = tempdir().unwrap();
     let root = tmp.path();
-    value(command(CLI, root).arg("status")).await;
+    value(command(CLI, root).args(["status", "--diagnostic"])).await;
     let path = root.join("state/bindings.db");
     let db = lock_out(&path);
     // Closing a non-SQLite descriptor for this inode would silently drop
@@ -99,7 +99,7 @@ async fn cleanup_contention_in_rollback_mode_keeps_the_same_receiver_and_resumes
     let lab = Lab::new().await;
     let root = lab.root.path();
     fs::write(root.join("rollback-journal"), b"").unwrap();
-    value(command(CLI, root).arg("status")).await;
+    value(command(CLI, root).args(["status", "--diagnostic"])).await;
     let path = root.join("state/bindings.db");
     let db = database(&path, Database::Receiver).unwrap();
     let mode: String = db

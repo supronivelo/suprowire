@@ -301,7 +301,12 @@ impl Ledger {
                     return Ok(false);
                 }
                 Destination::Main => match output {
-                    PairedOutput::Spool if claude_cli::terminal(binding)? => {
+                    // Background resume is opt-in. Otherwise the notice
+                    // waits for the session's own monitor like Desktop mail.
+                    PairedOutput::Spool
+                        if claude_cli::terminal(binding)?
+                            && claude_cli::enabled(&binding.generation) =>
+                    {
                         let Some(turn) = claude_cli::Wake::prepare(binding, mid).await? else {
                             binding.record(mid, tid, seq, true)?;
                             return Ok(false);
@@ -1115,11 +1120,12 @@ pub async fn watch(client: Client, target: Target, dir: Option<PathBuf>) -> Resu
             |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
         tx.commit()?;
-        if let (Some(mid), Some(_)) = pending {
-            if binding.host == Host::Claude && claude_cli::acknowledged(binding, &mid)? {
-                binding.confirmed(&mid)?;
-                ledger.resolve(&mid, false)?;
-            }
+        if let (Some(mid), Some(_)) = pending
+            && binding.host == Host::Claude
+            && claude_cli::acknowledged(binding, &mid)?
+        {
+            binding.confirmed(&mid)?;
+            ledger.resolve(&mid, false)?;
         }
     }
     ledger.cursor()?;

@@ -70,7 +70,7 @@ Node.js or OpenSSL 3.
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
     https://raw.githubusercontent.com/supronivelo/suprowire/v3.0.0/scripts/pair.sh -o "$setup"
-  checksum=6e5d0000419b57dfa9a7f6c031e2c70736510f9f64f2e90be7ff372aae69c2d6
+  checksum=c5e5ab48fed009945396c552de5855fb934b5327c73916d431e6a2210e617551
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else

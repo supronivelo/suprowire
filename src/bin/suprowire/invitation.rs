@@ -34,7 +34,12 @@ pub fn parse(text: &str) -> Result<Option<Link>> {
     if links.next().is_some() {
         return Err(Error::invalid("setup prompt (more than one link)"));
     }
-    let word = word.trim_matches(|c: char| matches!(c, '<' | '>' | '(' | ')' | '"' | '\'' | '`' | '.' | ',' | ';'));
+    let word = word.trim_matches(|c: char| {
+        matches!(
+            c,
+            '<' | '>' | '(' | ')' | '"' | '\'' | '`' | '.' | ',' | ';'
+        )
+    });
     let (url, fragment) = word.split_once("/pair#").ok_or_else(invalid)?;
     let (kind, rest) = fragment.split_once('/').ok_or_else(invalid)?;
     let (scope, proof) = rest.rsplit_once('/').ok_or_else(invalid)?;

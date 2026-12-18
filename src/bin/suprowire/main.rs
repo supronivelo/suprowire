@@ -424,7 +424,11 @@ enum Internal {
 
 /// Users see Private or Shared. The protocol keeps its stored value.
 pub(crate) fn visibility_wire(value: &str) -> &str {
-    if value == "shared" { "namespace" } else { value }
+    if value == "shared" {
+        "namespace"
+    } else {
+        value
+    }
 }
 
 pub(crate) fn visibility_label(value: &Value) -> Value {
@@ -432,6 +436,21 @@ pub(crate) fn visibility_label(value: &Value) -> Value {
         Some("namespace") => json!("shared"),
         _ => value.clone(),
     }
+}
+
+/// People and models see "shared". The wire value stays "namespace".
+pub(crate) fn present_identity(mut identity: Value) -> Value {
+    if identity.get("visibility").is_some() {
+        identity["visibility"] = visibility_label(&identity["visibility"]);
+    }
+    if let Some(contacts) = identity["contacts"].as_array_mut() {
+        for contact in contacts {
+            if contact.get("visibility").is_some() {
+                contact["visibility"] = visibility_label(&contact["visibility"]);
+            }
+        }
+    }
+    identity
 }
 
 async fn run(cli: Cli, failure: &mut ExitCode) -> Result<()> {
@@ -641,8 +660,7 @@ async fn internal(command: Internal, profile: Option<&Path>, failure: &mut ExitC
             }
         })?,
         Mcp {
-            paired: Some(host),
-            ..
+            paired: Some(host), ..
         } => return mcp::serve(mcp::Source::Paired(host), false).await,
         Resolve {
             message_id,
@@ -733,7 +751,7 @@ async fn run_profile(
     };
     let result = match command {
         Keys { action, .. } => encryption::manage(&client, action).await?,
-        Contacts { .. } => client.call("suprowire_identity", json!({})).await?,
+        Contacts { .. } => present_identity(client.call("suprowire_identity", json!({})).await?),
         Inbox(p) => {
             client
                 .call("suprowire_inbox", json!({"after":p.after,"limit":p.limit}))
@@ -837,7 +855,12 @@ fn entry_points(args: impl Iterator<Item = std::ffi::OsString>) -> Vec<std::ffi:
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
     let mut failure = ExitCode::FAILURE;
-    match run(Cli::parse_from(entry_points(std::env::args_os())), &mut failure).await {
+    match run(
+        Cli::parse_from(entry_points(std::env::args_os())),
+        &mut failure,
+    )
+    .await
+    {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("suprowire: {e}");

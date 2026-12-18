@@ -59,7 +59,7 @@ async fn desktop_tool_observation_survives_headless_tool_calls() {
         let mut mcp = Mcp::new(
             command(CLI, root)
                 .env("CODEX_INTERNAL_ORIGINATOR_OVERRIDE", frontend)
-                .args(["mcp", "--paired", "codex"]),
+                .args(["internal", "mcp", "--paired", "codex"]),
         );
         mcp.call("initialize", json!({})).await;
         mcp.call("tools/list", json!({"_meta":{"threadId":session}}))
@@ -173,7 +173,13 @@ async fn queue_without_resume(source: &str, origin: &str, live: bool, desktop_pa
     }
     value(&mut connect).await;
     online(root, &session).await;
-    let status = value(&mut session_cmd(root, "codex", &session, &["status"])).await;
+    let status = value(&mut session_cmd(
+        root,
+        "codex",
+        &session,
+        &["status", "--diagnostic"],
+    ))
+    .await;
     let row = status["bindings"]
         .as_array()
         .unwrap()
@@ -197,14 +203,14 @@ async fn queue_without_resume(source: &str, origin: &str, live: bool, desktop_pa
         root,
         "codex",
         &session,
-        &["incoming", mid],
+        &["internal", "incoming", mid],
     ))
     .await;
     value(&mut session_cmd(
         root,
         "codex",
         &session,
-        &["respond", mid, "--ack-only"],
+        &["internal", "respond", mid, "--ack-only"],
     ))
     .await;
     wait_for_file(&root.join("deleted")).await;
@@ -303,7 +309,7 @@ async fn uncertain_shared_queue_receipt_does_not_retry_or_acknowledge() {
     let uncertain = async || {
         timeout(WAIT, async {
             loop {
-                let status = value(&mut chat(&["status"])).await;
+                let status = value(&mut chat(&["status", "--diagnostic"])).await;
                 let row = status["bindings"]
                     .as_array()
                     .unwrap()
@@ -499,7 +505,7 @@ async fn legacy_claude(restart: bool) {
         cmd
     };
     // This is the state left behind by a closed pre-upgrade CLI monitor.
-    let mut monitor = chat(&["monitor"])
+    let mut monitor = chat(&["internal", "monitor"])
         .env_remove("CLAUDE_CONFIG_DIR")
         .spawn()
         .unwrap();
@@ -512,8 +518,12 @@ async fn legacy_claude(restart: bool) {
     online(root, &id).await;
     monitor.kill().await.unwrap();
     let state = root.join("state");
-    // Older monitors set the route but did not save a background profile.
-    fs::remove_file(profile_path(root)).unwrap();
+    // Background resume is opt-in.
+    assert_eq!(value(&mut chat(&["background"])).await["background"], "off");
+    assert_eq!(
+        value(&mut chat(&["background", "on"])).await["background"],
+        "on"
+    );
     executable(
         &root.join("claude"),
         r#"#!/bin/sh
@@ -559,8 +569,9 @@ exit 1
     .unwrap();
     let spec = &config["mcpServers"]["plugin_suprowire_suprowire"];
     assert_eq!(spec["env"]["SUPROWIRE_CLAUDE_NOTICE"], mid);
-    let mut mcp =
-        Mcp::new(chat(&["mcp", "--paired", "claude"]).env("SUPROWIRE_CLAUDE_NOTICE", mid));
+    let mut mcp = Mcp::new(
+        chat(&["internal", "mcp", "--paired", "claude"]).env("SUPROWIRE_CLAUDE_NOTICE", mid),
+    );
     mcp.call("initialize", json!({})).await;
     let catalog = mcp.call("tools/list", json!({})).await;
     let names: Vec<_> = catalog["result"]["tools"]
@@ -622,7 +633,7 @@ exit 1
     assert!(receipt(&lab, "code", mid).await["read_at"].is_string());
     assert!(receiver.try_wait().unwrap().is_none());
     // An interactive monitor that opens later takes over from the daemon.
-    let mut interactive = chat(&["monitor"]).spawn().unwrap();
+    let mut interactive = chat(&["internal", "monitor"]).spawn().unwrap();
     let mut lines = BufReader::new(interactive.stdout.take().unwrap()).lines();
     // The daemon may still report online. Wait for the actual monitor lease.
     let lock = state.join(format!("claude-live-{id}.lock"));
@@ -660,6 +671,7 @@ async fn new_cli_pairing_honors_pause_and_never_retries_an_interrupted_turn() {
             .env("CLAUDE_CONFIG_DIR", &custom),
     )
     .await;
+    background_on(root, &id).await;
     value(&mut chat(&["pause", "--for", "1h"])).await;
     executable(
         &root.join("claude"),
@@ -702,7 +714,7 @@ async fn closed_desktop_waits_for_its_own_plugin_even_when_claude_cli_is_install
         &root.join("claude"),
         "#!/bin/sh\necho started > \"$HOME/count\"\n",
     );
-    let mut monitor = chat(&["monitor", "--desktop"]).spawn().unwrap();
+    let mut monitor = chat(&["internal", "monitor", "--desktop"]).spawn().unwrap();
     value(&mut chat(&["connect", "--profile", "review"])).await;
     online(root, &id).await;
     monitor.kill().await.unwrap();
@@ -712,9 +724,11 @@ async fn closed_desktop_waits_for_its_own_plugin_even_when_claude_cli_is_install
     assert!(!root.join("count").exists());
     let status = value(&mut chat(&["status", "--diagnostic"])).await;
     assert_eq!(status["bindings"][0]["state"], "waiting");
-    let _reopened = chat(&["monitor", "--desktop"]).spawn().unwrap();
+    let _reopened = chat(&["internal", "monitor", "--desktop"]).spawn().unwrap();
     timeout(WAIT, async {
-        while value(&mut chat(&["desktop-next", "--ready"])).await["message_id"] != message["id"] {
+        while value(&mut chat(&["internal", "desktop-next", "--ready"])).await["message_id"]
+            != message["id"]
+        {
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
     })
@@ -733,6 +747,11 @@ fn profile_path(root: &Path) -> std::path::PathBuf {
         })
         .unwrap()
         .path()
+}
+
+async fn background_on(root: &Path, id: &str) {
+    let on = value(&mut session_cmd(root, "claude", id, &["background", "on"])).await;
+    assert_eq!(on["background"], "on", "{on}");
 }
 
 async fn wait_for_background(root: &Path, id: &str, state: &str) -> Value {
@@ -757,7 +776,7 @@ async fn wait_for_background(root: &Path, id: &str, state: &str) -> Value {
 }
 
 async fn foreground_notice(root: &Path, id: &str, notices: &[Value]) {
-    let mut child = session_cmd(root, "claude", id, &["monitor"])
+    let mut child = session_cmd(root, "claude", id, &["internal", "monitor"])
         .spawn()
         .unwrap();
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
@@ -795,9 +814,10 @@ exit 1
 "#,
     );
     let chat = |args: &[&str]| session_cmd(root, "claude", &id, args);
-    let mut monitor = chat(&["monitor"]).spawn().unwrap();
+    let mut monitor = chat(&["internal", "monitor"]).spawn().unwrap();
     value(&mut chat(&["connect", "--profile", "review"])).await;
     online(root, &id).await;
+    background_on(root, &id).await;
     monitor.kill().await.unwrap();
     let mut receiver = daemon(root);
     let first = lab.send("offline").await;
@@ -823,7 +843,7 @@ exit 1
     receiver.kill().await.unwrap();
     let _next = daemon(root);
     online(root, &id).await;
-    let status = value(&mut chat(&["status"])).await;
+    let status = value(&mut chat(&["status", "--diagnostic"])).await;
     assert_eq!(
         status["bindings"][0]["background"]["state"],
         "needs_monitor"
@@ -849,7 +869,8 @@ async fn interactive_mcp_initializes_during_a_turn_and_inherited_monitors_exit()
     exclusive.try_lock().unwrap();
     let mcp = claude_reader(root, &session).await;
     let monitor = execute(
-        session_cmd(root, "claude", &session, &["monitor"]).env("SUPROWIRE_CLAUDE_NOTICE", &mid),
+        session_cmd(root, "claude", &session, &["internal", "monitor"])
+            .env("SUPROWIRE_CLAUDE_NOTICE", &mid),
         b"",
     )
     .await;
@@ -894,6 +915,7 @@ echo unexpected >> "$HOME/count"
             .env("CLAUDE_CODE_ENTRYPOINT", "cli"),
     )
     .await;
+    background_on(root, &id).await;
     let _d = daemon(root);
     let first = lab.send("still open").await;
     tokio::time::sleep(Duration::from_millis(1200)).await;
@@ -922,6 +944,7 @@ async fn background_limit_survives_restart_but_never_blocks_the_terminal() {
             .env("CLAUDE_CODE_ENTRYPOINT", "cli"),
     )
     .await;
+    background_on(root, &id).await;
     let path = profile_path(root);
     let mut profile: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     profile["attempts"] = json!(vec![time::OffsetDateTime::now_utc().unix_timestamp(); 6]);

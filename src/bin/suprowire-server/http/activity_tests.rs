@@ -94,6 +94,10 @@ impl Lab {
             header::AUTHORIZATION,
             format!("Bearer {key}").parse().unwrap(),
         );
+        req.headers_mut().insert(
+            suprowire::VERSION_HEADER,
+            suprowire::VERSION.parse().unwrap(),
+        );
         for v in activity {
             req.headers_mut()
                 .append("suprowire-activity", v.parse().unwrap());

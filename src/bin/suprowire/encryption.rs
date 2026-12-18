@@ -139,7 +139,10 @@ enum View {
 
 fn open_message(vault: &mut Vault, m: &mut Value, view: View) -> Result<()> {
     if m["sealed"] != true {
-        return Err(Error::local("legacy_message", "Unverified unencrypted mail."));
+        return Err(Error::local(
+            "legacy_message",
+            "Unverified unencrypted mail.",
+        ));
     }
     let mid = uuid(m, "id")?;
     let tid = uuid(m, "thread_id")?;
@@ -399,10 +402,7 @@ async fn prepare(c: &Client, v: &mut Vault, new: bool, args: &Value) -> Result<V
         // A direct CLI reply may be the first time this device sees the thread.
         if v.conversation(&tid, peer)?.is_none() {
             let mut first = c
-                .raw_call(
-                    "suprowire_thread",
-                    json!({"thread_id":tid,"limit":1}),
-                )
+                .raw_call("suprowire_thread", json!({"thread_id":tid,"limit":1}))
                 .await?;
             if first["messages"][0]["thread_id"] != tid {
                 return Err(bad_response());

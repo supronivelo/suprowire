@@ -67,9 +67,8 @@ pub async fn invite(client: &Client, agent: &str) -> Result<Value> {
     }
     let link = format!("{}/pair#v2/{agent}/{proof}", client.endpoint());
     let setup = invitation::SETUP;
-    let prompt = format!(
-        "Move my SuproWire address {agent} to this chat. {setup} Show the state.\n{link}"
-    );
+    let prompt =
+        format!("Move my SuproWire address {agent} to this chat. {setup} Show the state.\n{link}");
     Ok(
         json!({"namespace":namespace,"agent":agent,"expires_at":info["expires_at"],"link":link,"prompt":prompt}),
     )

@@ -196,9 +196,9 @@ impl TestCloud {
                 &json!({"url":self.server,"token":suprowire::new_token().unwrap()}),
             )
             .unwrap();
-            cmd.args(["mcp", "--profile", "fixed"]);
+            cmd.args(["internal", "mcp", "--profile", "fixed"]);
         } else {
-            cmd.args(["mcp", "--paired", host, "--dev-server", &self.server]);
+            cmd.args(["internal", "mcp", "--paired", host]);
         }
         let mut child = cmd
             .stdin(Stdio::piped())
@@ -238,16 +238,6 @@ impl Rpc {
             .unwrap();
         assert!(!line.contains(&self.token));
         serde_json::from_str(&line).unwrap()
-    }
-    async fn tool(&mut self, name: &str, args: Value) -> Value {
-        let v = self
-            .request(
-                "tools/call",
-                json!({"name":format!("suprowire_cloud_{name}"),"arguments":args}),
-            )
-            .await;
-        assert!(v["error"].is_null(), "{v}");
-        v["result"]["structuredContent"].clone()
     }
 }
 
@@ -433,7 +423,6 @@ async fn lost_codes_and_access_changes_explain_how_to_approve_a_new_session() {
 async fn delivery_failures_only_expose_the_public_capacity_reason() {
     let c = TestCloud::new().await;
     c.ok(&["login"]).await;
-    let mut rpc = c.mcp("codex").await;
     let mut failed = invitation();
     failed["delivery"] = json!("failed");
     failed["delivery_error"] = json!("email_capacity");
@@ -449,7 +438,7 @@ async fn delivery_failures_only_expose_the_public_capacity_reason() {
     let result = c.ok(&args).await;
     assert_eq!(result["delivery_error"], "email_capacity");
     assert_eq!(result["membership"], "pending");
-    let retry = rpc.tool("resend", json!({"id":OTHER})).await;
+    let retry = c.ok(&["invitations", "resend", OTHER]).await;
     assert_eq!(retry["delivery_error"], "email_capacity");
     failed["delivery_error"] = json!("private diagnostic");
     c.set(failed);
@@ -460,7 +449,7 @@ async fn delivery_failures_only_expose_the_public_capacity_reason() {
         {"id":OTHER,"delivery":"failed","delivery_error":"email_capacity"},
         {"id":ORG,"delivery":"failed","delivery_error":"private diagnostic"},
         {"id":REQUEST,"delivery":"sent","delivery_error":"email_capacity"}]}));
-    let list = rpc.tool("invitations", json!({})).await;
+    let list = c.ok(&["invitations"]).await;
     assert_eq!(list["invitations"][0]["delivery_error"], "email_capacity");
     for idx in [1, 2] {
         assert!(list["invitations"][idx].get("delivery_error").is_none());
@@ -468,10 +457,11 @@ async fn delivery_failures_only_expose_the_public_capacity_reason() {
     c.replies.lock().unwrap().http = StatusCode::FORBIDDEN;
     c.set(json!({"error":{"code":"email_not_allowed","message":c.token}}));
     c.fail(&args, "Cloud access is restricted").await;
-    assert_eq!(
-        rpc.tool("resend", json!({"id":OTHER})).await["error"]["code"],
-        "email_not_allowed"
-    );
+    c.fail(
+        &["invitations", "resend", OTHER],
+        "Cloud access is restricted",
+    )
+    .await;
 }
 
 #[tokio::test]
@@ -513,110 +503,37 @@ async fn a_confirmation_link_must_belong_to_the_requested_organization() {
 }
 
 #[tokio::test]
-async fn local_mcp_shares_device_state_but_never_issues_pairing_or_teammate_links() {
+async fn agent_catalogs_hold_only_messaging_and_question_tools() {
     let c = TestCloud::new().await;
     let mut fixed = c.mcp("fixed").await;
     let catalog = fixed.request("tools/list", json!({})).await;
     assert!(!catalog.to_string().contains("suprowire_cloud_"));
-    let mut rpc = c.mcp("codex").await;
-    let catalog = rpc.request("tools/list", json!({})).await;
-    let tools = catalog["result"]["tools"].as_array().unwrap();
-    assert_eq!(
-        tools
-            .iter()
-            .filter(|t| t["name"].as_str().unwrap().starts_with("suprowire_cloud_"))
-            .count(),
-        37
-    );
-    assert!(!catalog.to_string().contains("suprowire_cloud_pair"));
-    assert_eq!(rpc.tool("login", json!({})).await["code"], CODE);
-    assert_eq!(rpc.tool("status", json!({})).await, active());
-    assert_eq!(
-        rpc.tool("login", json!({})).await["error"]["code"],
-        "device_exists"
-    );
-    assert_eq!(c.ok(&["status"]).await, active());
-    c.set(invitation());
-    let result = rpc
-        .tool(
-            "invite",
-            json!({"email":"bob@example.org","workspaces":["sw","mp"],"org_id":ORG}),
-        )
-        .await;
-    assert_eq!(result["membership"], "pending", "{result}");
-    assert!(result["url"].is_null() && result["token"].is_null());
-    let id = result["request_id"].as_str().unwrap();
-    assert_eq!(id.len(), 32);
-    c.check(
-        "inviteemail",
-        json!({"email":"bob@example.org","workspaces":["sw","mp"],"lang":"en","request_id":id}),
-    );
-    let mut other = c.mcp("claude").await;
-    let reply = other
-        .tool(
-            "resend",
-            json!({"id":OTHER,"lang":"de","request_id":REQUEST}),
-        )
-        .await;
-    assert_eq!(reply["request_id"], REQUEST);
-    c.check(
-        "resend",
-        json!({"id":OTHER,"lang":"de","request_id":REQUEST}),
-    );
-    c.set(json!({"ok":true}));
-    assert_eq!(
-        other.tool("revoke", json!({"id":OTHER})).await,
-        json!({"ok":true})
-    );
-    c.check("revoke", json!({"id":OTHER}));
-    for (op, args) in [
-        ("pair", json!({"address":"alice/shop/a"})),
-        ("create", json!({"name":"mp","dev_server":c.server})),
-        ("invite", json!({"email":"user@example.org"})),
-        // Delivery options are flattened in both commands. Neither accepts
-        // extra properties beside those advertised by tools/list.
-        (
-            "invite",
-            json!({"email":"user@example.org","workspaces":["mp"],"lang":"cs","delivery":{"lang":"de"}}),
-        ),
-        (
-            "resend",
-            json!({"id":OTHER,"request_id":REQUEST,"extra":true}),
-        ),
-    ] {
-        let err = rpc
+    for host in ["codex", "claude"] {
+        let mut paired = c.mcp(host).await;
+        let catalog = paired.request("tools/list", json!({})).await;
+        let tools = catalog["result"]["tools"].as_array().unwrap();
+        assert!(tools.len() <= 12, "{host}: {} tools", tools.len());
+        assert!(catalog["result"].to_string().len() < 10 * 1024, "{host}");
+        assert!(!catalog.to_string().contains("suprowire_cloud_"));
+        // Cloud management stays in the dashboard and the shell.
+        let err = paired
             .request(
                 "tools/call",
-                json!({"name":format!("suprowire_cloud_{op}"),"arguments":args}),
+                json!({"name":"suprowire_cloud_login","arguments":{}}),
             )
             .await;
-        assert_eq!(err["error"]["code"], -32602);
-    }
-    for (op, args) in [
-        ("remove", json!({"id":MEMBER,"workspace":null})),
-        (
-            "invite",
-            json!({"email":"user@example.org","workspaces":"sw"}),
-        ),
-        (
-            "visibility",
-            json!({"id":1,"address":"alice/shop/a","visible":"false"}),
-        ),
-        ("connect", json!({"workspace":"shop#malicious"})),
-    ] {
-        assert_eq!(
-            rpc.tool(op, args).await["error"]["code"],
-            "invalid_arguments"
+        assert!(
+            err["error"].is_object() || err["result"]["isError"] == true,
+            "{err}"
         );
     }
     assert!(c.replies.lock().unwrap().actions.is_empty());
 }
 
 #[tokio::test]
-async fn dashboard_views_and_actions_match_in_cli_and_mcp() {
+async fn dashboard_views_and_actions_are_available_in_the_cli() {
     let c = TestCloud::new().await;
     c.ok(&["login"]).await;
-    let mut rpc = c.mcp("codex").await;
     for (op, data) in [
         ("org", json!({"org":{"id":ORG,"name":"Example"}})),
         (
@@ -649,18 +566,12 @@ async fn dashboard_views_and_actions_match_in_cli_and_mcp() {
             json!({"plan":"team","billing":{"seats":3},"limits":{"members":3}}),
         ),
         (
-            "permissions",
-            json!({"workspacePermissions":[{"workspace":"sw","scope":"off"}],"senderPermissions":[]}),
-        ),
-        (
             "activity",
             json!({"activity":[{"at":1,"actor":"user","action":"test"}]}),
         ),
     ] {
         c.set(data.clone());
-        assert_eq!(rpc.tool(op, json!({})).await, data, "{op}");
-        c.check(op, json!({}));
-        assert_eq!(c.ok(&[op]).await, data);
+        assert_eq!(c.ok(&[op]).await, data, "{op}");
         c.check(op, json!({}));
     }
     let confirm = format!("/cloud?team={ORG}&confirm={OTHER}");
@@ -680,7 +591,7 @@ async fn dashboard_views_and_actions_match_in_cli_and_mcp() {
         ("create", vec!["create", "sw"], json!({"name":"sw"}), false),
         (
             "visibility",
-            vec!["visibility", "1", "alice/shop/code", "team"],
+            vec!["visibility", "1", "alice/shop/code", "shared"],
             json!({"id":1,"address":"alice/shop/code","visible":true}),
             false,
         ),
@@ -701,18 +612,6 @@ async fn dashboard_views_and_actions_match_in_cli_and_mcp() {
             "reset",
             vec!["reset", "mp"],
             json!({"workspace":"mp"}),
-            true,
-        ),
-        (
-            "sender_permission",
-            vec!["sender-permission", "mp", "on"],
-            json!({"workspace":"mp","enabled":true}),
-            true,
-        ),
-        (
-            "workspace_permission",
-            vec!["workspace-permission", "mp", "off"],
-            json!({"workspace":"mp","enabled":false}),
             true,
         ),
         (
@@ -749,15 +648,10 @@ async fn dashboard_views_and_actions_match_in_cli_and_mcp() {
             json!({"ok":true})
         };
         let api = tool.replace('_', "");
-        assert_eq!(rpc.tool(tool, args.clone()).await, expected, "{tool}");
-        c.check(&api, args.clone());
-        assert_eq!(c.ok(&cli).await, expected);
+        assert_eq!(c.ok(&cli).await, expected, "{tool}");
         c.check(&api, args);
     }
     c.set(json!({"ok":true}));
-    assert_eq!(rpc.tool("logout", json!({})).await, json!({"ok":true}));
-    assert_eq!(
-        rpc.tool("status", json!({})).await,
-        json!({"state":"signed_out"})
-    );
+    assert_eq!(c.ok(&["logout"]).await, json!({"ok":true}));
+    assert_eq!(c.ok(&["status"]).await, json!({"state":"signed_out"}));
 }

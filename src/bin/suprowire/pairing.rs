@@ -178,7 +178,9 @@ pub(crate) fn db() -> Result<Connection> {
             // automatic return routes have no chat in 3.0.
             7 => {
                 if !tx
-                    .prepare("SELECT 1 FROM pragma_table_info('bindings') WHERE name='creation_type'")?
+                    .prepare(
+                        "SELECT 1 FROM pragma_table_info('bindings') WHERE name='creation_type'",
+                    )?
                     .exists([])?
                 {
                     tx.execute_batch(
@@ -351,7 +353,7 @@ fn remember(
     {
         return Err(Error::local(
             "namespace_in_use",
-            "This namespace name is already associated with another account on this device.",
+            "This workspace name is already associated with another account on this computer.",
         ));
     }
     tx.execute(
@@ -419,7 +421,7 @@ pub fn check_recovery(origin: &str, namespace: &str, owner: &str, path: &Path) -
     {
         return Err(Error::local(
             "namespace_in_use",
-            "A different local account already uses this namespace.",
+            "A different local account already uses this workspace.",
         ));
     }
     if path.try_exists()?
@@ -502,7 +504,7 @@ fn unique_origin(conn: &Connection, ws: &str) -> Result<Option<String>> {
     if origins.next().transpose()?.is_some() {
         return Err(Error::local(
             "ambiguous_account",
-            "Several organizations use this namespace. Use a paired chat or select the endpoint from 'suprowire status --diagnostic' with --server.",
+            "Several organizations use this workspace name. Use a paired chat or select the endpoint from 'suprowire status --diagnostic' with --server.",
         ));
     }
     Ok(first)
@@ -530,7 +532,7 @@ pub(crate) fn owner_path_for(ws: Option<&str>, server: Option<&str>) -> Result<P
     .ok_or_else(|| {
         Error::local(
             "no_owner",
-            "Select a configured namespace or supply its owner profile.",
+            "Select a configured workspace with --workspace or connect it with a setup prompt.",
         )
     })
 }
@@ -555,7 +557,7 @@ fn server_namespace(
     {
         return Err(Error::local(
             "ambiguous_account",
-            "Several workspaces are configured on this server. Select one with --namespace.",
+            "Several workspaces are configured on this server. Select one with --workspace.",
         ));
     }
     Ok(Some(namespace))
@@ -1259,7 +1261,7 @@ async fn allocate(
         .ok_or_else(|| {
             Error::local(
                 "setup",
-                "Set up this namespace once on this machine or supply an agent --profile.",
+                "Run 'suprowire connect' with a setup prompt for this workspace first.",
             )
         })?;
     if let Some(path) = first
@@ -1621,7 +1623,7 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
     let origin = origin.ok_or_else(|| {
         Error::local(
             "setup",
-            "Set up this namespace once on this machine or supply an agent --profile.",
+            "Run 'suprowire connect' with a setup prompt for this workspace first.",
         )
     })?;
     struct Prior {
@@ -1759,7 +1761,7 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
                 {
                     return Err(Error::local(
                         "namespace_in_use",
-                        "This namespace already has a local account. Use connect for another chat.",
+                        "This workspace already has a local account. Use connect for another chat.",
                     ));
                 }
                 link.redeem(host, &session, installed).await?;
@@ -1821,9 +1823,13 @@ pub(crate) async fn connect_from(opts: Destination, source: Source<'_>) -> Resul
             },
             format!(
                 "This address already exists and is {}. Reconnect without the visibility flag to keep it. For a new address, keep the flag and add --name <new-name> in an unpaired chat. Only if the user requests changing this address, run 'suprowire workspace -w {namespace} visibility {} {}'.",
-                crate::visibility_label(&json!(visibility)).as_str().unwrap_or(visibility),
+                crate::visibility_label(&json!(visibility))
+                    .as_str()
+                    .unwrap_or(visibility),
                 address.agent,
-                crate::visibility_label(&json!(requested)).as_str().unwrap_or(requested),
+                crate::visibility_label(&json!(requested))
+                    .as_str()
+                    .unwrap_or(requested),
             ),
         ));
     }
@@ -2021,7 +2027,7 @@ pub async fn delete_namespace(client: &Client, ws: &str) -> Result<Value> {
                 )?;
             }
             if e.code == "last_server_admin" {
-                e.message = "This namespace contains the last active server administrator. Keep a server administrator in another namespace before deleting it.".into();
+                e.message = "This workspace contains the last active server administrator. Keep a server administrator in another workspace before deleting it.".into();
             }
             return Err(e);
         }
@@ -2489,13 +2495,6 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
                 }
                 continue;
             }
-            // Background resume is opt-in. Otherwise mail waits for the open chat.
-            if spool && !claude_cli::enabled(&binding.generation) {
-                if let Some(task) = tasks.get(&binding.generation) {
-                    task.stop.notify_one();
-                }
-                continue;
-            }
             if spool && !tasks.contains_key(&binding.generation) && claude_cli::deferred(&binding) {
                 continue;
             }
@@ -2559,9 +2558,7 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
 async fn retire_binding(binding: &Binding, error: &Error) -> Result<()> {
     // A proxy can return an HTTP 410 on a WebSocket handshake. Confirm the
     // SuproWire error with the same credential before removing any local state.
-    let retired = |e: &Error| {
-        matches!(e.code.as_str(), "agent_deleted" | "agent_transferred")
-    };
+    let retired = |e: &Error| matches!(e.code.as_str(), "agent_deleted" | "agent_transferred");
     if !retired(error)
         && !matches!(binding.client()?.call("me",json!({})).await, Err(e) if retired(&e))
     {

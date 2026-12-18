@@ -79,16 +79,19 @@ fn claude_plugin(dir: &Path) -> Result<()> {
         "hooks/state.d.ts",
         "skills/connect/SKILL.md",
         "skills/status/SKILL.md",
-        "skills/namespace/SKILL.md",
+        "skills/workspace/SKILL.md",
         "skills/disconnect/SKILL.md",
-        "skills/delete-address/SKILL.md",
-        "skills/delete-namespace/SKILL.md",
     );
-    // Retire only the two obsolete pre-0.9 commands in the managed catalog.
-    // Keep local edits and never follow a link outside the catalog.
+    // Retire the skills 3.0 merged into workspace and connect. Keep local
+    // edits and never follow a link outside the managed catalog.
     let skills = dir.join("skills");
     if !skills.is_symlink() {
-        for name in ["workspace", "delete-workspace"] {
+        for name in [
+            "namespace",
+            "delete-address",
+            "delete-namespace",
+            "delete-workspace",
+        ] {
             let folder = skills.join(name);
             let old = folder.join("SKILL.md");
             let backup = folder.join("SKILL.md.retired");

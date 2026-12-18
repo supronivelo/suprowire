@@ -305,9 +305,7 @@ impl Client {
     pub async fn raw_call(&self, action: &str, args: Value) -> Result<Value> {
         self.check_scope(action)?;
         let source = self.direct_source(action, &args);
-        if source.is_none()
-            && suprowire::realtime(action)
-        {
+        if source.is_none() && suprowire::realtime(action) {
             return timeout(Duration::from_secs(45), self.exchange(action, &args))
                 .await
                 .map_err(|_| network())?;
@@ -672,12 +670,12 @@ fn rejection(status: u16, error: &Value) -> Error {
         }
         "pairing_unavailable" => "No confirmed chat for this address. Check the address and let the updated receiver connect.".to_owned(),
         "pairing_changed" => "The chat changed. Verify the current pairing before granting access.".to_owned(),
-        "namespace_admin_required" => "The chat must belong to an active namespace administrator.".to_owned(),
-        "upgrade_required" => "Update SuproWire on this device to receive messages between Cloud workspaces.".to_owned(),
-        "recipient_upgrade_required" => "Update SuproWire on the receiving device and let it connect before sending between workspaces.".to_owned(),
-        "device_not_active" => "Check 'suprowire cloud authorization WORKSPACE'. This device needs an active permission.".to_owned(),
-        "conversation_closed" => "The original sending permission ended. This conversation is closed to new replies. Its history is still available.".to_owned(),
-        "sender_owner_required" => "Use a paired chat and its matching organization owner profile to send across workspaces.".to_owned(),
+        "namespace_admin_required" => "The chat must belong to an active workspace administrator.".to_owned(),
+        "upgrade_required" => "This server needs a newer SuproWire. Run 'suprowire update now'.".to_owned(),
+        "recipient_upgrade_required" => "Update SuproWire on the receiving computer and let it connect.".to_owned(),
+        "device_not_active" => "This computer is not approved for that workspace. Ask an organization owner to approve it in the dashboard.".to_owned(),
+        "conversation_closed" => "This conversation is closed to new replies. Its history is still available.".to_owned(),
+        "sender_owner_required" => "Connect this chat with 'suprowire connect' before sending to another workspace.".to_owned(),
         "invalid_recipient" => "No available contact matches this address.".to_owned(),
         "invalid_invitation" => "The link is invalid, expired or already used.".to_owned(),
         _ => format!("SuproWire rejected the request ({status}, {code})."),

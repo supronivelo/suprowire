@@ -81,7 +81,9 @@ pub async fn run(opts: Connect, profile: Option<&Path>) -> Result<Value> {
         };
     };
     if reactivate || profile.is_some() {
-        return Err(Error::invalid("setup prompt with --reactivate or --profile"));
+        return Err(Error::invalid(
+            "setup prompt with --reactivate or --profile",
+        ));
     }
     let Some(link) = invitation::parse(&text)? else {
         let key = text.trim();
@@ -139,10 +141,16 @@ mod tests {
             "Join SuproWire as bob and connect this chat. Pipe it.\nhttp://127.0.0.1:9/pair#join/team/bob/{proof}\n"
         );
         let link = invitation::parse(&prompt).unwrap().unwrap();
-        assert_eq!((link.kind.as_str(), link.scope.as_str()), ("join", "team/bob"));
+        assert_eq!(
+            (link.kind.as_str(), link.scope.as_str()),
+            ("join", "team/bob")
+        );
         let quoted = format!("Use <http://127.0.0.1:9/pair#v2/bob/team/qa/{proof}>.");
         let link = invitation::parse(&quoted).unwrap().unwrap();
-        assert_eq!((link.kind.as_str(), link.scope.as_str()), ("v2", "bob/team/qa"));
+        assert_eq!(
+            (link.kind.as_str(), link.scope.as_str()),
+            ("v2", "bob/team/qa")
+        );
         assert!(invitation::parse("no link here").unwrap().is_none());
         let twice = format!("{prompt} {prompt}");
         assert!(invitation::parse(&twice).is_err());

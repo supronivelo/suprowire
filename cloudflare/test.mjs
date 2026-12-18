@@ -2,7 +2,7 @@ import { binary, readBody, TransferQueue } from "./http.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
@@ -13,7 +13,9 @@ const header = data => Buffer.from(JSON.stringify(data)).toString("base64url");
 const host = "mail.test";
 const url = "https://" + host;
 const base = url + "/v1/";
-const auth = key => ({ authorization: "Bearer " + key });
+// Every 3.0 client reports its version. Older ones get upgrade_required.
+const version = JSON.parse(await readFile(new URL("../integrations/claude/suprowire/.claude-plugin/plugin.json", import.meta.url))).version;
+const auth = key => ({ authorization: "Bearer " + key, "suprowire-version": version });
 
 test("a slow Cloud body leaves one slot free and ready transfers still serialize", { timeout: 2000 }, async () => {
   const transfers = new TransferQueue(2);
@@ -185,11 +187,12 @@ test("managed mailboxes report the version only for matching live receivers", { 
   };
   await call("register", { creation_type: "manual", name: "current", token: current });
   await call("register", { creation_type: "manual", name: "old", token: old });
+  const open = (key, reported, activity) => worker.dispatchFetch(base + "events", { headers: {
+    authorization: "Bearer " + key, upgrade: "websocket", ...(reported && { "suprowire-version": reported }),
+    ...(activity && { "suprowire-activity": "1" }),
+  } });
   const connect = async (key, reported, activity) => {
-    const { webSocket } = await worker.dispatchFetch(base + "events", { headers: {
-      ...auth(key), upgrade: "websocket", ...(reported && { "suprowire-version": reported }),
-      ...(activity && { "suprowire-activity": "1" }),
-    } });
+    const { webSocket } = await open(key, reported, activity);
     webSocket.accept();
     return webSocket;
   };
@@ -198,34 +201,32 @@ test("managed mailboxes report the version only for matching live receivers", { 
     ws.addEventListener("close", resolve, { once: true });
     ws.close();
   });
-  const unmanaged = await connect(old, "2.2.0");
+  const unmanaged = await connect(old, version);
   assert.deepEqual((await inspect()).tags, ["private/alice/private/old"]);
   await disconnect(unmanaged);
   await worker.dispose();
   worker = start(dir, token(), null, { managed: true, probe: true });
-  const { version } = await (await worker.dispatchFetch(url + "/health")).json();
-  const a = await connect(current, version), b = await connect(old, "0.0.1");
+  const deployed = (await (await worker.dispatchFetch(url + "/health")).json()).version;
+  const a = await connect(current, deployed), b = await connect(old, "3.999.0");
   const { agents } = await call("agents");
   assert.equal(agents.length, 2);
   assert.ok(agents.every(agent => agent.state === "online"));
-  assert.equal(agents.find(agent => agent.agent === "alice/private/current").receiver_version, version);
+  assert.equal(agents.find(agent => agent.agent === "alice/private/current").receiver_version, deployed);
   assert.equal(agents.find(agent => agent.agent === "alice/private/old").receiver_version, undefined);
   assert.deepEqual((await call("suprowire_identity", {}, old)).contacts,
     [{ agent: "alice/private/current", state: "online" }]);
-  assert.deepEqual(await inspect(), {
-    tags: ["private/alice/private/old", "activity:outdated"], legacy: true, activityInfo: false,
-  });
+  assert.deepEqual(await inspect(), { tags: ["private/alice/private/old"], legacy: true, activityInfo: false });
   a.close();
   await disconnect(b);
-  for (const [reported, outdated, activity = false] of [
-    ["1.99.0", true], ["2.2.12", true], ["2.3.0", false], ["2.10.0", false],
-    [undefined, false], ["2.2", false], ["02.1.0", false], ["1.02.0", false],
-    ["2.0.01", false], ["2.2.0-beta", false], ["1.0.1, 2.2.1", false], ["2.2.0", false, true],
-  ]) {
+  // A client older than 3.0, or one that names no version, must update first.
+  for (const reported of [undefined, "2.4.2", "2.10.0", "1.99.0", "02.1.0", "3", "v3.0.0"]) {
+    const refused = await open(old, reported);
+    assert.equal(refused.status, 426, reported);
+    assert.equal((await refused.json()).error.code, "upgrade_required");
+  }
+  for (const [reported, activity] of [["3.0.0", false], ["3.1.0", true], ["10.0.0", false]]) {
     const ws = await connect(old, reported, activity);
-    const info = await inspect();
-    assert.equal(info.tags.includes("activity:outdated"), outdated, reported);
-    assert.equal(info.legacy, !activity);
+    assert.equal((await inspect()).legacy, !activity, reported);
     await disconnect(ws);
   }
 });
@@ -669,9 +670,9 @@ test("empty installation, delegated administration and bidirectional WebSocket m
   await call(proof, "claim", { ...args, token: token() }, 401);
 });
 
-test("disconnecting a pairing drops only its unshared file chunks", async t => {
-  const dir = await mkdtemp(join(tmpdir(), "suprowire-project-return-"));
-  const owner = token(), agent = token(), chat = token(), peer = token();
+test("deleting an address drops only its unshared file chunks", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "suprowire-drafts-"));
+  const owner = token(), agent = token(), peer = token();
   const worker = start(dir, owner, undefined, { probe: true });
   t.after(async () => { await worker.dispose(); await rm(dir, { recursive: true, force: true }); });
   const call = async (key, action, data = {}, status = 200) => {
@@ -684,15 +685,7 @@ test("disconnecting a pairing drops only its unshared file chunks", async t => {
     return result;
   };
   await call(owner, "register", { creation_type: "manual", name: "code", token: agent });
-  const socket = await worker.dispatchFetch(base + "events", { headers: {
-    ...auth(agent), upgrade: "websocket", "suprowire-client": "codex", "suprowire-pairing": hash(chat),
-  } });
-  assert.equal(socket.status, 101);
-  socket.webSocket.accept();
-  await call(chat, "confirm_chat");
-  await call(chat, "register", { project_for: "alice/private/code",
-    name: "reply-" + hash("project-return:" + hash(chat)).slice(0, 20),
-    creation_type: "automatic", visibility: "private", token: peer });
+  await call(owner, "register", { creation_type: "manual", name: "peer", token: peer });
   const upload = async () => {
     const response = await worker.dispatchFetch(base + "suprowire_upload_file", {
       method: "POST", body: new Uint8Array(1024 * 1024 + 1), duplex: "half",
@@ -708,11 +701,11 @@ test("disconnecting a pairing drops only its unshared file chunks", async t => {
   const original = await inspect(shared);
   assert.ok(original.parts > 0 && original.images === 1);
   assert.deepEqual(await inspect(draft), original);
-  await call(chat, "forget_chat");
+  const { agent_id } = (await call(owner, "agents")).agents.find(row => row.agent === "alice/private/peer");
+  await call(owner, "delete_agent", { name: "peer", agent_id });
   assert.deepEqual(await inspect(draft), { images: 0, parts: 0 });
   assert.deepEqual(await inspect(shared), original);
-  assert.equal((await call(peer, "me", {}, 410)).error.code, "project_return_retired");
-  socket.webSocket.close();
+  assert.equal((await call(peer, "me", {}, 410)).error.code, "agent_deleted");
 });
 
 test("device invitation moves one existing address and its socket", { timeout: 30000 }, async t => {
@@ -731,7 +724,7 @@ test("device invitation moves one existing address and its socket", { timeout: 3
   const page = await worker.dispatchFetch(url + "/pair");
   assert.equal(page.status, 200);
   assert.match(await page.text(), /Copy prompt/);
-  await call(owner, "register", { creation_type: "automatic", name: "review", token: previous });
+  await call(owner, "register", { creation_type: "generated", name: "review", token: previous });
   await call(owner, "register", { creation_type: "manual", name: "code", token: peer });
   const review = async () => (await call(owner, "agents")).agents.find(a => a.agent === "alice/private/review");
   assert.equal((await review()).state, "registered");
@@ -780,8 +773,8 @@ test("device invitation moves one existing address and its socket", { timeout: 3
   const active = claims.find(c => c.status === 200).key;
   await closed;
   assert.equal((await review()).state, "registered");
-  assert.equal((await review()).creation_type, "automatic");
-  assert.equal((await call(active, "me")).creation_type, "automatic");
+  assert.equal((await review()).creation_type, "generated");
+  assert.equal((await call(active, "me")).creation_type, "generated");
   assert.equal((await review()).client, null);
   assert.equal((await call(previous, "me", {}, 410)).error.code, "agent_transferred");
   await call(owner, "chat_role", grant, 404);
@@ -853,14 +846,12 @@ test("direct policy sees exact IDs, shares cursors and notifies the other namesp
   events.close();
   assert.equal(message.sequence, 2);
   assert.equal(message.sender, "alice/private/code");
-  const inbox = { sw1: true, after: "1" };
-  // The old receiver can read ordinary pages and history, but must not
-  // advance its cursor over an unread letter it cannot authenticate.
+  // Every 3.0 receiver reads direct letters, over HTTP and RPC alike.
+  const inbox = { after: "1" };
   assert.equal((await post(b, "suprowire_inbox", { limit: 1 })).messages[0].sequence, 1);
-  assert.equal((await post(b, "suprowire_inbox", inbox, 409)).error.code, "upgrade_required");
-  await post(b, "suprowire_inbox", inbox, 409, null, "true");
-  assert.equal((await post(b, "suprowire_inbox", inbox, 200, null, "1")).messages[0].id, message.id);
-  assert.equal((await post(b, "suprowire_thread", { thread_id, sw1: true })).messages[0].id, message.id);
+  assert.equal((await post(b, "suprowire_inbox", inbox)).messages[0].id, message.id);
+  assert.equal((await post(b, "suprowire_thread", { thread_id })).messages[0].id, message.id);
+  await post(b, "suprowire_inbox", { ...inbox, sw1: true }, 400);
   assert.equal((await post(a, "suprowire_send", send, 200, owner)).replayed, true);
   const connect = async headers => {
     const { webSocket: socket } = await worker.dispatchFetch(base + "rpc", {
@@ -873,22 +864,17 @@ test("direct policy sees exact IDs, shares cursors and notifies the other namesp
       return result;
     } };
   };
-  const legacy = await connect({});
   const { rpc, socket } = await connect({ "suprowire-direct": "1" });
-  assert.equal((await legacy.rpc("suprowire_inbox", inbox)).error.code, "upgrade_required");
-  assert.equal((await legacy.rpc("suprowire_thread", { thread_id, sw1: true })).data.messages[0].id, message.id);
   assert.equal((await rpc("suprowire_inbox", inbox)).data.messages[0].id, message.id);
   await post(b, "suprowire_acknowledge", { message_id: message.id });
-  assert.equal((await legacy.rpc("suprowire_inbox", inbox)).data.messages[0].id, message.id);
   assert.equal((await post(b, "suprowire_inbox", inbox)).messages[0].id, message.id);
-  legacy.socket.close();
   assert.equal((await rpc("suprowire_keys", { to: message.sender })).status, 403);
   assert.equal((await rpc("suprowire_keys", { thread_id })).data.peer.public_key, from);
   assert.equal((await rpc("suprowire_delivery", { to: message.sender })).status, 404);
   const response = await rpc("suprowire_reply", { thread_id, ...envelope(peer, from) });
   assert.equal(response.data.message.sequence, 3);
   assert.equal(response.data.message.previous_message_id, message.id);
-  assert.equal((await post(a, "suprowire_inbox", { sw1: true }, 200, null, "1")).messages[0].return_id, return_id);
+  assert.equal((await post(a, "suprowire_inbox", {}, 200, null, "1")).messages[0].return_id, return_id);
   assert.ok((await post(a, "suprowire_delivery", { to })).reply_in_thread_at);
   const receipt = await rpc("suprowire_delivery", { to: message.sender });
   assert.equal(receipt.data.message_id, response.data.message.id);

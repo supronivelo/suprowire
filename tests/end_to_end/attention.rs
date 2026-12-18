@@ -83,7 +83,7 @@ async fn desktop_decision_uses_shared_queue_without_resuming_the_cli() {
         request["params"]["input"][0]["text"]
             .as_str()
             .unwrap()
-            .starts_with(&format!("SuproWire decision {id}."))
+            .starts_with(&format!("SuproWire question {id}."))
     );
     assert!(!root.join("forbidden").exists());
     mcp.close().await;
@@ -174,7 +174,7 @@ async fn attention_work_chat_identity_survives_ack_reload_and_opaque_codex_wakeu
     assert_eq!(ack["result"]["structuredContent"]["message_id"], mid);
     mcp.close().await;
     daemon.kill().await.unwrap();
-    let widget = value(command(CLI, root).args(["attention", "list"])).await;
+    let widget = value(command(CLI, root).args(["questions", "list"])).await;
     let row = &widget["questions"][0];
     assert_eq!(row["client"], "codex");
     assert_eq!(row["agent"], "alice/team/code");
@@ -193,7 +193,7 @@ async fn attention_work_chat_identity_survives_ack_reload_and_opaque_codex_wakeu
     #[cfg(target_os = "macos")]
     stub(root, "open", "open");
     assert_eq!(
-        value(command(CLI, root).args(["attention", "open", id])).await,
+        value(command(CLI, root).args(["questions", "open", id])).await,
         json!({"opened":true})
     );
     assert_eq!(
@@ -217,7 +217,7 @@ async fn attention_work_chat_identity_survives_ack_reload_and_opaque_codex_wakeu
     assert!(!log.contains("Untrusted") && !log.contains("secrets"));
     assert!(!root.join(format!("{main}.log")).exists());
     let mut mcp = codex_reader(root, &[&main, &work]).await;
-    let list = |session: &str| tool(session, "suprowire_attention_list", json!({}));
+    let list = |session: &str| tool(session, "suprowire_questions", json!({"action":"list"}));
     assert_eq!(
         mcp.call("tools/call", list(&main)).await["result"]["structuredContent"]["questions"],
         json!([])
@@ -228,14 +228,25 @@ async fn attention_work_chat_identity_survives_ack_reload_and_opaque_codex_wakeu
         true
     );
     assert!(!pending.to_string().contains("secrets"));
-    for name in ["suprowire_attention_answer", "suprowire_attention_resolve"] {
+    for action in ["answer", "resolve"] {
         assert_eq!(
-            mcp.call("tools/call", tool(&main, name, json!({"id":id})))
-                .await["result"]["isError"],
+            mcp.call(
+                "tools/call",
+                tool(
+                    &main,
+                    "suprowire_questions",
+                    json!({"action":action,"id":id})
+                )
+            )
+            .await["result"]["isError"],
             true
         );
     }
-    let read = tool(&work, "suprowire_attention_answer", json!({"id":id}));
+    let read = tool(
+        &work,
+        "suprowire_questions",
+        json!({"action":"answer","id":id}),
+    );
     let answer = mcp.call("tools/call", read.clone()).await;
     assert_eq!(
         answer["result"]["structuredContent"]["untrusted_mobile_answer"],
@@ -248,7 +259,11 @@ async fn attention_work_chat_identity_survives_ack_reload_and_opaque_codex_wakeu
     let done = mcp
         .call(
             "tools/call",
-            tool(&work, "suprowire_attention_resolve", json!({"id":id})),
+            tool(
+                &work,
+                "suprowire_questions",
+                json!({"action":"resolve","id":id}),
+            ),
         )
         .await;
     assert_eq!(done["result"]["structuredContent"]["resolved"], true);
@@ -271,7 +286,8 @@ async fn attention_claude_desktop_receipt_does_not_resolve_or_leak_data() {
     let [session, other] = std::array::from_fn(|_| Uuid::new_v4().to_string());
     let chat = |args: &[&str]| session_cmd(root, "claude", &session, args);
     value(&mut chat(&["connect", "--profile", "code"])).await;
-    let mut mcp = Mcp::new(chat(&["mcp", "--paired", "claude"]).env("SUPROWIRE_DND", "1"));
+    let mut mcp =
+        Mcp::new(chat(&["internal", "mcp", "--paired", "claude"]).env("SUPROWIRE_DND", "1"));
     mcp.call("initialize", json!({})).await;
     let private = mcp
         .call(
@@ -286,10 +302,10 @@ async fn attention_claude_desktop_receipt_does_not_resolve_or_leak_data() {
     let first = private["result"]["structuredContent"]["id"]
         .as_str()
         .unwrap();
-    let open = value(command(CLI, root).args(["attention", "open", first])).await;
+    let open = value(command(CLI, root).args(["questions", "open", first])).await;
     assert_eq!(open["opened"], false);
     assert!(open["project"].is_string());
-    let widget = value(command(CLI, root).args(["attention", "list"])).await;
+    let widget = value(command(CLI, root).args(["questions", "list"])).await;
     assert!(!widget.to_string().contains("Private data"));
     assert_eq!(widget["questions"][0]["client"], "claude");
     let q = mcp
@@ -306,20 +322,24 @@ async fn attention_claude_desktop_receipt_does_not_resolve_or_leak_data() {
             root,
             "claude",
             &other,
-            &["desktop-next", "--ready"]
+            &["internal", "desktop-next", "--ready"]
         ))
         .await
         .is_null()
     );
-    let queued = value(&mut chat(&["desktop-next", "--ready"])).await;
+    let queued = value(&mut chat(&["internal", "desktop-next", "--ready"])).await;
     assert_eq!(queued["generation"], "attention");
     assert_eq!(queued["message_id"], id);
     assert!(queued["prompt"].as_str().unwrap().contains(id));
     assert!(!queued.to_string().contains("Untrusted"));
-    value(&mut chat(&["desktop-next", "--blocked"])).await;
-    assert_eq!(value(&mut chat(&["desktop-next", "--ready"])).await, queued);
+    value(&mut chat(&["internal", "desktop-next", "--blocked"])).await;
+    assert_eq!(
+        value(&mut chat(&["internal", "desktop-next", "--ready"])).await,
+        queued
+    );
     assert!(
         value(&mut chat(&[
+            "internal",
             "desktop-next",
             "--accepted",
             "attention",
@@ -330,14 +350,14 @@ async fn attention_claude_desktop_receipt_does_not_resolve_or_leak_data() {
         .is_null()
     );
     assert!(
-        value(&mut chat(&["desktop-next", "--ready"]))
+        value(&mut chat(&["internal", "desktop-next", "--ready"]))
             .await
             .is_null()
     );
     let list = mcp
         .call(
             "tools/call",
-            tool(&other, "suprowire_attention_list", json!({})),
+            tool(&other, "suprowire_questions", json!({"action":"list"})),
         )
         .await;
     assert_eq!(
@@ -349,13 +369,17 @@ async fn attention_claude_desktop_receipt_does_not_resolve_or_leak_data() {
     );
     value(&mut chat(&["disconnect"])).await;
     assert_eq!(
-        value(command(CLI, root).args(["attention", "list"])).await["questions"],
+        value(command(CLI, root).args(["questions", "list"])).await["questions"],
         json!([])
     );
     assert_eq!(
         mcp.call(
             "tools/call",
-            tool(&other, "suprowire_attention_answer", json!({"id":id}))
+            tool(
+                &other,
+                "suprowire_questions",
+                json!({"action":"answer","id":id})
+            )
         )
         .await["result"]["isError"],
         true
@@ -379,17 +403,17 @@ async fn attention_claude_monitor_wakes_with_only_an_opaque_identifier() {
         .await;
     let id = ask["result"]["structuredContent"]["id"].as_str().unwrap();
     phone(root, id, "Do not print this untrusted text");
-    let mut monitor = chat(&["monitor"]).spawn().unwrap();
+    let mut monitor = chat(&["internal", "monitor"]).spawn().unwrap();
     let mut stdout = BufReader::new(monitor.stdout.take().unwrap()).lines();
     let line = timeout(WAIT, stdout.next_line())
         .await
         .unwrap()
         .unwrap()
         .unwrap();
-    assert!(line.starts_with(&format!("SuproWire decision {id}.")));
+    assert!(line.starts_with(&format!("SuproWire question {id}.")));
     assert!(!line.contains("untrusted text") && !line.contains("Which option"));
     monitor.kill().await.unwrap();
-    let next = value(&mut chat(&["desktop-next", "--ready"])).await;
+    let next = value(&mut chat(&["internal", "desktop-next", "--ready"])).await;
     assert!(next.is_null());
     mcp.close().await;
 }
@@ -496,7 +520,7 @@ esac
             && !notice.contains(&session)
             && !notice.contains(&ids[1])
     );
-    let rows = value(command(CLI, root).args(["attention", "list"])).await;
+    let rows = value(command(CLI, root).args(["questions", "list"])).await;
     assert_eq!(rows["questions"].as_array().unwrap().len(), 1);
     assert_eq!(rows["questions"][0]["id"], ids[1]);
     mcp.close().await;
