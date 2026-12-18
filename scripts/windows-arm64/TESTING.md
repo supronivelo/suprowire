@@ -4,6 +4,9 @@ This preview contains the native ARM64 command-line client and local server.
 It is a GitHub Actions build without a release signature. Windows automatic
 chat setup is unavailable. Leave your Claude Code and Codex setup as it is.
 
+Check **Settings > System > About > System type** first. This ZIP is for
+ARM-based Windows PCs. On Intel or AMD PCs, use the x64 Windows ZIP instead.
+
 1. Download the ZIP from the SuproWire Windows ARM64 preview run on GitHub.
    In PowerShell, open the download folder and run the command below.
    Check that the hash for your ZIP matches the SHA-256 on the run's summary
@@ -12,6 +15,7 @@ chat setup is unavailable. Leave your Claude Code and Codex setup as it is.
    ```powershell
    Get-FileHash .\suprowire-*-aarch64-windows-preview.zip -Algorithm SHA256
    ```
+
 2. Extract into a fresh private folder outside any project. Open PowerShell
    in the folder containing this file and run these commands individually.
 
@@ -34,4 +38,6 @@ SuproWire Cloud account, AI tools, project files or existing profiles.
 Please report the two version lines and the final `PASS` line. If Windows
 blocks the script, the two version lines alone are useful. Leave your
 security settings unchanged. For other errors, share only the failing step
-and a redacted error. Keep your paths, keys and profiles private.
+and a redacted error. Keep your paths, keys and profiles private. If cleanup
+fails, close any program holding the test files and delete only the temporary
+folder named in the warning.

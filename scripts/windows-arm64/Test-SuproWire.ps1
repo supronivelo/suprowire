@@ -2,6 +2,13 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
+# An emulated shell can report its own architecture instead of the host's.
+if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT -or
+    ($env:PROCESSOR_ARCHITECTURE -ne 'ARM64' -and $env:PROCESSOR_ARCHITEW6432 -ne 'ARM64' -and
+     [Environment]::GetEnvironmentVariable('PROCESSOR_ARCHITECTURE', 'Machine') -ne 'ARM64')) {
+    throw 'This preview requires Windows on ARM64. On Intel or AMD PCs, use the x64 Windows ZIP instead.'
+}
+
 $client = Join-Path $PSScriptRoot 'bin/suprowire.exe'
 $server = Join-Path $PSScriptRoot 'bin/suprowire-server.exe'
 $checksums = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'SHA256SUMS')
@@ -34,6 +41,7 @@ function Invoke-SuproWireTestClient {
 $work = Join-Path ([IO.Path]::GetTempPath()) ("suprowire-" + [guid]::NewGuid())
 $oldState = $env:SUPROWIRE_STATE_DIR
 $process = $null
+$passed = $false
 New-Item -ItemType Directory -Path $work | Out-Null
 Push-Location -LiteralPath $work
 try {
@@ -45,8 +53,10 @@ try {
     $start.CreateNoWindow = $true
     $process = [Diagnostics.Process]::Start($start)
     $ready = $process.StandardError.ReadLineAsync()
-    if (-not $ready.Wait(15000) -or $ready.Result -notmatch '^SuproWire listening on (127\.0\.0\.1:\d+)$') {
-        throw 'The local test server did not start'
+    if (-not $ready.Wait(15000)) { throw 'The local test server did not start within 15 seconds' }
+    if ([string]::IsNullOrWhiteSpace($ready.Result)) { throw 'The local test server exited before listening' }
+    if ($ready.Result -notmatch '^SuproWire listening on (127\.0\.0\.1:\d+)$') {
+        throw "The local test server did not start. $($ready.Result)"
     }
     $invite = & $server bootstrap test alice --db test.sqlite3 --url "http://$($Matches[1])"
     if ($LASTEXITCODE -ne 0) { throw 'Local bootstrap failed' }
@@ -79,14 +89,34 @@ try {
         $history.messages[1].thread_id -ne $thread -or $history.messages[1].previous_message_id -ne $sent.message.id) {
         throw 'The review mailbox did not receive pong in the original thread'
     }
+    $passed = $true
 } finally {
     $env:SUPROWIRE_STATE_DIR = $oldState
     Pop-Location
-    if ($null -ne $process) {
-        if (-not $process.HasExited) { $process.Kill() }
-        $process.WaitForExit()
-        $process.Dispose()
+    try {
+        if ($null -ne $process) {
+            try {
+                if (-not $process.HasExited) { $process.Kill() }
+                $process.WaitForExit()
+            } finally {
+                $process.Dispose()
+            }
+        }
+        # A scanner can briefly hold the database open after server exit.
+        for ($attempt = 1; $attempt -le 3; $attempt++) {
+            try {
+                Remove-Item -LiteralPath $work -Recurse -Force
+                break
+            } catch {
+                if ($attempt -eq 3) { throw }
+                Start-Sleep -Milliseconds 250
+            }
+        }
+    } catch {
+        $notice = "Cleanup incomplete. Remove the private test folder $work once it is unlocked."
+        if ($passed) { throw $notice }
+        # Do not let a second failure hide the original error.
+        Write-Warning $notice -WarningAction Continue
     }
-    Remove-Item -LiteralPath $work -Recurse -Force
 }
 Write-Output 'PASS - native Windows ARM64 client and server, ping and pong in the same thread'
