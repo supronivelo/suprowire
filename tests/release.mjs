@@ -11,12 +11,9 @@ import { verifyRelease } from "../.github/scripts/verify-release.mjs";
 const source = file => readFileSync(new URL("../" + file, import.meta.url), "utf8");
 const version = JSON.parse(source("integrations/codex/suprowire/.codex-plugin/plugin.json")).version;
 const base = "https://github.com/supronivelo/suprowire/releases/";
-const archives = [
-  `suprowire-${version}-aarch64-linux-musl.tar.gz`,
-  `suprowire-${version}-aarch64-macos.tar.gz`,
-  `suprowire-${version}-x86_64-linux-musl.tar.gz`,
-  `suprowire-${version}-x86_64-macos.tar.gz`,
-  `suprowire-${version}-x86_64-windows.zip`,
+const platforms = [
+  "aarch64-linux-musl.tar.gz", "aarch64-macos.tar.gz",
+  "x86_64-linux-musl.tar.gz", "x86_64-macos.tar.gz", "x86_64-windows.zip",
 ];
 const hash = data => createHash("sha256").update(data).digest("hex");
 
@@ -33,14 +30,16 @@ test("every localized setup and upgrade guide pins the same installer", () => {
   }
 });
 
-function fixture(t) {
+function fixture(t, { version: releaseVersion = version, arm64 = true } = {}) {
+  const archives = platforms.map(suffix => "suprowire-" + releaseVersion + "-" + suffix);
+  if (arm64) archives.push("suprowire-" + releaseVersion + "-aarch64-windows.zip");
   const { publicKey, privateKey } = generateKeyPairSync("ed25519");
   const pinned = publicKey.export({ format: "jwk" }).x;
   const data = new Map(archives.map(name => [name, Buffer.from("sample bytes for " + name)]));
   const manifest = archives.map(name => hash(data.get(name)) + "  " + name);
   const release = {
-    tag_name: "v" + version,
-    html_url: base + "tag/v" + version,
+    tag_name: "v" + releaseVersion,
+    html_url: base + "tag/v" + releaseVersion,
     draft: false,
     prerelease: false,
     published_at: "2026-01-02T03:04:05Z",
@@ -52,7 +51,7 @@ function fixture(t) {
     data.set("SHA256SUMS.sig", sign(null, bytes, privateKey));
     release.assets = [...data].map(([name, bytes], index) => ({
       name, id: index + 10, state: "uploaded", size: bytes.length, digest: "sha256:" + hash(bytes),
-      browser_download_url: base + "download/v" + version + "/" + name,
+      browser_download_url: base + "download/v" + releaseVersion + "/" + name,
     }));
   };
   publish(manifest);
@@ -65,7 +64,7 @@ function fixture(t) {
     directories.add(dir);
     if (process.platform !== "win32") assert.equal(statSync(dir).mode & 0o077, 0);
     if (!binary) {
-      assert.equal(path, "tags/v" + version);
+      assert.equal(path, "tags/v" + releaseVersion);
       return Buffer.from(JSON.stringify(release));
     }
     const asset = release.assets.find(item => path === "assets/" + item.id);
@@ -75,8 +74,8 @@ function fixture(t) {
     assert.ok(bytes.length <= limit);
     return bytes;
   };
-  return { release, data, manifest, publish, readNames, privateKey, publicKey, pinned,
-    verify: () => verifyRelease(version, pinned, read) };
+  return { archives, release, data, manifest, publish, readNames, privateKey, publicKey, pinned,
+    verify: () => verifyRelease(releaseVersion, pinned, read) };
 }
 
 // Exercise the real signing entry point in a throwaway checkout with no inherited secrets.
@@ -163,14 +162,27 @@ test("release signing rejects invalid provenance, untrusted keys and injected so
   }
 });
 
-test("a stable official release verifies the signature and all five GitHub digests", t => {
+test("a stable official release verifies the signature and all six GitHub digests", t => {
   const { verify, readNames } = fixture(t);
   assert.equal(verify(), "v" + version);
   assert.deepEqual(readNames, ["SHA256SUMS", "SHA256SUMS.sig"]);
 });
 
+test("Windows ARM64 joins the signed release set at 2.4.1", t => {
+  for (const [v, arm64] of [
+    ["1.9.9", false], ["2.3.12", false], ["2.4.0", false],
+    ["2.4.1", true], ["2.10.0", true], ["3.0.0", true],
+  ]) {
+    assert.equal(fixture(t, { version: v, arm64 }).verify(), "v" + v);
+    assert.throws(fixture(t, { version: v, arm64: !arm64 }).verify, /client archives/);
+  }
+  const f = fixture(t);
+  f.publish(f.manifest.filter(line => !line.endsWith("-aarch64-windows.zip")));
+  assert.throws(f.verify, /Missing signed archive/);
+});
+
 test("a missing archive digest falls back to hashing the exact asset", t => {
-  const { release, data, verify, readNames } = fixture(t);
+  const { archives, release, data, verify, readNames } = fixture(t);
   release.assets[0].digest = null;
   assert.equal(verify(), "v" + version);
   assert.equal(readNames.at(-1), archives[0]);

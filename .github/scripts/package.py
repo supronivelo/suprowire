@@ -86,13 +86,9 @@ def package(version, target):
     platform = target.replace("-unknown-", "-").replace("-apple-darwin", "-macos")
     platform = platform.replace("-pc-windows-msvc", "-windows")
     name = f"suprowire-{version}-{platform}"
-    # Keep the experimental Windows build distinct from the signed release set.
-    arm_preview = target == "aarch64-pc-windows-msvc"
-    if arm_preview:
-        name += "-preview"
     bundle = Path("target/bundle") / name
     (bundle / "bin").mkdir(parents=True)
-    if arm_preview:
+    if target == "aarch64-pc-windows-msvc":
         for filename in ["Test-SuproWire.ps1", "TESTING.md"]:
             shutil.copyfile(Path("scripts/windows-arm64") / filename, bundle / filename)
     for filename in ["LICENSE", "README.md", "SECURITY.md", "CONTRIBUTING.md"]:

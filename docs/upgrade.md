@@ -1,4 +1,10 @@
-# Upgrade to SuproWire 2.4.0
+# Upgrade to SuproWire 2.4.1
+
+**Windows 11 on ARM in 2.4.1.** Download the ZIP ending in `aarch64-windows.zip` from
+[GitHub Releases](https://github.com/supronivelo/suprowire/releases/latest).
+Extract it into a new folder. Follow `TESTING.md` to check the native client and
+server locally. On Intel and AMD PCs, keep using `x86_64-windows.zip`.
+Windows updates are manual. Automatic chat setup requires Linux or macOS.
 
 **Project chats and personal computers (2.4.0).** Update the server first, then the client and the Codex or Claude plugin. Existing pairings work without reconnecting. Leave the local database and keys in place. If you also want to manage your own addresses on a paired computer, run `suprowire cloud authorize work --scope addresses` with your workspace and confirm in Cloud. Omarchy 0.8.1 remains compatible. Update it with `omarchy plugin update supronivelo.suprowire`. [SuproWire for macOS](https://github.com/supronivelo/macos-suprowire) 0.8.1 is compatible as well.
 
@@ -52,7 +58,7 @@ notice on supported Codex versions. Claude Code and Claude Desktop skip
 notices that are still waiting for delivery. Existing pairings stay connected.
 
 **Omarchy.** Run `omarchy plugin update supronivelo.suprowire` first.
-Use widget 0.8.1 or later. Then update both clients to 2.4.0. Use an
+Use widget 0.8.1 or later. Then update both clients to 2.4.1. Use an
 authorized source profile or authorize the paired computer below. The
 recipient sees the address you select under **Send from**. Replies go to
 the original chat. Keep existing return addresses for older threads.
@@ -225,7 +231,7 @@ the upgrade. Keep the local state directory across restarts.
 
 ### Claude Desktop on 0.13.0
 
-The Desktop listener fix from 0.13.1 is included in 2.4.0. If no managed receiver is
+The Desktop listener fix from 0.13.1 is included in 2.4.1. If no managed receiver is
 running on that computer, run `~/.local/bin/suprowire update now` after the
 server upgrade. Reload plugins once in the same Code tab with `/reload-plugins`
 or reopen that session if it still shows `waiting`. Keep the existing pairing.
@@ -285,13 +291,13 @@ are upgraded by their operators.
 ## Server
 
 1. Back up the database. For a native installation use
-   `suprowire-server backup --out /private/path/before-2.4.0.sqlite3`.
+   `suprowire-server backup --out /private/path/before-2.4.1.sqlite3`.
    For Cloudflare export the SQLite database of the existing `primary`
    Durable Object and keep the archive private.
 2. Start the new server with the same database or deploy the Worker with
    the same Durable Object binding. The Worker adds missing tables on initialization.
    The native server upgrades schemas 4 through 11 to 12. Keep the backup for rollback.
-   Check `/health` for version `2.4.0`.
+   Check `/health` for version `2.4.1`.
 3. Check `suprowire namespace list` as server administrator. The upgrade
    preserves existing names, addresses, messages and attachments.
 
@@ -303,7 +309,7 @@ updater. Keep every address paired. Do not issue a replacement invitation.
 Paste this into the original local project chat on each computer.
 
 ```text
-Upgrade SuproWire to 2.4.0 following https://github.com/supronivelo/suprowire/blob/v2.4.0/docs/upgrade.md.
+Upgrade SuproWire to 2.4.1 following https://github.com/supronivelo/suprowire/blob/v2.4.1/docs/upgrade.md.
 Keep existing profiles and sessions. Show my address and connection state.
 ```
 
@@ -320,8 +326,8 @@ OpenSSL 3+. Subsequent automatic checks run inside the Rust client.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v2.4.0/scripts/pair.sh -o "$setup"
-  checksum=29778e29e2c02723d779e1a092ced62693ca873b3348a6f07f2174f51f1dd3e8
+    https://raw.githubusercontent.com/supronivelo/suprowire/v2.4.1/scripts/pair.sh -o "$setup"
+  checksum=399fb58f7acc0d5f59b09c93cc2fd29cf877ad0ef494d6f85ec06df9ed87e7c8
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else

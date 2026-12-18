@@ -1,15 +1,21 @@
-name: Windows ARM64 preview
+name: Windows ARM64
 
 on:
   push:
-    branches: [codex/windows-arm64]
+    branches-ignore: [main]
+    paths:
+      - .github/workflows/windows-arm64.yml
+      - .github/scripts/package.py
+      - scripts/windows-arm64/**
+      - tests/windows_arm64.ps1
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 jobs:
-  preview:
+  bundle:
     runs-on: windows-11-arm
     timeout-minutes: 35
     env:
@@ -43,8 +49,8 @@ jobs:
       - name: Test the downloaded layout and record the ZIP checksum
         shell: pwsh
         run: |
-          $zip = Get-Item dist/archives/*-aarch64-windows-preview.zip
-          $unpacked = Join-Path $env:RUNNER_TEMP 'ARM64 preview'
+          $zip = Get-Item dist/archives/*-aarch64-windows.zip
+          $unpacked = Join-Path $env:RUNNER_TEMP 'ARM64 release'
           Expand-Archive -LiteralPath $zip.FullName -DestinationPath $unpacked
           $test = Join-Path $unpacked "$($zip.BaseName)/Test-SuproWire.ps1"
           & $test
@@ -56,7 +62,7 @@ jobs:
           "SHA-256 of $($zip.Name) is $digest" >> $env:GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: dist/archives/*-aarch64-windows-preview.zip
-          archive: false
+          name: release-aarch64-pc-windows-msvc
+          path: dist/archives/*
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 7

@@ -42,6 +42,11 @@ export function verifyRelease(version, pinned, read = github) {
   const tag = "v" + version;
   const base = "https://github.com/" + repo + "/releases/";
   const archives = platforms.map(platform => "suprowire-" + version + "-" + platform);
+  // Require the exact signed set for the selected version, including during a rollback.
+  const [major, minor, patch] = version.split(".").map(Number);
+  if (major > 2 || (major === 2 && (minor > 4 || (minor === 4 && patch >= 1)))) {
+    archives.push("suprowire-" + version + "-aarch64-windows.zip");
+  }
   const names = ["SHA256SUMS", "SHA256SUMS.sig", ...archives];
   // Isolate gh from the checkout. Only trusted, bounded identifiers become
   // command arguments. No downloaded archive is unpacked or executed.
@@ -55,7 +60,7 @@ export function verifyRelease(version, pinned, read = github) {
     ) throw new Error("Expected the published stable " + repo + " release " + tag + ".");
 
     if (!Array.isArray(release.assets) || release.assets.length !== names.length) {
-      throw new Error("Expected five client archives, SHA256SUMS and SHA256SUMS.sig.");
+      throw new Error("Expected " + archives.length + " client archives, SHA256SUMS and SHA256SUMS.sig.");
     }
     const assets = new Map();
     const ids = new Set();

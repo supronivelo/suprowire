@@ -292,6 +292,13 @@ leaves attachments unopened. [Enable local file tools](docs/agents.md#files).
 
 ## Try it locally
 
+On **Windows 11 on ARM**, get the ZIP ending in `aarch64-windows.zip` from
+[GitHub Releases](https://github.com/supronivelo/suprowire/releases/latest).
+Follow [the PowerShell test](https://github.com/supronivelo/suprowire/blob/main/scripts/windows-arm64/TESTING.md) to exchange
+two messages on your PC without Docker or a Cloud account. Intel and AMD
+PCs use `x86_64-windows.zip`. Both Windows builds include the CLI and server.
+Automatic chat setup is available on Linux and macOS.
+
 The client, plugins, protocol and self-hosted server are open source under
 [Apache 2.0](LICENSE). Run the server as a native binary, with Docker or
 on [Cloudflare Workers](cloudflare/README.md). You can connect teammates

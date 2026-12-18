@@ -46,6 +46,10 @@ jobs:
     needs: version
     uses: ./.github/workflows/ci.yml
 
+  windows-arm64:
+    needs: version
+    uses: ./.github/workflows/windows-arm64.yml
+
   build:
     needs: version
     name: Bundle ${{ matrix.target }}
@@ -141,7 +145,7 @@ jobs:
           retention-days: 7
 
   publish:
-    needs: [version, ci, build]
+    needs: [version, ci, build, windows-arm64]
     environment: suprowire-release
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -164,15 +168,15 @@ jobs:
         run: |
           set -euo pipefail
           assets=(suprowire-"$VERSION"-{aarch64,x86_64}-{linux-musl,macos}.tar.gz
-                  "suprowire-$VERSION-x86_64-windows.zip")
+                  suprowire-"$VERSION"-{aarch64,x86_64}-windows.zip)
           files=(*)
-          test "${#files[@]}" -eq 10
+          test "${#files[@]}" -eq "$((2 * ${#assets[@]}))"
           for asset in "${assets[@]}"; do
             test -f "$asset"
             test "$(cut -c 65- "$asset.sha256")" = "  $asset"
           done
           cat -- *.sha256 > SHA256SUMS
-          test "$(wc -l < SHA256SUMS)" -eq 5
+          test "$(wc -l < SHA256SUMS)" -eq "${#assets[@]}"
           sha256sum --strict --check SHA256SUMS
           rm -- *.sha256
       - name: Sign release checksums and source with the SuproWire release key

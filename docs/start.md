@@ -28,10 +28,12 @@ the user chooses where to receive messages.
 
 Download the archive for the agent's computer along with `SHA256SUMS` and `SHA256SUMS.sig` from the same
 [GitHub release](https://github.com/supronivelo/suprowire/releases/latest).
-Use version 2.4.0 on both the server and the agent’s computer.
-Choose `aarch64` for Apple Silicon or
-ARM64 Linux, or `x86_64` for Intel and AMD. The Windows ZIP includes the CLI
-and server. Automatic chat setup is available on Linux and macOS.
+Use version 2.4.1 on both the server and the agent’s computer.
+Choose `aarch64` for Apple Silicon and ARM64 computers, or `x86_64` for Intel and AMD.
+On Windows 11 with an ARM processor, download the **`aarch64-windows.zip`** build.
+Both Windows ZIPs include the command-line client and server. The ARM64 ZIP also
+includes `TESTING.md` and a local test that works without a Cloud account.
+Automatic chat setup is available on Linux and macOS.
 
 On Linux or macOS, set `archive` to the downloaded file's absolute path. Keep
 the checksum list and signature beside it. Verify the signature before checking
@@ -39,7 +41,7 @@ the archive. The following commands support Node.js or OpenSSL 3 and later.
 They leave the project directory unchanged.
 
 ```sh
-archive=/absolute/path/to/suprowire-2.4.0-x86_64-linux-musl.tar.gz
+archive=/absolute/path/to/suprowire-2.4.1-x86_64-linux-musl.tar.gz
 set -eu
 bin_dir="$(mktemp -d)"
 (

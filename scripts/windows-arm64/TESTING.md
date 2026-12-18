@@ -1,19 +1,29 @@
 # SuproWire for Windows 11 on ARM
 
-This preview contains the native ARM64 command-line client and local server.
-It is a GitHub Actions build without a release signature. Windows automatic
-chat setup is unavailable. Leave your Claude Code and Codex setup as it is.
+This ZIP contains the native ARM64 command-line client and local server.
+Leave your Claude Code and Codex setup as it is. Automatic chat setup is
+available on Linux and macOS.
 
 Check **Settings > System > About > System type** first. This ZIP is for
 ARM-based Windows PCs. On Intel or AMD PCs, use the x64 Windows ZIP instead.
 
-1. Download the ZIP from the SuproWire Windows ARM64 preview run on GitHub.
-   In PowerShell, open the download folder and run the command below.
-   Check that the hash for your ZIP matches the SHA-256 on the run's summary
-   page before you extract it.
+1. Download the ZIP ending in `aarch64-windows.zip`, `SHA256SUMS` and
+   `SHA256SUMS.sig` from the same [GitHub release](https://github.com/supronivelo/suprowire/releases).
+   Put those three files in an empty folder. SuproWire signs the checksum
+   list with Ed25519. The Windows executables have no Authenticode signature.
+   To verify the list with Node.js in PowerShell, run the following command
+   in that folder. Stop if it fails.
 
    ```powershell
-   Get-FileHash .\suprowire-*-aarch64-windows-preview.zip -Algorithm SHA256
+   node -e "const fs=require('node:fs'),crypto=require('node:crypto'),key={format:'jwk',key:{kty:'OKP',crv:'Ed25519',x:'_nbbNBu-9rndiN4lfPKtuOVLoBsDKObViR6MXk_umDo'}}; if(!crypto.verify(null,fs.readFileSync('SHA256SUMS'),key,fs.readFileSync('SHA256SUMS.sig'))) process.exit(1); console.log('Valid signature')"
+   ```
+
+   Before extracting, compare the ZIP hash to the matching line in `SHA256SUMS`.
+   Only continue if the names and hashes match. Letter case can differ.
+
+   ```powershell
+   Get-FileHash .\suprowire-*-aarch64-windows.zip -Algorithm SHA256 | Format-List
+   Select-String -Path .\SHA256SUMS -Pattern 'aarch64-windows\.zip$'
    ```
 
 2. Extract into a fresh private folder outside any project. Open PowerShell

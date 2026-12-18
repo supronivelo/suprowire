@@ -1,4 +1,4 @@
-# Run from an extracted Windows ARM64 preview. Use only disposable local profiles.
+# Run from an extracted Windows ARM64 ZIP. Use only disposable local profiles.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
@@ -6,7 +6,7 @@ Set-StrictMode -Version Latest
 if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT -or
     ($env:PROCESSOR_ARCHITECTURE -ne 'ARM64' -and $env:PROCESSOR_ARCHITEW6432 -ne 'ARM64' -and
      [Environment]::GetEnvironmentVariable('PROCESSOR_ARCHITECTURE', 'Machine') -ne 'ARM64')) {
-    throw 'This preview requires Windows on ARM64. On Intel or AMD PCs, use the x64 Windows ZIP instead.'
+    throw 'This test requires Windows on ARM64. On Intel or AMD PCs, use the x64 Windows ZIP instead.'
 }
 
 $client = Join-Path $PSScriptRoot 'bin/suprowire.exe'

@@ -39,5 +39,5 @@ const proof = signature(Buffer.from(payload, 'utf8')).toString('base64url');
 const link = `Source build [${run}](https://github.com/${repository}/actions/runs/${run})`;
 const marker = `<!-- suprowire-source-v1:${run}:${proof} -->`;
 writeFileSync(path + '.sig', signature(sums), {flag: 'wx'});
-// Keep the proof in the notes, outside the seven assets expected by clients.
+// Keep the proof in the notes, outside the set of expected release assets.
 writeFileSync('dist/release.md', [notes, link + '\n' + marker].filter(Boolean).join('\n\n') + '\n', {flag: 'wx'});
