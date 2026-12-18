@@ -148,8 +148,8 @@ fn open(file: &Path) -> Option<Connection> {
 // Desktop names the rollout of a thread rollout-<time>-<thread>.jsonl and
 // that of a branched chat rollout-<time>-<thread>_<branch>.jsonl. History
 // of the current branch is projected under the branch ID. Accept only the
-// thread's own name with at most one canonical branch; anything else is
-// ambiguous and gives no key.
+// thread's own name, an exact YYYY-MM-DDTHH-MM-SS time and at most one
+// canonical branch; anything else is ambiguous and gives no key.
 fn history_key<'a>(id: &'a str, path: &'a str) -> Option<&'a str> {
     let name = Path::new(path)
         .file_name()?
@@ -160,7 +160,16 @@ fn history_key<'a>(id: &'a str, path: &'a str) -> Option<&'a str> {
         Some((stem, branch)) => (stem, Some(branch)),
         None => (name, None),
     };
-    stem.strip_suffix(id)?.strip_suffix('-')?;
+    let time = stem.strip_suffix(id)?.strip_suffix('-')?;
+    let time = time.len() == 19
+        && time.bytes().enumerate().all(|(i, b)| match i {
+            4 | 7 | 13 | 16 => b == b'-',
+            10 => b == b'T',
+            _ => b.is_ascii_digit(),
+        });
+    if !time {
+        return None;
+    }
     match branch {
         None => Some(id),
         Some(branch) if branch != id && suprowire::canonical_id(branch) => Some(branch),
@@ -383,6 +392,7 @@ fn rollouts(home: &Path, threads: &[(&str, &str)]) -> Connection {
 fn the_history_key_follows_only_a_verified_branch_of_the_same_thread() {
     let id = "019b2f6e-1111-7000-8000-000000000001";
     let branch = "019b2f6e-2222-7000-8000-000000000002";
+    const OTHER: &str = "019b2f6e-3333-7000-8000-000000000003";
     let dir = "/Users/u/.codex/sessions/2026/12/18";
     let key = |name: &str| history_key(id, &format!("{dir}/{name}")).map(str::to_owned);
     assert_eq!(
@@ -400,10 +410,19 @@ fn the_history_key_follows_only_a_verified_branch_of_the_same_thread() {
         format!("{id}_{branch}.jsonl"),
         format!("rollout-2026-12-18T14-03-07-{id}_{branch}.json"),
         format!("rollout-2026-12-18T14-03-07-x{id}_{branch}.jsonl"),
+        // The last UUID alone is not enough, nor a repeated thread ID.
+        format!("rollout-2026-12-18T14-03-07-{OTHER}_{branch}.jsonl"),
+        format!("rollout-2026-12-18T14-03-07-{id}-{id}_{branch}.jsonl"),
+        format!("rollout-{id}_{branch}.jsonl"),
+        format!("rollout-2026-12-18-{id}_{branch}.jsonl"),
+        format!("rollout-2026-12-18T14:03:07-{id}_{branch}.jsonl"),
+        // Archived history is compressed and never belongs to a live writer.
+        format!("rollout-2026-12-18T14-03-07-{id}.jsonl.zst"),
         // A branch that is not one canonical ID.
         format!("rollout-2026-12-18T14-03-07-{id}_{id}.jsonl"),
         format!("rollout-2026-12-18T14-03-07-{id}_.jsonl"),
         format!("rollout-2026-12-18T14-03-07-{id}_{branch}_{branch}.jsonl"),
+        format!("rollout-2026-12-18T14-03-07-{id}__{branch}.jsonl"),
         format!(
             "rollout-2026-12-18T14-03-07-{id}_{}.jsonl",
             branch.to_uppercase()
@@ -511,12 +530,36 @@ fn a_branched_desktop_chat_reports_its_current_branch() {
     db.execute("DELETE FROM thread_turns WHERE thread_id=?", [&unmapped])
         .unwrap();
     assert_eq!(read()[&branched], super::UNKNOWN);
-    // Without the mapping database no writer is classified, none sleeps.
+    // A locked or missing mapping database classifies no writer. A thread
+    // without a writer still sleeps and a direct status is kept.
+    state
+        .execute(
+            "UPDATE threads SET rollout_path=? WHERE id=?",
+            [&format!("/x/{time}-{branched}_{branch}.jsonl"), &branched],
+        )
+        .unwrap();
+    let failed = ("problem", "model_error");
+    assert_eq!(read()[&branched], failed);
+    let asleep = uuid::Uuid::new_v4().to_string();
+    let check = || {
+        let mut map: HashMap<_, _> = [&branched, &plain, &unmapped, &ambiguous, &asleep]
+            .into_iter()
+            .map(|id| (id.clone(), ("unknown", "not_loaded")))
+            .collect();
+        map.insert(plain.clone(), ("waiting", "approval"));
+        lookup(home, &mut map);
+        assert_eq!(map[&plain], ("waiting", "approval"));
+        assert_eq!(map[&asleep], ("sleeping", "not_loaded"));
+        for id in [&branched, &unmapped, &ambiguous] {
+            assert_eq!(map[id], super::UNKNOWN);
+        }
+    };
+    state.execute_batch("BEGIN EXCLUSIVE").unwrap();
+    check();
+    state.execute_batch("ROLLBACK").unwrap();
+    assert_eq!(read()[&branched], failed);
     drop(state);
     fs::remove_file(home.join("state_5.sqlite")).unwrap();
-    let map = read();
-    for id in [&branched, &plain, &unmapped, &ambiguous] {
-        assert_eq!(map[id], super::UNKNOWN);
-    }
+    check();
     drop(locks);
 }
