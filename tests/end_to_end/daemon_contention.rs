@@ -91,3 +91,50 @@ async fn a_write_lock_keeps_the_same_receiver_and_resumes_delivery() {
     receipt(&lab, "review", mid).await;
     assert!(daemon.try_wait().unwrap().is_none());
 }
+
+// The switch to WAL is optional. With a rollback journal a reader blocks
+// every writer and a writer blocks every reader of the running daemon.
+#[tokio::test]
+async fn cleanup_contention_in_rollback_mode_keeps_the_same_receiver_and_resumes_delivery() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    fs::write(root.join("rollback-journal"), b"").unwrap();
+    value(command(CLI, root).arg("status")).await;
+    let path = root.join("state/bindings.db");
+    let db = database(&path, Database::Receiver).unwrap();
+    let mode: String = db
+        .query_row("PRAGMA journal_mode", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(mode, "delete");
+    let session = Uuid::new_v4().to_string();
+    let _reader = codex_reader(root, &[&session]).await;
+    let mut daemon = fake_codex(root);
+    value(&mut session_cmd(
+        root,
+        "codex",
+        &session,
+        &["connect", "--profile", "code"],
+    ))
+    .await;
+    online(root, &session).await;
+    db.execute_batch("BEGIN EXCLUSIVE").unwrap();
+    wait_for_contention(&mut daemon, "queue cleanup").await;
+    tokio::time::sleep(Duration::from_millis(1200)).await;
+    let guard = fs::File::open(root.join(format!("state/codex-{session}.lock"))).unwrap();
+    assert!(matches!(
+        guard.try_lock_shared(),
+        Err(std::fs::TryLockError::WouldBlock)
+    ));
+    db.execute_batch("ROLLBACK").unwrap();
+    let result = lab
+        .cli("review", &["send", "code", "--body", "one"], b"")
+        .await;
+    let mid = result["message"]["id"].as_str().unwrap();
+    delivered(root, &session, mid).await;
+    receipt(&lab, "review", mid).await;
+    assert!(daemon.try_wait().unwrap().is_none());
+    let mode: String = db
+        .query_row("PRAGMA journal_mode", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(mode, "delete");
+}

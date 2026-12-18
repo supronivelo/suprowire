@@ -28,6 +28,10 @@ pub struct Error {
     /// Local error codes only. Do not retain SQLite messages, SQL or values.
     #[cfg(not(target_arch = "wasm32"))]
     pub sqlite: Option<rusqlite::ffi::Error>,
+    /// Set for every local SQLite failure, including those without a result
+    /// code. A server error with the same code never sets it.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub local_storage: bool,
 }
 
 impl Error {
@@ -38,6 +42,8 @@ impl Error {
             message: message.into(),
             #[cfg(not(target_arch = "wasm32"))]
             sqlite: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            local_storage: false,
         }
     }
 
@@ -80,6 +86,7 @@ impl From<rusqlite::Error> for Error {
             "Storage temporarily unavailable.",
         );
         failure.sqlite = err.sqlite_error().copied();
+        failure.local_storage = true;
         failure
     }
 }

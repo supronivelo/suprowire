@@ -458,22 +458,55 @@ async fn prepare(c: &Client, v: &mut Vault, new: bool, args: &Value) -> Result<V
     Ok(wire)
 }
 
+// Nothing leaves this computer before the sealed message is stored under its
+// key. Lock contention until then is safe to retry.
+async fn seal(
+    c: &Client,
+    action: &str,
+    args: &Value,
+    key: &str,
+    digest: &str,
+) -> Result<(Vault, Value)> {
+    let mut v = Vault::open(c)?;
+    // Race-safe across CLI processes. After uncertain delivery a retry must
+    // present the identical randomized ciphertext, even if the contact moved.
+    let wire = if let Some(saved) = v.attempt("message", key, digest, None)? {
+        saved
+    } else {
+        let prepared = prepare(c, &mut v, action == "suprowire_send", args).await?;
+        v.attempt("message", key, digest, Some(&prepared))?
+            .ok_or_else(crypto::invalid)?
+    };
+    Ok((v, wire))
+}
+
+// Only the server's own storage failure. The request carried the stored
+// ciphertext under the same key, so a repeat cannot create a second message.
+fn server_storage(error: &Error) -> bool {
+    !error.local_storage && error.status == 503 && error.code == "storage_unavailable"
+}
+
+const SERVER_RETRIES: [u64; 3] = [250, 750, 1500];
+
+fn unverified() -> Error {
+    Error::new(
+        503,
+        "send_unverified",
+        "The server returned a receipt, but local storage stayed busy while this computer verified it. Do not send a new message.",
+    )
+}
+
 pub async fn send(c: &Client, action: &str, args: Value) -> Result<Value> {
     let key = string(&args, "idempotency_key")?;
     attachment::key(key)?;
-    let mut v = Vault::open(c)?;
     let digest = fingerprint(&json!([action, args]));
-    // Race-safe across CLI processes. After uncertain delivery a retry must
-    // present the identical randomized ciphertext, even if the contact moved.
-    let wire = if let Some(saved) = v.attempt("message", key, &digest, None)? {
-        saved
-    } else {
-        let prepared = prepare(c, &mut v, action == "suprowire_send", &args).await?;
-        v.attempt("message", key, &digest, Some(&prepared))?
-            .ok_or_else(crypto::invalid)?
-    };
+    let (mut v, wire) =
+        crate::pairing::retry(&crate::pairing::BUSY_RETRIES, crate::pairing::busy, || {
+            seal(c, action, &args, key, &digest)
+        })
+        .await?;
     let mid = uuid(&wire, "sealed_id")?;
-    let (mut receipt, expected) = if let Some(hash) = wire["confirmed"].as_str() {
+    let (receipt, expected) = if let Some(hash) = wire["confirmed"].as_str() {
         let mut saved = directory(c, &mut v, json!({"sent_id":mid})).await?;
         (
             json!({"message":saved["message"].take(),"replayed":true}),
@@ -481,14 +514,36 @@ pub async fn send(c: &Client, action: &str, args: Value) -> Result<Value> {
         )
     } else {
         let hash = suprowire::sha256(string(&wire, "body")?);
-        (c.raw_call(action, wire).await?, hash)
+        let receipt = crate::pairing::retry(&SERVER_RETRIES, server_storage, || {
+            c.raw_call(action, wire.clone())
+        })
+        .await?;
+        (receipt, hash)
     };
-    let m = &mut receipt["message"];
-    if m["id"] != mid || suprowire::sha256(string(m, "body")?) != expected {
-        return Err(crypto::invalid());
+    {
+        let m = &receipt["message"];
+        if m["id"] != mid || suprowire::sha256(string(m, "body")?) != expected {
+            return Err(crypto::invalid());
+        }
     }
-    open_message(&mut v, m, View::Receipt)?;
-    v.confirmed(key, &mid, &expected)?;
+    // The server has accepted the message. Never send it again from here.
+    // Repeat only the local verification of this same receipt.
+    let opened = crate::pairing::when_free(|| {
+        let mut m = receipt["message"].clone();
+        open_message(&mut v, &mut m, View::Receipt)?;
+        v.confirmed(key, &mid, &expected)?;
+        Ok(m)
+    })
+    .await
+    .map_err(|e| {
+        if crate::pairing::busy(&e) {
+            unverified()
+        } else {
+            e
+        }
+    })?;
+    let mut receipt = receipt;
+    receipt["message"] = opened;
     Ok(receipt)
 }
 
@@ -496,6 +551,33 @@ pub async fn send(c: &Client, action: &str, args: Value) -> Result<Value> {
 mod tests {
     use super::*;
     use suprowire::{new_token, sha256};
+
+    #[test]
+    fn only_the_server_storage_failure_repeats_a_request() {
+        use rusqlite::{ffi, types::Type};
+        assert!(server_storage(&Error::new(
+            503,
+            "storage_unavailable",
+            "Storage temporarily unavailable."
+        )));
+        // A local SQLite error has the same code, even without an SQLite result
+        // code. None of them may repeat the request.
+        for local in [
+            rusqlite::Error::InvalidColumnType(0, "value".into(), Type::Null),
+            rusqlite::Error::QueryReturnedNoRows,
+            rusqlite::Error::SqliteFailure(ffi::Error::new(ffi::SQLITE_BUSY), None),
+        ] {
+            assert!(!server_storage(&Error::from(local)));
+        }
+        for other in [
+            Error::new(503, "busy", "busy"),
+            Error::new(429, "rate_limited", "slow down"),
+            Error::new(0, "network_error", "offline"),
+            unverified(),
+        ] {
+            assert!(!server_storage(&other));
+        }
+    }
 
     fn mailbox() -> Client {
         Client::new("http://127.0.0.1:8123", new_token().unwrap()).unwrap()

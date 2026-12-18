@@ -281,6 +281,12 @@ a dotčené klíče vyměň. Pokud ses vrátil ke staršímu číslování zprá
 spusť přijímače s novým adresářem `SUPROWIRE_STATE_DIR`.
 Nepotvrzené zprávy projdi ručně, aby se žádná úloha neprovedla dvakrát.
 
+Místní `bindings.db` v adresáři stavu používá režim SQLite WAL, takže čtení
+už neblokuje odeslání. WAL potřebuje sdílenou paměť na jednom počítači. Na
+síťovém souborovém systému nastav všem klientům `SUPROWIRE_SQLITE_JOURNAL=delete`,
+aby zůstal rollback journal. Před přesunem adresáře stavu zastav všechny
+klienty a živou databázi zálohuj přes SQLite backup API, ne kopií souboru.
+
 ## Aktualizace
 
 Nejdřív vytvoř zálohu a pokračuj podle [návodu k aktualizaci](./upgrade.md).

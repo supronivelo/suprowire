@@ -52,10 +52,15 @@ fn command(bin: &str, root: &Path) -> Command {
         .env("CODEX_HOME", root.join(".codex"))
         .env("CLAUDE_CONFIG_DIR", root.join(".claude"))
         .env("SUPROWIRE_STATE_DIR", root.join("state"))
+        .env_remove("SUPROWIRE_SQLITE_JOURNAL")
         .kill_on_drop(true)
         .stdin(Stdio::piped())
         .stderr(Stdio::piped())
         .stdout(Stdio::piped());
+    // A test can keep every process of this installation on a rollback journal.
+    if root.join("rollback-journal").exists() {
+        cmd.env("SUPROWIRE_SQLITE_JOURNAL", "delete");
+    }
     cmd
 }
 
@@ -6651,6 +6656,38 @@ async fn first_send_from_new_thread() {
 #[tokio::test]
 async fn first_send_from_another_namespace() {
     check_first_send(true).await;
+}
+
+// The first send registers a new address before the local transaction.
+// A lock longer than one busy timeout must not strand that registration.
+#[cfg(unix)]
+#[tokio::test]
+async fn first_send_waits_for_a_locked_database_after_registering() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let session = Uuid::new_v4().to_string();
+    let chat = |args: &[&str]| session_cmd(root, "codex", &session, args);
+    lab.cli("owner", &["setup"], b"").await;
+    value(command(CLI, root).arg("status")).await;
+    let db = rusqlite::Connection::open(root.join("state/bindings.db")).unwrap();
+    let mode: String = db
+        .query_row("PRAGMA journal_mode", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(mode, "wal");
+    db.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(4500));
+        db.execute_batch("COMMIT").unwrap();
+    });
+    let sent = value(&mut chat(&["send", "review", "--body", "after the lock"])).await;
+    release.join().unwrap();
+    assert!(sent["message"]["id"].is_string(), "{sent}");
+    assert!(sent.get("warning").is_none(), "{sent}");
+    let status = value(&mut chat(&["status", "--diagnostic"])).await;
+    assert_eq!(status["bindings"].as_array().unwrap().len(), 1, "{status}");
+    assert_eq!(status["bindings"][0]["creation_type"], "automatic");
+    let inbox = lab.cli("review", &["inbox"], b"").await;
+    assert_eq!(inbox["messages"].as_array().unwrap().len(), 1, "{inbox}");
 }
 
 #[cfg(unix)]

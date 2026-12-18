@@ -230,6 +230,12 @@ affected keys before exposing the service. Start receivers with a fresh
 `SUPROWIRE_STATE_DIR` after rolling back message sequences. Reconcile
 unacknowledged mail manually to avoid repeating work.
 
+The local `bindings.db` in the state directory uses SQLite WAL mode, so
+readers no longer block a send. WAL needs shared memory on one computer. On a
+network file system set `SUPROWIRE_SQLITE_JOURNAL=delete` for every client to
+keep a rollback journal. Stop all clients before moving the state directory,
+and back up a live database with the SQLite backup API, not a file copy.
+
 ## Updates
 
 Back up first and follow the [upgrade guide](upgrade.md). For Compose, keep the

@@ -75,14 +75,25 @@ impl Host {
 // SQLITE_BUSY. In WAL mode only writers wait for each other. Older clients
 // read and write the same file transparently. The switch needs a moment
 // without other connections; never wait for it, a later open tries again.
-fn prefer_wal(conn: &Connection) {
+// WAL needs shared memory on one host. SUPROWIRE_SQLITE_JOURNAL=delete keeps
+// a rollback journal, for example on a network file system.
+fn journal(conn: &Connection, wanted: &str) {
     // rusqlite opens every connection with a five-second busy timeout.
     if conn.busy_timeout(Duration::ZERO).is_ok()
         && conn
             .query_row("PRAGMA journal_mode", [], |r| r.get::<_, String>(0))
-            .is_ok_and(|mode| !mode.eq_ignore_ascii_case("wal"))
+            .is_ok_and(|mode| !mode.eq_ignore_ascii_case(wanted))
     {
-        let _ = conn.query_row("PRAGMA journal_mode=WAL", [], |r| r.get::<_, String>(0));
+        let _ = conn.query_row(&format!("PRAGMA journal_mode={wanted}"), [], |r| {
+            r.get::<_, String>(0)
+        });
+    }
+}
+
+fn wanted_journal() -> &'static str {
+    match std::env::var("SUPROWIRE_SQLITE_JOURNAL").as_deref() {
+        Ok("delete") => "delete",
+        _ => "wal",
     }
 }
 
@@ -96,7 +107,7 @@ pub(crate) fn busy(error: &Error) -> bool {
     })
 }
 
-const BUSY_RETRIES: [u64; 5] = [100, 250, 500, 1000, 2000];
+pub(crate) const BUSY_RETRIES: [u64; 5] = [100, 250, 500, 1000, 2000];
 
 /// Retry a purely local step while another process holds the database.
 /// Never use this for a network request or a host submission.
@@ -105,21 +116,35 @@ pub(crate) async fn when_free<T>(step: impl FnMut() -> Result<T>) -> Result<T> {
 }
 
 async fn when_free_after<T>(delays: &[u64], mut step: impl FnMut() -> Result<T>) -> Result<T> {
+    retry(delays, busy, || std::future::ready(step())).await
+}
+
+/// Repeat a step after each delay while `again` matches its error. The
+/// caller decides which failures leave nothing behind to repeat.
+pub(crate) async fn retry<T, F, Fut>(
+    delays: &[u64],
+    again: impl Fn(&Error) -> bool,
+    mut step: F,
+) -> Result<T>
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Result<T>>,
+{
     for delay in delays {
-        match step() {
-            Err(error) if busy(&error) => {
+        match step().await {
+            Err(error) if again(&error) => {
                 tokio::time::sleep(Duration::from_millis(*delay)).await;
             }
             other => return other,
         }
     }
-    step()
+    step().await
 }
 
 pub(crate) fn db() -> Result<Connection> {
     let path = receiver::state_dir(None)?.join("bindings.db");
     let mut conn = files::database(&path, files::Database::Receiver)?;
-    prefer_wal(&conn);
+    journal(&conn, wanted_journal());
     conn.busy_timeout(Duration::from_secs(3))?;
     conn.execute_batch("PRAGMA trusted_schema=OFF;")?;
     if conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? != 7 {
