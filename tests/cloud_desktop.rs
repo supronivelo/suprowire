@@ -284,6 +284,15 @@ async fn desktop_contacts_only_list_authorized_remote_targets_of_the_pinned_owne
         })
     );
     c.check(command.clone());
+    // The client and computer pass through clean, and nothing else does.
+    let named = json!({"agent":"alice/shop/code","state":"online","client":"codex",
+        "computer":" Studio\nMac ","receiver":"secret"});
+    c.respond(json!({"namespace":"work","owner":"alice","contacts":[named],"truncated":false}));
+    assert_eq!(
+        c.run(&args).await["contacts"],
+        json!([{"agent":"alice/shop/code","state":"online","client":"codex","computer":"Studio Mac"}])
+    );
+    c.check(command.clone());
     for (field, value) in [
         ("owner", json!("bob")),
         ("namespace", json!("other")),

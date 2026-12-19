@@ -623,16 +623,26 @@ test("empty installation, delegated administration and bidirectional WebSocket m
     assert.deepEqual(await a.call("suprowire_identity"), { data });
   };
   // An RPC socket alone is not a receiver. Visibility still applies to live agents.
-  const offline = [{ agent: "bob/shop/review", state: "offline" }];
-  const online = [{ agent: "bob/shop/review", state: "online" }];
-  await checkContacts(offline);
+  // Contacts learn whether a chat is Codex or Claude, never its computer.
+  const offline = [{ agent: "bob/shop/review", client: "codex", state: "offline" }];
+  const online = [{ agent: "bob/shop/review", client: "codex", state: "online" }];
+  await checkContacts([{ agent: "bob/shop/review", state: "offline" }]);
+  const computer = "0123456789abcdef0123456789abcdef";
   const { webSocket } = await worker.dispatchFetch(base + "events", { headers: {
     ...auth(reviewer), upgrade: "websocket", "suprowire-client": "codex",
+    "suprowire-computer": computer + "." + Buffer.from("Studio Mac").toString("base64url"),
   } });
   const ready = new Promise(resolve => webSocket.addEventListener("message", resolve, { once: true }));
   webSocket.accept();
   assert.deepEqual(JSON.parse((await ready).data), { type: "ready" });
   await checkContacts(online);
+  // Only its owner sees, and may rename, the computer that runs the chat.
+  const review = async () => (await call(user, "agents")).agents.find(r => r.agent === "bob/shop/review");
+  assert.deepEqual((await review()).computer, { id: computer, name: "Studio Mac" });
+  assert.deepEqual(await call(user, "rename_computer", { id: computer, name: " Work\nMac " }),
+    { computer: { id: computer, name: "Work Mac" }, changed: true });
+  assert.deepEqual((await review()).computer, { id: computer, name: "Work Mac" });
+  await call(client, "rename_computer", { id: computer, name: "x" }, 401);
   await call(user, "visibility", { name: "review", visibility: "private" });
   await checkContacts([]);
   await call(user, "visibility", { name: "review", visibility: "namespace" });

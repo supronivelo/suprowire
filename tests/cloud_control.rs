@@ -71,7 +71,12 @@ impl TestCloud {
                         assert!(!headers.contains_key("authorization"));
                         // Cloud answers 426 to a request without a supported release.
                         assert_eq!(headers[suprowire::VERSION_HEADER], suprowire::VERSION);
-                        assert_eq!(data, json!({}));
+                        // Only the computer's id and name, never anything else.
+                        let computer = data["computer"].as_object().unwrap();
+                        assert_eq!(data.as_object().unwrap().len(), 1);
+                        assert_eq!(computer.len(), 2);
+                        assert!(suprowire::computer::id(computer["id"].as_str().unwrap()));
+                        assert!(computer["name"].as_str().is_some_and(|n| !n.is_empty()));
                         replies.lock().unwrap().starts += 1;
                         Json(
                             json!({"id":OTHER,"code":CODE,"expires_at":EXPIRY,"token":token,

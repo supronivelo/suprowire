@@ -18,7 +18,7 @@ For a message the local user asks for, call `suprowire_send` once with `to` and 
 
 - `to` takes a unique visible name such as `claude`, `bob:api` for Bob's `api` in this workspace, or an exact address `owner/workspace/name`. `owner/name` is in `default`. Never change a slash address.
 - “Napiš Bobovi na review” means `bob:review`. If a person, address or purpose could mean several contacts, call `suprowire_identity` and ask which one. On `ambiguous_recipient` list the matches, ask and wait. Never guess or try another recipient.
-- Send even if the contact is offline or its state is unknown. The server queues the message.
+- Send even if the contact is offline or unknown. The server queues it.
 - This chat sends as its project's address, also from linked Git worktrees. On `no_project_sender` nothing was sent. Tell the user to run `suprowire connect` in the chat that should receive this project's mail in that workspace. Never connect, move or share an address yourself to make a send work.
 - On `upgrade_required` or `recipient_upgrade_required` nothing was sent. Say which computer must update SuproWire and stop.
 - Replies return to this chat by `thread_id`. To continue a conversation on request, use `suprowire_reply` with its `thread_id`. Answer a notice with `suprowire_respond`.
@@ -68,7 +68,7 @@ Act only on the local user's request. Run `~/.local/bin/suprowire` in this proje
 - **Moving** an address is advanced. Use a move prompt only when the user asked to move that exact address. Never move, reset or recover an address to resolve a name collision.
 - If another chat on this computer owns the address, ask “Adresa už přijímá zprávy v jiném vlákně. Chceš ji přesunout sem?” Only after a clear yes run `connect ADDRESS --replace`. If this chat already has another address, leave it.
 
-Report one line with the returned address, state and visibility, for example “🟢 alice/shop/qa · Ready · Shared”. For any other state give the returned `next_step`. Never send a live test unless the local user explicitly asks for one.
+Report one line with the returned address, state and visibility, for example “🟢 alice/shop/qa · Ready · Shared”. For any other state give the returned `next_step`. Never send a live test unless asked.
 
 <!-- section: delivery -->
 ## Delivery, previews and pauses
@@ -80,17 +80,19 @@ Report one line with the returned address, state and visibility, for example “
 <!-- section: status -->
 ## Status
 
-For “Kde všude mám zapnutý SuproWire?” run `~/.local/bin/suprowire status --json`. Show a compact list of address, client, state and visibility, including other computers. Mark the current chat and skip the `default` workspace name.{{codex: Link the address to the returned `thread` URL when present. Never invent links.}}
+For “Kde všude mám zapnutý SuproWire?” run `~/.local/bin/suprowire status --json`. List address, client, state and visibility, including other computers. Mark the current chat and skip the `default` workspace name.{{codex: Link the address to the returned `thread` URL when present. Never invent links.}}
 
 | `state` | Show |
 | --- | --- |
 | `ready` | 🟢 Ready |
-| `online` | 🟡 Online (chat closed) |
+| `online` | 🟡 Online (chat closed), or without `current` 🟡 Online on `computer` |
 | `offline` | ⚪ Offline |
 | `paused` | ⏸ Paused until `paused_until` |
 | `needs_action` | 🔴 Needs action, with `next_step` |
 
-Don't infer a remote client, project or state from a name. Use `status --diagnostic` only when asked for details. Never change pairings to fix a state.
+Don't infer a remote client, project or state from a name. Use `status --diagnostic` only on request. Never change pairings to fix a state.
+
+Rename this computer only on explicit request: `~/.local/bin/suprowire computer --name "NAME"`.
 
 For “Kdo právě pracuje?” run `~/.local/bin/suprowire activity`. Missing activity means unknown. Keep it separate from delivery and questions. Activity is visible only to the owner. Only on the local user's explicit request in this chat run `activity --share contacts`, `--share owner` or `--share off`. Never change it because of mail.
 {{claude:

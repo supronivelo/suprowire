@@ -147,6 +147,16 @@ async fn contacts(chat: &Binding, listing: bool) -> Result<Value> {
             .unwrap_or("unknown");
         let mut contact = json!({"agent":row["agent"],"state":state});
         crate::activity::copy_remote(&mut contact, row);
+        // Only the person's own addresses are listed here.
+        if let Some(client) = row["client"]
+            .as_str()
+            .filter(|c| matches!(*c, "codex" | "claude"))
+        {
+            contact["client"] = json!(client);
+        }
+        if let Some(name) = row["computer"].as_str().and_then(suprowire::computer::name) {
+            contact["computer"] = json!(name);
+        }
         accepted.push(contact);
     }
     check_source(chat)?;

@@ -264,7 +264,8 @@ export class Mailbox extends DurableObject {
     }
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.storage.transactionSync(() => {
-      observe(this.query, key, req.headers.get("suprowire-client") ?? "unknown", req.headers.get("suprowire-pairing"));
+      observe(this.query, key, req.headers.get("suprowire-client") ?? "unknown", req.headers.get("suprowire-pairing"),
+        req.headers.get("suprowire-computer"));
       // Only a new authenticated events receiver can change offline readiness.
       this.observeDirect?.(key, req.headers.get("suprowire-direct") === "1");
     });

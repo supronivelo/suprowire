@@ -100,7 +100,12 @@ async fn status(http: &CloudConnection, session: &Session) -> Result<Status> {
 }
 
 async fn login(http: &CloudConnection, path: &std::path::Path) -> Result<Value> {
-    let v = http.post(None, json!({})).await?;
+    // Name the computer, so its owner can tell signed-in computers apart.
+    let body = match crate::computer::local() {
+        Ok(c) => json!({"computer":{"id":c.id,"name":c.name}}),
+        Err(_) => json!({}),
+    };
+    let v = http.post(None, body).await?;
     let id = v["id"]
         .as_str()
         .filter(|v| hex(v))

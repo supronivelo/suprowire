@@ -101,6 +101,7 @@ fn present(row: Value) -> Value {
         "activity_sharing",
         "creation_type",
         "server_admin",
+        "computer",
     ] {
         if let Some(value) = row.get(key).filter(|v| !v.is_null()) {
             item[key] = value.clone();
@@ -131,6 +132,17 @@ fn label(state: &str, elsewhere: bool) -> &'static str {
         "offline" => "Offline",
         "paused" => "Paused",
         _ => "Needs action",
+    }
+}
+
+/// The name of the other computer that runs a chat. Only its owner sees it.
+fn copy_computer(row: &mut Value, agent: &Value, this: Option<&crate::computer::Computer>) {
+    let computer = &agent["computer"];
+    if let (Some(id), Some(name)) = (computer["id"].as_str(), computer["name"].as_str())
+        && this.is_none_or(|this| this.id != id)
+        && let Some(name) = suprowire::computer::name(name)
+    {
+        row["computer"] = json!(name);
     }
 }
 
@@ -168,11 +180,12 @@ fn table(result: &Value) -> String {
                         _ => "-".into(),
                     },
                     // Only chats on this computer report whether they are current.
-                    label(
-                        r["state"].as_str().unwrap_or(""),
-                        r.get("current").is_none(),
-                    )
-                    .into(),
+                    match (r["state"].as_str(), r["computer"].as_str()) {
+                        (Some("online"), Some(computer)) if r.get("current").is_none() => {
+                            format!("Online ({computer})")
+                        }
+                        (state, _) => label(state.unwrap_or(""), r.get("current").is_none()).into(),
+                    },
                 ]
             })
             .collect();
@@ -328,6 +341,7 @@ pub async fn overview() -> Result<Value> {
     let budget = Duration::from_secs(4);
     let _ = timeout(budget, pairing::sync(None)).await;
     let local = pairing::status()?;
+    let this = crate::computer::local().ok();
     let mut rows = local["bindings"].as_array().unwrap().clone();
     let accounts: Vec<_> = local["accounts"]
         .as_array()
@@ -410,6 +424,7 @@ pub async fn overview() -> Result<Value> {
                         fields.remove(key);
                     }
                     crate::activity::copy_remote(row, agent);
+                    copy_computer(row, agent, this.as_ref());
                 } else if connected(&row["state"]) && state != "online" {
                     row["state"] = json!("unknown");
                 }
@@ -420,6 +435,7 @@ pub async fn overview() -> Result<Value> {
                     row["creation_type"] = json!(creation);
                 }
                 crate::activity::copy_remote(&mut row, agent);
+                copy_computer(&mut row, agent, this.as_ref());
                 rows.push(row);
             }
         }
@@ -444,6 +460,9 @@ pub async fn overview() -> Result<Value> {
         })
         .collect::<Vec<_>>();
     let mut result = json!({"schema":3,"chats":visible});
+    if let Some(this) = this {
+        result["computer"] = json!({"id":this.id,"name":this.name});
+    }
     #[cfg(unix)]
     if let Some(update) = crate::updates::notice() {
         result["update"] = update;
@@ -477,7 +496,8 @@ fn a_remote_chat_keeps_the_lifetime_of_its_activity() {
 fn a_chat_on_another_computer_is_not_called_closed() {
     let result = json!({"chats":[
         {"agent":"alice/shop/code","client":"codex","state":"online","project":"shop","current":false},
-        {"agent":"alice/shop/web","client":"claude","state":"online"}
+        {"agent":"alice/shop/web","client":"claude","state":"online"},
+        {"agent":"alice/shop/api","client":"codex","state":"online","computer":"Studio Mac"}
     ]});
     let text = table(&result);
     let line = |agent: &str| {
@@ -488,4 +508,23 @@ fn a_chat_on_another_computer_is_not_called_closed() {
     };
     assert!(line("alice/shop/code ").ends_with("Online (chat closed)"));
     assert!(line("alice/shop/web ").ends_with("Online (other computer)"));
+    assert!(line("alice/shop/api ").ends_with("Online (Studio Mac)"));
+}
+
+#[test]
+fn only_a_chat_on_another_computer_names_that_computer() {
+    let this = crate::computer::Computer {
+        id: "0123456789abcdef0123456789abcdef".into(),
+        name: "Laptop".into(),
+    };
+    let agent = |id: &str| json!({"computer":{"id":id,"name":" Studio\nMac "}});
+    let mut row = json!({});
+    copy_computer(&mut row, &agent(&this.id), Some(&this));
+    assert_eq!(row, json!({}));
+    copy_computer(
+        &mut row,
+        &agent("fedcba9876543210fedcba9876543210"),
+        Some(&this),
+    );
+    assert_eq!(present(row)["computer"], "Studio Mac");
 }

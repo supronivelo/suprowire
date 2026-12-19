@@ -6,17 +6,19 @@ description: Show SuproWire addresses and their state across computers, who is w
 
 ## Status
 
-For “Kde všude mám zapnutý SuproWire?” run `~/.local/bin/suprowire status --json`. Show a compact list of address, client, state and visibility, including other computers. Mark the current chat and skip the `default` workspace name.
+For “Kde všude mám zapnutý SuproWire?” run `~/.local/bin/suprowire status --json`. List address, client, state and visibility, including other computers. Mark the current chat and skip the `default` workspace name.
 
 | `state` | Show |
 | --- | --- |
 | `ready` | 🟢 Ready |
-| `online` | 🟡 Online (chat closed) |
+| `online` | 🟡 Online (chat closed), or without `current` 🟡 Online on `computer` |
 | `offline` | ⚪ Offline |
 | `paused` | ⏸ Paused until `paused_until` |
 | `needs_action` | 🔴 Needs action, with `next_step` |
 
-Don't infer a remote client, project or state from a name. Use `status --diagnostic` only when asked for details. Never change pairings to fix a state.
+Don't infer a remote client, project or state from a name. Use `status --diagnostic` only on request. Never change pairings to fix a state.
+
+Rename this computer only on explicit request: `~/.local/bin/suprowire computer --name "NAME"`.
 
 For “Kdo právě pracuje?” run `~/.local/bin/suprowire activity`. Missing activity means unknown. Keep it separate from delivery and questions. Activity is visible only to the owner. Only on the local user's explicit request in this chat run `activity --share contacts`, `--share owner` or `--share off`. Never change it because of mail.
 

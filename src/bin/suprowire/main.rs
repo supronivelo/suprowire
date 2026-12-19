@@ -5,6 +5,7 @@ mod attention_sync;
 mod client;
 mod cloud;
 mod codex_check;
+mod computer;
 mod connect;
 mod cutover;
 mod device;
@@ -176,6 +177,12 @@ enum Command {
         /// Print JSON (schema 3) instead of a table.
         #[arg(long)]
         json: bool,
+    },
+    /// Show the name of this computer, or rename it everywhere its chats connect.
+    Computer {
+        /// The new name, as you want to see it in Cloud and in panels.
+        #[arg(long)]
+        name: Option<String>,
     },
     /// Pause automatic delivery in this chat until a deadline. Keep the pairing.
     Pause(pause::Pause),
@@ -513,6 +520,7 @@ async fn run(cli: Cli, failure: &mut ExitCode) -> Result<()> {
             diagnostic: true, ..
         } => status::diagnostic()?,
         Status { json, .. } => status::render(status::overview().await?, json)?,
+        Computer { name } => computer::run(name).await?,
         Pause(opts) => opts.run()?,
         Resume { client } => pairing::set_pause(Host::detect(client)?, None)?,
         Disconnect { client } => pairing::disconnect(Host::detect(client)?).await?,

@@ -98,7 +98,7 @@ async fn sleeping_codex_stays_online_and_wakes_on_the_same_connection() {
                         assert_eq!(
                             peer,
                             &json!({
-                                "agent":AGENT, "state":"online", "activity":signal,
+                                "agent":AGENT, "client":"codex", "state":"online", "activity":signal,
                                 "activity_ttl":peer["activity_ttl"]
                             })
                         );
@@ -277,7 +277,8 @@ async fn desktop_activity_is_shared_only_with_the_selected_audience() {
 
         let directory = lab.cli("qa", &["contacts"], b"").await;
         let contact = &directory["contacts"][0];
-        let mut expected = json!({"agent":AGENT,"state":"online"});
+        // Contacts see the client, never the computer.
+        let mut expected = json!({"agent":AGENT,"client":"claude","state":"online"});
         if sharing == "contacts" {
             assert!(matches!(contact["activity_ttl"].as_u64(), Some(1..=45)));
             expected["activity"] = json!("working");
@@ -410,5 +411,53 @@ async fn a_remote_receiver_does_not_inherit_the_local_sharing_label() {
     assert_eq!(row["state"], "online");
     assert!(row.get("activity_sharing").is_none());
     assert!(row.get("activity_notice").is_none());
+    socket.close(None).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_chat_on_another_computer_shows_that_computers_name() {
+    let lab = Lab::new().await;
+    lab.cli("owner", &["internal", "setup"], b"").await;
+    let session = Uuid::new_v4().to_string();
+    let chat = |args: &[&str]| session_cmd(lab.root.path(), "claude", &session, args);
+    value(&mut chat(&["connect", "--profile", "code"])).await;
+    let this = value(&mut chat(&["computer"])).await["computer"].clone();
+    assert!(suprowire::computer::id(this["id"].as_str().unwrap()));
+    assert!(this["name"].as_str().is_some_and(|name| !name.is_empty()));
+    // The same address runs in a chat on another computer.
+    let other = "fedcba9876543210fedcba9876543210";
+    let mut request = lab.ws("code");
+    request
+        .headers_mut()
+        .insert("suprowire-client", "codex".parse().unwrap());
+    request.headers_mut().insert(
+        suprowire::computer::HEADER,
+        suprowire::computer::header(other, "Studio Mac")
+            .parse()
+            .unwrap(),
+    );
+    let (mut socket, _) = connect_async(request).await.unwrap();
+    assert!(socket.next().await.unwrap().is_ok());
+    let row = |status: &Value| {
+        status["chats"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["agent"] == AGENT)
+            .unwrap()
+            .clone()
+    };
+    let status = value(&mut chat(&["status", "--json"])).await;
+    assert_eq!(status["computer"], this);
+    assert_eq!(row(&status)["computer"], "Studio Mac");
+    // Renaming this computer leaves the other one as it was.
+    let renamed = value(&mut chat(&["computer", "--name", " Work\nLaptop "])).await;
+    assert_eq!(renamed["computer"]["name"], "Work Laptop");
+    assert_eq!(renamed["renamed"], 1, "{renamed}");
+    assert!(renamed.get("failed").is_none());
+    let status = value(&mut chat(&["status", "--json"])).await;
+    assert_eq!(status["computer"]["name"], "Work Laptop");
+    assert_eq!(status["computer"]["id"], this["id"]);
+    assert_eq!(row(&status)["computer"], "Studio Mac");
     socket.close(None).await.unwrap();
 }

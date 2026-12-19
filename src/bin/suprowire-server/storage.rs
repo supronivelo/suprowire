@@ -134,10 +134,16 @@ impl Store {
         res
     }
 
-    pub fn observe(&self, key: &str, client: &str, pairing: Option<&str>) -> Result<()> {
+    pub fn observe(
+        &self,
+        key: &str,
+        client: &str,
+        pairing: Option<&str>,
+        computer: Option<&str>,
+    ) -> Result<()> {
         let mut writer = self.writer.lock().unwrap();
         let tx = writer.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        accounts::observe(&tx, key, client, pairing)?;
+        accounts::observe(&tx, key, client, pairing, computer)?;
         tx.commit()?;
         Ok(())
     }

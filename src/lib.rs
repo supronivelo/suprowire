@@ -1,5 +1,6 @@
 //! Shared v1 wire formats and validation for the local client and server.
 pub mod attachment;
+pub mod computer;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod files;
 pub mod images;

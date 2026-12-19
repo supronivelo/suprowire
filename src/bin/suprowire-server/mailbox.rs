@@ -52,10 +52,22 @@ fn uuid(s: &str) -> Result<()> {
 }
 
 fn identity(db: &Connection, a: &Agent) -> Result<Value> {
-    let mut stmt = db.prepare_cached(&format!("{CONTACTS} ORDER BY address"))?;
+    // Whether a contact is a Codex or Claude chat. Its computer stays private.
+    let mut stmt = db.prepare_cached(&format!(
+        "SELECT c.id,c.address,r.client FROM ({CONTACTS}) c JOIN agents a ON a.id=c.id
+         LEFT JOIN receiver_clients r ON r.agent_id=a.id AND r.credential=a.token_hash
+         ORDER BY c.address"
+    ))?;
     let contacts = stmt
         .query_map(params![a.namespace, a.id, a.owner, a.visibility], |r| {
-            Ok(json!({"agent":r.get::<_,String>(1)?}))
+            let mut contact = json!({"agent":r.get::<_,String>(1)?});
+            if let Some(client) = r
+                .get::<_, Option<String>>(2)?
+                .filter(|c| matches!(c.as_str(), "codex" | "claude"))
+            {
+                contact["client"] = json!(client);
+            }
+            Ok(contact)
         })?
         .collect::<db::Result<Vec<_>>>()?;
     Ok(json!({

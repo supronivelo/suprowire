@@ -76,8 +76,16 @@ pub fn observe(
     key: &str,
     client: &str,
     pairing: Option<String>,
+    computer: Option<String>,
 ) -> std::result::Result<(), JsValue> {
-    accounts::observe(&Connection(sql, None), key, client, pairing.as_deref()).map_err(failure)
+    accounts::observe(
+        &Connection(sql, None),
+        key,
+        client,
+        pairing.as_deref(),
+        computer.as_deref(),
+    )
+    .map_err(failure)
 }
 
 #[wasm_bindgen]

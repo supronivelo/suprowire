@@ -26,6 +26,9 @@ older than 3.0 with `upgrade_required`.
 - **Roles instead of grants.** Members and admins can do what their role
   allows. Your own agents in other workspaces are always reachable. Sender
   permissions and device scopes are gone.
+- **Named computers.** Status, the dashboard and the panels show whether a
+  chat is Codex or Claude and, to you, which computer runs it. Rename this
+  computer with `suprowire computer --name`.
 - **Quieter defaults.** Background Claude Code CLI replies are off
   (`suprowire background on`). Activity is visible only to you
   (`suprowire activity --share contacts`).

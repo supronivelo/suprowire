@@ -584,6 +584,7 @@ impl Reservation {
         mut ws: WebSocket,
         client: String,
         pairing: Option<String>,
+        computer: Option<String>,
         activity: bool,
     ) {
         if !self.valid().await {
@@ -593,7 +594,13 @@ impl Reservation {
         let store = self.state.store.clone();
         let key = self.key.clone();
         if !matches!(
-            spawn_blocking(move || store.observe(&key, &client, pairing.as_deref())).await,
+            spawn_blocking(move || store.observe(
+                &key,
+                &client,
+                pairing.as_deref(),
+                computer.as_deref()
+            ))
+            .await,
             Ok(Ok(()))
         ) {
             close(&mut ws, 1011).await;
@@ -725,6 +732,10 @@ async fn events(
         .get("suprowire-pairing")
         .and_then(|v| v.to_str().ok())
         .map(str::to_owned);
+    let computer = headers
+        .get(suprowire::computer::HEADER)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned);
     let reserved = Reservation {
         state,
         address,
@@ -736,7 +747,7 @@ async fn events(
     let activity = support.next().is_some_and(|v| v == "1") && support.next().is_none();
     ws.max_message_size(1024)
         .max_frame_size(1024)
-        .on_upgrade(move |socket| reserved.run(socket, client, pairing, activity))
+        .on_upgrade(move |socket| reserved.run(socket, client, pairing, computer, activity))
 }
 
 async fn post_action(

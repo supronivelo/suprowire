@@ -269,7 +269,13 @@ fn find_agent(db: &Connection, key: &str) -> Result<Option<Agent>> {
     Ok(result.map(|(agent, _)| agent))
 }
 
-pub fn observe(db: &Connection, key: &str, client: &str, pairing: Option<&str>) -> Result<()> {
+pub fn observe(
+    db: &Connection,
+    key: &str,
+    client: &str,
+    pairing: Option<&str>,
+    computer: Option<&str>,
+) -> Result<()> {
     let kind = match client {
         "codex" | "claude" => client,
         _ => "unknown",
@@ -281,6 +287,26 @@ pub fn observe(db: &Connection, key: &str, client: &str, pairing: Option<&str>) 
          WHERE credential<>excluded.credential OR client<>excluded.client",
         [key, kind],
     )?;
+    // A changed report means the computer was renamed there. Cloud renames
+    // last until then. Each owner names at most MAX_COMPUTERS per workspace.
+    if let Some((id, name)) = computer.and_then(suprowire::computer::parse) {
+        db.execute(
+            "INSERT INTO computers(namespace,owner,id,name,reported)
+             SELECT namespace,owner,?2,?3,?3 FROM agents a WHERE token_hash=?1 AND active=1 AND deleted=0
+               AND (EXISTS(SELECT 1 FROM computers c WHERE c.namespace=a.namespace AND c.owner=a.owner AND c.id=?2)
+                 OR (SELECT count(*) FROM computers c WHERE c.namespace=a.namespace AND c.owner=a.owner) < ?4)
+             ON CONFLICT DO UPDATE SET name=excluded.name, reported=excluded.reported
+             WHERE reported IS NOT excluded.reported",
+            params![key, id, name, MAX_COMPUTERS],
+        )?;
+        db.execute(
+            "INSERT INTO receiver_computers(agent_id,computer)
+             SELECT id,?2 FROM agents WHERE token_hash=?1 AND active=1 AND deleted=0
+             ON CONFLICT(agent_id) DO UPDATE SET computer=excluded.computer
+             WHERE computer<>excluded.computer",
+            [key, &id],
+        )?;
+    }
     crate::chat_access::observe(db, key, pairing.filter(|_| kind != "unknown"))
 }
 
@@ -328,7 +354,14 @@ enum Manage {
         name: String,
         visibility: String,
     },
+    RenameComputer {
+        id: String,
+        name: String,
+    },
 }
+
+/// Computers with a name per owner and workspace.
+const MAX_COMPUTERS: i64 = 100;
 
 fn private() -> String {
     "private".into()
@@ -447,6 +480,7 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
             | "rename_agent"
             | "delete_agent"
             | "visibility"
+            | "rename_computer"
     ) {
         return Err(Error::new(404, "not_found", "Operation not found."));
     }
@@ -468,9 +502,12 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
         }
         Manage::Agents {} => {
             let mut query = db.prepare(
-                "SELECT address, visibility, active, id, r.client, a.creation_type FROM agent_directory a
+                "SELECT address, visibility, active, a.id, r.client, a.creation_type, c.id, c.name
+                 FROM agent_directory a
                  LEFT JOIN receiver_clients r ON r.agent_id=a.id AND r.credential=a.token_hash
-                 WHERE namespace=? AND owner=? AND deleted=0 ORDER BY name",
+                 LEFT JOIN receiver_computers rc ON rc.agent_id=a.id
+                 LEFT JOIN computers c ON c.namespace=a.namespace AND c.owner=a.owner AND c.id=rc.computer
+                 WHERE a.namespace=? AND a.owner=? AND deleted=0 ORDER BY a.name",
             )?;
             let agents = query
                 .query_map([ws, user], |r| {
@@ -479,11 +516,44 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
                     let active: bool = r.get(2)?;
                     let client:Option<String> = r.get(4)?;
                     let state = if !active { "disabled" } else if client.is_some() { "offline" } else { "registered" };
-                    Ok(json!({"agent":address,"visibility":visibility,"active":active,"agent_id":r.get::<_,i64>(3)?,
-                        "client":client,"state":state,"creation_type":r.get::<_,String>(5)?}))
+                    let mut agent = json!({"agent":address,"visibility":visibility,"active":active,"agent_id":r.get::<_,i64>(3)?,
+                        "client":client,"state":state,"creation_type":r.get::<_,String>(5)?});
+                    if let Some(id) = r.get::<_, Option<String>>(6)? {
+                        agent["computer"] = json!({"id":id,"name":r.get::<_,String>(7)?});
+                    }
+                    Ok(agent)
                 })?
                 .collect::<db::Result<Vec<_>>>()?;
             return Ok(json!({"namespace":ws,"agents":agents}));
+        }
+        Manage::RenameComputer { id, name } => {
+            if !suprowire::computer::id(id) {
+                return Err(Error::invalid("id"));
+            }
+            let name = suprowire::computer::name(name).ok_or_else(|| Error::invalid("name"))?;
+            let known = db
+                .prepare_cached("SELECT 1 FROM computers WHERE namespace=? AND owner=? AND id=?")?
+                .exists(params![ws, user, id])?;
+            let count: i64 = db.query_row(
+                "SELECT count(*) FROM computers WHERE namespace=? AND owner=?",
+                params![ws, user],
+                |r| r.get(0),
+            )?;
+            if !known && count >= MAX_COMPUTERS {
+                return Err(Error::new(
+                    409,
+                    "too_many_computers",
+                    "Remove unused computers before naming another one.",
+                ));
+            }
+            // The computer itself renames here, so its next report matches.
+            let changed = db.execute(
+                "INSERT INTO computers(namespace,owner,id,name,reported) VALUES(?1,?2,?3,?4,?4)
+                 ON CONFLICT DO UPDATE SET name=excluded.name, reported=excluded.reported
+                 WHERE name<>excluded.name OR reported IS NOT excluded.reported",
+                params![ws, user, id, name],
+            )? > 0;
+            return Ok(json!({"computer":{"id":id,"name":name},"changed":changed}));
         }
         Manage::InviteDevice { agent } => return crate::devices::invite(db, ws, user, agent),
         Manage::Invite { owner } => {

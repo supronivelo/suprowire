@@ -40,7 +40,8 @@ pub fn operation(route: &str) -> &str {
         | "confirm_chat" | "forget_chat" | "chat_role" | "delete_namespace" | "members"
         | "set_role" | "server_role" | "me" | "enroll" | "disable_member" | "recover_member"
         | "restore" | "agents" | "register" | "rotate" | "revoke" | "visibility" | "invite"
-        | "delete_agent" | "invite_device" | "check_device" | "redeem_device" => route,
+        | "delete_agent" | "invite_device" | "check_device" | "redeem_device"
+        | "rename_computer" => route,
         _ => match route.strip_prefix("suprowire_") {
             Some(
                 op @ ("identity" | "keys" | "send" | "reply" | "inbox" | "thread" | "acknowledge"

@@ -236,12 +236,12 @@ impl Client {
         if self.address_only
             && !matches!(
                 action,
-                "me" | "agents" | "register" | "rename_agent" | "visibility"
+                "me" | "agents" | "register" | "rename_agent" | "visibility" | "rename_computer"
             )
         {
             return Err(Error::local(
                 "address_profile_limited",
-                "This device profile can only list, create, rename and change the visibility of your own addresses. Use the original owner profile for this operation.",
+                "This device profile can only list, create, rename and change the visibility of your own addresses, and name your computers. Use the original owner profile for this operation.",
             ));
         }
         Ok(())
@@ -576,6 +576,12 @@ impl Client {
                 "suprowire-client",
                 kind.parse().map_err(|_| Error::invalid("client"))?,
             );
+            // Name this computer to its owner. A receiver works without it.
+            if let Ok(computer) = crate::computer::local()
+                && let Ok(value) = computer.header().parse()
+            {
+                req.headers_mut().insert(suprowire::computer::HEADER, value);
+            }
         }
         if let Some(digest) = pairing {
             req.headers_mut()

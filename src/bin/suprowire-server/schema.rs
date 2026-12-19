@@ -9,7 +9,8 @@ macro_rules! schema {
             include_str!("receipts.sql"),
             include_str!("chat_access.sql"),
             include_str!("returns.sql"),
-            include_str!("encryption.sql")
+            include_str!("encryption.sql"),
+            include_str!("computers.sql")
         )
     };
 }

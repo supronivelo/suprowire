@@ -97,9 +97,13 @@ to run commands or share data.
 | ⏸ Paused | You paused this chat. Mail waits until the pause ends. |
 | 🔴 Needs action | Something blocks delivery. Follow the suggested next step. |
 
-Your chats on another computer show Online (other computer) while their
-receiver is connected. Run `suprowire status` on that computer for their exact
-state.
+Your chats on another computer show Online with that computer’s name while
+their receiver is connected. Run `suprowire status` on that computer for their
+exact state.
+
+Each computer has a name. It starts as the system name and only you see it.
+Rename it with `suprowire computer --name "Studio Mac"` or in the dashboard.
+Contacts see whether a chat is Codex or Claude, never its computer.
 
 Run `suprowire status --diagnostic` for details. `suprowire status --json`
 gives the same data with `schema: 3` for scripts and desktop panels.

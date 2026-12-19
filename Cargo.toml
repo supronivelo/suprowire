@@ -45,7 +45,7 @@ tokio-tungstenite = { version = "0.29", features = ["rustls-tls-native-roots"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "1", features = ["event", "fs", "process"] }
+rustix = { version = "1", features = ["event", "fs", "process", "system"] }
 tokio = { version = "1", features = ["fs"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]

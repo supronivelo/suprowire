@@ -286,10 +286,11 @@ async fn presence_tracks_visible_receivers_on_http_and_rpc() {
         assert_eq!(ready.to_text().unwrap(), r#"{"type":"ready"}"#);
         receivers.push(socket);
     }
-    // The other owner's private receiver and client details stay hidden.
+    // The other owner's private receiver stays hidden. A visible contact
+    // shows only whether it is Codex or Claude.
     let online = json!([
         {"agent":"alice/team/review","state":"offline"},
-        {"agent":"bob/team/qa","state":"online"}
+        {"agent":"bob/team/qa","client":"claude","state":"online"}
     ]);
     assert_eq!(http().await["contacts"], online);
     assert_eq!(rpc().await["contacts"], online);

@@ -253,6 +253,107 @@ fn address_creation_type_is_required_and_follows_the_original_mailbox() {
 }
 
 #[test]
+fn an_owner_names_the_computer_of_each_chat() {
+    let t = Team::new();
+    let id = "0123456789abcdef0123456789abcdef";
+    let report = |name: &str| {
+        let header = suprowire::computer::header(id, name);
+        t.store
+            .observe(&sha256(&t.review), "codex", None, Some(&header))
+            .unwrap();
+    };
+    let computer = || {
+        t.ok(&t.owner, "agents", json!({}))["agents"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["agent"] == "alice/team/review")
+            .unwrap()["computer"]
+            .clone()
+    };
+    assert!(computer().is_null());
+    report("Josef’s MacBook");
+    assert_eq!(computer(), json!({"id":id,"name":"Josef’s MacBook"}));
+    assert_eq!(
+        t.ok(
+            &t.owner,
+            "rename_computer",
+            json!({"id":id,"name":" Studio\nMac "})
+        ),
+        json!({"computer":{"id":id,"name":"Studio Mac"},"changed":true})
+    );
+    // The computer reports the name it was given. A rename in Cloud lasts
+    // until the computer reports a new name of its own.
+    report("Studio Mac");
+    assert_eq!(computer()["name"], "Studio Mac");
+    t.db()
+        .execute("UPDATE computers SET name='Cloud name' WHERE id=?", [id])
+        .unwrap();
+    report("Studio Mac");
+    assert_eq!(computer()["name"], "Cloud name");
+    report("Laptop");
+    assert_eq!(computer()["name"], "Laptop");
+    // Each owner names a bounded number of computers in a workspace.
+    let other = |n: usize| format!("{n:032x}");
+    for n in 0..99 {
+        t.store
+            .observe(
+                &sha256(&t.review),
+                "codex",
+                None,
+                Some(&suprowire::computer::header(&other(n), "Spare")),
+            )
+            .unwrap();
+    }
+    let count = || -> i64 {
+        t.db()
+            .query_row("SELECT count(*) FROM computers", [], |r| r.get(0))
+            .unwrap()
+    };
+    assert_eq!(count(), 100);
+    report("Laptop 2");
+    assert_eq!(computer()["name"], "Laptop 2");
+    t.store
+        .observe(
+            &sha256(&t.review),
+            "codex",
+            None,
+            Some(&suprowire::computer::header(&other(500), "One too many")),
+        )
+        .unwrap();
+    assert_eq!(count(), 100);
+    t.denied(
+        &t.owner,
+        "rename_computer",
+        json!({"id":other(501),"name":"x"}),
+        409,
+    );
+    report("Studio Mac");
+    // A malformed report names nothing.
+    t.store
+        .observe(&sha256(&t.code), "claude", None, Some("not-a-computer"))
+        .unwrap();
+    // A contact shows its client, never its computer.
+    assert_eq!(
+        t.ok(&t.code, "identity", json!({}))["contacts"],
+        json!([{"agent":"alice/team/review","client":"codex"}])
+    );
+    t.denied(&t.code, "rename_computer", json!({"id":id,"name":"x"}), 401);
+    t.denied(
+        &t.owner,
+        "rename_computer",
+        json!({"id":id.to_uppercase(),"name":"x"}),
+        400,
+    );
+    t.denied(
+        &t.owner,
+        "rename_computer",
+        json!({"id":id,"name":" "}),
+        400,
+    );
+}
+
+#[test]
 fn revocation_and_rotation_do_not_resurrect_retired_keys() {
     let t = Team::new();
     t.denied(&t.code, "agents", json!({}), 401);
@@ -1130,7 +1231,7 @@ fn server_authority_is_bound_to_one_confirmed_receiver_not_a_mailbox_or_owner() 
     let chat = new_token().unwrap();
     let observe = |key: &str| {
         t.store
-            .observe(&sha256(&mailbox), "codex", Some(&sha256(key)))
+            .observe(&sha256(&mailbox), "codex", Some(&sha256(key)), None)
     };
     observe(&chat).unwrap();
     t.denied(&t.owner, "chat_role", target.clone(), 404);
@@ -1255,7 +1356,7 @@ fn losing_namespace_admin_removes_grants_and_cannot_revoke_the_last_owner() {
     let mailbox = t.register(&bob, "code", "private");
     let chat = new_token().unwrap();
     t.store
-        .observe(&sha256(&mailbox), "claude", Some(&sha256(&chat)))
+        .observe(&sha256(&mailbox), "claude", Some(&sha256(&chat)), None)
         .unwrap();
     t.ok(&chat, "confirm_chat", json!({}));
     let agent = "bob/team/code";
