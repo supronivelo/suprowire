@@ -487,6 +487,9 @@ async fn run(cli: Cli, failure: &mut ExitCode) -> Result<()> {
             pairing::desktop::run(opts, failure).await?
         }
         Install { clients } => {
+            // Install first. Opening the pairing database converts it, and the
+            // client it replaces cannot read the result.
+            let installed = install::install(clients).await?;
             // Refresh old addresses when possible. A retired or offline account
             // must not prevent a local client upgrade.
             if !matches!(
@@ -497,7 +500,7 @@ async fn run(cli: Cli, failure: &mut ExitCode) -> Result<()> {
                     "Some SuproWire accounts could not be refreshed. Check 'suprowire status' after installation."
                 );
             }
-            install::install(clients).await?
+            installed
         }
         #[cfg(unix)]
         Update { action } => updates::run(action).await?,

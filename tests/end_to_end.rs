@@ -4864,6 +4864,39 @@ async fn a_2_4_pairing_database_converts_once_and_keeps_disconnected_addresses_a
     );
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn an_interrupted_manual_install_leaves_a_2_4_database_for_the_old_client() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let session = Uuid::new_v4().to_string();
+    value(&mut session_cmd(
+        root,
+        "codex",
+        &session,
+        &["connect", "--profile", "review"],
+    ))
+    .await;
+    let db = rusqlite::Connection::open(root.join("state/bindings.db")).unwrap();
+    db.execute_batch("PRAGMA user_version=7;").unwrap();
+    // The installed 2.4 client is updating. The staged 3.0 client must not
+    // convert the database it cannot replace yet.
+    let lock = suprowire::files::receiver_file(&root.join("state/update.lock")).unwrap();
+    lock.try_lock().unwrap();
+    install_plugin_stubs(root);
+    let out = execute(command(CLI, root).args(["install", "codex"]), b"").await;
+    assert!(!out.status.success());
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("Another installation or update"),
+        "{out:?}"
+    );
+    assert_eq!(
+        db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
+            .unwrap(),
+        7
+    );
+}
+
 #[tokio::test]
 async fn a_pairing_database_older_than_2_4_is_refused_without_changes() {
     let lab = Lab::new().await;
