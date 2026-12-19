@@ -4,7 +4,7 @@ use crate::pairing::Host;
 use serde_json::{Value, json};
 use std::{
     env, fs,
-    io::{self, Write},
+    io::{self, Read, Write},
     path::{Path, PathBuf},
     process::Stdio,
     time::Duration,
@@ -177,10 +177,34 @@ pub fn claude_program() -> Result<PathBuf> {
 pub async fn ensure_claude_service(home: &Path) -> Result<()> {
     let dir = crate::receiver::state_dir(None)?;
     let _setup = crate::receiver::lock(&dir.join("service-setup.lock"))?;
-    if crate::receiver::lock(&dir.join("daemon.lock")).is_ok() {
-        service(home).await?;
+    let warning = dir.join(SERVICE_WARNING);
+    if crate::receiver::lock(&dir.join("daemon.lock")).is_ok()
+        && let Err(e) = service(home).await
+    {
+        // An automatic update runs this where nobody sees its output.
+        let _ = text(&warning, &e.message);
+        return Err(e);
     }
-    Ok(())
+    match fs::remove_file(&warning) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+        _ => Ok(()),
+    }
+}
+
+const SERVICE_WARNING: &str = "service-warning";
+
+/// Why the background service last failed to start, until it starts.
+pub fn service_warning() -> Option<String> {
+    let path = crate::receiver::state_dir(None).ok()?.join(SERVICE_WARNING);
+    let mut text = String::new();
+    files::open(&path, false)
+        .ok()?
+        .take(4096)
+        .read_to_string(&mut text)
+        .ok()?;
+    let text: String = text.chars().filter(|c| !c.is_control()).take(300).collect();
+    let text = text.trim();
+    (!text.is_empty()).then(|| text.to_owned())
 }
 
 async fn register_plugin(home: &Path, host: Host, refresh: bool) -> Result<()> {

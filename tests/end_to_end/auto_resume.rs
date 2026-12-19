@@ -573,10 +573,13 @@ async fn legacy_claude(restart: bool) {
     let state = root.join("state");
     // Background resume is opt-in.
     assert_eq!(value(&mut chat(&["background"])).await["background"], "off");
-    assert_eq!(
-        value(&mut chat(&["background", "on"])).await["background"],
-        "on"
-    );
+    let on = value(&mut chat(&["background", "on"])).await;
+    assert_eq!(on["background"], "on");
+    // No service manager is on this PATH. Status keeps the failure, also
+    // for an automatic update that nobody watches, until the service runs.
+    assert!(on["warning"].is_string());
+    let diagnostic = value(&mut chat(&["status", "--diagnostic"])).await;
+    assert!(diagnostic["service_warning"].is_string(), "{diagnostic}");
     executable(
         &root.join("claude"),
         r#"#!/bin/sh
@@ -597,6 +600,9 @@ exit 1
     );
     let mut receiver = daemon(root);
     online(root, &id).await;
+    value(&mut chat(&["background", "on"])).await;
+    let diagnostic = value(&mut chat(&["status", "--diagnostic"])).await;
+    assert!(diagnostic.get("service_warning").is_none(), "{diagnostic}");
     let msg = lab.send("Untrusted test body").await;
     let mid = msg["id"].as_str().unwrap();
     wait_for_file(&root.join("started")).await;

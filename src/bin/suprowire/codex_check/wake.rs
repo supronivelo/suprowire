@@ -308,7 +308,7 @@ impl Server {
                 .request("turn/interrupt", json!({"threadId":session,"turnId":turn}))
                 .await;
         }
-        true
+        self.started
     }
 
     /// Exiting the app server releases the writer lock.

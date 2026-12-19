@@ -219,6 +219,11 @@ fn table(result: &Value) -> String {
         };
         out.push_str(&format!("\n{line}\n"));
     }
+    if let Some(warning) = result["service_warning"].as_str() {
+        out.push_str(&format!(
+            "\nThe background service did not start: {warning}\nRun 'suprowire install claude' to try again.\n"
+        ));
+    }
     out
 }
 
@@ -292,6 +297,9 @@ pub fn diagnostic() -> Result<Value> {
     #[cfg(unix)]
     if let Some(update) = crate::updates::notice() {
         result["update"] = update;
+    }
+    if let Some(warning) = crate::install::service_warning() {
+        result["service_warning"] = json!(warning);
     }
     for group in ["accounts", "bindings"] {
         for row in result[group].as_array_mut().unwrap() {
@@ -430,6 +438,9 @@ pub async fn overview() -> Result<Value> {
     #[cfg(unix)]
     if let Some(update) = crate::updates::notice() {
         result["update"] = update;
+    }
+    if let Some(warning) = crate::install::service_warning() {
+        result["service_warning"] = json!(warning);
     }
     if unavailable > 0 {
         result["unavailable_accounts"] = json!(unavailable);
