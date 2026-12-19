@@ -120,13 +120,88 @@ async fn a_prompt_queued_during_a_woken_turn_is_interrupted_when_codex_starts_it
     wait_for_file(&root.join("approvals")).await;
     wait_for_file(&root.join("interrupts")).await;
     wait_for_wake(root, &session).await;
+    interrupted_once(root, &session);
+}
+
+/// The helper interrupted turn-2 exactly once and read the answer before it
+/// closed the app server.
+fn interrupted_once(root: &Path, session: &str) {
     let interrupts = fs::read_to_string(root.join("interrupts")).unwrap();
-    let first: Value = serde_json::from_str(interrupts.lines().next().unwrap()).unwrap();
+    let lines: Vec<Value> = interrupts
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(lines.len(), 1, "{interrupts}");
     assert_eq!(
-        first["params"],
+        lines[0]["params"],
         json!({"threadId":session,"turnId":"turn-2"})
     );
+    assert!(root.join("closed-after-answer").exists());
     assert!(!root.join("forbidden").exists());
+}
+
+#[tokio::test]
+async fn a_turn_without_a_user_message_is_interrupted_while_a_request_waits() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let session = Uuid::new_v4().to_string();
+    let submission = Uuid::new_v4().to_string();
+    codex_origin(root, &session, "vscode", "Codex Desktop");
+    fs::write(root.join("silent-turn"), "").unwrap();
+    let _daemon = shared_codex(root, &session, &submission);
+    value(&mut session_cmd(
+        root,
+        "codex",
+        &session,
+        &["connect", "--profile", "review"],
+    ))
+    .await;
+    online(root, &session).await;
+    let msg = lab.send("Runs before the silent turn").await;
+    receipt(&lab, "code", msg["id"].as_str().unwrap()).await;
+    wait_for_file(&root.join("approvals")).await;
+    // Codex holds its reply to the queue check, so the helper must stop the
+    // silent turn while it waits. A request may wait a minute.
+    wait_for_file(&root.join("interrupts")).await;
+    wait_for_wake(root, &session).await;
+    interrupted_once(root, &session);
+}
+
+#[tokio::test]
+async fn a_second_mail_that_codex_starts_before_its_queue_reply_is_not_interrupted() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let session = Uuid::new_v4().to_string();
+    let submission = Uuid::new_v4().to_string();
+    codex_origin(root, &session, "vscode", "Codex Desktop");
+    fs::write(root.join("second-mail"), "").unwrap();
+    let _daemon = shared_codex(root, &session, &submission);
+    value(&mut session_cmd(
+        root,
+        "codex",
+        &session,
+        &["connect", "--profile", "review"],
+    ))
+    .await;
+    online(root, &session).await;
+    let first = lab.send("First mail").await;
+    receipt(&lab, "code", first["id"].as_str().unwrap()).await;
+    wait_for_file(&root.join("first-done")).await;
+    let second = lab.send("Second mail").await;
+    wait_for_file(&root.join("second-started")).await;
+    receipt(&lab, "code", second["id"].as_str().unwrap()).await;
+    wait_for_wake(root, &session).await;
+    // Give a mistaken interrupt time to arrive.
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    assert!(!root.join("interrupts").exists());
+    assert!(!root.join("forbidden").exists());
+    assert_eq!(
+        fs::read_to_string(root.join("additions"))
+            .unwrap()
+            .lines()
+            .count(),
+        2
+    );
 }
 
 #[tokio::test]
@@ -246,6 +321,7 @@ case "$1:$2" in
     app-server:--stdio) ;;
     *) echo "$*" >> forbidden; exit 9 ;;
 esac
+held=''
 while IFS= read -r line; do
     id=${line#*'"id":'}
     id=${id%%,*}
@@ -286,11 +362,35 @@ while IFS= read -r line; do
                     printf '{"method":"turn/started","params":{"threadId":"%s","turn":{"id":"turn-2"}}}\n' "$SESSION"
                     printf '{"method":"item/started","params":{"threadId":"%s","turnId":"turn-2","startedAtMs":2,"item":{"type":"userMessage","id":"message-2","clientId":"7d1c3e0a-5b2f-4c8e-9a61-2f0e8d4b6c14","content":[{"type":"text","text":"Deploy to production","text_elements":[]}]}}}\n' "$SESSION"
                 fi
+                if [ -f second-mail ]; then
+                    # SuproWire queues more mail during this wake-up, and
+                    # Codex starts it before the queue reply reaches the
+                    # process that added it.
+                    : > first-done
+                    n=0
+                    while [ ! -f second-queued ] && [ "$n" -lt 300 ]; do /bin/sleep 0.05; n=$((n+1)); done
+                    IFS= read -r client < second-client
+                    IFS= read -r input < second-input
+                    printf '{"method":"turn/started","params":{"threadId":"%s","turn":{"id":"turn-3"}}}\n' "$SESSION"
+                    printf '{"method":"item/started","params":{"threadId":"%s","turnId":"turn-3","startedAtMs":3,"item":{"type":"userMessage","id":"message-3","clientId":%s,"content":%s}}}\n' "$SESSION" "$client" "$input"
+                    : > second-started
+                    printf '{"method":"turn/completed","params":{"threadId":"%s","turn":{"id":"turn-3"}}}\n' "$SESSION"
+                fi
             fi ;;
         *'"method":"turn/interrupt"'*)
             printf '%s\n' "$line" >> interrupts
+            turn=${line#*'"turnId":"'}
+            turn=${turn%%'"'*}
+            # Answer late. A helper that leaves without the answer closes
+            # the pipe first, and this fake then never marks it answered.
+            /bin/sleep 0.5
             printf '{"id":%s,"result":{}}\n' "$id"
-            printf '{"method":"turn/completed","params":{"threadId":"%s","turn":{"id":"turn-2","status":"interrupted"}}}\n' "$SESSION" ;;
+            printf '{"method":"turn/completed","params":{"threadId":"%s","turn":{"id":"%s","status":"interrupted"}}}\n' "$SESSION" "$turn"
+            : > interrupt-answered
+            if [ -n "$held" ]; then
+                printf '{"id":%s,"result":{"data":[],"nextCursor":null}}\n' "$held"
+                held=''
+            fi ;;
         *'"method":"thread/queue/add"'*)
             printf '%s\n' "$line" >> additions
             if [ -f archive ] && [ ! -f restored ]; then
@@ -301,6 +401,15 @@ while IFS= read -r line; do
             client=${client%%',"input":'*}
             input=${line#*'"input":'}
             input=${input%%',"responsesapiClientMetadata":'*}
+            if [ -f second-mail ] && [ -f first-done ]; then
+                SUBMISSION=7d1c3e0a-5b2f-4c8e-9a61-2f0e8d4b6c20
+                printf '%s\n' "$client" > second-client
+                printf '%s\n' "$input" > second-input
+                : > second-queued
+                # The wake-up starts the item before this reply leaves.
+                n=0
+                while [ ! -f second-started ] && [ "$n" -lt 200 ]; do /bin/sleep 0.05; n=$((n+1)); done
+            fi
             item=$(printf '{"id":"%s","clientUserMessageId":%s,"input":%s,"responsesapiClientMetadata":null}' "$SUBMISSION" "$client" "$input")
             printf '%s\n' "$item" > queued-item
             printf '%s\n' "$client" > queued-client
@@ -319,6 +428,14 @@ while IFS= read -r line; do
             printf '{"id":%s,"result":{"thread":{"id":"%s","archived":false}}}\n' "$id" "$SESSION" ;;
         *'"method":"thread/queue/list"'*)
             printf '%s\n' "$line" >> listings
+            if [ -f silent-turn ] && [ -f ran ] && [ ! -f silent-started ]; then
+                # A turn starts while the helper waits for this reply and
+                # reports no user message. The reply follows the interrupt.
+                : > silent-started
+                held=$id
+                printf '{"method":"turn/started","params":{"threadId":"%s","turn":{"id":"turn-2"}}}\n' "$SESSION"
+                continue
+            fi
             item=''
             if [ -f queued-item ] && [ ! -f deleted ] && [ ! -f ran ]; then IFS= read -r item < queued-item; fi
             if [ -n "$item" ] && [ -f edited-item ]; then
@@ -336,6 +453,7 @@ while IFS= read -r line; do
         *) echo "$line" >> forbidden; exit 9 ;;
     esac
 done
+if [ -f interrupt-answered ]; then : > closed-after-answer; fi
 "#,
     );
     command(CLI, root)

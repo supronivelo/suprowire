@@ -214,6 +214,11 @@ impl QueueClient {
 
     pub(crate) async fn add(&mut self, session: &str, content: &str) -> QueueAdd {
         let client = uuid::Uuid::new_v4().to_string();
+        // A wake-up runs only the items that SuproWire added.
+        #[cfg(unix)]
+        if let Err(e) = super::wake::reserve(session, &client, content) {
+            eprintln!("SuproWire could not record the Codex queue item: {e}");
+        }
         let input = json!([{"type":"text","text":content,"text_elements":[]}]);
         let Some(reply) = self
             .exchange(
@@ -228,10 +233,9 @@ impl QueueClient {
             return QueueAdd::Uncertain;
         };
         let added = queue_response(&reply, session, &client, content);
-        // A wake-up runs only the items that SuproWire added.
         #[cfg(unix)]
         if let QueueAdd::Accepted(id) = &added {
-            super::wake::record(session, id, &client, content);
+            super::wake::accepted(session, &client, id);
         }
         added
     }

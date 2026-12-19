@@ -44,55 +44,59 @@ const UNCHECKED_TURN: Duration = Duration::from_secs(2);
 /// SuproWire forgets its queue items after a week. Desktop runs older ones.
 const KEEP: i64 = 7 * 24 * 3600;
 
-/// Remember a queue item that SuproWire added for this thread.
-pub(crate) fn record(session: &str, submission: &str, client: &str, content: &str) {
-    let remember = || -> Result<()> {
-        let conn = crate::pairing::db()?;
+/// Remember a queue item before SuproWire adds it to this thread. A
+/// running helper may see Codex start it before the queue confirms it.
+pub(crate) fn reserve(session: &str, client: &str, content: &str) -> Result<()> {
+    let conn = crate::pairing::db()?;
+    conn.execute(
+        "DELETE FROM codex_submissions WHERE created<unixepoch()-?",
+        [KEEP],
+    )?;
+    conn.execute(
+        "INSERT INTO codex_submissions(session,client,digest) VALUES(?,?,?)",
+        params![
+            session,
+            client,
+            Sha256::digest(content.as_bytes()).as_slice()
+        ],
+    )?;
+    Ok(())
+}
+
+/// The queue accepted a reserved item under this submission ID.
+pub(crate) fn accepted(session: &str, client: &str, submission: &str) {
+    if let Err(e) = crate::pairing::db().and_then(|conn| {
         conn.execute(
-            "DELETE FROM codex_submissions WHERE created<unixepoch()-?",
-            [KEEP],
-        )?;
-        conn.execute(
-            "INSERT OR REPLACE INTO codex_submissions(session,submission,client,digest)
-             VALUES(?,?,?,?)",
-            params![
-                session,
-                submission,
-                client,
-                Sha256::digest(content.as_bytes()).as_slice()
-            ],
+            "UPDATE codex_submissions SET submission=? WHERE session=? AND client=?",
+            params![submission, session, client],
         )?;
         Ok(())
-    };
-    if let Err(e) = remember() {
+    }) {
         eprintln!("SuproWire could not record the Codex queue item: {e}");
     }
 }
 
-/// The recorded client message ID and digest of a SuproWire queue item.
-fn recorded(session: &str, column: &str, value: &str) -> Option<(String, String, Vec<u8>)> {
+/// The recorded submission ID, if known, and digest of a SuproWire item.
+fn recorded(session: &str, client: &str) -> Option<(Option<String>, Vec<u8>)> {
     let conn = crate::pairing::db().ok()?;
-    let sql = match column {
-        "submission" => {
-            "SELECT submission,client,digest FROM codex_submissions WHERE session=? AND submission=?"
-        }
-        _ => "SELECT submission,client,digest FROM codex_submissions WHERE session=? AND client=?",
-    };
-    conn.query_row(sql, params![session, value], |r| {
-        Ok((r.get(0)?, r.get(1)?, r.get(2)?))
-    })
+    conn.query_row(
+        "SELECT submission,digest FROM codex_submissions WHERE session=? AND client=?",
+        params![session, client],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )
     .ok()
 }
 
 /// A queued item exactly as SuproWire added it. An edit that keeps the ID
 /// and text but changes anything else is not SuproWire's.
 fn ours(session: &str, item: &Value) -> bool {
-    item["id"]
-        .as_str()
-        .and_then(|id| recorded(session, "submission", id))
-        .is_some_and(|(id, client, digest)| {
-            item["clientUserMessageId"] == client.as_str()
-                && super::queue::original(item, &id, &digest)
+    let (Some(id), Some(client)) = (item["id"].as_str(), item["clientUserMessageId"].as_str())
+    else {
+        return false;
+    };
+    canonical_id(client)
+        && recorded(session, client).is_some_and(|(submission, digest)| {
+            submission.is_none_or(|known| known == id) && super::queue::original(item, id, &digest)
         })
 }
 
@@ -111,7 +115,7 @@ fn our_message(session: &str, item: &Value) -> bool {
             .zip(item["clientId"].as_str())
             .is_some_and(|(text, client)| {
                 canonical_id(client)
-                    && recorded(session, "client", client).is_some_and(|(_, _, digest)| {
+                    && recorded(session, client).is_some_and(|(_, digest)| {
                         digest == Sha256::digest(text.as_bytes()).as_slice()
                     })
             })
@@ -226,6 +230,8 @@ struct Server {
     /// Codex started a turn that SuproWire did not add. The helper
     /// interrupted it and returns the thread to Desktop.
     foreign: bool,
+    /// The request ID and turn of the interrupt, and whether Codex answered.
+    interrupt: Option<(u64, String, bool)>,
     /// Whether a turn started since the resume.
     started: bool,
     /// The resume, or the last turn/started or turn/completed.
@@ -260,6 +266,7 @@ impl Server {
             turn: None,
             unchecked: None,
             foreign: false,
+            interrupt: None,
             started: false,
             changed: Instant::now(),
             heard: Instant::now(),
@@ -303,6 +310,11 @@ impl Server {
     /// Handle one message that is not the reply being waited for.
     async fn handle(&mut self, message: &Value) -> Option<()> {
         let Some(method) = message["method"].as_str() else {
+            if let Some((id, _, answered)) = &mut self.interrupt
+                && message["id"] == *id
+            {
+                *answered = true;
+            }
             return Some(());
         };
         if let Some(id) = message.get("id") {
@@ -337,17 +349,49 @@ impl Server {
         Some(())
     }
 
-    /// Interrupt a turn that SuproWire did not add, without waiting for the
-    /// reply. Codex starts no further queued item after an interrupted turn.
+    /// Interrupt a turn that SuproWire did not add, once, without waiting
+    /// for the reply. Codex starts no further queued item after an
+    /// interrupted turn. The helper waits for the reply before it leaves.
     async fn stop(&mut self) -> Option<()> {
         self.foreign = true;
         let Some((turn, _)) = self.unchecked.take() else {
             return Some(());
         };
+        if self.interrupt.is_some() {
+            return Some(());
+        }
         self.id += 1;
+        self.interrupt = Some((self.id, turn.clone(), false));
         let params = json!({"threadId":self.session,"turnId":turn});
         self.write(json!({"id":self.id,"method":"turn/interrupt","params":params}))
             .await
+    }
+
+    /// The time left before an unchecked turn counts as foreign.
+    fn unchecked_left(&self) -> Option<Duration> {
+        self.unchecked
+            .as_ref()
+            .map(|(_, started)| UNCHECKED_TURN.saturating_sub(started.elapsed()))
+    }
+
+    /// Read and handle one message within `wait`, or None once the app
+    /// server is gone. An unchecked turn that runs out of time meanwhile is
+    /// interrupted, also while a request waits for its reply.
+    async fn next(&mut self, wait: Duration) -> Option<Option<Value>> {
+        let wait = self.unchecked_left().map_or(wait, |left| wait.min(left));
+        match timeout(wait, self.read()).await {
+            Ok(Some(message)) => {
+                self.handle(&message).await?;
+                Some(Some(message))
+            }
+            Ok(None) => None,
+            Err(_) => {
+                if self.unchecked_left() == Some(Duration::ZERO) {
+                    self.stop().await?;
+                }
+                Some(None)
+            }
+        }
     }
 
     async fn request(&mut self, method: &str, params: Value) -> Option<Value> {
@@ -355,17 +399,16 @@ impl Server {
         let id = self.id;
         self.write(json!({"id":id,"method":method,"params":params}))
             .await?;
-        timeout(REQUEST_TIME, async {
-            loop {
-                let message = self.read().await?;
-                if message["id"] == id && message.get("method").is_none() {
-                    return Some(message);
-                }
-                self.handle(&message).await?;
+        let deadline = Instant::now() + REQUEST_TIME;
+        loop {
+            let left = deadline.checked_duration_since(Instant::now())?;
+            if let Some(message) = self.next(left).await?
+                && message["id"] == id
+                && message.get("method").is_none()
+            {
+                return Some(message);
             }
-        })
-        .await
-        .ok()?
+        }
     }
 
     async fn queued(&mut self, session: &str) -> Option<usize> {
@@ -398,9 +441,7 @@ impl Server {
         if self.foreign {
             return true;
         }
-        if let Some((_, started)) = &self.unchecked
-            && started.elapsed() >= UNCHECKED_TURN
-        {
+        if self.unchecked_left() == Some(Duration::ZERO) {
             let _ = self.stop().await;
             return true;
         }
@@ -466,23 +507,26 @@ impl Server {
             let Some(left) = deadline.checked_duration_since(Instant::now()) else {
                 break;
             };
-            let wait = if self.unchecked.is_some() {
-                UNCHECKED_TURN / 4
-            } else {
-                Duration::from_secs(1)
-            };
-            match timeout(left.min(wait), self.read()).await {
-                Ok(Some(message)) => {
-                    if self.handle(&message).await.is_none() {
-                        return false;
-                    }
-                }
-                Ok(None) => return false,
-                Err(_) => {}
+            if self.next(left.min(Duration::from_secs(1))).await.is_none() {
+                return false;
             }
         }
         // Return the thread to Desktop. The interrupted turn stays visible there.
-        if let Some(turn) = self.turn.clone() {
+        let deadline = Instant::now() + REQUEST_TIME;
+        while let Some((_, _, false)) = self.interrupt {
+            let Some(left) = deadline.checked_duration_since(Instant::now()) else {
+                break;
+            };
+            if self.next(left).await.is_none() {
+                break;
+            }
+        }
+        if let Some(turn) = self.turn.clone()
+            && self
+                .interrupt
+                .as_ref()
+                .is_none_or(|(_, stopped, _)| *stopped != turn)
+        {
             let _ = self
                 .request("turn/interrupt", json!({"threadId":session,"turnId":turn}))
                 .await;
