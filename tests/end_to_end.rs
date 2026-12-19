@@ -8259,6 +8259,41 @@ async fn identical_addresses_stay_bound_to_their_organization() {
     assert!(String::from_utf8_lossy(&out.stderr).contains("Several workspaces"));
 }
 
+/// The Windows ARM64 ZIP ships a test script that runs only in the release
+/// workflow. Every client command it calls must still exist.
+#[tokio::test]
+async fn the_windows_arm64_test_script_calls_existing_commands() {
+    let root = tempdir().unwrap();
+    let script = include_str!("../scripts/windows-arm64/Test-SuproWire.ps1");
+    let mut calls = Vec::new();
+    for line in script.lines() {
+        for marker in ["& $client ", "Invoke-SuproWireTestClient "] {
+            let Some((_, rest)) = line.split_once(marker) else {
+                continue;
+            };
+            let words: Vec<&str> = rest
+                .split_whitespace()
+                .take_while(|w| {
+                    !w.starts_with('-') && w.chars().all(|c| c.is_ascii_lowercase() || c == '-')
+                })
+                .collect();
+            if !words.is_empty() {
+                calls.push(words);
+            }
+        }
+    }
+    assert_eq!(calls.len(), 7, "{calls:?}");
+    for words in calls {
+        let out = execute(command(CLI, root.path()).args(&words).arg("--help"), b"").await;
+        assert!(
+            out.status.success(),
+            "suprowire {}: {}",
+            words.join(" "),
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+}
+
 #[path = "end_to_end/activity.rs"]
 mod activity;
 

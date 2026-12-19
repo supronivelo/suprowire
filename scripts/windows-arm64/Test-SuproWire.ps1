@@ -68,14 +68,14 @@ try {
     try {
         $OutputEncoding = [Text.UTF8Encoding]::new($false)
         if ($hasPreamble) { [Console]::InputEncoding = $OutputEncoding }
-        $invite | & $client enroll --profile owner | Out-Null
+        $invite | & $client internal enroll --profile owner | Out-Null
         if ($LASTEXITCODE -ne 0) { throw 'Local enrollment failed' }
     } finally {
         $OutputEncoding = $outputBefore
         if ($hasPreamble) { [Console]::InputEncoding = $inputBefore }
     }
-    Invoke-SuproWireTestClient register code --out code --profile owner | Out-Null
-    Invoke-SuproWireTestClient register review --out review --profile owner | Out-Null
+    Invoke-SuproWireTestClient internal register code --out code --profile owner | Out-Null
+    Invoke-SuproWireTestClient internal register review --out review --profile owner | Out-Null
     $sent = Invoke-SuproWireTestClient send alice/test/code --body ping --profile review --idempotency-key ([guid]::NewGuid())
     $thread = $sent.message.thread_id
     $inbox = Invoke-SuproWireTestClient inbox --profile code
