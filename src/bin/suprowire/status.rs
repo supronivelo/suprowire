@@ -146,6 +146,12 @@ fn label(state: &str, elsewhere: bool) -> &'static str {
     }
 }
 
+/// A receiver starting here reaches the server before this computer records
+/// it. Its chat keeps the local row instead of showing as another computer's.
+fn on_this_computer(agent: &Value, this: Option<&crate::computer::Computer>) -> bool {
+    this.is_some_and(|this| agent["computer"]["id"].as_str() == Some(this.id.as_str()))
+}
+
 /// The name of the other computer that runs a chat. Only its owner sees it.
 fn copy_computer(row: &mut Value, agent: &Value, this: Option<&crate::computer::Computer>) {
     let computer = &agent["computer"];
@@ -418,7 +424,10 @@ pub async fn overview() -> Result<Value> {
                     }
                     continue;
                 }
-                if state == "online" && !connected(&row["state"]) {
+                if state == "online"
+                    && !connected(&row["state"])
+                    && !on_this_computer(agent, this.as_ref())
+                {
                     // A stored local assignment does not identify a live socket elsewhere.
                     row["state"] = json!(state);
                     row["client"] = json!(client);

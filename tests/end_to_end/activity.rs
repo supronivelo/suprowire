@@ -415,6 +415,44 @@ async fn a_remote_receiver_does_not_inherit_the_local_sharing_label() {
 }
 
 #[tokio::test]
+async fn a_receiver_starting_on_this_computer_keeps_the_local_row() {
+    let lab = Lab::new().await;
+    lab.cli("owner", &["internal", "setup"], b"").await;
+    let session = Uuid::new_v4().to_string();
+    let chat = |args: &[&str]| session_cmd(lab.root.path(), "claude", &session, args);
+    value(&mut chat(&["connect", "--profile", "code"])).await;
+    let this = value(&mut chat(&["computer"])).await["computer"].clone();
+    let row = |status: &Value| {
+        status["chats"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["agent"] == AGENT)
+            .unwrap()
+            .clone()
+    };
+    let before = row(&value(&mut chat(&["status", "--json"])).await);
+    assert_ne!(before["state"], "online", "{before}");
+    assert!(before["next_step"].is_string(), "{before}");
+    // The server sees a receiver of this computer before the chat records
+    // it, as when a receiver starts. It is not a chat on another computer.
+    let mut request = lab.ws("code");
+    request
+        .headers_mut()
+        .insert("suprowire-client", "claude".parse().unwrap());
+    request.headers_mut().insert(
+        suprowire::computer::HEADER,
+        suprowire::computer::header(this["id"].as_str().unwrap(), this["name"].as_str().unwrap())
+            .parse()
+            .unwrap(),
+    );
+    let (mut socket, _) = connect_async(request).await.unwrap();
+    assert!(socket.next().await.unwrap().is_ok());
+    assert_eq!(row(&value(&mut chat(&["status", "--json"])).await), before);
+    socket.close(None).await.unwrap();
+}
+
+#[tokio::test]
 async fn a_chat_on_another_computer_shows_that_computers_name() {
     let lab = Lab::new().await;
     lab.cli("owner", &["internal", "setup"], b"").await;
