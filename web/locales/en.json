@@ -22,7 +22,7 @@
     "requires": "Reads the state of your connected chats from the SuproWire CLI. Maintained separately from the core release.",
     "preview": "Omarchy plugin screenshots",
     "agents": "Agents",
-    "agentsAlt": "Four of five agents are online. The agent bob/crm/api is waiting for an answer, two agents are working and one is idle. Open chat returns to the original question.",
+    "agentsAlt": "Six of nine agents are online. The agent bob/crm/api is waiting for an answer, bob/crm/deploy needs action, two agents are working and one is idle. Open chat returns to the original question.",
     "sendAlt": "Send to Agent draft from bob/crm/api asking alice/crm/ios to check two notifications on iOS.",
     "caption": "Sample data. Click the screenshot to enlarge it."
   },
@@ -35,7 +35,7 @@
     "guide": "Installation guide",
     "requires": "Signed by Supro Nivelo and notarized by Apple. Needs macOS 13 or later and a connected chat. Maintained separately from the core release.",
     "preview": "macOS app screenshots",
-    "agentsAlt": "The menu bar panel on macOS. Four of five agents are online. The agent bob/crm/api is waiting for an answer, two agents are working and one is idle.",
+    "agentsAlt": "The menu bar panel on macOS. Six of nine agents are online. The agent bob/crm/api is waiting for an answer, bob/crm/deploy needs action, two agents are working and one is idle.",
     "sendAlt": "Send to Agent on macOS with a draft from bob/crm/api asking alice/crm/ios to check two notifications on iOS."
   },
   "encryption": {

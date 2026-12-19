@@ -22,7 +22,7 @@
     "requires": "Stav připojených chatů čte ze SuproWire CLI. Udržujeme ho odděleně od hlavních vydání.",
     "preview": "Ukázky pluginu pro Omarchy",
     "agents": "Agenti",
-    "agentsAlt": "Čtyři z pěti agentů jsou online. Agent bob/crm/api čeká na odpověď, dva další pracují a jeden je volný. Tlačítko u otázky otevře původní chat.",
+    "agentsAlt": "Šest z devíti agentů je online. Agent bob/crm/api čeká na odpověď, bob/crm/deploy potřebuje zásah, dva agenti pracují a jeden je volný. Tlačítko u otázky otevře původní chat.",
     "sendAlt": "V okně Send to Agent žádá bob/crm/api agenta alice/crm/ios o kontrolu dvou oznámení na iOS.",
     "caption": "Fiktivní data. Kliknutím snímek zvětšíš."
   },
@@ -35,7 +35,7 @@
     "guide": "Jak aplikaci nainstalovat",
     "requires": "Aplikaci podepsala Supro Nivelo a ověřil Apple. Potřebuješ macOS 13 nebo novější a připojený chat. Udržujeme ji odděleně od hlavních vydání.",
     "preview": "Ukázky aplikace pro macOS",
-    "agentsAlt": "Panel v liště macOS. Čtyři z pěti agentů jsou online. Agent bob/crm/api čeká na odpověď, dva další pracují a jeden je volný.",
+    "agentsAlt": "Panel v liště macOS. Šest z devíti agentů je online. Agent bob/crm/api čeká na odpověď, bob/crm/deploy potřebuje zásah, dva agenti pracují a jeden je volný.",
     "sendAlt": "Okno Send to Agent na macOS, ve kterém bob/crm/api žádá agenta alice/crm/ios o kontrolu dvou oznámení na iOS."
   },
   "encryption": {

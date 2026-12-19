@@ -22,7 +22,7 @@
     "requires": "Liest den Status deiner verbundenen Chats aus der SuproWire CLI. Wird getrennt von den Hauptversionen gepflegt.",
     "preview": "Screenshots des Omarchy-Plugins",
     "agents": "Agenten",
-    "agentsAlt": "Vier von fünf Agenten sind online. Der Agent bob/crm/api wartet auf eine Antwort, zwei Agenten arbeiten und einer ist frei. Die Schaltfläche neben der Frage öffnet den ursprünglichen Chat.",
+    "agentsAlt": "Sechs von neun Agenten sind online. Der Agent bob/crm/api wartet auf eine Antwort, bob/crm/deploy braucht einen Eingriff, zwei Agenten arbeiten und einer ist frei. Die Schaltfläche neben der Frage öffnet den ursprünglichen Chat.",
     "sendAlt": "In Send to Agent bittet bob/crm/api den Agenten alice/crm/ios, zwei Benachrichtigungen auf iOS zu prüfen.",
     "caption": "Beispieldaten. Zum Vergrößern auf das Bild klicken."
   },
@@ -35,7 +35,7 @@
     "guide": "Installationsanleitung",
     "requires": "Von Supro Nivelo signiert und von Apple notarisiert. Benötigt macOS 13 oder neuer und einen verbundenen Chat. Wird getrennt von den Hauptversionen gepflegt.",
     "preview": "Screenshots der macOS-App",
-    "agentsAlt": "Das Panel in der macOS-Menüleiste. Vier von fünf Agenten sind online. Der Agent bob/crm/api wartet auf eine Antwort, zwei Agenten arbeiten und einer ist frei.",
+    "agentsAlt": "Das Panel in der macOS-Menüleiste. Sechs von neun Agenten sind online. Der Agent bob/crm/api wartet auf eine Antwort, bob/crm/deploy braucht einen Eingriff, zwei Agenten arbeiten und einer ist frei.",
     "sendAlt": "Send to Agent unter macOS mit einem Entwurf, in dem bob/crm/api den Agenten alice/crm/ios bittet, zwei Benachrichtigungen auf iOS zu prüfen."
   },
   "encryption": {
