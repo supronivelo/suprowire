@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 import { select, stagePage } from "../.github/scripts/pages.mjs";
+import { groups } from "../docs-site/navigation.mjs";
 
 const release = "a".repeat(40);
 const head = "b".repeat(40);
@@ -55,16 +56,14 @@ test("only the trusted successful Release or a confirmed manual dispatch can pub
 // Cloudflare hides email addresses in served HTML, so a page with one never
 // matches the staged bytes and publication stops at verification.
 test("published pages contain no email addresses", () => {
-  const files = ["web/index.html", "web/setup.html", "web/404.html", "web/footer.html"];
-  const add = (dir, pattern) => {
-    for (const entry of readdirSync(dir, { recursive: true }))
+  const root = new URL("../", import.meta.url);
+  const files = ["web/index.html", "web/setup.html", "web/404.html", "web/footer.html",
+    ...groups.flatMap((group) => group.pages).map((page) => page.file).filter(Boolean)];
+  for (const [dir, pattern] of [["docs-site/translations", /\.md$/], ["web/locales", /\.json$/]])
+    for (const entry of readdirSync(new URL(dir + "/", root), { recursive: true }))
       if (pattern.test(entry)) files.push(dir + "/" + entry);
-  };
-  add("docs", /^[a-z][a-z.-]*\.md$/);
-  add("docs-site/translations", /\.md$/);
-  add("web/locales", /\.json$/);
   for (const file of files) {
-    const text = readFileSync(new URL("../" + file, import.meta.url), "utf8");
+    const text = readFileSync(new URL(file, root), "utf8");
     assert.doesNotMatch(text, /[\w.+-]+@[\w-]+(\.[\w-]+)+/, file);
   }
 });
