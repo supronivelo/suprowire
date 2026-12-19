@@ -1256,106 +1256,219 @@ async fn closed_desktop_waits_for_its_own_plugin_even_when_claude_cli_is_install
     .unwrap();
 }
 
-#[tokio::test]
-async fn the_service_holds_mail_for_a_closed_desktop_chat_and_opens_it() {
-    let lab = Lab::new().await;
-    let root = lab.root.path();
-    let id = Uuid::new_v4().to_string();
-    let chat = |args: &[&str]| {
-        let mut cmd = session_cmd(root, "claude", &id, args);
+/// A closed Claude Desktop chat with a remembered Desktop ID. Stand-ins
+/// replace the system's link opener and idle report. Claude is not started.
+struct ClosedChat<'a> {
+    root: &'a Path,
+    id: String,
+}
+
+impl<'a> ClosedChat<'a> {
+    async fn new(root: &'a Path) -> Self {
+        let chat = Self {
+            root,
+            id: Uuid::new_v4().to_string(),
+        };
+        for name in ["xdg-open", "open"] {
+            executable(
+                &root.join(name),
+                "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$HOME/opened\"\ncode=0\n[ -f \"$HOME/open-exit\" ] && read -r code < \"$HOME/open-exit\"\nexit \"$code\"\n",
+            );
+        }
+        // Linux and macOS report idleness differently.
+        executable(
+            &root.join("loginctl"),
+            "#!/bin/sh\nidle=no\n[ -f \"$HOME/away\" ] && idle=yes\nprintf 'IdleHint=%s\\nIdleSinceHint=1000000\\n' \"$idle\"\n",
+        );
+        executable(
+            &root.join("ioreg"),
+            "#!/bin/sh\nt=0\n[ -f \"$HOME/away\" ] && t=999000000000\nprintf '  \"HIDIdleTime\" = %s\\n' \"$t\"\n",
+        );
+        let mut monitor = chat
+            .cmd(&["internal", "monitor", "--desktop"])
+            .spawn()
+            .unwrap();
+        value(&mut chat.cmd(&["connect", "--profile", "review"])).await;
+        online(root, &chat.id).await;
+        chat.until(|row| row == Some(("local_test-chat-1".into(), None, 0)))
+            .await;
+        monitor.kill().await.unwrap();
+        chat
+    }
+
+    fn cmd(&self, args: &[&str]) -> Command {
+        let mut cmd = session_cmd(self.root, "claude", &self.id, args);
         cmd.env("CLAUDE_CODE_ENTRYPOINT", "claude-desktop")
             .env("CLAUDE_CODE_HOST_SESSION_ID", "local_test-chat-1");
         cmd
-    };
-    // Stand-ins for the system's link opener. Claude Desktop is not started.
-    for name in ["xdg-open", "open"] {
-        executable(
-            &root.join(name),
-            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$HOME/opened\"\n",
-        );
     }
-    let db = || rusqlite::Connection::open(root.join("state/bindings.db")).unwrap();
-    let row = || {
-        db().query_row(
-            "SELECT chat,closed,tries FROM desktop_chats WHERE session=?",
-            [&id],
-            |r| {
-                Ok((
-                    r.get::<_, String>(0)?,
-                    r.get::<_, Option<i64>>(1)?,
-                    r.get::<_, i64>(2)?,
-                ))
-            },
-        )
-        .optional()
-        .unwrap()
-    };
-    let mut monitor = chat(&["internal", "monitor", "--desktop"]).spawn().unwrap();
-    value(&mut chat(&["connect", "--profile", "review"])).await;
-    online(root, &id).await;
-    timeout(WAIT, async {
-        while row().is_none() {
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-    })
-    .await
-    .unwrap();
-    assert_eq!(row().unwrap(), ("local_test-chat-1".into(), None, 0));
-    monitor.kill().await.unwrap();
-    let _daemon = daemon(root);
-    let message = lab.send("Wake the closed chat").await;
-    // The service holds the mail and shows the chat as online but closed.
-    let closed = timeout(WAIT, async {
-        loop {
-            if let Some((_, Some(at), _)) = row() {
-                return at;
+
+    fn daemon(&self) -> Child {
+        command(CLI, self.root)
+            .env("PATH", self.root)
+            .env("USER", "tester")
+            .arg("daemon")
+            .spawn()
+            .unwrap()
+    }
+
+    fn db(&self) -> rusqlite::Connection {
+        rusqlite::Connection::open(self.root.join("state/bindings.db")).unwrap()
+    }
+
+    fn row(&self) -> Option<(String, Option<i64>, i64)> {
+        self.db()
+            .query_row(
+                "SELECT chat,closed,tries FROM desktop_chats WHERE session=?",
+                [&self.id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()
+            .unwrap()
+    }
+
+    async fn until(&self, done: impl Fn(Option<(String, Option<i64>, i64)>) -> bool) {
+        timeout(WAIT, async {
+            while !done(self.row()) {
+                tokio::time::sleep(Duration::from_millis(50)).await;
             }
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-    })
-    .await
-    .unwrap();
-    let status = value(&mut chat(&["status", "--diagnostic"])).await;
-    assert_eq!(status["bindings"][0]["state"], "online", "{status}");
-    assert_eq!(status["bindings"][0]["route"], "desktop_waiting");
-    let plain = value(&mut chat(&["status", "--json"])).await;
+        })
+        .await
+        .unwrap()
+    }
+
+    /// The service found the chat closed with mail waiting. Pretend that
+    /// was 15 seconds ago.
+    async fn closed_long_enough(&self) {
+        self.until(|row| row.is_some_and(|r| r.1.is_some())).await;
+        self.db()
+            .execute(
+                "UPDATE desktop_chats SET closed=closed-15 WHERE session=?",
+                [&self.id],
+            )
+            .unwrap();
+    }
+
+    fn opened(&self) -> Vec<String> {
+        fs::read_to_string(self.root.join("opened"))
+            .map(|text| text.lines().map(String::from).collect())
+            .unwrap_or_default()
+    }
+
+    async fn status(&self) -> Value {
+        value(&mut self.cmd(&["status", "--diagnostic"])).await["bindings"][0].clone()
+    }
+}
+
+#[tokio::test]
+async fn the_service_holds_mail_for_a_closed_desktop_chat_and_opens_it_when_nobody_is_there() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let chat = ClosedChat::new(root).await;
+    let _daemon = chat.daemon();
+    let message = lab.send("Wake the closed chat").await;
+    chat.closed_long_enough().await;
+    // The service holds the mail and shows the chat as online but closed.
+    let status = chat.status().await;
+    assert_eq!(status["state"], "online", "{status}");
+    assert_eq!(status["route"], "desktop_waiting");
+    let plain = value(&mut chat.cmd(&["status", "--json"])).await;
     assert!(
         plain
             .to_string()
             .contains("SuproWire opens this chat in Claude Desktop"),
         "{plain}"
     );
-    // A chat that is back within seconds is not opened.
-    tokio::time::sleep(Duration::from_millis(1300)).await;
-    assert!(!root.join("opened").exists());
-    db().execute(
-        "UPDATE desktop_chats SET closed=? WHERE session=?",
-        rusqlite::params![closed - 15, id],
-    )
+    // Someone is using the computer. The link would take the front.
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert!(chat.opened().is_empty());
+    assert_eq!(chat.row().unwrap().2, 0);
+    // The idle report is read at most every ten seconds.
+    fs::write(root.join("away"), "").unwrap();
+    let opened = root.join("opened");
+    timeout(Duration::from_secs(20), async {
+        while !opened.exists() {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
     .unwrap();
-    wait_for_file(&root.join("opened")).await;
     tokio::time::sleep(Duration::from_millis(1300)).await;
-    let opened = fs::read_to_string(root.join("opened")).unwrap();
-    assert_eq!(opened.lines().count(), 1, "{opened}");
+    let lines = chat.opened();
+    assert_eq!(lines.len(), 1, "{lines:?}");
     assert!(
-        opened
-            .trim_end()
-            .ends_with("claude://code/continue?session=local_test-chat-1"),
-        "{opened}"
+        lines[0].ends_with("claude://code/continue?session=local_test-chat-1"),
+        "{lines:?}"
     );
-    assert_eq!(row().unwrap().2, 1);
+    assert_eq!(chat.row().unwrap().2, 1);
     // Claude Desktop starts the chat. Its monitor takes the held mail.
-    let _reopened = chat(&["internal", "monitor", "--desktop"]).spawn().unwrap();
-    timeout(WAIT, async {
-        while value(&mut chat(&["internal", "desktop-next", "--ready"])).await["message_id"]
-            != message["id"]
-        {
+    let _reopened = chat
+        .cmd(&["internal", "monitor", "--desktop"])
+        .spawn()
+        .unwrap();
+    chat.until(|row| row == Some(("local_test-chat-1".into(), None, 0)))
+        .await;
+    let peek = ["internal", "desktop-next", "--ready"];
+    let notice = timeout(WAIT, async {
+        loop {
+            let notice = value(&mut chat.cmd(&peek)).await;
+            if notice["message_id"] == message["id"] {
+                return notice;
+            }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
     })
     .await
     .unwrap();
-    assert_eq!(row().unwrap(), ("local_test-chat-1".into(), None, 0));
+    let generation = notice["generation"].as_str().unwrap();
+    let mid = message["id"].as_str().unwrap();
+    let mut accepted = chat.cmd(&[
+        "internal",
+        "desktop-next",
+        "--accepted",
+        generation,
+        mid,
+        "--ready",
+    ]);
+    assert!(value(&mut accepted).await.is_null());
+    assert!(value(&mut chat.cmd(&peek)).await.is_null());
+    tokio::time::sleep(Duration::from_millis(1300)).await;
+    assert_eq!(chat.opened().len(), 1);
+}
+
+#[tokio::test]
+async fn a_failed_open_asks_for_the_chat_and_a_terminal_takeover_forgets_it() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let chat = ClosedChat::new(root).await;
+    fs::write(root.join("open-exit"), "1\n").unwrap();
+    fs::write(root.join("away"), "").unwrap();
+    let _daemon = chat.daemon();
+    lab.send("Nobody can open this chat").await;
+    chat.closed_long_enough().await;
+    let status = timeout(WAIT, async {
+        loop {
+            let status = value(&mut chat.cmd(&["status", "--json"])).await;
+            if status.to_string().contains("could not open this chat") {
+                return status;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert!(status.to_string().contains("needs_action"), "{status}");
+    assert_eq!(chat.row().unwrap().2, 6);
+    assert_eq!(chat.opened().len(), 1);
+    // The same session continues in a terminal. Its Desktop chat is forgotten.
+    let mut terminal = session_cmd(root, "claude", &chat.id, &["internal", "monitor"])
+        .spawn()
+        .unwrap();
+    chat.until(|row| row.is_none()).await;
+    terminal.kill().await.unwrap();
+    assert_eq!(chat.status().await["route"], "monitor_unverified");
+    tokio::time::sleep(Duration::from_millis(1300)).await;
+    assert_eq!(chat.opened().len(), 1);
 }
 
 fn profile_path(root: &Path) -> std::path::PathBuf {

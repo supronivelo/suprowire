@@ -200,6 +200,8 @@ pub fn remember(conn: &rusqlite::Connection, binding: &Binding) -> Result<()> {
     profile.wait_for_monitor = false;
     profile.busy_until = 0;
     profile.save(binding)?;
+    // A terminal took the session over. Its old Desktop chat is not opened.
+    super::wake::forget(conn, &binding.session)?;
     binding.set_route(conn, "monitor_unverified")
 }
 

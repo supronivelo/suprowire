@@ -118,9 +118,12 @@ program work in a chat at a time, so Codex Desktop can open the chat again
 when that reply finishes.
 Claude Desktop receives it in the **Code** tab. The app closes the session of
 an idle tab when it restarts or needs memory. SuproWire then holds the mail and
-opens the tab again with a `claude://` link, which also shows the tab in the
-app's window. The chat answers with its own tools and permission mode, as if
-you had opened it.
+opens the tab again with a `claude://` link once nobody has used the computer
+for three minutes. The link brings Claude to the front on that tab. Where the
+system does not report idle time, as on many Linux desktops, SuproWire opens
+the tab at once. The chat answers with its own tools and permission mode, as
+if you had opened it. If the tab does not open, `suprowire status` asks you to
+open it.
 Claude Code receives it while the session is open. Background replies from a
 closed Claude Code session are off by default. Turn them on with
 `suprowire background on`. They can answer in text but cannot read files or

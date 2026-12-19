@@ -1273,6 +1273,14 @@ pub fn status() -> Result<Value> {
                 );
             }
         }
+        // The service stopped opening this closed Desktop chat for its mail.
+        if host == "claude"
+            && route == "desktop_waiting"
+            && let Some(id) = session.as_deref()
+            && wake::given_up(&conn, id)?
+        {
+            item["reopen"] = json!("failed");
+        }
         if host == "claude"
             && session.is_some()
             && row.route.as_deref() == Some("monitor_unverified")
@@ -2597,6 +2605,7 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
         None => None,
     };
     let mut observed = None;
+    let mut presence = wake::Presence::default();
     let _guard = if host == Host::Codex {
         let guard = receiver::lock(&receiver::state_dir(None)?.join("daemon.lock"))?;
         // launchd or systemd may start the service after a failed attempt.
@@ -2777,15 +2786,17 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
             }
             // Claude Desktop starts a closed chat when it is opened. Its
             // monitor then takes the mail that this service holds.
-            if host == Host::Codex && spool {
-                match contention.check("Claude Desktop chat", wake::due(&conn, &binding.session)) {
-                    Ok(Some(Some(chat))) => wake::open(chat),
-                    Ok(_) => {}
-                    Err(e) => eprintln!(
-                        "SuproWire {}: cannot open Claude Desktop: {e}",
-                        binding.agent
-                    ),
-                }
+            if host == Host::Codex
+                && spool
+                && let Err(e) = contention.check(
+                    "Claude Desktop chat",
+                    wake::attempt(&conn, &binding.session, &mut presence).await,
+                )
+            {
+                eprintln!(
+                    "SuproWire {}: cannot open Claude Desktop: {e}",
+                    binding.agent
+                );
             }
             if spool && !tasks.contains_key(&binding.generation) && claude_cli::deferred(&binding) {
                 continue;

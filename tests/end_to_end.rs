@@ -3984,7 +3984,7 @@ async fn same_checkout_on_two_devices_gets_different_default_addresses() {
 
 // The test runner never uses a real plugin manager or a user's login service.
 // Check the native commands and the actual on-disk catalogs they receive.
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 fn install_plugin_stubs(root: &Path) {
     use std::os::unix::fs::PermissionsExt;
     let bin = root.join("test-bin");

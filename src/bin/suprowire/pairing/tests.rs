@@ -523,21 +523,22 @@ fn attempts_with_one_key_hold_one_place_until_the_last_one_ends() {
     assert!(age <= 1, "{age}");
 
     // An attempt that joins renews the place, even after the first one
-    // stopped without a result.
+    // stopped without a result. Each step keeps ten seconds from the hour,
+    // so a second that passes during the test changes nothing.
     clear();
     std::mem::forget(take("stopped").unwrap());
-    wait(3599);
+    wait(3590);
     let joined = take("stopped").unwrap();
-    wait(1);
+    wait(10);
     take("other").unwrap().sent();
     assert_eq!(places(), 2);
     joined.free();
     assert_eq!(places(), 2);
     // The stopped attempt then holds it for an hour from the last start.
-    wait(3598);
+    wait(3580);
     take("next").unwrap().sent();
     assert_eq!(places(), 2);
-    wait(1);
+    wait(20);
     take("last").unwrap().sent();
     assert_eq!(places(), 2);
 }
@@ -584,72 +585,116 @@ fn a_closed_desktop_chat_is_opened_once_it_stays_closed_and_backs_off() {
     assert!(wake::remember(&conn, "chat", "local_one").unwrap());
     assert!(known("chat"));
     assert!(!known("other"));
-    // No mail waits.
-    assert_eq!(wake::due(&conn, "chat").unwrap(), None);
+    // A fixed clock. Nothing is due without mail.
+    let t = 1_000_000;
+    assert!(!wake::due(&conn, "chat", t).unwrap());
+    assert_eq!(wake::claim(&conn, "chat", t + 99).unwrap(), None);
     conn.execute(
         "INSERT INTO notices(generation,mid,tid,seq,desktop_pending) VALUES('first','m','t',1,1)",
         [],
     )
     .unwrap();
-    let age = |column: &str, seconds: i64| {
-        conn.execute(
-            &format!("UPDATE desktop_chats SET {column}={column}-?"),
-            [seconds],
-        )
-        .unwrap();
-    };
     // The chat was just found closed. A reloading plugin is back in seconds.
-    assert_eq!(wake::due(&conn, "chat").unwrap(), None);
-    assert_eq!(wake::due(&conn, "chat").unwrap(), None);
-    age("closed", 14);
-    assert_eq!(wake::due(&conn, "chat").unwrap(), None);
-    age("closed", 1);
+    assert!(!wake::due(&conn, "chat", t).unwrap());
+    assert!(!wake::due(&conn, "chat", t + 14).unwrap());
+    assert_eq!(wake::claim(&conn, "chat", t + 14).unwrap(), None);
+    assert!(wake::due(&conn, "chat", t + 15).unwrap());
     assert_eq!(
-        wake::due(&conn, "chat").unwrap().as_deref(),
+        wake::claim(&conn, "chat", t + 15).unwrap().as_deref(),
         Some("local_one")
     );
     // Then after 2, 4, 8, 16 and 32 minutes, and no more.
+    let mut opened = t + 15;
     for minutes in [2, 4, 8, 16, 32] {
-        age("opened", minutes * 60 - 1);
-        assert_eq!(wake::due(&conn, "chat").unwrap(), None, "{minutes}");
-        age("opened", 1);
+        let next = opened + minutes * 60;
+        assert!(!wake::due(&conn, "chat", next - 1).unwrap(), "{minutes}");
+        assert_eq!(wake::claim(&conn, "chat", next - 1).unwrap(), None);
+        assert!(wake::due(&conn, "chat", next).unwrap());
         assert_eq!(
-            wake::due(&conn, "chat").unwrap().as_deref(),
+            wake::claim(&conn, "chat", next).unwrap().as_deref(),
             Some("local_one")
         );
+        opened = next;
     }
-    age("opened", 7200);
-    assert_eq!(wake::due(&conn, "chat").unwrap(), None);
+    assert!(!wake::due(&conn, "chat", opened + 86_400).unwrap());
+    assert_eq!(wake::claim(&conn, "chat", opened + 86_400).unwrap(), None);
+    assert!(wake::given_up(&conn, "chat").unwrap());
     // The chat ran again with another ID. Its next close starts over.
     assert!(wake::remember(&conn, "chat", "local_two").unwrap());
-    assert_eq!(wake::due(&conn, "chat").unwrap(), None);
-    age("closed", 15);
+    assert!(!wake::given_up(&conn, "chat").unwrap());
+    let t = t + 100_000;
+    assert!(!wake::due(&conn, "chat", t).unwrap());
+    // A monitor that started after the check wins over the attempt.
+    assert!(wake::due(&conn, "chat", t + 15).unwrap());
+    assert!(wake::remember(&conn, "chat", "local_three").unwrap());
+    assert_eq!(wake::claim(&conn, "chat", t + 15).unwrap(), None);
+    assert!(!wake::due(&conn, "chat", t + 20).unwrap());
+    // The attempt returns the chat's current ID.
+    assert!(wake::due(&conn, "chat", t + 35).unwrap());
+    conn.execute("UPDATE desktop_chats SET chat='local_four'", [])
+        .unwrap();
     assert_eq!(
-        wake::due(&conn, "chat").unwrap().as_deref(),
-        Some("local_two")
+        wake::claim(&conn, "chat", t + 35).unwrap().as_deref(),
+        Some("local_four")
     );
-    // Answered, paused and acknowledged mail does not open the chat.
-    assert!(wake::remember(&conn, "chat", "local_two").unwrap());
+    // An opener that fails ends the attempts until the chat runs again.
+    wake::failed(&conn, "chat", "local_other").unwrap();
+    assert!(!wake::given_up(&conn, "chat").unwrap());
+    wake::failed(&conn, "chat", "local_four").unwrap();
+    assert!(wake::given_up(&conn, "chat").unwrap());
+    // Paused, acknowledged and answered mail does not open the chat.
+    let ready = |conn: &Connection, now| {
+        wake::remember(conn, "chat", "local_two").unwrap();
+        assert!(!wake::due(conn, "chat", now).unwrap());
+        assert!(wake::due(conn, "chat", now + 15).unwrap());
+    };
+    let t = t + 100_000;
+    ready(&conn, t);
     conn.execute_batch(
         "INSERT INTO chat_state(generation,paused_until) VALUES('first',unixepoch()+60)
          ON CONFLICT(generation) DO UPDATE SET paused_until=excluded.paused_until",
     )
     .unwrap();
-    assert_eq!(wake::due(&conn, "chat").unwrap(), None);
+    assert_eq!(wake::claim(&conn, "chat", t + 15).unwrap(), None);
+    assert!(!wake::given_up(&conn, "chat").unwrap());
     conn.execute("UPDATE chat_state SET paused_until=NULL", [])
         .unwrap();
+    ready(&conn, t + 100);
     conn.execute(
         "INSERT INTO notice_handoffs(generation,mid,host,session,acknowledged)
          VALUES('first','m','claude','chat',1)",
         [],
     )
     .unwrap();
-    assert_eq!(wake::due(&conn, "chat").unwrap(), None);
-    let closed: Option<i64> = conn
-        .query_row("SELECT closed FROM desktop_chats", [], |r| r.get(0))
+    assert_eq!(wake::claim(&conn, "chat", t + 115).unwrap(), None);
+    conn.execute("DELETE FROM notice_handoffs", []).unwrap();
+    ready(&conn, t + 200);
+    // The chat took the mail and answered it without an acknowledgement.
+    conn.execute(
+        "UPDATE notices SET desktop_pending=0, answered=unixepoch()",
+        [],
+    )
+    .unwrap();
+    assert_eq!(wake::claim(&conn, "chat", t + 215).unwrap(), None);
+    conn.execute("UPDATE notices SET desktop_pending=1, answered=NULL", [])
         .unwrap();
-    assert_eq!(closed, None);
+    // A terminal took the session over. With or without its old Desktop row,
+    // the chat is not opened.
+    ready(&conn, t + 300);
+    conn.execute(
+        "INSERT INTO chat_state(generation,route) VALUES('first','monitor_unverified')
+         ON CONFLICT(generation) DO UPDATE SET route=excluded.route",
+        [],
+    )
+    .unwrap();
+    assert!(!wake::due(&conn, "chat", t + 315).unwrap());
+    assert_eq!(wake::claim(&conn, "chat", t + 315).unwrap(), None);
+    wake::forget(&conn, "chat").unwrap();
+    assert!(!known("chat"));
+    conn.execute("UPDATE chat_state SET route='desktop_ready'", [])
+        .unwrap();
     // A chat whose pairing ended is forgotten at the next remember.
+    assert!(wake::remember(&conn, "chat", "local_two").unwrap());
     conn.execute(
         "INSERT INTO bindings VALUES('project','claude','next','profile','server','team',
          'alice/team/next','second','online','abc',12,23,'private','manual')",
@@ -661,4 +706,32 @@ fn a_closed_desktop_chat_is_opened_once_it_stays_closed_and_backs_off() {
     assert!(wake::remember(&conn, "next", "local_three").unwrap());
     assert!(!known("chat"));
     assert!(known("next"));
+}
+
+#[test]
+fn idle_time_is_read_only_where_the_system_reports_it() {
+    use std::time::Duration;
+    let ioreg = r#"+-o IOHIDSystem  <class IOHIDSystem>
+    {
+      "HIDIdleTime" = 181000000000
+    }"#;
+    assert_eq!(wake::hid_idle(ioreg), Some(Duration::from_secs(181)));
+    assert_eq!(wake::hid_idle("+-o IOHIDSystem"), None);
+    assert_eq!(wake::hid_idle("\"HIDIdleTime\" = soon"), None);
+    let now = 2_000_000_000;
+    let since = (now - 200) * 1_000_000;
+    assert_eq!(
+        wake::logind_idle(&format!("IdleHint=yes\nIdleSinceHint={since}\n"), now),
+        Some(Duration::from_secs(200))
+    );
+    assert_eq!(
+        wake::logind_idle(&format!("IdleHint=no\nIdleSinceHint={since}\n"), now),
+        Some(Duration::ZERO)
+    );
+    // A desktop that never reported idleness.
+    assert_eq!(
+        wake::logind_idle("IdleHint=no\nIdleSinceHint=0\n", now),
+        None
+    );
+    assert_eq!(wake::logind_idle("", now), None);
 }

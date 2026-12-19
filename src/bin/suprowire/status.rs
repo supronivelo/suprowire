@@ -13,7 +13,10 @@ fn connected(state: &Value) -> bool {
 
 /// The five states people see. Receiver details stay in --diagnostic.
 fn human(row: &Value) -> &'static str {
-    if row["uncertain_work"].is_array() || row["withheld_messages"].as_i64() > Some(0) {
+    if row["uncertain_work"].is_array()
+        || row["withheld_messages"].as_i64() > Some(0)
+        || row["reopen"] == "failed"
+    {
         return "needs_action";
     }
     match row["state"].as_str().unwrap_or("unknown") {
@@ -55,7 +58,7 @@ fn next_step(row: &Value, state: &str) -> Option<String> {
             (_, "codex") => "Run 'suprowire install codex' to restart the SuproWire service, then open this chat.".into(),
             // The service holds the mail and opens the chat in Claude Desktop.
             (_, "claude") if state == "online" && row["route"] == "desktop_waiting" => {
-                "SuproWire opens this chat in Claude Desktop to answer mail.".into()
+                "SuproWire opens this chat in Claude Desktop to answer mail when nobody is using the computer.".into()
             }
             _ => "Reopen this Claude Code session or reload its plugins. Waiting mail arrives there.".into(),
         },
@@ -74,6 +77,9 @@ fn next_step(row: &Value, state: &str) -> Option<String> {
                 }
                 (Some("uncertain"), _, _) => {
                     "Check the chat for the previous notice before resolving delivery.".into()
+                }
+                (_, Some("desktop_waiting"), _) if row["reopen"] == "failed" => {
+                    "SuproWire could not open this chat in Claude Desktop. Open it to receive the waiting mail.".into()
                 }
                 (_, Some("desktop_blocked"), _) => {
                     "Claude declined the prompt. Resume this Code session or reload the plugin."
