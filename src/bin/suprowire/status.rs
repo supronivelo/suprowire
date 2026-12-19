@@ -48,8 +48,9 @@ fn next_step(row: &Value, state: &str) -> Option<String> {
                 "The account could not be reached. Check the connection and run status again."
                     .into()
             }
+            // Codex Desktop opens a closed chat in the background to answer.
             (_, "codex") if state == "online" => {
-                "Open this Codex chat. Waiting mail arrives there.".into()
+                "SuproWire opens this chat in the background to answer mail. Open it in Codex to follow along.".into()
             }
             (_, "codex") => "Run 'suprowire install codex' to restart the SuproWire service, then open this chat.".into(),
             _ => "Reopen this Claude Code session or reload its plugins. Waiting mail arrives there.".into(),
