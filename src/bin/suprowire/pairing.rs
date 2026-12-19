@@ -292,7 +292,7 @@ pub(super) async fn pairing_lock() -> Result<std::fs::File> {
     change_lock("pairing.lock").await
 }
 
-fn project() -> Result<PathBuf> {
+pub(crate) fn project() -> Result<PathBuf> {
     let cwd = env::current_dir()?.canonicalize()?;
     // A home-directory dotfiles repo must not turn every project below it
     // into the same sender. Stop at the nearest checkout, including gitfiles

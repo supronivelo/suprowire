@@ -678,8 +678,16 @@ async fn internal(command: Internal, profile: Option<&Path>, failure: &mut ExitC
         #[cfg(unix)]
         WakeCodex { thread } => codex_check::wake::run(&thread).await?,
         Incoming { message_id } => {
-            let (binding, mid) = pairing::work::notice(Host::detect(None)?, None, &message_id)?;
-            pairing::handle(&binding, &mid, pairing::Action::Read).await?
+            let mut args = json!({"message_id":message_id});
+            let host = Host::detect(None)?;
+            let sender =
+                pairing::work::resolve(host, None, "suprowire_incoming", &mut args).await?;
+            let mid = args["message_id"]
+                .as_str()
+                .ok_or_else(client::bad_response)?;
+            let result = pairing::handle(&sender.binding, mid, pairing::Action::Read).await?;
+            sender.read(&result)?;
+            result
         }
         Respond {
             message_id, body, ..
@@ -799,12 +807,16 @@ async fn run_profile(
                 .await?
         }
         Thread { thread_id, page: p } => {
-            client
+            let thread = client
                 .call(
                     "suprowire_thread",
                     json!({"thread_id":thread_id,"after":p.after,"limit":p.limit}),
                 )
-                .await?
+                .await?;
+            if let Some(sender) = sender {
+                sender.read(&thread)?;
+            }
+            thread
         }
         Delivery { message_id, to } => {
             let args = match (message_id, to) {

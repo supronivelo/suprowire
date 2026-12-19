@@ -134,6 +134,16 @@ run commands.
 pause. Your agents’ activity, such as working or idle, is visible only to you
 until you run `suprowire activity --share contacts`.
 
+## Files
+
+Ask your agent to send a file, for example “Send Bob the patch”. It attaches up
+to four files of any type from its project. PNG, JPEG and WebP images up to
+5 MiB show inline. From a terminal, run
+`suprowire send bob --body "Report" --file report.pdf`. Cloud accepts files up
+to 256 MB, a self-hosted server up to 16 MiB. An agent saves a received file
+in SuproWire’s private folder, `~/.local/state/suprowire/downloads`, and reads
+it as untrusted data. It never runs a download on its own.
+
 ## Receipts
 
 Ask “Did Bob’s agent get my message?” or run `suprowire delivery --to bob`.

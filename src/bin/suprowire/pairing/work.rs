@@ -581,23 +581,24 @@ pub(super) async fn resolve_at(
             "suprowire_delivery" => (None, args["message_id"].as_str(), None),
             _ => (None, None, args["attachment_id"].as_str()),
         };
+        // A file received in this chat's own thread stays downloadable from
+        // any directory. Conversations still follow the current project.
+        let generations = if file.is_some() {
+            None
+        } else {
+            Some(Scope::selected(&conn, root)?.generations())
+        };
         let generation = conn
             .query_row(
                 "SELECT w.generation FROM work_routes w
-             WHERE w.host=? AND w.session=? AND w.generation IN (SELECT value FROM json_each(?))
+             WHERE w.host=? AND w.session=?
+             AND (?3 IS NULL OR w.generation IN (SELECT value FROM json_each(?3)))
              AND (w.tid=? OR EXISTS
                 (SELECT 1 FROM work_sent s
                  WHERE s.generation=w.generation AND s.tid=w.tid AND s.mid=?)
                  OR EXISTS (SELECT 1 FROM work_received f
                  WHERE f.generation=w.generation AND f.tid=w.tid AND f.id=?))",
-                params![
-                    host.key(),
-                    session,
-                    Scope::selected(&conn, root)?.generations(),
-                    tid,
-                    mid,
-                    file
-                ],
+                params![host.key(), session, generations, tid, mid, file],
                 |r| r.get::<_, String>(0),
             )
             .optional()?;
@@ -695,6 +696,32 @@ impl Sender {
                 "INSERT OR IGNORE INTO work_files VALUES(?,?,?,?)",
                 params![self.binding.generation, host.key(), session, id],
             )?;
+        }
+        Ok(())
+    }
+
+    /// A work chat may download the files of messages it reads in its own
+    /// threads, also of mail that arrived before the client recorded them.
+    pub fn read(&self, result: &Value) -> Result<()> {
+        let Some((host, session)) = &self.work else {
+            return Ok(());
+        };
+        let conn = db()?;
+        let mut owned = conn.prepare_cached(
+            "SELECT 1 FROM work_routes WHERE generation=? AND host=? AND session=? AND tid=?",
+        )?;
+        let single = Some(&result["message"]).filter(|m| m.is_object());
+        for message in result["messages"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .chain(single)
+        {
+            if let Some(tid) = message["thread_id"].as_str()
+                && owned.exists(params![self.binding.generation, host.key(), session, tid])?
+            {
+                received(&conn, &self.binding.generation, tid, message)?;
+            }
         }
         Ok(())
     }
@@ -865,22 +892,29 @@ pub fn destination(binding: &Binding, item: &Value, tid: &str) -> Result<Destina
         return Ok(Destination::Retired);
     };
     bind(&tx, &binding.generation, tag, tid)?;
-    // Only metadata on a routed, authenticated inbox message grants access.
-    for attachment in item["attachments"].as_array().into_iter().flatten() {
-        let id = attachment["id"]
-            .as_str()
-            .filter(|s| canonical_id(s))
-            .ok_or_else(bad_response)?;
-        tx.execute(
-            "INSERT OR IGNORE INTO work_received VALUES(?,?,?)",
-            params![binding.generation, tid, id],
-        )?;
-    }
+    received(&tx, &binding.generation, tid, item)?;
     tx.commit()?;
     match host.as_str() {
         "codex" | "claude" if canonical_id(&session) => Ok(Destination::Work),
         _ => Err(denied()),
     }
+}
+
+/// Only metadata on an authenticated message in a work chat's own thread
+/// grants that chat access to its files. Other threads stay with the main chat.
+fn received(conn: &Connection, generation: &str, tid: &str, message: &Value) -> Result<()> {
+    for attachment in message["attachments"].as_array().into_iter().flatten() {
+        let id = attachment["id"]
+            .as_str()
+            .filter(|s| canonical_id(s))
+            .ok_or_else(bad_response)?;
+        conn.execute(
+            "INSERT OR IGNORE INTO work_received SELECT ?1,?2,?3
+             WHERE EXISTS (SELECT 1 FROM work_routes WHERE generation=?1 AND tid=?2)",
+            params![generation, tid, id],
+        )?;
+    }
+    Ok(())
 }
 
 pub fn uncertain_codex(conn: &Connection, generation: &str) -> Result<Vec<Value>> {

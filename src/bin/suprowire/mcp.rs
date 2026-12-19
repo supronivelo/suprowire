@@ -295,6 +295,11 @@ impl Call {
             .ok_or_else(|| Error::invalid("idempotency_key"))?
             .to_owned();
         for (i, path) in files.into_iter().enumerate() {
+            // An absolute path inside the upload directory names the same file.
+            let path = match std::path::Path::new(&path).strip_prefix(&root) {
+                Ok(inside) if !inside.as_os_str().is_empty() => inside.to_string_lossy().into(),
+                _ => path,
+            };
             let upload_key = suprowire::sha256(format!("suprowire-file:{i}:{key}"));
             let image = std::path::Path::new(&path)
                 .extension()
@@ -434,6 +439,7 @@ impl Call {
             let sender = sender.as_ref().ok_or_else(|| Error::invalid("binding"))?;
             let (mut result, answer) =
                 pairing::handle_with_reply(&sender.binding, id, action).await?;
+            sender.read(&result)?;
             if self.widget
                 && let Some(answer) = answer
             {
@@ -478,6 +484,11 @@ impl Call {
             let attachment = args["attachment_id"].as_str().map(str::to_owned);
             let mid = args["message_id"].as_str().map(str::to_owned);
             let mut result = client()?.call(&self.name, args).await?;
+            if self.name == "suprowire_thread"
+                && let Some(sender) = &sender
+            {
+                sender.read(&result)?;
+            }
             if self.name == "suprowire_acknowledge"
                 && let (Some(b), Some(mid)) = (binding, mid)
             {
@@ -855,21 +866,45 @@ pub async fn serve(client: Source, channel: bool) -> Result<()> {
     server.await
 }
 
-async fn serve_stdio(client: Source, channel: bool) -> Result<()> {
+/// A chat attaches files from its own project and saves downloads in
+/// SuproWire's private folder, unless the local user chose other directories.
+/// A fixed profile has neither without an explicit choice.
+fn transfer_roots(paired: bool) -> (Option<PathBuf>, Option<PathBuf>) {
     let directory = |name| {
         env::var_os(name)
             .map(PathBuf::from)
             .filter(|p| cfg!(unix) && p.is_absolute())
     };
-    let mut session = Session::new(
-        match &client {
-            Source::Paired(host) => Some(*host),
-            Source::Fixed(_) => None,
-        },
-        channel,
+    let (upload, download) = (
         directory("SUPROWIRE_UPLOAD_ROOT"),
         directory("SUPROWIRE_DOWNLOAD_ROOT"),
     );
+    if !paired || cfg!(not(unix)) {
+        return (upload, download);
+    }
+    let home = env::home_dir().and_then(|p| p.canonicalize().ok());
+    // A chat started in the home directory or at / has no project to share.
+    let upload = upload.or_else(|| {
+        pairing::project()
+            .ok()
+            .filter(|p| p.parent().is_some() && Some(p) != home.as_ref())
+    });
+    let download = download.or_else(|| {
+        let dir = crate::receiver::state_dir(None).ok()?.join("downloads");
+        suprowire::files::mkdir(&dir).ok()?;
+        // Downloads open every component without following links.
+        dir.canonicalize().ok()
+    });
+    (upload, download)
+}
+
+async fn serve_stdio(client: Source, channel: bool) -> Result<()> {
+    let paired = match &client {
+        Source::Paired(host) => Some(*host),
+        Source::Fixed(_) => None,
+    };
+    let (upload, download) = transfer_roots(paired.is_some());
+    let mut session = Session::new(paired, channel, upload, download);
     let output = Output(Arc::new(Mutex::new(io::stdout())));
     let mut listener = None;
     let mut calls = HashMap::new();

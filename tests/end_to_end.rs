@@ -6501,6 +6501,32 @@ async fn work_chats_route_each_conversation_and_retries_to_the_origin() {
         fs::read_to_string(root.join("received.txt")).unwrap(),
         "feedback"
     );
+    // A file from this chat's own thread downloads from any directory, also
+    // when it arrived before the client recorded it. Reading the thread does.
+    let elsewhere = root.join("other/received.txt");
+    let away = ["download", file, "--out", elsewhere.to_str().unwrap()];
+    rusqlite::Connection::open(root.join("state/bindings.db"))
+        .unwrap()
+        .execute("DELETE FROM work_received", [])
+        .unwrap();
+    assert!(
+        !execute(chat(&left, &away).current_dir(root.join("other")), b"")
+            .await
+            .status
+            .success()
+    );
+    value(&mut chat(&left, &["thread", ta])).await;
+    value(chat(&left, &away).current_dir(root.join("other"))).await;
+    assert_eq!(fs::read_to_string(&elsewhere).unwrap(), "feedback");
+    let other = root.join("other/right.txt");
+    let away = ["download", file, "--out", other.to_str().unwrap()];
+    assert!(
+        !execute(chat(&right, &away).current_dir(root.join("other")), b"")
+            .await
+            .status
+            .success()
+    );
+    assert!(!other.exists());
     assert!(
         !execute(&mut chat(&left, &["reply", ta, "--attachment", file]), b"")
             .await
@@ -6563,6 +6589,86 @@ async fn work_chats_route_each_conversation_and_retries_to_the_origin() {
     ))
     .await;
     assert_eq!(chosen["message"]["sender"], "alice/team/code");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_chat_sends_and_saves_files_of_any_type_without_configuration() {
+    use std::os::unix::fs::MetadataExt;
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let project = root.join("project");
+    suprowire::files::mkdir(&project.join("tools")).unwrap();
+    let main = Uuid::new_v4().to_string();
+    let _reader = codex_reader(root, &[&main]).await;
+    let _daemon = fake_codex(root);
+    let profile = root.join("code");
+    let connect = ["connect", "--profile", profile.to_str().unwrap()];
+    value(session_cmd(root, "codex", &main, &connect).current_dir(&project)).await;
+    online(root, &main).await;
+    let mut mcp = Mcp::new(
+        command(CLI, root)
+            .current_dir(&project)
+            .args(["internal", "mcp", "--paired", "codex"]),
+    );
+    mcp.call("initialize", json!({})).await;
+    let tools = mcp.call("tools/list", json!({})).await.to_string();
+    assert!(tools.contains("suprowire_get_file") && tools.contains("\"files\""));
+    fs::write(project.join("tools/measure.py"), "print(42)\n").unwrap();
+    fs::write(root.join("secret.txt"), "private").unwrap();
+    let send = |files: Value| {
+        json!({"_meta":{"threadId":main},"name":"suprowire_send",
+        "arguments":{"to":"review","body":"Measure this","files":files}})
+    };
+    // Only files inside the project travel, by relative or absolute path.
+    for outside in [json!([root.join("secret.txt")]), json!(["../secret.txt"])] {
+        let refused = mcp.call("tools/call", send(outside)).await;
+        assert_eq!(refused["result"]["isError"], true, "{refused}");
+    }
+    let sent = mcp
+        .call(
+            "tools/call",
+            send(json!([project.join("tools/measure.py")])),
+        )
+        .await;
+    let message = &sent["result"]["structuredContent"]["message"];
+    assert_eq!(
+        message["attachments"][0]["filename"], "measure.py",
+        "{sent}"
+    );
+    let script = message["attachments"][0]["id"].as_str().unwrap();
+    let copy = root.join("measure.py");
+    lab.cli("review", &["download", script, "--out", "measure.py"], b"")
+        .await;
+    assert_eq!(fs::read_to_string(&copy).unwrap(), "print(42)\n");
+    // A patch comes back. The chat saves it in its private download folder.
+    fs::write(root.join("fix.patch"), "--- a\n+++ b\n").unwrap();
+    let tid = message["thread_id"].as_str().unwrap();
+    let reply = lab
+        .cli(
+            "review",
+            &["reply", tid, "--body", "Patch", "--file", "fix.patch"],
+            b"",
+        )
+        .await;
+    let patch = reply["message"]["attachments"][0]["id"].as_str().unwrap();
+    let saved = mcp
+        .call(
+            "tools/call",
+            json!({"_meta":{"threadId":main},"name":"suprowire_get_file",
+            "arguments":{"attachment_id":patch}}),
+        )
+        .await;
+    let path = Path::new(
+        saved["result"]["structuredContent"]["path"]
+            .as_str()
+            .unwrap(),
+    );
+    let downloads = root.join("state/downloads").canonicalize().unwrap();
+    assert_eq!(path, downloads.join(format!("{patch}.bin")), "{saved}");
+    assert_eq!(fs::read_to_string(path).unwrap(), "--- a\n+++ b\n");
+    assert_eq!(fs::metadata(&downloads).unwrap().mode() & 0o777, 0o700);
+    mcp.close().await;
 }
 
 #[tokio::test]
