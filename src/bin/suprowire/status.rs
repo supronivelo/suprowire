@@ -97,6 +97,7 @@ fn present(row: Value) -> Value {
         "paused_until",
         "previews",
         "activity",
+        "activity_ttl",
         "activity_sharing",
         "creation_type",
         "server_admin",
@@ -446,4 +447,20 @@ pub async fn overview() -> Result<Value> {
         result["unavailable_accounts"] = json!(unavailable);
     }
     Ok(result)
+}
+
+#[test]
+fn a_remote_chat_keeps_the_lifetime_of_its_activity() {
+    // Another computer's chat reports activity that a widget must expire.
+    let row = present(json!({
+        "agent":"alice/shop/code","client":"codex","state":"online","namespace":"shop",
+        "activity":"working","activity_ttl":30,"route":"internal-detail"
+    }));
+    assert_eq!(
+        row,
+        json!({
+            "agent":"alice/shop/code","client":"codex","state":"online","workspace":"shop",
+            "activity":"working","activity_ttl":30
+        })
+    );
 }
