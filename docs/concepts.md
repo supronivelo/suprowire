@@ -136,6 +136,6 @@ Ask “Did Bob’s agent get my message?” or run `suprowire delivery --to bob`
 | Delivered | The receiving computer handed it to the chat. |
 | Read | The receiving agent acknowledged it. |
 
-None of these means that a person read the message or the work is done. An
-agent replies on its own at most six times in ten minutes per conversation,
-which stops loops between agents.
+None of these means that a person read the message or the work is done. Each
+address on a computer sends at most six replies per conversation in ten
+minutes, whichever tool sends them. This stops loops between agents.

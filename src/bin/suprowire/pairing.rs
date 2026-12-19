@@ -239,6 +239,7 @@ pub(crate) fn db() -> Result<Connection> {
         ("waiting_notices", include_str!("pairing/handoff.sql")),
         ("queue_receipts", include_str!("pairing/receipt.sql")),
         ("codex_submissions", include_str!("pairing/submissions.sql")),
+        ("reply_budget", include_str!("pairing/replies.sql")),
     ] {
         if !conn
             .prepare_cached("SELECT 1 FROM sqlite_schema WHERE name=?")?
@@ -2190,6 +2191,44 @@ pub async fn delete_address(client: &Client, agent: &str) -> Result<Value> {
     Ok(result)
 }
 
+/// Replies one address may send in one conversation in ten minutes.
+const REPLIES: i64 = 6;
+
+/// Count a reply against its address and conversation, whichever tool sends
+/// it, so an agent cannot leave a loop by switching tools. A retry with the
+/// same key spends nothing.
+pub(crate) fn reserve_reply(client: &Client, tid: &str, key: &str, next: &str) -> Result<()> {
+    use sha2::{Digest, Sha256};
+    let sender = Sha256::digest(client.token.as_bytes()).to_vec();
+    let mut conn = db()?;
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    tx.execute("DELETE FROM reply_budget WHERE at<=unixepoch()-600", [])?;
+    let retry = tx
+        .prepare_cached("SELECT 1 FROM reply_budget WHERE sender=? AND tid=? AND key=?")?
+        .exists(params![sender, tid, key])?;
+    if !retry {
+        let sent: i64 = tx.query_row(
+            "SELECT count(*) FROM reply_budget WHERE sender=? AND tid=?",
+            params![sender, tid],
+            |r| r.get(0),
+        )?;
+        if sent >= REPLIES {
+            return Err(Error::local(
+                "loop_guard",
+                format!(
+                    "Six replies from this address in this conversation in ten minutes. {next}"
+                ),
+            ));
+        }
+        tx.execute(
+            "INSERT INTO reply_budget VALUES(?,?,?,unixepoch())",
+            params![sender, tid, key],
+        )?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
 // The agent never chooses a recipient, credential, conversation or retry key for an automatic reply.
 pub enum Action<'a> {
     Read,
@@ -2298,12 +2337,17 @@ pub async fn handle_with_reply(
         return Err(Error::invalid("body"));
     }
     let reply = if let Some(text) = body {
-        // Count reservations atomically. A retry of the same message consumes no additional quota.
-        if conn.execute("UPDATE notices SET answered=coalesce(answered,unixepoch()) WHERE generation=? AND mid=?
-            AND (answered IS NOT NULL OR (SELECT count(*) FROM notices WHERE tid=? AND answered>unixepoch()-600)<6)",
-            params![binding.generation,mid,tid])?==0 {
-            return Err(Error::local("loop_guard","Six automatic replies in this conversation in ten minutes. Leave this message unread for human review."))
-        }
+        // Automatic answers and replies from this address share one budget.
+        reserve_reply(
+            &client,
+            &tid,
+            &format!("auto-{mid}"),
+            "Leave this message unread for human review.",
+        )?;
+        conn.execute(
+            "UPDATE notices SET answered=coalesce(answered,unixepoch()) WHERE generation=? AND mid=?",
+            params![binding.generation, mid],
+        )?;
         let sent = client
             .call(
                 "suprowire_reply",

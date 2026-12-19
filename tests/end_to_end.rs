@@ -2955,9 +2955,11 @@ async fn claude_monitors_only_the_selected_session_and_caps_auto_reply_loops() {
         let incoming = if i == 0 {
             msg.clone()
         } else {
-            lab.cli("code", &["reply", tid, "--body", "More questions"], b"")
-                .await["message"]
-                .clone()
+            let mut args = vec!["reply", tid, "--body", "More questions"];
+            if i == 1 {
+                args.extend(["--idempotency-key", "loop-guard-retry"]);
+            }
+            lab.cli("code", &args, b"").await["message"].clone()
         };
         let id = incoming["id"].as_str().unwrap();
         let line = timeout(WAIT, lines.next_line())
@@ -3011,7 +3013,9 @@ async fn claude_monitors_only_the_selected_session_and_caps_auto_reply_loops() {
             success(result);
         } else {
             assert!(!result.status.success());
-            assert!(String::from_utf8_lossy(&result.stderr).contains("Six automatic replies"));
+            assert!(
+                String::from_utf8_lossy(&result.stderr).contains("Six replies from this address")
+            );
         }
     }
     assert!(
@@ -3019,6 +3023,34 @@ async fn claude_monitors_only_the_selected_session_and_caps_auto_reply_loops() {
             .await
             .is_err()
     );
+    let inbox = lab.cli("code", &["inbox"], b"").await;
+    assert_eq!(inbox["messages"].as_array().unwrap().len(), 6);
+    // Automatic answers and replies from one address share its budget, and
+    // each address on this computer has its own.
+    let manual = execute(
+        &mut session(&right, &["reply", tid, "--body", "Manual"]),
+        b"",
+    )
+    .await;
+    assert!(!manual.status.success());
+    assert!(String::from_utf8_lossy(&manual.stderr).contains("Six replies from this address"));
+    let args = [
+        "reply",
+        tid,
+        "--body",
+        "More questions",
+        "--idempotency-key",
+        "loop-guard-retry",
+    ];
+    let retry = lab.cli("code", &args, b"").await;
+    assert_eq!(retry["message"]["thread_id"], tid);
+    let seventh = execute(
+        &mut lab.cmd("code", &["reply", tid, "--body", "Seventh"]),
+        b"",
+    )
+    .await;
+    assert!(!seventh.status.success());
+    assert!(String::from_utf8_lossy(&seventh.stderr).contains("Six replies from this address"));
     let inbox = lab.cli("code", &["inbox"], b"").await;
     assert_eq!(inbox["messages"].as_array().unwrap().len(), 6);
     let first = lab

@@ -84,8 +84,9 @@ agent. The plugins treat it that way.
 - A follow-up after feedback continues only work the local user already
   requested, after the reply matches the original send receipt.
 - An answer from a phone is used only for the existing low-risk choice.
-- An agent sends at most six automatic replies per conversation in ten
-  minutes. This stops loops but does not cap model usage.
+- Each address on a computer sends at most six replies per conversation in
+  ten minutes, automatic or not. This stops loops but does not cap model
+  usage. A message that starts a new conversation is not counted.
 - Downloads are saved under a private directory and never opened, unpacked
   or run automatically. Uploads come only from an approved directory.
 

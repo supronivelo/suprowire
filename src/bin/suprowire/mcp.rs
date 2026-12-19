@@ -151,6 +151,17 @@ pub async fn send_message(
     send_keyed(client, sender, tool, args, auto).await
 }
 
+fn stored(error: Error) -> Error {
+    if pairing::busy(&error) {
+        Error::local(
+            "storage_unavailable",
+            "The local SuproWire database stayed busy. Nothing was sent. Retry shortly.",
+        )
+    } else {
+        error
+    }
+}
+
 // `auto` means this client generated the key: report it for an identical retry.
 async fn send_keyed(
     client: &Client,
@@ -162,22 +173,30 @@ async fn send_keyed(
     if let Some(sender) = sender {
         pairing::when_free(|| sender.prepare(tool, &mut args))
             .await
-            .map_err(|error| {
-                if pairing::busy(&error) {
-                    Error::local(
-                        "storage_unavailable",
-                        "The local SuproWire database stayed busy. Nothing was sent. Retry shortly.",
-                    )
-                } else {
-                    error
-                }
-            })?;
+            .map_err(stored)?;
     }
     let tag = args["return_id"].as_str().map(str::to_owned);
     let key = args["idempotency_key"]
         .as_str()
         .ok_or_else(|| Error::invalid("idempotency_key"))?
         .to_owned();
+    if tool == "suprowire_reply" {
+        let tid = args["thread_id"]
+            .as_str()
+            .filter(|id| suprowire::canonical_id(id))
+            .ok_or_else(|| Error::invalid("thread_id"))?
+            .to_owned();
+        pairing::when_free(|| {
+            pairing::reserve_reply(
+                client,
+                &tid,
+                &key,
+                "Wait before replying again and tell the local user.",
+            )
+        })
+        .await
+        .map_err(stored)?;
+    }
     let mut receipt = client.call(tool, args).await.map_err(|mut err| {
         if pairing::busy(&err) {
             err.message = "The local SuproWire database stayed busy.".into();
