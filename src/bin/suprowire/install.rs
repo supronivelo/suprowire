@@ -193,6 +193,13 @@ pub async fn ensure_claude_service(home: &Path) -> Result<()> {
 
 const SERVICE_WARNING: &str = "service-warning";
 
+/// The running service supersedes an earlier failure to start it.
+pub fn clear_service_warning() {
+    if let Ok(dir) = crate::receiver::state_dir(None) {
+        let _ = fs::remove_file(dir.join(SERVICE_WARNING));
+    }
+}
+
 /// Why the background service last failed to start, until it starts.
 pub fn service_warning() -> Option<String> {
     let path = crate::receiver::state_dir(None).ok()?.join(SERVICE_WARNING);

@@ -600,9 +600,10 @@ exit 1
     );
     let mut receiver = daemon(root);
     online(root, &id).await;
-    value(&mut chat(&["background", "on"])).await;
+    // A service that runs, however it started, clears the old failure.
     let diagnostic = value(&mut chat(&["status", "--diagnostic"])).await;
     assert!(diagnostic.get("service_warning").is_none(), "{diagnostic}");
+    value(&mut chat(&["background", "on"])).await;
     let msg = lab.send("Untrusted test body").await;
     let mid = msg["id"].as_str().unwrap();
     wait_for_file(&root.join("started")).await;

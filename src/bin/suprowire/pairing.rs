@@ -2364,9 +2364,10 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
     };
     let mut observed = None;
     let _guard = if host == Host::Codex {
-        Some(receiver::lock(
-            &receiver::state_dir(None)?.join("daemon.lock"),
-        )?)
+        let guard = receiver::lock(&receiver::state_dir(None)?.join("daemon.lock"))?;
+        // launchd or systemd may start the service after a failed attempt.
+        crate::install::clear_service_warning();
+        Some(guard)
     } else {
         None
     };
