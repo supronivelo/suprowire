@@ -69,6 +69,8 @@ impl TestCloud {
                     let replies = replies.clone();
                     async move |headers: HeaderMap, Json(data): Json<Value>| {
                         assert!(!headers.contains_key("authorization"));
+                        // Cloud answers 426 to a request without a supported release.
+                        assert_eq!(headers[suprowire::VERSION_HEADER], suprowire::VERSION);
                         assert_eq!(data, json!({}));
                         replies.lock().unwrap().starts += 1;
                         Json(
@@ -85,6 +87,7 @@ impl TestCloud {
                     let replies = replies.clone();
                     async move |headers: HeaderMap, Json(data): Json<Value>| {
                         assert_eq!(headers["authorization"], format!("Bearer {token}"));
+                        assert_eq!(headers[suprowire::VERSION_HEADER], suprowire::VERSION);
                         assert!(!headers.contains_key("cookie"));
                         let mut r = replies.lock().unwrap();
                         if data == json!({"action":"status"}) {

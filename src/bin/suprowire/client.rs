@@ -147,10 +147,12 @@ impl CloudConnection {
 
     pub async fn post(&self, key: Option<&str>, args: Value) -> Result<Value> {
         let path = if key.is_some() { "command" } else { "start" };
+        // Cloud refuses a CLI request without a supported release.
         let mut req = Request::post(format!("{}/api/cli/{path}", self.base))
             .header(header::CONTENT_TYPE, "application/json")
             .header(header::ACCEPT_ENCODING, "identity")
-            .header(header::CACHE_CONTROL, "no-store");
+            .header(header::CACHE_CONTROL, "no-store")
+            .header(suprowire::VERSION_HEADER, suprowire::VERSION);
         if let Some(key) = key {
             req = req.header(header::AUTHORIZATION, authorization(key)?);
         }
