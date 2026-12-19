@@ -219,11 +219,15 @@ test("managed mailboxes report the version only for matching live receivers", { 
   a.close();
   await disconnect(b);
   // A client older than 3.0, or one that names no version, must update first.
-  for (const reported of [undefined, "2.4.2", "2.10.0", "1.99.0", "02.1.0", "3", "v3.0.0"]) {
-    const refused = await open(old, reported);
+  // A header value is printable ASCII without surrounding spaces.
+  const cases = JSON.parse(await readFile(new URL("../src/client-versions.json", import.meta.url)));
+  const sendable = v => v === null || (/^[\x20-\x7e]*$/.test(v) && v === v.trim());
+  for (const reported of cases.refused.filter(sendable)) {
+    const refused = await open(old, reported ?? undefined);
     assert.equal(refused.status, 426, reported);
     assert.equal((await refused.json()).error.code, "upgrade_required");
   }
+  for (const reported of cases.supported) await disconnect(await connect(old, reported));
   for (const [reported, activity] of [["3.0.0", false], ["3.1.0", true], ["10.0.0", false]]) {
     const ws = await connect(old, reported, activity);
     assert.equal((await inspect()).legacy, !activity, reported);

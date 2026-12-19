@@ -20,12 +20,33 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Every request carries the client version. Servers refuse clients older than 3.0.
 pub const VERSION_HEADER: &str = "suprowire-version";
 
-/// A missing or malformed version counts as an old client.
+/// A missing or malformed version counts as an old client. A release is
+/// MAJOR.MINOR.PATCH, each at most nine digits without leading zeros, with an
+/// optional pre-release or build suffix. src/client-versions.json holds the
+/// cases that every server checks.
 pub fn supported_client(version: Option<&str>) -> bool {
-    version
-        .and_then(|v| v.split('.').next())
-        .and_then(|major| major.parse::<u32>().ok())
-        .is_some_and(|major| major >= 3)
+    let Some(version) = version.filter(|v| v.len() <= 80) else {
+        return false;
+    };
+    let (release, suffix) = match version.find(['-', '+']) {
+        Some(at) => (&version[..at], Some(&version[at + 1..])),
+        None => (version, None),
+    };
+    let suffix_ok = suffix.is_none_or(|s| {
+        (1..=64).contains(&s.len())
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'+' | b'-'))
+    });
+    let numbers: Vec<_> = release.split('.').collect();
+    let number_ok = |n: &&str| {
+        (1..=9).contains(&n.len())
+            && n.bytes().all(|b| b.is_ascii_digit())
+            && (n.len() == 1 || !n.starts_with('0'))
+    };
+    suffix_ok
+        && numbers.len() == 3
+        && numbers.iter().all(number_ok)
+        && numbers[0].parse::<u32>().is_ok_and(|major| major >= 3)
 }
 
 pub fn upgrade_required() -> Error {
@@ -371,6 +392,17 @@ mod tests {
     use image::{DynamicImage, ImageFormat};
     use serde_json::json;
     use std::io::Cursor;
+
+    #[test]
+    fn client_versions_follow_the_shared_cases() {
+        let cases: serde_json::Value =
+            serde_json::from_str(include_str!("client-versions.json")).unwrap();
+        for (group, expected) in [("supported", true), ("refused", false)] {
+            for case in cases[group].as_array().unwrap() {
+                assert_eq!(supported_client(case.as_str()), expected, "{case}");
+            }
+        }
+    }
 
     #[test]
     fn schema_one_hashes_match_python_including_unicode() {

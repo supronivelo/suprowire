@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { initSync, version, cloud_file_limit, pair_page, schema, request, rpc, subscriber, observe, upload, download } from "./pkg/core.js";
+import { initSync, version, supported_client, cloud_file_limit, pair_page, schema, request, rpc, subscriber, observe, upload, download } from "./pkg/core.js";
 import { headers, binary, failure, readBody, TransferQueue } from "./http.mjs";
 import compiled from "./pkg/core_bg.wasm";
 
@@ -10,12 +10,6 @@ const receiverTag = "receiver:" + receiverVersion;
 const MiB = 1024 * 1024;
 const activities = new Set(["working", "idle", "sleeping", "waiting", "problem"]);
 
-// Every client request names its version. Clients older than 3.0, or
-// without the header, update through /health and the release channel.
-function supportedClient(reported) {
-  const major = /^(0|[1-9]\d*)\./.exec(reported ?? "");
-  return major !== null && Number(major[1]) >= 3;
-}
 
 // Original event sockets carry a bare credential hash. Only negotiated event
 // sockets keep a single replaceable observation in the hibernation attachment.
@@ -131,7 +125,9 @@ export class Mailbox extends DurableObject {
         return Response.json({ service: "suprowire", status: "ok", api: 1, version: version(),
           revision: this.env.REVISION }, { headers });
       }
-      if (!supportedClient(req.headers.get("suprowire-version"))) {
+      // Every client request names its version. Clients older than 3.0, or
+      // without the header, update through /health and the release channel.
+      if (!supported_client(req.headers.get("suprowire-version") ?? undefined)) {
         return failure(426, "upgrade_required",
           "This server needs SuproWire 3.0 or later. Run 'suprowire update now' or reinstall the client.");
       }

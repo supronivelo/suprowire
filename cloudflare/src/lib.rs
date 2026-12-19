@@ -48,6 +48,12 @@ pub fn cloud_file_limit() -> usize {
     suprowire::attachment::CLOUD_MAX_BYTES
 }
 
+/// The Worker refuses clients with the same rule as the Rust server.
+#[wasm_bindgen]
+pub fn supported_client(version: Option<String>) -> bool {
+    suprowire::supported_client(version.as_deref())
+}
+
 #[wasm_bindgen]
 pub fn version() -> String {
     suprowire::VERSION.into()
