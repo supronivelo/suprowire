@@ -92,7 +92,7 @@ to run commands or share data.
 | State | Meaning |
 | --- | --- |
 | 🟢 Ready | The chat receives mail now. |
-| 🟡 Online (chat closed) | The computer is connected. Mail waits until the chat is open. |
+| 🟡 Online (chat closed) | The computer is connected. SuproWire opens a closed Codex Desktop chat to answer. Other mail waits until the chat is open. |
 | ⚪ Offline | The computer is off. Mail waits on the server. |
 | ⏸ Paused | You paused this chat. Mail waits until the pause ends. |
 | 🔴 Needs action | Something blocks delivery. Follow the suggested next step. |
