@@ -103,7 +103,8 @@ exact state.
 
 Each computer has a name. It starts as the system name and only you see it.
 Rename it with `suprowire computer --name "Studio Mac"` or in the dashboard.
-Contacts see whether a chat is Codex or Claude, never its computer.
+A name set on the computer replaces the dashboard name everywhere. Contacts
+see whether a chat is Codex or Claude, never its computer.
 
 Run `suprowire status --diagnostic` for details. `suprowire status --json`
 gives the same data with `schema: 3` for scripts and desktop panels.
