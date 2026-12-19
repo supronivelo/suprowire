@@ -121,8 +121,11 @@ fn present(row: Value) -> Value {
     item
 }
 
-fn label(state: &str) -> &'static str {
+/// A chat on another computer reports only whether its receiver is
+/// connected. Its exact state shows in status on that computer.
+fn label(state: &str, elsewhere: bool) -> &'static str {
     match state {
+        "online" if elsewhere => "Online (other computer)",
         "ready" => "Ready",
         "online" => "Online (chat closed)",
         "offline" => "Offline",
@@ -164,7 +167,12 @@ fn table(result: &Value) -> String {
                         Some("private") => "Private".into(),
                         _ => "-".into(),
                     },
-                    label(r["state"].as_str().unwrap_or("")).into(),
+                    // Only chats on this computer report whether they are current.
+                    label(
+                        r["state"].as_str().unwrap_or(""),
+                        r.get("current").is_none(),
+                    )
+                    .into(),
                 ]
             })
             .collect();
@@ -463,4 +471,21 @@ fn a_remote_chat_keeps_the_lifetime_of_its_activity() {
             "activity":"working","activity_ttl":30
         })
     );
+}
+
+#[test]
+fn a_chat_on_another_computer_is_not_called_closed() {
+    let result = json!({"chats":[
+        {"agent":"alice/shop/code","client":"codex","state":"online","project":"shop","current":false},
+        {"agent":"alice/shop/web","client":"claude","state":"online"}
+    ]});
+    let text = table(&result);
+    let line = |agent: &str| {
+        text.lines()
+            .find(|l| l.starts_with(agent))
+            .unwrap()
+            .to_owned()
+    };
+    assert!(line("alice/shop/code ").ends_with("Online (chat closed)"));
+    assert!(line("alice/shop/web ").ends_with("Online (other computer)"));
 }
