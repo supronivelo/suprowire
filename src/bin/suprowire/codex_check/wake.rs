@@ -65,14 +65,16 @@ pub(crate) fn reserve(session: &str, client: &str, content: &str) -> Result<()> 
 
 /// The queue accepted a reserved item under this submission ID.
 pub(crate) fn accepted(session: &str, client: &str, submission: &str) {
-    if let Err(e) = crate::pairing::db().and_then(|conn| {
-        conn.execute(
+    match crate::pairing::db().and_then(|conn| {
+        Ok(conn.execute(
             "UPDATE codex_submissions SET submission=? WHERE session=? AND client=?",
             params![submission, session, client],
-        )?;
-        Ok(())
+        )?)
     }) {
-        eprintln!("SuproWire could not record the Codex queue item: {e}");
+        // The reservation still identifies the item by its client ID and text.
+        Ok(1) => {}
+        Ok(_) => eprintln!("SuproWire found no record of Codex queue item {client}"),
+        Err(e) => eprintln!("SuproWire could not record the Codex queue item: {e}"),
     }
 }
 
@@ -236,6 +238,9 @@ struct Server {
     started: bool,
     /// The resume, or the last turn/started or turn/completed.
     changed: Instant,
+    /// Counts turn/started and turn/completed, so a check that awaits a
+    /// reply sees a turn that started or ended meanwhile.
+    events: u64,
     /// The last message from the app server.
     heard: Instant,
 }
@@ -269,6 +274,7 @@ impl Server {
             interrupt: None,
             started: false,
             changed: Instant::now(),
+            events: 0,
             heard: Instant::now(),
         };
         server
@@ -327,6 +333,7 @@ impl Server {
                 self.unchecked = self.turn.clone().map(|turn| (turn, Instant::now()));
                 self.started = true;
                 self.changed = Instant::now();
+                self.events += 1;
             }
             "item/started" | "item/completed" if params["item"]["type"] == "userMessage" => {
                 if let Some((turn, _)) = &self.unchecked
@@ -343,6 +350,7 @@ impl Server {
                 self.turn = None;
                 self.unchecked = None;
                 self.changed = Instant::now();
+                self.events += 1;
             }
             _ => {}
         }
@@ -454,13 +462,18 @@ impl Server {
         if self.changed.elapsed() >= STALL {
             return true;
         }
+        // Codex can start the next item while a request below waits for its
+        // reply. Such a turn runs to its end unless it is foreign, so each
+        // answer counts only if no turn started or ended meanwhile.
+        let events = self.events;
+        let calm = |server: &Self| server.events == events && server.turn.is_none();
         // Leave before the next item starts if it is not SuproWire's.
         if self.only_ours(session).await.is_none() {
-            return true;
+            return self.foreign || calm(self);
         }
         // Until the first turn starts, an empty queue may only mean that
         // Codex already took the item for it.
-        if !self.started {
+        if !self.started || !calm(self) {
             return false;
         }
         let Some(reply) = self
@@ -472,9 +485,10 @@ impl Server {
         else {
             return false;
         };
-        reply["result"]["thread"]["status"]["type"] == "idle"
-            && self.turn.is_none()
-            && self.queued(session).await == Some(0)
+        if reply["result"]["thread"]["status"]["type"] != "idle" || !calm(self) {
+            return false;
+        }
+        self.queued(session).await == Some(0) && calm(self)
     }
 
     /// True once the thread ran its queue. False if there was nothing to do

@@ -220,6 +220,17 @@ pub(crate) fn db() -> Result<Connection> {
         tx.execute_batch(&format!("PRAGMA user_version={SCHEMA};"))?;
         tx.commit()?;
     }
+    // A pre-release 3.0 client required the submission ID, which Codex
+    // reports only after it may have started the item. The table holds
+    // only recent queue items, so recreate it.
+    if conn
+        .prepare_cached(
+            "SELECT 1 FROM pragma_table_info('codex_submissions') WHERE name='submission' AND \"notnull\"",
+        )?
+        .exists([])?
+    {
+        conn.execute_batch("DROP TABLE codex_submissions")?;
+    }
     for (marker, sql) in [
         ("chat_state", include_str!("chat.sql")),
         ("send_sources", include_str!("pairing/work.sql")),
@@ -2536,7 +2547,7 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
                     tokio::spawn(async move {
                         if let Err(e) = receiver::deliver_work(&queue, &mid, &session).await {
                             eprintln!("SuproWire {} work notice {mid}: {e}", queue.agent);
-                            if e.code == "archive_pending" {
+                            if e.code == "codex_pending" {
                                 // Back off without holding the session or mailbox lock.
                                 sleep(Duration::from_secs(10)).await;
                             }

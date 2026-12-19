@@ -350,10 +350,10 @@ impl Ledger {
         };
         if let Err(e) = &result {
             // Clear the pending marker only when no handoff could have
-            // succeeded. An archive refusal uses the normal daemon backoff.
+            // succeeded. A deferred Codex handoff uses the normal daemon backoff.
             match e.code.as_str() {
                 "receiver_stopped" => self.resolve(mid, true)?,
-                "archive_pending" => {
+                "codex_pending" => {
                     self.resolve(mid, true)?;
                     return Err(Error::local("codex_unavailable", &e.message));
                 }
@@ -788,7 +788,7 @@ async fn submit_shared(
         }
         let pending = || {
             Error::local(
-                "archive_pending",
+                "codex_pending",
                 "Codex refused mail for the archived thread. Delivery will resume later.",
             )
         };
@@ -804,6 +804,12 @@ async fn submit_shared(
         }
     }
     Ok(match outcome {
+        QueueAdd::Unrecorded => {
+            return Err(Error::local(
+                "codex_pending",
+                "SuproWire could not record the Codex queue item. Delivery will resume later.",
+            ));
+        }
         QueueAdd::Accepted(id) => {
             if let Some((binding, mid)) = paired
                 && let Err(e) = handoff::queued(binding, mid, session, &id, content)
@@ -856,7 +862,7 @@ async fn submit_cli(
         }
         let pending = || {
             Error::local(
-                "archive_pending",
+                "codex_pending",
                 "Codex refused mail for the archived thread. Delivery will resume later.",
             )
         };
@@ -926,7 +932,7 @@ pub async fn deliver_work(binding: &Binding, mid: &str, session: &str) -> Result
     {
         Ok(queued) => work::finish_codex(binding, mid, queued == Queued::Confirmed),
         Err(e) if e.code == "receiver_stopped" => work::release_codex(binding, mid),
-        Err(e) if e.code == "archive_pending" => {
+        Err(e) if e.code == "codex_pending" => {
             work::release_codex(binding, mid)?;
             Err(e)
         }

@@ -205,6 +205,149 @@ async fn a_second_mail_that_codex_starts_before_its_queue_reply_is_not_interrupt
 }
 
 #[tokio::test]
+async fn mail_that_codex_starts_during_the_last_queue_check_runs_to_its_end() {
+    late_mail(false).await;
+}
+
+#[tokio::test]
+async fn mail_that_codex_starts_while_a_user_prompt_waits_runs_to_its_end() {
+    late_mail(true).await;
+}
+
+/// After the first mail, Codex starts SuproWire's second item while the
+/// helper waits for a queue reply, with a prompt of the user's own queued
+/// behind it or nothing.
+async fn late_mail(foreign: bool) {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let session = Uuid::new_v4().to_string();
+    let submission = Uuid::new_v4().to_string();
+    codex_origin(root, &session, "vscode", "Codex Desktop");
+    fs::write(root.join("late-mail"), "").unwrap();
+    if foreign {
+        fs::write(root.join("late-foreign"), "").unwrap();
+    }
+    let _daemon = shared_codex(root, &session, &submission);
+    value(&mut session_cmd(
+        root,
+        "codex",
+        &session,
+        &["connect", "--profile", "review"],
+    ))
+    .await;
+    online(root, &session).await;
+    let first = lab.send("First mail").await;
+    receipt(&lab, "code", first["id"].as_str().unwrap()).await;
+    wait_for_file(&root.join("first-done")).await;
+    let second = lab.send("Second mail").await;
+    receipt(&lab, "code", second["id"].as_str().unwrap()).await;
+    wait_for_file(&root.join("late-started")).await;
+    wait_for_wake(root, &session).await;
+    // The helper waited for the second turn instead of stopping it.
+    assert!(root.join("late-completed").exists());
+    assert!(!root.join("interrupts").exists());
+    assert!(!root.join("forbidden").exists());
+}
+
+#[tokio::test]
+async fn mail_waits_while_its_codex_queue_item_cannot_be_recorded() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let session = Uuid::new_v4().to_string();
+    let submission = Uuid::new_v4().to_string();
+    codex_origin(root, &session, "vscode", "Codex Desktop");
+    let _daemon = shared_codex(root, &session, &submission);
+    let chat = |args: &[&str]| session_cmd(root, "codex", &session, args);
+    value(&mut chat(&["connect", "--profile", "review"])).await;
+    online(root, &session).await;
+    let db = rusqlite::Connection::open(root.join("state/bindings.db")).unwrap();
+    db.execute_batch(
+        "CREATE TRIGGER refuse BEFORE INSERT ON codex_submissions BEGIN SELECT RAISE(ABORT,'refused'); END",
+    )
+    .unwrap();
+    let message = lab.send("Recorded before it is queued").await;
+    let mid = message["id"].as_str().unwrap();
+    timeout(WAIT, async {
+        loop {
+            let status = value(&mut chat(&["status", "--diagnostic"])).await;
+            let row = status["bindings"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["current"] == true)
+                .unwrap()
+                .clone();
+            if row["state"] == "codex_unavailable" {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .unwrap();
+    // Without a record a wake-up would stop the item as the user's own.
+    assert!(!root.join("additions").exists());
+    assert!(lab.cli("code", &["delivery", mid], b"").await["delivered_at"].is_null());
+    db.execute_batch("DROP TRIGGER refuse").unwrap();
+    // The receiver tries again after its usual delay.
+    timeout(Duration::from_secs(30), async {
+        while lab.cli("code", &["delivery", mid], b"").await["delivered_at"].is_null() {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        fs::read_to_string(root.join("additions"))
+            .unwrap()
+            .lines()
+            .count(),
+        1
+    );
+    assert!(!root.join("forbidden").exists());
+}
+
+#[tokio::test]
+async fn a_pre_release_queue_record_table_does_not_hold_mail_back() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let session = Uuid::new_v4().to_string();
+    let submission = Uuid::new_v4().to_string();
+    codex_origin(root, &session, "vscode", "Codex Desktop");
+    let _daemon = shared_codex(root, &session, &submission);
+    value(&mut session_cmd(
+        root,
+        "codex",
+        &session,
+        &["connect", "--profile", "review"],
+    ))
+    .await;
+    online(root, &session).await;
+    // A pre-release 3.0 client required the submission ID in each record.
+    let db = rusqlite::Connection::open(root.join("state/bindings.db")).unwrap();
+    db.execute_batch(
+        "DROP TABLE codex_submissions;
+         CREATE TABLE codex_submissions (
+             session TEXT NOT NULL, submission TEXT NOT NULL, client TEXT NOT NULL,
+             digest BLOB NOT NULL, created INTEGER NOT NULL DEFAULT (unixepoch()),
+             PRIMARY KEY(session,submission), UNIQUE(session,client)
+         ) WITHOUT ROWID;",
+    )
+    .unwrap();
+    let message = lab.send("Recorded in the current table").await;
+    receipt(&lab, "code", message["id"].as_str().unwrap()).await;
+    let required: bool = db
+        .query_row(
+            "SELECT \"notnull\" FROM pragma_table_info('codex_submissions') WHERE name='submission'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(!required);
+    assert!(!root.join("forbidden").exists());
+}
+
+#[tokio::test]
 async fn an_edited_queue_item_keeps_a_desktop_thread_asleep() {
     let lab = Lab::new().await;
     let root = lab.root.path();
@@ -322,6 +465,7 @@ case "$1:$2" in
     *) echo "$*" >> forbidden; exit 9 ;;
 esac
 held=''
+resumer=''
 while IFS= read -r line; do
     id=${line#*'"id":'}
     id=${id%%,*}
@@ -335,11 +479,13 @@ while IFS= read -r line; do
             if [ -f archive ] && [ ! -f restored ]; then archived=true; fi
             status=notLoaded
             if [ -f resumed ]; then status=idle; fi
+            if [ -n "$resumer" ] && [ -f late-mail ] && [ -f ran ]; then : > read-idle; fi
             printf '{"id":%s,"result":{"thread":{"id":"%s","archived":%s,"status":{"type":"%s"}}}}\n' "$id" "$SESSION" "$archived" "$status" ;;
         *'"method":"thread/resume"'*)
             # Like Codex, resuming a thread starts its queued turn at once.
             printf '%s\n' "$line" >> resumptions
             : > resumed
+            resumer=1
             printf '{"id":%s,"result":{"thread":{"id":"%s","status":{"type":"idle"}}}}\n' "$id" "$SESSION"
             if [ -f queued-item ] && [ ! -f deleted ] && [ ! -f ran ]; then
                 : > ran
@@ -356,6 +502,7 @@ while IFS= read -r line; do
                     printf '{"method":"item/commandExecution/requestApproval","id":"approval-1","params":{"threadId":"%s"}}\n' "$SESSION"
                 fi
                 printf '{"method":"turn/completed","params":{"threadId":"%s","turn":{"id":"turn-1"}}}\n' "$SESSION"
+                if [ -f late-mail ]; then : > first-done; fi
                 if [ -f user-during-turn ]; then
                     # The user queued a prompt during the first turn. Codex
                     # starts it as soon as that turn completes.
@@ -401,6 +548,12 @@ while IFS= read -r line; do
             client=${client%%',"input":'*}
             input=${line#*'"input":'}
             input=${input%%',"responsesapiClientMetadata":'*}
+            if [ -f late-mail ] && [ -f first-done ]; then
+                SUBMISSION=7d1c3e0a-5b2f-4c8e-9a61-2f0e8d4b6c21
+                printf '%s\n' "$client" > second-client
+                printf '%s\n' "$input" > second-input
+                : > second-queued
+            fi
             if [ -f second-mail ] && [ -f first-done ]; then
                 SUBMISSION=7d1c3e0a-5b2f-4c8e-9a61-2f0e8d4b6c20
                 printf '%s\n' "$client" > second-client
@@ -428,6 +581,23 @@ while IFS= read -r line; do
             printf '{"id":%s,"result":{"thread":{"id":"%s","archived":false}}}\n' "$id" "$SESSION" ;;
         *'"method":"thread/queue/list"'*)
             printf '%s\n' "$line" >> listings
+            if [ -n "$resumer" ] && [ -f late-mail ] && [ -f ran ] && [ ! -f late-started ] \
+                && { [ -f late-foreign ] || [ -f read-idle ]; }; then
+                # Codex starts SuproWire's next item while the helper waits
+                # for this reply, so the item has already left the queue.
+                n=0
+                while [ ! -f second-queued ] && [ "$n" -lt 300 ]; do /bin/sleep 0.05; n=$((n+1)); done
+                IFS= read -r client < second-client
+                IFS= read -r input < second-input
+                : > late-started
+                printf '{"method":"turn/started","params":{"threadId":"%s","turn":{"id":"turn-3"}}}\n' "$SESSION"
+                printf '{"method":"item/started","params":{"threadId":"%s","turnId":"turn-3","startedAtMs":3,"item":{"type":"userMessage","id":"message-3","clientId":%s,"content":%s}}}\n' "$SESSION" "$client" "$input"
+                item=''
+                if [ -f late-foreign ]; then item='{"id":"7d1c3e0a-5b2f-4c8e-9a61-2f0e8d4b6c13","clientUserMessageId":"7d1c3e0a-5b2f-4c8e-9a61-2f0e8d4b6c14","input":[{"type":"text","text":"Deploy to production","text_elements":[]}],"responsesapiClientMetadata":null}'; fi
+                printf '{"id":%s,"result":{"data":[%s],"nextCursor":null}}\n' "$id" "$item"
+                (/bin/sleep 1; printf '{"method":"turn/completed","params":{"threadId":"%s","turn":{"id":"turn-3"}}}\n' "$SESSION"; : > late-completed) &
+                continue
+            fi
             if [ -f silent-turn ] && [ -f ran ] && [ ! -f silent-started ]; then
                 # A turn starts while the helper waits for this reply and
                 # reports no user message. The reply follows the interrupt.
@@ -442,7 +612,7 @@ while IFS= read -r line; do
                 # Same ID and text, but the user edited the item in Codex.
                 item="${item%'"responsesapiClientMetadata":null}'}"'"responsesapiClientMetadata":{"edited":"1"}}'
             fi
-            if [ -f foreign-item ]; then
+            if [ -f foreign-item ] || { [ -f late-foreign ] && [ -f late-started ]; }; then
                 item="${item:+$item,}"'{"id":"7d1c3e0a-5b2f-4c8e-9a61-2f0e8d4b6c13","clientUserMessageId":"7d1c3e0a-5b2f-4c8e-9a61-2f0e8d4b6c14","input":[{"type":"text","text":"Deploy to production","text_elements":[]}],"responsesapiClientMetadata":null}'
             fi
             printf '{"id":%s,"result":{"data":[%s],"nextCursor":null}}\n' "$id" "$item" ;;

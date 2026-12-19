@@ -121,6 +121,8 @@ pub(crate) struct QueueClient(Backend);
 pub(crate) enum QueueAdd {
     Accepted(String),
     Archived,
+    /// Nothing was queued, because SuproWire could not record the item.
+    Unrecorded,
     Uncertain,
 }
 
@@ -215,9 +217,11 @@ impl QueueClient {
     pub(crate) async fn add(&mut self, session: &str, content: &str) -> QueueAdd {
         let client = uuid::Uuid::new_v4().to_string();
         // A wake-up runs only the items that SuproWire added.
+        // Without a record a wake-up would take the item for the user's own.
         #[cfg(unix)]
         if let Err(e) = super::wake::reserve(session, &client, content) {
             eprintln!("SuproWire could not record the Codex queue item: {e}");
+            return QueueAdd::Unrecorded;
         }
         let input = json!([{"type":"text","text":content,"text_elements":[]}]);
         let Some(reply) = self
