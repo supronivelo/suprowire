@@ -120,12 +120,14 @@ async fn a_prompt_queued_during_a_woken_turn_is_interrupted_when_codex_starts_it
     wait_for_file(&root.join("approvals")).await;
     wait_for_file(&root.join("interrupts")).await;
     wait_for_wake(root, &session).await;
-    interrupted_once(root, &session);
+    interrupted_once(root, &session).await;
 }
 
 /// The helper interrupted turn-2 exactly once and read the answer before it
-/// closed the app server.
-fn interrupted_once(root: &Path, session: &str) {
+/// closed the app server. The app server notes the close after the helper
+/// may already have left.
+async fn interrupted_once(root: &Path, session: &str) {
+    wait_for_file(&root.join("closed-after-answer")).await;
     let interrupts = fs::read_to_string(root.join("interrupts")).unwrap();
     let lines: Vec<Value> = interrupts
         .lines()
@@ -136,7 +138,6 @@ fn interrupted_once(root: &Path, session: &str) {
         lines[0]["params"],
         json!({"threadId":session,"turnId":"turn-2"})
     );
-    assert!(root.join("closed-after-answer").exists());
     assert!(!root.join("forbidden").exists());
 }
 
@@ -164,7 +165,7 @@ async fn a_turn_without_a_user_message_is_interrupted_while_a_request_waits() {
     // silent turn while it waits. A request may wait a minute.
     wait_for_file(&root.join("interrupts")).await;
     wait_for_wake(root, &session).await;
-    interrupted_once(root, &session);
+    interrupted_once(root, &session).await;
 }
 
 #[tokio::test]
