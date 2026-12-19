@@ -534,6 +534,17 @@ pub fn sent_anyway(
 }
 
 pub async fn send(c: &Client, action: &str, args: Value) -> Result<Value> {
+    send_tracked(c, action, args, &mut false).await
+}
+
+/// `requested` turns true once the message itself may have reached the
+/// server. Until then, a failure has sent nothing.
+pub async fn send_tracked(
+    c: &Client,
+    action: &str,
+    args: Value,
+    requested: &mut bool,
+) -> Result<Value> {
     let key = string(&args, "idempotency_key")?;
     attachment::key(key)?;
     let digest = fingerprint(&json!([action, args]));
@@ -543,6 +554,7 @@ pub async fn send(c: &Client, action: &str, args: Value) -> Result<Value> {
         })
         .await?;
     let mid = uuid(&wire, "sealed_id")?;
+    *requested = true;
     let (receipt, expected) = if let Some(hash) = wire["confirmed"].as_str() {
         let mut saved = directory(c, &mut v, json!({"sent_id":mid})).await?;
         (

@@ -138,17 +138,65 @@ fn unrecorded(recorded: Result<()>, receipt: &mut Value) -> Result<()> {
     )
 }
 
+/// `place` is the reply's place in the loop guard when files were uploaded
+/// first. Without one, a reply takes its place here.
 pub async fn send_message(
     client: &Client,
     sender: Option<&pairing::work::Sender>,
     tool: &str,
     mut args: Value,
+    place: Option<pairing::Place>,
 ) -> Result<Value> {
     let auto = args.get("idempotency_key").is_none();
     if auto {
         args["idempotency_key"] = json!(uuid::Uuid::new_v4().to_string());
     }
-    send_keyed(client, sender, tool, args, auto).await
+    send_keyed(client, sender, tool, args, auto, place).await
+}
+
+/// Check a reply and take its place in the loop guard before any file
+/// uploads, so a refused or invalid reply uploads nothing and spends nothing.
+pub(crate) async fn hold(
+    client: &Client,
+    tool: &str,
+    args: &Value,
+) -> Result<Option<pairing::Place>> {
+    if tool != "suprowire_reply" {
+        return Ok(None);
+    }
+    let text = |field: &str| args[field].as_str().ok_or_else(|| Error::invalid(field));
+    let tid = text("thread_id")?;
+    if !suprowire::canonical_id(tid) {
+        return Err(Error::invalid("thread_id"));
+    }
+    let key = text("idempotency_key")?;
+    suprowire::attachment::key(key)?;
+    crate::validate_text(text("body")?, None)?;
+    if args["return_id"]
+        .as_str()
+        .is_some_and(|id| !suprowire::canonical_id(id))
+    {
+        return Err(Error::invalid("return_id"));
+    }
+    let ids: Vec<String> =
+        serde_json::from_value(args.get("attachment_ids").cloned().unwrap_or(json!([])))
+            .map_err(|_| Error::invalid("attachment_ids"))?;
+    if ids
+        .iter()
+        .enumerate()
+        .any(|(i, id)| !suprowire::canonical_id(id) || ids[..i].contains(id))
+    {
+        return Err(Error::invalid("attachment_ids"));
+    }
+    let files = args["files"].as_array().map_or(0, Vec::len);
+    if ids.len() + files > suprowire::attachment::MAX_PER_MESSAGE {
+        return Err(Error::invalid("attachments (up to four)"));
+    }
+    let next = "Wait before replying again and tell the local user.";
+    pairing::when_free(|| pairing::reserve_reply(client, tid, key, next))
+        .await
+        .map(Some)
+        .map_err(stored)
 }
 
 fn stored(error: Error) -> Error {
@@ -169,35 +217,31 @@ async fn send_keyed(
     tool: &str,
     mut args: Value,
     auto: bool,
+    place: Option<pairing::Place>,
 ) -> Result<Value> {
-    if let Some(sender) = sender {
-        pairing::when_free(|| sender.prepare(tool, &mut args))
-            .await
-            .map_err(stored)?;
+    let place = match place {
+        Some(place) => Some(place),
+        None => hold(client, tool, &args).await?,
+    };
+    if let Some(sender) = sender
+        && let Err(error) = pairing::when_free(|| sender.prepare(tool, &mut args)).await
+    {
+        if let Some(place) = place {
+            place.free();
+        }
+        return Err(stored(error));
     }
     let tag = args["return_id"].as_str().map(str::to_owned);
     let key = args["idempotency_key"]
         .as_str()
         .ok_or_else(|| Error::invalid("idempotency_key"))?
         .to_owned();
-    if tool == "suprowire_reply" {
-        let tid = args["thread_id"]
-            .as_str()
-            .filter(|id| suprowire::canonical_id(id))
-            .ok_or_else(|| Error::invalid("thread_id"))?
-            .to_owned();
-        pairing::when_free(|| {
-            pairing::reserve_reply(
-                client,
-                &tid,
-                &key,
-                "Wait before replying again and tell the local user.",
-            )
-        })
-        .await
-        .map_err(stored)?;
-    }
-    let mut receipt = client.call(tool, args).await.map_err(|mut err| {
+    let mut requested = false;
+    let sending = crate::encryption::send_tracked(client, tool, args, &mut requested).await;
+    let mut receipt = sending.map_err(|mut err| {
+        if let Some(place) = place {
+            place.failed(&err, requested);
+        }
         if pairing::busy(&err) {
             err.message = "The local SuproWire database stayed busy.".into();
         }
@@ -406,9 +450,14 @@ impl Call {
             if auto {
                 args["idempotency_key"] = json!(uuid::Uuid::new_v4().to_string());
             }
-            self.attach_files(&client, sender.as_ref(), &mut args)
-                .await?;
-            send_keyed(&client, sender.as_ref(), &self.name, args, auto).await?
+            let place = hold(&client, &self.name, &args).await?;
+            if let Err(error) = self.attach_files(&client, sender.as_ref(), &mut args).await {
+                if let Some(place) = place {
+                    place.free();
+                }
+                return Err(error);
+            }
+            send_keyed(&client, sender.as_ref(), &self.name, args, auto, place).await?
         } else if self.name == "suprowire_get_file" {
             let root = self
                 .download_root

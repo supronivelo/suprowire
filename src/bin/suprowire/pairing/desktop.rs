@@ -253,11 +253,12 @@ async fn execute(options: Desktop, preparing: &mut bool) -> Result<Value> {
             }
             check_source(&chat)?;
             let client = sender.binding.client()?;
-            let mut args = message.payload(&client, Some(&sender)).await?;
+            let (mut args, _) = message.payload(&client, Some(&sender), None).await?;
             args["to"] = json!(to);
             check_source(&chat)?;
             *preparing = false;
-            let result = mcp::send_message(&client, Some(&sender), "suprowire_send", args).await?;
+            let result =
+                mcp::send_message(&client, Some(&sender), "suprowire_send", args, None).await?;
             if result["message"]["sender"] != sender.binding.agent
                 || result["message"]["recipient"] != to
             {

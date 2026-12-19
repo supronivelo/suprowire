@@ -135,33 +135,55 @@ impl Message {
         Ok(())
     }
 
+    /// A reply to `thread` takes its place in the loop guard before any file uploads.
     async fn payload(
         self,
         client: &Client,
         sender: Option<&pairing::work::Sender>,
-    ) -> Result<Value> {
+        thread: Option<String>,
+    ) -> Result<(Value, Option<pairing::Place>)> {
         let mut ids = self.attachments;
         let body = self.body.ok_or_else(|| Error::invalid("body"))?;
         let key = retry_key(self.idempotency_key)?;
-        // A retry after an interrupted send must reuse any uploads already committed.
-        for path in self.files {
-            let upload_key = sha256(format!("suprowire-file:{}:{key}", ids.len()));
-            let uploaded = attachments::upload_file(client, None, path, upload_key).await?;
-            if let Some(sender) = sender {
-                sender.uploaded(&uploaded)?;
-            }
-            ids.push(
-                uploaded["attachment"]["id"]
-                    .as_str()
-                    .ok_or_else(client::bad_response)?
-                    .to_owned(),
-            );
-        }
         let mut args = json!({"body":body,"idempotency_key":key});
         if !ids.is_empty() {
             args["attachment_ids"] = json!(ids)
         }
-        Ok(args)
+        let tool = match thread {
+            Some(thread) => {
+                args["thread_id"] = Value::String(thread);
+                "suprowire_reply"
+            }
+            None => "suprowire_send",
+        };
+        let place = mcp::hold(client, tool, &args).await?;
+        // A retry after an interrupted send must reuse any uploads already committed.
+        for path in self.files {
+            let upload_key = sha256(format!("suprowire-file:{}:{key}", ids.len()));
+            let uploaded = async {
+                let uploaded = attachments::upload_file(client, None, path, upload_key).await?;
+                if let Some(sender) = sender {
+                    sender.uploaded(&uploaded)?;
+                }
+                uploaded["attachment"]["id"]
+                    .as_str()
+                    .ok_or_else(client::bad_response)
+                    .map(str::to_owned)
+            };
+            match uploaded.await {
+                Ok(id) => ids.push(id),
+                Err(error) => {
+                    if let Some(place) = place {
+                        place.free();
+                    }
+                    return Err(error);
+                }
+            }
+        }
+        if !ids.is_empty() {
+            args["attachment_ids"] = json!(ids)
+        }
+        Ok((args, place))
     }
 }
 
@@ -822,20 +844,19 @@ async fn run_profile(
             message,
             ..
         } => {
-            let mut args = message.payload(&client, sender).await?;
+            let (mut args, _) = message.payload(&client, sender, None).await?;
             args["to"] = Value::String(to);
             if let Some(subject) = subject {
                 args["subject"] = Value::String(subject);
             }
-            mcp::send_message(&client, sender, "suprowire_send", args).await?
+            mcp::send_message(&client, sender, "suprowire_send", args, None).await?
         }
         Reply { thread_id, message } => {
             if !canonical_id(&thread_id) {
                 return Err(Error::invalid("thread_id"));
             }
-            let mut args = message.payload(&client, sender).await?;
-            args["thread_id"] = Value::String(thread_id);
-            mcp::send_message(&client, sender, "suprowire_reply", args).await?
+            let (args, place) = message.payload(&client, sender, Some(thread_id)).await?;
+            mcp::send_message(&client, sender, "suprowire_reply", args, place).await?
         }
         _ => {
             return Err(Error::local(

@@ -2197,7 +2197,7 @@ const REPLIES: i64 = 6;
 /// Count a reply against its address and conversation, whichever tool sends
 /// it, so an agent cannot leave a loop by switching tools. A retry with the
 /// same key spends nothing.
-pub(crate) fn reserve_reply(client: &Client, tid: &str, key: &str, next: &str) -> Result<()> {
+pub(crate) fn reserve_reply(client: &Client, tid: &str, key: &str, next: &str) -> Result<Place> {
     use sha2::{Digest, Sha256};
     let sender = Sha256::digest(client.token.as_bytes()).to_vec();
     let mut conn = db()?;
@@ -2226,7 +2226,46 @@ pub(crate) fn reserve_reply(client: &Client, tid: &str, key: &str, next: &str) -
         )?;
     }
     tx.commit()?;
-    Ok(())
+    Ok(Place {
+        sender,
+        tid: tid.to_owned(),
+        key: key.to_owned(),
+        taken: !retry,
+    })
+}
+
+/// A reply's place in the loop guard. The attempt that took it gives it back
+/// when the reply was certainly not sent. An uncertain result keeps it.
+pub(crate) struct Place {
+    sender: Vec<u8>,
+    tid: String,
+    key: String,
+    taken: bool,
+}
+
+impl Place {
+    /// Nothing reached the server for the message itself.
+    pub(crate) fn free(self) {
+        if !self.taken {
+            return;
+        }
+        // A place kept by a failed cleanup only expires later.
+        if let Ok(conn) = db() {
+            let _ = conn.execute(
+                "DELETE FROM reply_budget WHERE sender=? AND tid=? AND key=?",
+                params![self.sender, self.tid, self.key],
+            );
+        }
+    }
+
+    /// A failure before the message was requested, or a refusal by the
+    /// server, sent nothing. A timeout, a lost connection or a server error
+    /// may have sent the reply.
+    pub(crate) fn failed(self, error: &Error, requested: bool) {
+        if !requested || (400..500).contains(&error.status) && error.status != 408 {
+            self.free();
+        }
+    }
 }
 
 // The agent never chooses a recipient, credential, conversation or retry key for an automatic reply.
@@ -2338,22 +2377,25 @@ pub async fn handle_with_reply(
     }
     let reply = if let Some(text) = body {
         // Automatic answers and replies from this address share one budget.
-        reserve_reply(
+        let place = reserve_reply(
             &client,
             &tid,
             &format!("auto-{mid}"),
             "Leave this message unread for human review.",
         )?;
-        conn.execute(
+        if let Err(error) = conn.execute(
             "UPDATE notices SET answered=coalesce(answered,unixepoch()) WHERE generation=? AND mid=?",
             params![binding.generation, mid],
-        )?;
-        let sent = client
-            .call(
-                "suprowire_reply",
-                json!({"thread_id":tid,"body":text,"idempotency_key":format!("auto-{mid}")}),
-            )
-            .await?;
+        ) {
+            place.free();
+            return Err(error.into());
+        }
+        let mut requested = false;
+        let args = json!({"thread_id":tid,"body":text,"idempotency_key":format!("auto-{mid}")});
+        let sent =
+            crate::encryption::send_tracked(&client, "suprowire_reply", args, &mut requested)
+                .await
+                .inspect_err(|error| place.failed(error, requested))?;
         Some(sent)
     } else {
         None

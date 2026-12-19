@@ -313,7 +313,8 @@ fn an_owner_names_the_computer_of_each_chat() {
     assert_eq!(count(), 100);
     report("Laptop 2");
     assert_eq!(computer()["name"], "Laptop 2");
-    // At the limit, computers that no address runs on any more make room.
+    // At the limit, computers that no address runs on any more make room,
+    // including the one this address leaves.
     t.store
         .observe(
             &sha256(&t.review),
@@ -322,7 +323,7 @@ fn an_owner_names_the_computer_of_each_chat() {
             Some(&suprowire::computer::header(&other(500), "New laptop")),
         )
         .unwrap();
-    assert_eq!(count(), 2);
+    assert_eq!(count(), 1);
     assert_eq!(computer()["name"], "New laptop");
     // When chats run on 100 computers, a new one waits for an address to go.
     let db = t.db();
@@ -351,7 +352,51 @@ fn an_owner_names_the_computer_of_each_chat() {
         409,
     );
     assert_eq!(full.code, "too_many_computers");
-    assert_eq!(count(), 101);
+    assert_eq!(count(), 100);
+    // Every computer runs a chat. An address that moves to a new computer
+    // frees the one it leaves.
+    let spare = db
+        .query_row(
+            "SELECT token_hash FROM agents WHERE name='spare1'",
+            [],
+            |r| r.get::<_, Option<String>>(0),
+        )
+        .unwrap();
+    assert_eq!(spare, None);
+    let key = "spare1-key";
+    db.execute("INSERT INTO issued_keys VALUES(?)", [sha256(key)])
+        .unwrap();
+    db.execute(
+        "UPDATE agents SET token_hash=? WHERE name='spare1'",
+        [sha256(key)],
+    )
+    .unwrap();
+    t.store
+        .observe(
+            &sha256(key),
+            "codex",
+            None,
+            Some(&suprowire::computer::header(&other(502), "Moved")),
+        )
+        .unwrap();
+    let named = |id: String| {
+        db.prepare("SELECT 1 FROM computers WHERE id=?")
+            .unwrap()
+            .exists([id])
+            .unwrap()
+    };
+    assert!(!named(other(1)));
+    assert!(named(other(502)));
+    assert_eq!(
+        db.query_row(
+            "SELECT c.name FROM receiver_computers rc JOIN agents a ON a.id=rc.agent_id
+             JOIN computers c ON c.id=rc.computer WHERE a.name='spare1'",
+            [],
+            |r| r.get::<_, String>(0),
+        )
+        .unwrap(),
+        "Moved"
+    );
     db.execute(
         "UPDATE agents SET active=0,deleted=1 WHERE name='spare0'",
         [],

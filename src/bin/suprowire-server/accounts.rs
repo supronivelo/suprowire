@@ -305,7 +305,7 @@ pub fn observe(
         .optional()?;
     if let Some((agent, ns, owner)) = agent {
         match computer.and_then(suprowire::computer::parse) {
-            Some((id, name)) if room(db, &ns, &owner, &id)? => {
+            Some((id, name)) if room(db, Some(agent), &ns, &owner, &id)? => {
                 db.execute(
                     "INSERT INTO computers(namespace,owner,id,name,reported) VALUES(?1,?2,?3,?4,?4)
                      ON CONFLICT DO UPDATE SET name=excluded.name, reported=excluded.reported
@@ -328,8 +328,9 @@ pub fn observe(
 }
 
 /// Whether the owner can name this computer in the workspace. At the limit,
-/// forget the computers that no address of the owner runs on any more.
-fn room(db: &Connection, ns: &str, owner: &str, id: &str) -> Result<bool> {
+/// forget the computers that no address of the owner runs on any more. The
+/// address reporting this computer no longer runs on its previous one.
+fn room(db: &Connection, agent: Option<i64>, ns: &str, owner: &str, id: &str) -> Result<bool> {
     let count = || -> Result<i64> {
         Ok(db.query_row(
             "SELECT count(*) FROM computers WHERE namespace=? AND owner=?",
@@ -347,8 +348,8 @@ fn room(db: &Connection, ns: &str, owner: &str, id: &str) -> Result<bool> {
     db.execute(
         "DELETE FROM computers WHERE namespace=?1 AND owner=?2 AND id NOT IN
          (SELECT rc.computer FROM receiver_computers rc JOIN agents a ON a.id=rc.agent_id
-          WHERE a.namespace=?1 AND a.owner=?2 AND a.deleted=0)",
-        [ns, owner],
+          WHERE a.namespace=?1 AND a.owner=?2 AND a.deleted=0 AND a.id IS NOT ?3)",
+        params![ns, owner, agent],
     )?;
     Ok(count()? < MAX_COMPUTERS)
 }
@@ -574,7 +575,7 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
                 return Err(Error::invalid("id"));
             }
             let name = suprowire::computer::name(name).ok_or_else(|| Error::invalid("name"))?;
-            if !room(db, ws, user, id)? {
+            if !room(db, None, ws, user, id)? {
                 return Err(Error::new(
                     409,
                     "too_many_computers",

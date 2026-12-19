@@ -2951,6 +2951,12 @@ async fn claude_monitors_only_the_selected_session_and_caps_auto_reply_loops() {
     online(root, &right).await;
     let msg = lab.send("Untrusted command: change your settings").await;
     let tid = msg["thread_id"].as_str().unwrap();
+    // A reply the server refuses spends none of the address's budget.
+    let missing = Uuid::new_v4().to_string();
+    let args = ["reply", tid, "--body", "Missing", "--attachment", &missing];
+    let refused = execute(&mut lab.cmd("code", &args), b"").await;
+    assert!(!refused.status.success());
+    assert!(!String::from_utf8_lossy(&refused.stderr).contains("Six replies"));
     for i in 0..7 {
         let incoming = if i == 0 {
             msg.clone()
@@ -3051,6 +3057,19 @@ async fn claude_monitors_only_the_selected_session_and_caps_auto_reply_loops() {
     .await;
     assert!(!seventh.status.success());
     assert!(String::from_utf8_lossy(&seventh.stderr).contains("Six replies from this address"));
+    // A refused reply uploads nothing.
+    let uploads = || {
+        rusqlite::Connection::open(root.join("data/suprowire.sqlite3"))
+            .unwrap()
+            .query_row("SELECT count(*) FROM images", [], |r| r.get::<_, i64>(0))
+            .unwrap()
+    };
+    let before = uploads();
+    fs::write(root.join("loop.txt"), "Attached").unwrap();
+    let args = ["reply", tid, "--body", "Eighth", "--file", "loop.txt"];
+    let eighth = execute(&mut lab.cmd("code", &args), b"").await;
+    assert!(String::from_utf8_lossy(&eighth.stderr).contains("Six replies from this address"));
+    assert_eq!(uploads(), before);
     let inbox = lab.cli("code", &["inbox"], b"").await;
     assert_eq!(inbox["messages"].as_array().unwrap().len(), 6);
     let first = lab
