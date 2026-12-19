@@ -4793,7 +4793,7 @@ async fn a_2_4_pairing_database_converts_once_and_keeps_disconnected_addresses_a
         .await;
     }
     value(&mut session_cmd(root, "codex", &off, &["disconnect"])).await;
-    let mut reader = codex_reader(root, &[&main]).await;
+    let reader = codex_reader(root, &[&main]).await;
     let mut receiver = fake_codex(root);
     online(root, &main).await;
     let sent = lab.send("Still unread").await;
