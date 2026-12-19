@@ -220,16 +220,62 @@ pub(super) fn lookup(
             )
             .optional()?);
     }
-    let tag = tag(id).ok_or_else(|| Error::invalid("message ID"))?;
+    let (tag, old) = (tag(id), legacy(id));
+    if tag.is_none() && old.is_none() {
+        return Err(Error::invalid("message ID"));
+    }
+    if let Some(tag) = tag
+        && let Some(found) = conn
+            .query_row(
+                "SELECT generation,mid FROM notice_refs JOIN notice_targets USING(generation,mid)
+              WHERE host=? AND session=? AND tag=?",
+                params![host.key(), session, tag],
+                row,
+            )
+            .optional()?
+    {
+        return Ok(Some(found));
+    }
+    let Some(old) = old else { return Ok(None) };
+    if !conn
+        .prepare_cached("SELECT 1 FROM sqlite_schema WHERE name='legacy_notice_refs'")?
+        .exists([])?
+    {
+        return Ok(None);
+    }
     Ok(conn
         .query_row(
-            "SELECT generation,mid FROM notice_refs JOIN notice_targets USING(generation,mid)
+            "SELECT generation,mid FROM legacy_notice_refs JOIN notice_targets USING(generation,mid)
           WHERE host=? AND session=? AND tag=?",
-            params![host.key(), session, tag],
+            params![host.key(), session, old],
             row,
         )
         .optional()?)
 }
+
+// A six-digit hex code of a notice that a chat accepted before the update
+// to 3.0. The conversion keeps these until their notice is gone.
+fn legacy(id: &str) -> Option<&str> {
+    let digits = id.strip_prefix('#')?;
+    (digits.len() == 6
+        && digits
+            .bytes()
+            .all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f')))
+    .then_some(digits)
+}
+
+/// Keep the codes of 2.4 notices that a chat may still hold.
+pub(crate) const LEGACY_CODES: &str = "
+    CREATE TABLE legacy_notice_refs (
+        tag TEXT PRIMARY KEY NOT NULL, generation TEXT NOT NULL, mid TEXT NOT NULL
+    ) WITHOUT ROWID;
+    INSERT INTO legacy_notice_refs SELECT tag,generation,mid FROM notice_refs
+        WHERE generation IS NOT NULL AND mid IS NOT NULL
+        AND length(tag)=6 AND tag NOT GLOB '*[^0-9a-f]*';
+    CREATE INDEX legacy_notice_target ON legacy_notice_refs(generation,mid);
+    CREATE TRIGGER retire_legacy_notice_ref AFTER DELETE ON notices BEGIN
+        DELETE FROM legacy_notice_refs WHERE generation=old.generation AND mid=old.mid;
+    END;";
 
 // Strip hidden payloads, bidi overrides and blank fillers. Keep individual
 // joiners in common emoji and writing systems that use them for shaping.
@@ -494,16 +540,19 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
-        // Older six-digit hex codes and lookalikes never resolve.
+        // Six-digit hex codes resolve only through a converted 2.4 mapping.
+        for old in ["#000001", "#abcdef", "#123456"] {
+            assert!(find(old).is_none(), "{old}");
+        }
         for invalid in [
-            "#000001",
             "#01",
             "#0",
             "##1",
             " #1",
             "#1\n",
             "#1a",
-            "#abcdef",
+            "#ABCDEF",
+            "#abcdef0",
             "#1234567890",
             "1",
             "#１",
@@ -532,6 +581,45 @@ mod tests {
             .unwrap();
         assert_eq!(reference(&conn, "g", MID).unwrap(), "#3");
         assert!(find(&first).is_none());
+    }
+
+    #[test]
+    fn converted_2_4_codes_resolve_until_their_notice_is_gone() {
+        let conn = upgraded();
+        conn.execute_batch(&format!(
+            "ALTER TABLE notice_refs RENAME TO new_refs;
+             CREATE TABLE notice_refs (tag TEXT PRIMARY KEY NOT NULL, generation TEXT, mid TEXT);
+             INSERT INTO notice_refs VALUES('00010e','g','{MID}'),('123456','g','{SECOND}'),
+                 ('ffffff',NULL,NULL),('zzzzzz','g','{MID}');
+             {LEGACY_CODES}
+             DROP TABLE notice_refs; ALTER TABLE new_refs RENAME TO notice_refs;"
+        ))
+        .unwrap();
+        let find = |id| {
+            lookup(&conn, Host::Claude, "chat", id)
+                .unwrap()
+                .map(|(_, mid)| mid)
+        };
+        assert_eq!(find("#00010e").as_deref(), Some(MID));
+        assert_eq!(find("#123456").as_deref(), Some(SECOND));
+        assert!(find("#ffffff").is_none());
+        assert!(
+            lookup(&conn, Host::Claude, "other", "#00010e")
+                .unwrap()
+                .is_none()
+        );
+        conn.execute("DELETE FROM notices WHERE mid=?", [MID])
+            .unwrap();
+        assert!(find("#00010e").is_none());
+        assert_eq!(
+            conn.query_row(
+                "SELECT group_concat(tag) FROM legacy_notice_refs",
+                [],
+                |r| r.get::<_, String>(0)
+            )
+            .unwrap(),
+            "123456"
+        );
     }
 
     #[test]

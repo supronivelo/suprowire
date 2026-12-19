@@ -174,8 +174,8 @@ pub(crate) fn db() -> Result<Connection> {
                 tx.execute_batch(include_str!("accounts.sql"))?;
                 tx.execute_batch(include_str!("bindings.sql"))?;
             }
-            // The one conversion: a 2.4 client. Its reply-only mailboxes and
-            // automatic return routes have no chat in 3.0.
+            // The one conversion: a 2.4 client. Its reply-only mailboxes for
+            // automatic senders have no chat in 3.0.
             7 => {
                 if !tx
                     .prepare(
@@ -188,12 +188,25 @@ pub(crate) fn db() -> Result<Connection> {
                          CHECK (creation_type IN ('manual','generated','automatic'));",
                     )?;
                 }
-                // 3.0 notices use short decimal codes. Start them again at #1.
+                let exists = |name: &str| {
+                    tx.prepare("SELECT 1 FROM sqlite_schema WHERE name=?")?
+                        .exists([name])
+                };
+                // Disconnected bindings have no session either. Keep them.
+                if exists("work_senders")? {
+                    tx.execute_batch(
+                        "DELETE FROM bindings WHERE session IS NULL
+                         AND generation IN (SELECT generation FROM work_senders);",
+                    )?;
+                }
+                // 3.0 notices use short decimal codes and start again at #1.
+                // A chat may still hold the code of an unread 2.4 notice.
+                tx.execute_batch("DROP TRIGGER IF EXISTS retire_notice_ref;")?;
+                if exists("notice_refs")? {
+                    tx.execute_batch(notice::LEGACY_CODES)?;
+                }
                 tx.execute_batch(
-                    "DELETE FROM bindings WHERE session IS NULL;
-                     DROP TRIGGER IF EXISTS retire_notice_ref;
-                     DROP TABLE IF EXISTS notice_refs;
-                     DROP TABLE IF EXISTS notice_cursor;",
+                    "DROP TABLE IF EXISTS notice_refs; DROP TABLE IF EXISTS notice_cursor;",
                 )?;
             }
             SCHEMA => {}

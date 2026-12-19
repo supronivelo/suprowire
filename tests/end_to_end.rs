@@ -4771,12 +4771,19 @@ async fn rpc_sockets_never_acquire_the_inbox_and_revalidate_credentials() {
     }
 }
 
+#[cfg(unix)]
 #[tokio::test]
-async fn a_2_4_pairing_database_converts_once_and_drops_reply_only_mailboxes() {
+async fn a_2_4_pairing_database_converts_once_and_keeps_disconnected_addresses_and_unread_codes() {
     let lab = Lab::new().await;
     let root = lab.root.path();
-    let [main, other] = std::array::from_fn(|_| Uuid::new_v4().to_string());
-    for (session, profile) in [(&main, "code"), (&other, "review")] {
+    lab.cli(
+        "owner",
+        &["internal", "register", "dev", "--out", "dev"],
+        b"",
+    )
+    .await;
+    let [main, reply, off] = std::array::from_fn(|_| Uuid::new_v4().to_string());
+    for (session, profile) in [(&main, "review"), (&reply, "code"), (&off, "dev")] {
         value(&mut session_cmd(
             root,
             "codex",
@@ -4785,24 +4792,42 @@ async fn a_2_4_pairing_database_converts_once_and_drops_reply_only_mailboxes() {
         ))
         .await;
     }
-    // 2.4 kept reply-only mailboxes without a chat and six-digit hex
-    // notice codes. 3.0 has neither and starts its decimal codes at #1.
+    value(&mut session_cmd(root, "codex", &off, &["disconnect"])).await;
+    let mut reader = codex_reader(root, &[&main]).await;
+    let mut receiver = fake_codex(root);
+    online(root, &main).await;
+    let sent = lab.send("Still unread").await;
+    let mid = sent["id"].as_str().unwrap();
+    delivered(root, &main, mid).await;
+    reader.close().await;
+    receiver.kill().await.unwrap();
+    // 2.4 kept reply-only mailboxes for automatic senders, marked in
+    // work_senders, and six-digit hex notice codes. A chat may still hold
+    // the code of an unread notice when the client updates.
     let db = rusqlite::Connection::open(root.join("state/bindings.db")).unwrap();
     db.execute_batch(&format!(
-        "UPDATE bindings SET session=NULL WHERE session='{other}';
+        "UPDATE bindings SET session=NULL WHERE session='{reply}';
+         INSERT INTO work_senders SELECT generation FROM bindings WHERE agent='alice/team/code';
          DROP TRIGGER retire_notice_ref; DROP TABLE notice_refs;
          CREATE TABLE notice_refs (tag TEXT PRIMARY KEY NOT NULL, generation TEXT, mid TEXT,
              UNIQUE(generation,mid)) WITHOUT ROWID;
          CREATE TABLE notice_cursor (singleton INTEGER PRIMARY KEY, issued INTEGER NOT NULL);
-         INSERT INTO notice_cursor VALUES(1,262);
-         INSERT INTO notice_refs VALUES('000106','g','{main}');
+         INSERT INTO notice_cursor VALUES(1,270);
+         INSERT INTO notice_refs SELECT '00010e',generation,'{mid}' FROM bindings
+             WHERE session='{main}';
          PRAGMA user_version=7;"
     ))
     .unwrap();
     let status = value(command(CLI, root).args(["status", "--diagnostic"])).await;
-    let bindings = status["bindings"].as_array().unwrap();
-    assert_eq!(bindings.len(), 1, "{status}");
-    assert_eq!(bindings[0]["agent"], "alice/team/code");
+    let agents: Vec<_> = status["bindings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["agent"].as_str().unwrap())
+        .collect();
+    assert_eq!(agents.len(), 2, "{status}");
+    assert!(agents.contains(&"alice/team/review"), "{status}");
+    assert!(agents.contains(&"alice/team/dev"), "{status}");
     assert_eq!(
         db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
             .unwrap(),
@@ -4817,6 +4842,26 @@ async fn a_2_4_pairing_database_converts_once_and_drops_reply_only_mailboxes() {
         )
         .unwrap();
     assert_eq!((codes, cursor), (0, false));
+    let original = value(&mut session_cmd(
+        root,
+        "codex",
+        &main,
+        &["internal", "incoming", "#00010e"],
+    ))
+    .await;
+    assert_eq!(original["message"]["id"], mid, "{original}");
+    assert_eq!(original["message"]["body"], "Still unread");
+    // The disconnected address connects again without a new setup prompt.
+    assert_eq!(
+        value(&mut session_cmd(
+            root,
+            "codex",
+            &off,
+            &["connect", "alice/team/dev"]
+        ))
+        .await["agent"],
+        "alice/team/dev"
+    );
 }
 
 #[tokio::test]
