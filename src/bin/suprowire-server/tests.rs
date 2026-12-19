@@ -293,126 +293,43 @@ fn an_owner_names_the_computer_of_each_chat() {
     assert_eq!(computer()["name"], "Cloud name");
     report("Laptop");
     assert_eq!(computer()["name"], "Laptop");
-    // Each owner names a bounded number of computers in a workspace.
+    // An owner has no more names in a workspace than chats: a computer that
+    // no address runs on any more is forgotten when an address leaves it.
     let other = |n: usize| format!("{n:032x}");
-    for n in 0..99 {
-        t.store
-            .observe(
-                &sha256(&t.review),
-                "codex",
-                None,
-                Some(&suprowire::computer::header(&other(n), "Spare")),
-            )
-            .unwrap();
-    }
+    let header = |n: usize| suprowire::computer::header(&other(n), "Spare");
     let count = || -> i64 {
         t.db()
             .query_row("SELECT count(*) FROM computers", [], |r| r.get(0))
             .unwrap()
     };
-    assert_eq!(count(), 100);
-    report("Laptop 2");
-    assert_eq!(computer()["name"], "Laptop 2");
-    // At the limit, computers that no address runs on any more make room,
-    // including the one this address leaves.
+    for n in 0..150 {
+        t.store
+            .observe(&sha256(&t.review), "codex", None, Some(&header(n)))
+            .unwrap();
+    }
+    assert_eq!(count(), 1);
+    // Another address on the computer keeps it named.
     t.store
-        .observe(
-            &sha256(&t.review),
-            "codex",
-            None,
-            Some(&suprowire::computer::header(&other(500), "New laptop")),
-        )
+        .observe(&sha256(&t.code), "claude", None, Some(&header(149)))
+        .unwrap();
+    report("Laptop 2");
+    assert_eq!(count(), 2);
+    assert_eq!(computer()["name"], "Laptop 2");
+    // A rename names only a computer that runs a chat of the owner here.
+    assert_eq!(
+        t.ok(
+            &t.owner,
+            "rename_computer",
+            json!({"id":other(500),"name":"Desk"})
+        )["changed"],
+        false
+    );
+    assert_eq!(count(), 2);
+    // A receiver without a report leaves its computer.
+    t.store
+        .observe(&sha256(&t.code), "claude", None, None)
         .unwrap();
     assert_eq!(count(), 1);
-    assert_eq!(computer()["name"], "New laptop");
-    // When chats run on 100 computers, a new one waits for an address to go.
-    let db = t.db();
-    for n in 0..99 {
-        db.execute(
-            "INSERT INTO agents(namespace,owner,name,visibility,active,creation_type)
-             VALUES('team','alice',?,'private',1,'manual')",
-            [format!("spare{n}")],
-        )
-        .unwrap();
-        db.execute(
-            "INSERT INTO receiver_computers VALUES(last_insert_rowid(),?)",
-            [other(n)],
-        )
-        .unwrap();
-        db.execute(
-            "INSERT INTO computers VALUES('team','alice',?,'Spare','Spare')",
-            [other(n)],
-        )
-        .unwrap();
-    }
-    let full = t.denied(
-        &t.owner,
-        "rename_computer",
-        json!({"id":other(501),"name":"x"}),
-        409,
-    );
-    assert_eq!(full.code, "too_many_computers");
-    assert_eq!(count(), 100);
-    // Every computer runs a chat. An address that moves to a new computer
-    // frees the one it leaves.
-    let spare = db
-        .query_row(
-            "SELECT token_hash FROM agents WHERE name='spare1'",
-            [],
-            |r| r.get::<_, Option<String>>(0),
-        )
-        .unwrap();
-    assert_eq!(spare, None);
-    let key = "spare1-key";
-    db.execute("INSERT INTO issued_keys VALUES(?)", [sha256(key)])
-        .unwrap();
-    db.execute(
-        "UPDATE agents SET token_hash=? WHERE name='spare1'",
-        [sha256(key)],
-    )
-    .unwrap();
-    t.store
-        .observe(
-            &sha256(key),
-            "codex",
-            None,
-            Some(&suprowire::computer::header(&other(502), "Moved")),
-        )
-        .unwrap();
-    let named = |id: String| {
-        db.prepare("SELECT 1 FROM computers WHERE id=?")
-            .unwrap()
-            .exists([id])
-            .unwrap()
-    };
-    assert!(!named(other(1)));
-    assert!(named(other(502)));
-    assert_eq!(
-        db.query_row(
-            "SELECT c.name FROM receiver_computers rc JOIN agents a ON a.id=rc.agent_id
-             JOIN computers c ON c.id=rc.computer WHERE a.name='spare1'",
-            [],
-            |r| r.get::<_, String>(0),
-        )
-        .unwrap(),
-        "Moved"
-    );
-    db.execute(
-        "UPDATE agents SET active=0,deleted=1 WHERE name='spare0'",
-        [],
-    )
-    .unwrap();
-    t.ok(
-        &t.owner,
-        "rename_computer",
-        json!({"id":other(501),"name":"Desk"}),
-    );
-    assert_eq!(count(), 100);
-    db.execute_batch(
-        "DELETE FROM receiver_computers WHERE agent_id IN (SELECT id FROM agents WHERE name GLOB 'spare*');
-         DELETE FROM agents WHERE name GLOB 'spare*';",
-    )
-    .unwrap();
     report("Studio Mac");
     // A malformed report names nothing.
     t.store
