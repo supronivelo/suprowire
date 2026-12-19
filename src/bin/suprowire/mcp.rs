@@ -240,7 +240,7 @@ async fn send_keyed(
     let sending = crate::encryption::send_tracked(client, tool, args, &mut requested).await;
     if let Some(place) = place {
         match &sending {
-            Ok(_) => place.sent(),
+            Ok(receipt) => place.accepted(receipt),
             Err(err) => place.failed(err, requested),
         }
     }

@@ -417,6 +417,13 @@ fn attempts_with_one_key_hold_one_place_until_the_last_one_ends() {
             .execute("DELETE FROM reply_budget", [])
             .unwrap()
     };
+    // Time passes for every place.
+    let wait = |seconds: i64| {
+        replies_db()
+            .unwrap()
+            .execute("UPDATE reply_budget SET at=at-?1, held=held-?1", [seconds])
+            .unwrap()
+    };
     let full = |error: Error| {
         assert_eq!(error.code, "loop_guard");
         assert!(error.message.ends_with("ten minutes. Wait."));
@@ -474,4 +481,62 @@ fn attempts_with_one_key_hold_one_place_until_the_last_one_ends() {
     take("refused").unwrap().failed(&refused, true);
     take("local").unwrap().failed(&timeout, false);
     assert_eq!(places(), 1);
+
+    // A reply counts from when it was really sent. One timed out without
+    // being delivered, and a retry 540 seconds later sends it. At 601
+    // seconds it still counts, so only five others pass.
+    clear();
+    take("late").unwrap().failed(&timeout, true);
+    wait(540);
+    take("late").unwrap().accepted(&json!({"replayed": false}));
+    wait(61);
+    fill(&["1", "2", "3", "4", "5"]);
+    full(take("other").err().unwrap());
+    // Each uncertain end may be the one that sent it.
+    clear();
+    take("late").unwrap().failed(&timeout, true);
+    wait(540);
+    take("late").unwrap().failed(&timeout, true);
+    wait(61);
+    fill(&["1", "2", "3", "4", "5"]);
+    full(take("other").err().unwrap());
+    // A replay confirms an earlier send, which counted from its own end.
+    clear();
+    take("late").unwrap().failed(&timeout, true);
+    wait(540);
+    take("late").unwrap().accepted(&json!({"replayed": true}));
+    wait(61);
+    fill(&["1", "2", "3", "4", "5", "6"]);
+    assert_eq!(places(), 6);
+    // Without an earlier end, a replay counts from now.
+    clear();
+    std::mem::forget(take("crashed").unwrap());
+    wait(540);
+    take("crashed")
+        .unwrap()
+        .accepted(&json!({"replayed": true}));
+    let age: i64 = replies_db()
+        .unwrap()
+        .query_row("SELECT unixepoch()-at FROM reply_budget", [], |r| r.get(0))
+        .unwrap();
+    assert!(age <= 1, "{age}");
+
+    // An attempt that joins renews the place, even after the first one
+    // stopped without a result.
+    clear();
+    std::mem::forget(take("stopped").unwrap());
+    wait(3599);
+    let joined = take("stopped").unwrap();
+    wait(1);
+    take("other").unwrap().sent();
+    assert_eq!(places(), 2);
+    joined.free();
+    assert_eq!(places(), 2);
+    // The stopped attempt then holds it for an hour from the last start.
+    wait(3598);
+    take("next").unwrap().sent();
+    assert_eq!(places(), 2);
+    wait(1);
+    take("last").unwrap().sent();
+    assert_eq!(places(), 2);
 }

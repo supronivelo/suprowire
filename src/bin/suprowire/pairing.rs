@@ -2210,9 +2210,9 @@ pub(crate) fn reserve_reply(client: &Client, tid: &str, key: &str, next: &str) -
 }
 
 /// A reply's place in the loop guard. Attempts with the same key share one
-/// place, in any process, and it stays while any of them runs. A reply that
-/// was sent, or may have been, keeps it for ten minutes. It is free again
-/// only when every attempt failed for certain.
+/// place, in any process, and it stays while any of them runs. A reply keeps
+/// it for ten minutes from the last time it was or may have been sent. It is
+/// free again only when every attempt failed for certain.
 pub(crate) struct Place {
     sender: Vec<u8>,
     tid: String,
@@ -2226,13 +2226,13 @@ impl Place {
     fn take(mut self, next: &str) -> Result<Self> {
         let mut conn = (self.open)()?;
         let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        // An attempt that left no result for an hour has stopped.
+        // Attempts that began over an hour ago and left no result have stopped.
         tx.execute(
-            "DELETE FROM reply_budget WHERE at<=unixepoch()-600 AND (holders=0 OR at<=unixepoch()-3600)",
+            "DELETE FROM reply_budget WHERE at<=unixepoch()-600 AND (holders=0 OR held<=unixepoch()-3600)",
             [],
         )?;
         let shared = tx.execute(
-            "UPDATE reply_budget SET holders=holders+1 WHERE sender=? AND tid=? AND key=?",
+            "UPDATE reply_budget SET holders=holders+1, held=unixepoch() WHERE sender=? AND tid=? AND key=?",
             params![self.sender, self.tid, self.key],
         )? > 0;
         if !shared {
@@ -2250,7 +2250,7 @@ impl Place {
                 ));
             }
             tx.execute(
-                "INSERT INTO reply_budget(sender,tid,key,at,holders) VALUES(?,?,?,unixepoch(),1)",
+                "INSERT INTO reply_budget(sender,tid,key,at,holders,held) VALUES(?,?,?,unixepoch(),1,unixepoch())",
                 params![self.sender, self.tid, self.key],
             )?;
         }
@@ -2259,19 +2259,29 @@ impl Place {
         Ok(self)
     }
 
-    /// End this attempt. A sent reply counts from now, once.
-    fn finish(&mut self, sent: bool) {
+    /// End this attempt. A reply counts once, for ten minutes from the last
+    /// time it was or may have been sent.
+    fn finish(&mut self, end: End) {
         if !std::mem::take(&mut self.holding) {
             return;
         }
         // A place kept by a failed cleanup only expires later.
         let Ok(conn) = (self.open)() else { return };
         let at = params![self.sender, self.tid, self.key];
-        let _ = if sent {
+        let _ = if end != End::Free {
+            // The server already had the reply from an earlier attempt. One
+            // that ended has counted it from its end. Without one, count from now.
+            let since = if end == End::Replayed {
+                "CASE WHEN sent THEN at ELSE unixepoch() END"
+            } else {
+                "unixepoch()"
+            };
             conn.execute(
-                "INSERT INTO reply_budget(sender,tid,key,at,holders,sent) VALUES(?,?,?,unixepoch(),0,1)
-                 ON CONFLICT DO UPDATE SET holders=max(holders-1,0), sent=1,
-                   at=CASE WHEN sent THEN at ELSE unixepoch() END",
+                &format!(
+                    "INSERT INTO reply_budget(sender,tid,key,at,holders,held,sent)
+                     VALUES(?,?,?,unixepoch(),0,unixepoch(),1)
+                     ON CONFLICT DO UPDATE SET holders=max(holders-1,0), sent=1, at={since}"
+                ),
                 at,
             )
         } else {
@@ -2290,12 +2300,21 @@ impl Place {
 
     /// Nothing reached the server for the message itself.
     pub(crate) fn free(mut self) {
-        self.finish(false);
+        self.finish(End::Free);
     }
 
-    /// The reply was sent, or may have been.
+    /// The reply was sent now, or may have been.
     pub(crate) fn sent(mut self) {
-        self.finish(true);
+        self.finish(End::Sent);
+    }
+
+    /// The server accepted the reply now, or had it from an earlier attempt.
+    pub(crate) fn accepted(mut self, receipt: &Value) {
+        self.finish(if receipt["replayed"] == true {
+            End::Replayed
+        } else {
+            End::Sent
+        });
     }
 
     /// A failure before the message was requested, or a refusal by the
@@ -2314,8 +2333,15 @@ impl Drop for Place {
     /// An attempt that ends without a result, such as a cancelled call, may
     /// have sent the reply.
     fn drop(&mut self) {
-        self.finish(true);
+        self.finish(End::Sent);
     }
+}
+
+#[derive(PartialEq)]
+enum End {
+    Free,
+    Sent,
+    Replayed,
 }
 
 // The agent never chooses a recipient, credential, conversation or retry key for an automatic reply.
@@ -2446,7 +2472,7 @@ pub async fn handle_with_reply(
             .await
         {
             Ok(sent) => {
-                place.sent();
+                place.accepted(&sent);
                 Some(sent)
             }
             Err(error) => {
