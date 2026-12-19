@@ -91,7 +91,7 @@ in the browser.
 
 ```sh
 suprowire cloud login
-suprowire cloud invite bob@example.org --workspace shop --lang en
+suprowire cloud invite EMAIL --workspace shop --lang en
 suprowire cloud --help
 ```
 

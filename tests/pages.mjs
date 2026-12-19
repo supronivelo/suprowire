@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 import { select, stagePage } from "../.github/scripts/pages.mjs";
 
@@ -49,5 +49,22 @@ test("only the trusted successful Release or a confirmed manual dispatch can pub
   for (const item of order) {
     position = workflow.indexOf(item, position + 1);
     assert.ok(position >= 0, item);
+  }
+});
+
+// Cloudflare hides email addresses in served HTML, so a page with one never
+// matches the staged bytes and publication stops at verification.
+test("published pages contain no email addresses", () => {
+  const files = ["web/index.html", "web/setup.html", "web/404.html", "web/footer.html"];
+  const add = (dir, pattern) => {
+    for (const entry of readdirSync(dir, { recursive: true }))
+      if (pattern.test(entry)) files.push(dir + "/" + entry);
+  };
+  add("docs", /^[a-z][a-z.-]*\.md$/);
+  add("docs-site/translations", /\.md$/);
+  add("web/locales", /\.json$/);
+  for (const file of files) {
+    const text = readFileSync(new URL("../" + file, import.meta.url), "utf8");
+    assert.doesNotMatch(text, /[\w.+-]+@[\w-]+(\.[\w-]+)+/, file);
   }
 });

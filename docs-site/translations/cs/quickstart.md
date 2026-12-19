@@ -89,7 +89,7 @@ Stejné akce fungují v terminálu. Každé odebrání potvrdíš v prohlížeč
 
 ```sh
 suprowire cloud login
-suprowire cloud invite bob@example.org --workspace shop --lang cs
+suprowire cloud invite EMAIL --workspace shop --lang cs
 suprowire cloud --help
 ```
 
