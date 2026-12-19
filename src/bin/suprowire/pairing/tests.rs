@@ -373,65 +373,105 @@ fn only_sealed_mail_between_one_owners_addresses_is_their_own_request() {
     ));
 }
 
+thread_local! {
+    static REPLIES_DB: std::cell::RefCell<Option<std::path::PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Each call opens its own connection, as separate CLI processes do.
+fn replies_db() -> Result<Connection> {
+    let path = REPLIES_DB.with(|path| path.borrow().clone()).unwrap();
+    let conn = Connection::open(path)?;
+    conn.busy_timeout(Duration::from_secs(3))?;
+    Ok(conn)
+}
+
 #[test]
-fn attempts_with_one_key_share_a_place_and_a_sent_reply_keeps_it() {
-    // Two connections to one file stand for two CLI processes.
+fn attempts_with_one_key_hold_one_place_until_the_last_one_ends() {
     let file = NamedTempFile::new().unwrap();
-    let open = || {
-        let conn = Connection::open(file.path()).unwrap();
-        conn.busy_timeout(Duration::from_secs(3)).unwrap();
-        conn
-    };
-    let (mut one, mut two) = (open(), open());
-    one.execute_batch(include_str!("replies.sql")).unwrap();
-    let place = |key: &str| Place {
-        sender: vec![1],
-        tid: "thread".into(),
-        key: key.into(),
-        taken: false,
-    };
-    let places = |conn: &Connection| {
-        conn.query_row("SELECT count(*) FROM reply_budget", [], |r| {
-            r.get::<_, i64>(0)
-        })
+    REPLIES_DB.with(|path| *path.borrow_mut() = Some(file.path().to_owned()));
+    replies_db()
         .unwrap()
+        .execute_batch(include_str!("replies.sql"))
+        .unwrap();
+    let take = |key: &str| {
+        Place {
+            sender: vec![1],
+            tid: "thread".into(),
+            key: key.into(),
+            holding: false,
+            open: replies_db,
+        }
+        .take("Wait.")
+    };
+    let places = || {
+        replies_db()
+            .unwrap()
+            .query_row("SELECT count(*) FROM reply_budget", [], |r| {
+                r.get::<_, i64>(0)
+            })
+            .unwrap()
+    };
+    let clear = || {
+        replies_db()
+            .unwrap()
+            .execute("DELETE FROM reply_budget", [])
+            .unwrap()
+    };
+    let full = |error: Error| {
+        assert_eq!(error.code, "loop_guard");
+        assert!(error.message.ends_with("ten minutes. Wait."));
+    };
+    let fill = |keys: &[&str]| {
+        for key in keys {
+            take(key).unwrap().sent();
+        }
     };
 
-    // A takes the place, B shares it and sends the reply, then A fails
+    // A takes the place and B shares it. B sends the reply, then A fails
     // locally. The reply keeps its place.
-    let a = place("same").take(&mut one, "").unwrap();
-    let b = place("same").take(&mut two, "").unwrap();
-    assert!(a.taken && !b.taken);
-    b.keep(&two).unwrap();
-    assert_eq!(a.give_back(&one).unwrap(), 0);
-    assert_eq!(places(&one), 1);
+    let (a, b) = (take("same").unwrap(), take("same").unwrap());
+    b.sent();
+    a.free();
+    assert_eq!(places(), 1);
 
-    // A fails first and gives the place back. B's reply takes it again.
-    one.execute("DELETE FROM reply_budget", []).unwrap();
-    let a = place("same").take(&mut one, "").unwrap();
-    let b = place("same").take(&mut two, "").unwrap();
-    assert_eq!(a.give_back(&one).unwrap(), 1);
-    assert_eq!(places(&two), 0);
-    b.keep(&two).unwrap();
-    assert_eq!(places(&one), 1);
+    // Five places are full and A and B share the sixth. A fails first. The
+    // place stays while B runs, so C with another key cannot take it.
+    clear();
+    fill(&["1", "2", "3", "4", "5"]);
+    let (a, b) = (take("same").unwrap(), take("same").unwrap());
+    a.free();
+    full(take("other").err().unwrap());
+    b.sent();
+    assert_eq!(places(), 6);
+    full(take("other").err().unwrap());
+    // A retry of a sent reply still passes.
+    take("same").unwrap().sent();
+    assert_eq!(places(), 6);
 
-    // A lone attempt that sent nothing gives its place back. An attempt that
-    // shared a place never does.
-    one.execute("DELETE FROM reply_budget", []).unwrap();
-    let a = place("same").take(&mut one, "").unwrap();
-    let b = place("same").take(&mut two, "").unwrap();
-    assert_eq!(b.give_back(&two).unwrap(), 0);
-    assert_eq!(a.give_back(&one).unwrap(), 1);
-    assert_eq!(places(&one), 0);
+    // When every attempt fails for certain, the place is free again.
+    clear();
+    fill(&["1", "2", "3", "4", "5"]);
+    let (a, b) = (take("same").unwrap(), take("same").unwrap());
+    b.free();
+    a.free();
+    assert_eq!(places(), 5);
+    take("other").unwrap().sent();
+    full(take("seventh").err().unwrap());
 
-    // Six different replies fill the budget. A retry of one of them still
-    // passes, a seventh reply does not.
-    for key in ["1", "2", "3", "4", "5", "6"] {
-        place(key).take(&mut one, "").unwrap().keep(&one).unwrap();
-    }
-    assert!(!place("6").take(&mut two, "").unwrap().taken);
-    let error = place("7").take(&mut two, "Wait.").err().unwrap();
-    assert_eq!(error.code, "loop_guard");
-    assert!(error.message.ends_with("ten minutes. Wait."));
-    assert_eq!(places(&one), 6);
+    // An attempt that ends without a result, such as a cancelled call, may
+    // have sent its reply.
+    clear();
+    drop(take("cancelled").unwrap());
+    let a = take("cancelled").unwrap();
+    a.free();
+    assert_eq!(places(), 1);
+
+    // An uncertain failure keeps the place, a refusal by the server frees it.
+    clear();
+    let timeout = Error::new(504, "timeout", "x");
+    let refused = Error::new(409, "conflict", "x");
+    take("timeout").unwrap().failed(&timeout, true);
+    take("refused").unwrap().failed(&refused, true);
+    take("local").unwrap().failed(&timeout, false);
+    assert_eq!(places(), 1);
 }

@@ -3,6 +3,8 @@
 -- the sending key, the conversation and the retry key are kept.
 CREATE TABLE IF NOT EXISTS reply_budget (
     sender BLOB NOT NULL, tid TEXT NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL,
+    -- Attempts with this key that have not finished.
+    holders INTEGER NOT NULL DEFAULT 0,
     -- 1 once an attempt with this key may have sent the reply.
     sent INTEGER NOT NULL DEFAULT 0 CHECK (sent IN (0,1)),
     PRIMARY KEY (sender,tid,key)
