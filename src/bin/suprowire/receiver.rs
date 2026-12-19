@@ -670,9 +670,12 @@ pub async fn queue_decision(
     if !claim()? {
         return Ok(None);
     }
-    submit(&program, session, prompt, true, None, plan)
-        .await
-        .map(|(status, _)| Some(status))
+    match submit(&program, session, prompt, true, None, plan).await {
+        Ok((status, _)) => Ok(Some(status)),
+        // Nothing reached the queue, so the claim may be released and retried.
+        Err(e) if e.code == "codex_pending" => Ok(Some(QueueStatus::Refused)),
+        Err(e) => Err(e),
+    }
 }
 
 // Only this rejection from queue/add proves that nothing was inserted.

@@ -32,6 +32,67 @@ fn tool(session: &str, name: &str, args: Value) -> Value {
 }
 
 #[tokio::test]
+async fn a_mobile_answer_wakes_the_chat_once_its_queue_item_can_be_recorded() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let session = Uuid::new_v4().to_string();
+    let submission = Uuid::new_v4().to_string();
+    codex_origin(root, &session, "vscode", "Codex Desktop");
+    let _daemon = super::auto_resume::shared_codex(root, &session, &submission);
+    value(&mut session_cmd(
+        root,
+        "codex",
+        &session,
+        &["connect", "--profile", "code"],
+    ))
+    .await;
+    online(root, &session).await;
+    let mut mcp = codex_reader(root, &[&session]).await;
+    let question = mcp
+        .call(
+            "tools/call",
+            tool(&session, "suprowire_ask_user", json!({"question":"When?"})),
+        )
+        .await;
+    let id = question["result"]["structuredContent"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let bindings = rusqlite::Connection::open(root.join("state/bindings.db")).unwrap();
+    bindings
+        .execute_batch(
+            "CREATE TRIGGER refuse BEFORE INSERT ON codex_submissions BEGIN SELECT RAISE(ABORT,'refused'); END",
+        )
+        .unwrap();
+    phone(root, &id, "Private answer");
+    let notified = || -> i64 {
+        rusqlite::Connection::open(root.join("state/attention.db"))
+            .unwrap()
+            .query_row("SELECT notified FROM questions WHERE id=?", [&id], |r| {
+                r.get(0)
+            })
+            .unwrap()
+    };
+    // Several wake-up passes fail to record the item and add nothing.
+    tokio::time::sleep(Duration::from_secs(8)).await;
+    assert!(!root.join("additions").exists());
+    assert_eq!(notified(), 0);
+    bindings.execute_batch("DROP TRIGGER refuse").unwrap();
+    timeout(Duration::from_secs(20), async {
+        while notified() != 1 {
+            tokio::time::sleep(Duration::from_millis(40)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let additions = fs::read_to_string(root.join("additions")).unwrap();
+    assert_eq!(additions.lines().count(), 1);
+    assert!(!additions.contains("Private answer"));
+    super::auto_resume::wait_for_wake(root, &session).await;
+    mcp.close().await;
+}
+
+#[tokio::test]
 async fn a_desktop_decision_wakes_a_sleeping_chat_without_the_cli_daemon() {
     let lab = Lab::new().await;
     let root = lab.root.path();
