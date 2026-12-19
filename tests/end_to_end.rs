@@ -7007,15 +7007,22 @@ async fn project_diagnostics_handle_non_utf8_directories_and_reject_git_symlinks
         .current_dir(&checkout),
     )
     .await;
-    let non_utf8 = root.join(std::ffi::OsStr::from_bytes(b"other-\xff"));
     let fake = root.join("fake");
     let alias = root.join("alias");
-    for path in [&non_utf8, &fake, &alias] {
+    for path in [&fake, &alias] {
         fs::create_dir(path).unwrap();
     }
     symlink(checkout.join(".git"), fake.join(".git")).unwrap();
     symlink(left.join(".git"), alias.join(".git")).unwrap();
-    for path in [&fake, &alias, &non_utf8] {
+    let mut paths = vec![fake, alias];
+    // APFS refuses names that are not UTF-8 (EILSEQ, 92), so macOS checks only the links.
+    let non_utf8 = root.join(std::ffi::OsStr::from_bytes(b"other-\xff"));
+    match fs::create_dir(&non_utf8) {
+        Ok(()) => paths.push(non_utf8),
+        Err(e) if cfg!(target_os = "macos") && e.raw_os_error() == Some(92) => {}
+        Err(e) => panic!("{e}"),
+    }
+    for path in &paths {
         let status =
             value(session_cmd(root, "codex", &work, &["status", "--diagnostic"]).current_dir(path))
                 .await;

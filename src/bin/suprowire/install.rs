@@ -362,25 +362,28 @@ fn service_state() -> Result<String> {
         .ok_or_else(|| Error::invalid("service state directory"))
 }
 
+// User services can have a smaller search path than the chat that installed Codex.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn service_path() -> Result<String> {
+    env::join_paths(
+        env::split_paths(&env::var_os("PATH").unwrap_or_default()).filter(|p| p.is_absolute()),
+    )
+    .ok()
+    .and_then(|path| path.into_string().ok())
+    .filter(|s| !s.is_empty() && !s.chars().any(char::is_control))
+    .ok_or_else(|| Error::invalid("client search path"))
+}
+
 #[cfg(target_os = "linux")]
 async fn service(home: &Path) -> Result<()> {
     let unit = settings(home, "XDG_CONFIG_HOME", ".config").join("systemd/user/suprowire.service");
-    // User services can have a smaller search path than the chat that installed Codex.
-    let path = env::join_paths(
-        env::split_paths(&env::var_os("PATH").unwrap_or_default()).filter(|p| p.is_absolute()),
-    )
-    .map_err(|_| Error::invalid("client search path"))?;
     let escape = |s: &str| {
         s.replace('\\', "\\\\")
             .replace('"', "\\\"")
             .replace('%', "%%")
     };
     let state = escape(&service_state()?);
-    let path = escape(
-        path.to_str()
-            .filter(|s| !s.is_empty() && !s.chars().any(char::is_control))
-            .ok_or_else(|| Error::invalid("client search path"))?,
-    );
+    let path = escape(&service_path()?);
     let template = include_str!("../../../integrations/systemd/suprowire.service");
     text(
         &unit,
@@ -419,7 +422,7 @@ async fn service(home: &Path) -> Result<()> {
             .replace('>', "&gt;")
     };
     let dir = xml(home.to_str().ok_or_else(|| Error::invalid("home path"))?);
-    let path = xml(&env::var("PATH").unwrap_or_default());
+    let path = xml(&service_path()?);
     let state = xml(&service_state()?);
     text(
         &plist,
@@ -440,19 +443,26 @@ async fn service(home: &Path) -> Result<()> {
         .stderr(Stdio::null())
         .status()
         .await;
-    if !Command::new("launchctl")
-        .args(["bootstrap", &domain])
-        .arg(plist)
-        .status()
-        .await?
-        .success()
-    {
-        return Err(Error::local(
-            "service",
-            "Could not load the SuproWire LaunchAgent.",
-        ));
+    // bootout returns before the old job has stopped. Until then bootstrap fails.
+    for attempt in 0..20 {
+        if attempt > 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        }
+        if Command::new("launchctl")
+            .args(["bootstrap", &domain])
+            .arg(&plist)
+            .stderr(Stdio::null())
+            .status()
+            .await?
+            .success()
+        {
+            return Ok(());
+        }
     }
-    Ok(())
+    Err(Error::local(
+        "service",
+        "Could not load the SuproWire LaunchAgent.",
+    ))
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]

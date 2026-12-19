@@ -33,22 +33,22 @@ jobs:
           CLAUDE_CONFIG_DIR="$RUNNER_TEMP/claude-config" "$RUNNER_TEMP/package/claude" plugin validate integrations/claude/suprowire
       - run: cargo +stable build --release --locked --bins
 
-  macos-activity:
+  macos:
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: rustup toolchain install stable --profile minimal
-      - name: Verify native Desktop locks and activity across installations
+      - name: Run every test on macOS
         run: |
           set -euo pipefail
-          # Keep the Codex control socket within Darwin's path length limit.
+          # The default TMPDIR is under the /var symlink, which SQLite refuses
+          # with NOFOLLOW, and it is too long for a Darwin socket path.
           TMPDIR=$(mktemp -d /private/tmp/sw.XXXXXXXX)
           export TMPDIR
-          cargo +stable test --locked --bin suprowire -- activity::desktop::
-          cargo +stable test --locked --test end_to_end -- activity::sleeping_codex
+          cargo +stable test --locked --no-fail-fast
 
   worker:
     runs-on: ubuntu-24.04

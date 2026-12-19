@@ -9,7 +9,7 @@ use std::{
     env,
     fs::{File, TryLockError},
     io::Read,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::Stdio,
     time::Duration,
 };
@@ -28,7 +28,23 @@ fn now() -> i64 {
 }
 
 /// A Claude CLI pairing that asked for background resume needs the login service.
+// An update runs 'refresh-plugins' from the new binary before it replaces
+// the old one. Peek read-only: the old client must still open an older
+// database if the update stops there. The first real use converts it.
+fn current_schema(path: &Path) -> bool {
+    path.symlink_metadata().is_ok_and(|info| info.is_file())
+        && rusqlite::Connection::open_with_flags(
+            path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NOFOLLOW,
+        )
+        .and_then(|conn| conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)))
+        .is_ok_and(|version| version == super::SCHEMA)
+}
+
 pub fn has_pairing() -> Result<bool> {
+    if !current_schema(&receiver::state_dir(None)?.join("bindings.db")) {
+        return Ok(false);
+    }
     let conn = db()?;
     let mut stmt = conn.prepare(
         "SELECT generation FROM bindings JOIN chat_state USING(generation)
@@ -416,4 +432,24 @@ fn background_window_releases_the_oldest_slot_without_resetting_other_attempts()
     profile.expire(100 + WINDOW);
     assert!(!profile.deferred());
     assert_eq!(profile.attempts.len(), LIMIT - 1);
+}
+
+#[test]
+fn a_plugin_refresh_never_converts_an_older_pairing_database() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("bindings.db");
+    assert!(!current_schema(&path));
+    assert!(!path.exists());
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    conn.execute_batch("CREATE TABLE bindings(x); PRAGMA user_version=7;")
+        .unwrap();
+    assert!(!current_schema(&path));
+    let version = |conn: &rusqlite::Connection| {
+        conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
+            .unwrap()
+    };
+    assert_eq!(version(&conn), 7);
+    conn.execute_batch(&format!("PRAGMA user_version={};", super::SCHEMA))
+        .unwrap();
+    assert!(current_schema(&path));
 }
