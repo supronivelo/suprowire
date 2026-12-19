@@ -19,12 +19,13 @@ test('Desktop starts one listener and keeps dropped prompts for the next eligibl
     session: { id: () => 'current-session' },
     process: {
       spawn({ argv, env }) {
-        assert.deepEqual(argv, ['/local/.local/bin/suprowire', 'monitor', '--desktop'])
+        assert.deepEqual(argv, ['/local/.local/bin/suprowire', 'internal', 'monitor', '--desktop'])
         assert.equal(env.CLAUDE_CODE_SESSION_ID, 'current-session')
         starts++
         return signals[Symbol.asyncIterator]()
       },
-      run([, command, receipt, generation, id]) {
+      run([, internal, command, receipt, generation, id]) {
+        assert.equal(internal, 'internal')
         assert.equal(command, 'desktop-next')
         if (receipt === '--blocked') {
           blocked++
@@ -90,7 +91,7 @@ test('Desktop resumes when a turn completes during the blocked report', async ()
     session: { id: () => 'current' },
     process: {
       spawn: () => signals[Symbol.asyncIterator](),
-      run([, , flag]) {
+      run([, , , flag]) {
         calls.push(flag)
         if (flag === '--blocked') return blocked.promise
         const notice = { prompt: 'alice/team/review · SuproWire  📎 2\n„Two comments.“  #abcdef', generation: 'gen', message_id: 'test' }
@@ -146,7 +147,8 @@ test('Desktop verifies the session without a prompt and never confirms altered o
       session: { id: () => session },
       process: {
         spawn: () => signals[Symbol.asyncIterator](),
-        run([, command, flag]) {
+        run([, internal, command, flag]) {
+          assert.equal(internal, 'internal')
           calls.push([command, flag])
           return { exitCode: 0, stdout: JSON.stringify(mode === 'empty' || flag === '--blocked'
             ? null : { prompt: 'alice/team/review · SuproWire  📎 2\n„Two comments.“  #abcdef', generation: 'gen', message_id: 'test' }) }
@@ -413,8 +415,8 @@ async function activityDesktop(t, options = {}) {
     process: {
       spawn: () => stream[Symbol.asyncIterator](),
       run(argv, init) {
-        if (argv[1] === 'desktop-next') {
-          notices.push(argv[2])
+        if (argv[2] === 'desktop-next') {
+          notices.push(argv[3])
           return { exitCode: 0, stdout: 'null' }
         }
         writes.push([argv, init])
@@ -443,7 +445,7 @@ async function activityDesktop(t, options = {}) {
     assert.equal(timers.size, 0)
   })
   return { host, stream, timers, writes, reads, notices, fire, change, tick,
-    states: () => writes.map(([argv]) => argv[2]) }
+    states: () => writes.map(([argv]) => argv[3]) }
 }
 
 test('Desktop reports only session state and refreshes it from live metadata', async t => {
@@ -456,7 +458,7 @@ test('Desktop reports only session state and refreshes it from live metadata', a
   await app.fire('session.start')
   await setImmediate()
   assert.deepEqual(app.writes, [[
-    ['/local/.local/bin/suprowire', 'desktop-activity', 'working'],
+    ['/local/.local/bin/suprowire', 'internal', 'desktop-activity', 'working'],
     { env: { CLAUDE_CODE_SESSION_ID: 'desktop' }, timeoutMs: 600 },
   ]])
   app.change('waiting')
@@ -528,7 +530,7 @@ test('Desktop discards stale snapshots, clears the previous session and scopes r
   assert.deepEqual(app.states(), ['idle', 'waiting'])
   await app.fire('classic.SessionStart')
   await setImmediate()
-  assert.deepEqual(app.writes.slice(-2).map(([args, init]) => [init.env.CLAUDE_CODE_SESSION_ID, args[2]]),
+  assert.deepEqual(app.writes.slice(-2).map(([args, init]) => [init.env.CLAUDE_CODE_SESSION_ID, args[3]]),
     [['desktop', 'unknown'], ['other', 'working']])
 })
 
