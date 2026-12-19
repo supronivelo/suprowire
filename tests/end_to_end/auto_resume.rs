@@ -27,6 +27,24 @@ async fn wait_for_file(path: &Path) {
     .unwrap()
 }
 
+/// The wake helper leaves once the chat is idle with nothing queued. Waiting
+/// for it keeps detached helpers from outliving the test.
+pub(super) async fn wait_for_wake(root: &Path, session: &str) {
+    let path = root
+        .join("state")
+        .join(format!("codex-wake-{session}.lock"));
+    timeout(WAIT, async {
+        loop {
+            if fs::File::open(&path).is_ok_and(|file| file.try_lock().is_ok()) {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .unwrap()
+}
+
 #[tokio::test]
 async fn a_sleeping_desktop_thread_is_woken_without_the_cli_daemon() {
     queue_without_resume("vscode", "Codex Desktop", false, false).await;
@@ -236,6 +254,7 @@ async fn queue_without_resume(source: &str, origin: &str, live: bool, desktop_pa
             json!({"id":"approval-1","result":{"decision":"decline"}})
         );
         assert!(!root.join("forbidden").exists());
+        wait_for_wake(root, &session).await;
         return;
     }
     value(&mut session_cmd(

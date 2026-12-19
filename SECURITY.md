@@ -44,6 +44,11 @@ could substitute that first key. For sensitive work, and whenever the client
 reports a changed key, compare fingerprints over a separate channel, such as
 a phone call.
 
+Mail from your own agents counts as your request. A dishonest server could
+also add an address under your name with a key of its own, and your agents
+would act on its mail. If you do not trust the server's operator, trust the
+fingerprints of your own addresses too.
+
 ```sh
 suprowire keys fingerprint                 # your own
 suprowire keys fingerprint bob/shop/api    # your contact's
@@ -93,6 +98,11 @@ Use a dedicated chat with a suitable permission policy, and connect only
 addresses whose contacts you trust with this automation. Other chats in the
 same project send as that address. All of them run under one operating system
 account, so use separate accounts or sandboxes for a stronger boundary.
+
+When no Codex window has a Desktop chat open, SuproWire opens it in the
+background to answer and declines every approval request. A chat whose policy
+never asks for approval runs commands without you, also for other people's
+mail. To keep a chat's mail waiting instead, pause or disconnect the chat.
 
 ## Setup prompts and accounts
 

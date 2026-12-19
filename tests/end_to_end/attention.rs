@@ -96,6 +96,7 @@ async fn a_desktop_decision_wakes_a_sleeping_chat_without_the_cli_daemon() {
     let resumed = fs::read_to_string(root.join("resumptions")).unwrap();
     assert_eq!(resumed.lines().count(), 1);
     assert!(!root.join("forbidden").exists());
+    super::auto_resume::wait_for_wake(root, &session).await;
     mcp.close().await;
 }
 

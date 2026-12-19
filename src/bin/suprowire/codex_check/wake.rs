@@ -24,9 +24,10 @@ const MAX_FRAME: u64 = 4 * 1024 * 1024;
 const REQUEST_TIME: Duration = Duration::from_secs(60);
 /// The longest a woken thread stays away from Desktop.
 const MAX_WAKE: Duration = Duration::from_secs(30 * 60);
-/// Codex removes a queued item before it reports the turn. Until a turn
-/// starts, or this long after resuming, an empty queue proves nothing.
-const FIRST_TURN: Duration = Duration::from_secs(60);
+/// Codex removes a queued item before it reports the turn. A turn that has
+/// not started this long after the resume or the last turn never will, for
+/// example after a usage limit or an expired login. Desktop runs it later.
+const STALL: Duration = Duration::from_secs(60);
 /// The next queued turn follows its predecessor within this pause.
 const QUIET: Duration = Duration::from_secs(3);
 
@@ -59,18 +60,20 @@ pub(crate) fn spawn(session: &str) {
 /// Serialize helpers per thread. A later helper starts after the earlier
 /// one exits, and finds any notice queued in the meantime. One helper waits
 /// at most: it covers every notice queued while it waits.
-async fn wait_turn(session: &str) -> Result<Option<std::fs::File>> {
-    let dir = crate::receiver::state_dir(None)?;
-    let file = suprowire::files::receiver_file(&dir.join(format!("codex-wake-{session}.lock")))?;
+async fn wait_turn(path: &Path) -> Result<Option<std::fs::File>> {
+    let file = suprowire::files::receiver_file(path)?;
     if file.try_lock().is_ok() {
         return Ok(Some(file));
     }
-    let next = suprowire::files::receiver_file(&dir.join(format!("codex-wake-{session}.next")))?;
+    let next = suprowire::files::receiver_file(&path.with_extension("next"))?;
     if next.try_lock().is_err() {
         return Ok(None);
     }
     let start = Instant::now();
     while file.try_lock().is_err() {
+        if !present(path) {
+            return Ok(None);
+        }
         if start.elapsed() > MAX_WAKE + Duration::from_secs(120) {
             return Err(Error::local("in_use", "Another wake-up holds this thread."));
         }
@@ -79,12 +82,19 @@ async fn wait_turn(session: &str) -> Result<Option<std::fs::File>> {
     Ok(Some(file))
 }
 
+/// The lock disappears with SuproWire's state, for example on uninstall.
+/// A helper then has nothing left to deliver for.
+fn present(path: &Path) -> bool {
+    path.symlink_metadata().is_ok()
+}
+
 pub(crate) async fn run(session: &str) -> Result<Value> {
     if !canonical_id(session) {
         return Err(Error::invalid("thread"));
     }
     let program = crate::receiver::codex_path()?;
-    let Some(_turn) = wait_turn(session).await? else {
+    let lock = crate::receiver::state_dir(None)?.join(format!("codex-wake-{session}.lock"));
+    let Some(_turn) = wait_turn(&lock).await? else {
         return Ok(json!({"woken":false,"reason":"waiting"}));
     };
     let free = || {
@@ -96,7 +106,7 @@ pub(crate) async fn run(session: &str) -> Result<Value> {
     let mut server = Server::open(&program)
         .await
         .ok_or_else(|| Error::local("codex_unavailable", "Codex did not start."))?;
-    let result = server.wake(session, free).await;
+    let result = server.wake(session, free, || present(&lock)).await;
     server.close().await;
     Ok(json!({"woken":result}))
 }
@@ -110,7 +120,7 @@ struct Server {
     turn: Option<String>,
     /// Whether a turn started since the resume.
     started: bool,
-    /// The last turn/started or turn/completed.
+    /// The resume, or the last turn/started or turn/completed.
     changed: Instant,
 }
 
@@ -221,13 +231,18 @@ impl Server {
         reply["result"]["data"].as_array().map(Vec::len)
     }
 
-    /// Idle by Codex's own account, with no turn running or about to start
-    /// and nothing queued.
-    async fn settled(&mut self, session: &str, resumed: Instant) -> bool {
-        if self.turn.is_some()
-            || self.changed.elapsed() < QUIET
-            || (!self.started && resumed.elapsed() < FIRST_TURN)
-        {
+    /// No turn is running or about to start. Either Codex reports the thread
+    /// idle with nothing queued, or the next turn stalled.
+    async fn settled(&mut self, session: &str) -> bool {
+        if self.turn.is_some() || self.changed.elapsed() < QUIET {
+            return false;
+        }
+        if self.changed.elapsed() >= STALL {
+            return true;
+        }
+        // Until the first turn starts, an empty queue may only mean that
+        // Codex already took the item for it.
+        if !self.started {
             return false;
         }
         let Some(reply) = self
@@ -246,7 +261,12 @@ impl Server {
 
     /// True once the thread ran its queue. False if there was nothing to do
     /// or another process took the thread first.
-    async fn wake(&mut self, session: &str, free: impl Fn() -> bool) -> bool {
+    async fn wake(
+        &mut self,
+        session: &str,
+        free: impl Fn() -> bool,
+        present: impl Fn() -> bool,
+    ) -> bool {
         if self.queued(session).await.is_none_or(|n| n == 0) || !free() {
             return false;
         }
@@ -260,11 +280,14 @@ impl Server {
         if reply.get("error").is_some() || reply["result"]["thread"]["id"] != session {
             return false;
         }
-        let resumed = Instant::now();
-        let deadline = resumed + MAX_WAKE;
+        self.changed = Instant::now();
+        let deadline = self.changed + MAX_WAKE;
         loop {
-            if self.settled(session, resumed).await {
+            if self.settled(session).await {
                 return self.started;
+            }
+            if !present() {
+                break;
             }
             let Some(left) = deadline.checked_duration_since(Instant::now()) else {
                 break;

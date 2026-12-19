@@ -197,7 +197,9 @@ async fn activate(candidate: &Path, bin: &Path) -> Result<()> {
         .current_dir(env::home_dir().ok_or_else(plugin_failed)?)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        // Keep its warnings, such as a background service that did not
+        // restart, in the update's own log.
+        .stderr(Stdio::inherit())
         .kill_on_drop(true);
     if matches!(timeout(Duration::from_secs(320), command.status()).await,Ok(Ok(s)) if s.success())
         && fs::rename(candidate, bin).is_ok()
