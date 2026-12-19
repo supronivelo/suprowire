@@ -4866,6 +4866,67 @@ async fn a_2_4_pairing_database_converts_once_and_keeps_disconnected_addresses_a
 
 #[cfg(unix)]
 #[tokio::test]
+async fn a_2_4_address_only_profile_is_retired_without_hiding_working_chats() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    lab.cli("owner", &["internal", "setup"], b"").await;
+    let session = Uuid::new_v4().to_string();
+    value(&mut session_cmd(
+        root,
+        "codex",
+        &session,
+        &["connect", "--profile", "review"],
+    ))
+    .await;
+    let reader = codex_reader(root, &[&session]).await;
+    let mut receiver = fake_codex(root);
+    online(root, &session).await;
+    let state = || async {
+        let overview = value(command(CLI, root).args(["status", "--json"])).await;
+        overview["chats"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|chat| chat["agent"] == "alice/team/review")
+            .map(|chat| chat["state"].clone())
+    };
+    assert_eq!(state().await, Some(json!("online")));
+    // 2.4 saved an address-only device profile as the owner profile. Cloud
+    // 3.0 refuses that credential.
+    use std::io::Write;
+    let old = root.join("old-device");
+    let mut file = suprowire::files::open(&old, true).unwrap();
+    writeln!(
+        file,
+        "{}",
+        json!({"url":lab.url,"token":suprowire::new_token().unwrap(),"scope":"addresses"})
+    )
+    .unwrap();
+    let db = rusqlite::Connection::open(root.join("state/bindings.db")).unwrap();
+    assert_eq!(
+        db.execute(
+            "UPDATE accounts SET owner=? WHERE namespace='team'",
+            [old.to_str().unwrap()],
+        )
+        .unwrap(),
+        1
+    );
+    // The chat stays online. Only the retired profile's directory is gone.
+    assert_eq!(state().await, Some(json!("online")));
+    let owners: i64 = db
+        .query_row(
+            "SELECT count(*) FROM accounts WHERE owner=?",
+            [old.to_str().unwrap()],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(owners, 0);
+    reader.close().await;
+    receiver.kill().await.unwrap();
+}
+
+#[cfg(unix)]
+#[tokio::test]
 async fn an_interrupted_manual_install_leaves_a_2_4_database_for_the_old_client() {
     let lab = Lab::new().await;
     let root = lab.root.path();

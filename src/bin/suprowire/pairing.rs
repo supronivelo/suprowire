@@ -1037,11 +1037,37 @@ impl AccountSnapshot {
     }
 }
 
+/// 2.4 kept an address-only device profile as the owner profile. Its failed
+/// directory lookups marked working chats as unknown. Retire the profile and
+/// keep every address and chat that uses the account.
+fn retire_scoped_owners(conn: &Connection) -> Result<()> {
+    let owners = conn
+        .prepare("SELECT origin,namespace,owner FROM accounts WHERE owner IS NOT NULL")?
+        .query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+            ))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    for (origin, namespace, owner) in owners {
+        if profile::scoped(Path::new(&owner)) {
+            conn.execute(
+                "UPDATE accounts SET owner=NULL WHERE origin=? AND namespace=? AND owner=?",
+                params![origin, namespace, owner],
+            )?;
+        }
+    }
+    Ok(())
+}
+
 /// Refresh each account and destination using its own credential. Never infer
 /// membership or an address from a project path, session or display name.
 pub async fn sync(origin: Option<&str>) -> Result<()> {
     use futures_util::{StreamExt, stream};
     let conn = db()?;
+    retire_scoped_owners(&conn)?;
     let accounts = conn
         .prepare(
             "SELECT origin, namespace, username, namespace_id, coalesce(owner,codex,claude),owner IS NOT NULL

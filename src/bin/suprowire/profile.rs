@@ -33,6 +33,12 @@ fn read(path: &Path) -> Result<Value> {
     Ok(record)
 }
 
+/// A 2.4 address-only device profile. Cloud 3.0 issues no such credential
+/// and refuses the old ones.
+pub fn scoped(path: &Path) -> bool {
+    read(&expand(path)).is_ok_and(|record| record["scope"] == "addresses")
+}
+
 pub fn load(path: &Path) -> Result<Client> {
     let record = read(&expand(path))?;
     if record.get("pending").is_some() {
