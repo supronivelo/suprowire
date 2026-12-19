@@ -741,6 +741,10 @@ fn a_2_4_database_converts_once_and_retires_automatic_addresses() {
     let sent = team.ok(&team.code, "send", team.send_args());
     let automatic = team.register(&team.owner, "auto", "private");
     let reply = team.register(&team.owner, "reply", "private");
+    // Unsent drafts. A retired address can never send its own.
+    let retired_draft =
+        team.ok(&automatic, "upload_image", team.upload_args())["attachment"]["id"].clone();
+    let kept = team.ok(&team.code, "upload_image", team.upload_args())["attachment"]["id"].clone();
     let path = team.root.path().join("v12.sqlite");
     storage::backup(&team.db(), &path).unwrap();
     Connection::open(&path)
@@ -778,6 +782,14 @@ fn a_2_4_database_converts_once_and_retires_automatic_addresses() {
         .collect::<std::result::Result<_, _>>()
         .unwrap();
     assert_eq!(retired, ["auto", "reply"]);
+    let draft = |id: &Value| {
+        db.prepare("SELECT 1 FROM images WHERE id=?")
+            .unwrap()
+            .exists([id.as_str().unwrap()])
+            .unwrap()
+    };
+    assert!(!draft(&retired_draft));
+    assert!(draft(&kept));
     let upgraded = Store::new(path.clone(), db);
     for key in [&automatic, &reply] {
         assert!(
