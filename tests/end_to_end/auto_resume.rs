@@ -1458,13 +1458,15 @@ async fn a_mac_rereads_input_after_a_slow_display_report() {
     let lab = Lab::new().await;
     let root = lab.root.path();
     let chat = ClosedChat::new(root).await;
+    // The service's PATH holds only this folder, so the stand-ins name the
+    // system's own programs in full.
     executable(
         &root.join("ioreg"),
-        "#!/bin/sh\nprintf '  \"HIDIdleTime\" = %s\\n' \"$(cat \"$HOME/idle\")\"\n",
+        "#!/bin/sh\nprintf '  \"HIDIdleTime\" = %s\\n' \"$(/bin/cat \"$HOME/idle\")\"\n",
     );
     executable(
         &root.join("pmset"),
-        "#!/bin/sh\n: > \"$HOME/pmset-started\"\nn=0\nwhile [ ! -f \"$HOME/release\" ] && [ $n -lt 300 ]; do sleep 0.1; n=$((n+1)); done\nprintf 'Assertion status system-wide:\\n   PreventUserIdleDisplaySleep    0\\n'\n",
+        "#!/bin/sh\n: > \"$HOME/pmset-started\"\nn=0\nwhile [ ! -f \"$HOME/release\" ] && [ $n -lt 300 ]; do /bin/sleep 0.1; n=$((n+1)); done\nprintf 'Assertion status system-wide:\\n   PreventUserIdleDisplaySleep    0\\n'\n",
     );
     fs::write(root.join("idle"), "183000000000").unwrap();
     let _daemon = chat.daemon();
