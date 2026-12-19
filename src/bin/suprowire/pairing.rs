@@ -227,6 +227,7 @@ pub(crate) fn db() -> Result<Connection> {
         ("notice_refs", include_str!("pairing/notice.sql")),
         ("waiting_notices", include_str!("pairing/handoff.sql")),
         ("queue_receipts", include_str!("pairing/receipt.sql")),
+        ("codex_submissions", include_str!("pairing/submissions.sql")),
     ] {
         if !conn
             .prepare_cached("SELECT 1 FROM sqlite_schema WHERE name=?")?

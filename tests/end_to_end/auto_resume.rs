@@ -51,6 +51,86 @@ async fn a_sleeping_desktop_thread_is_woken_without_the_cli_daemon() {
 }
 
 #[tokio::test]
+async fn mail_queued_while_a_helper_holds_the_thread_gets_a_follow_up_wake() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let session = Uuid::new_v4().to_string();
+    let submission = Uuid::new_v4().to_string();
+    codex_origin(root, &session, "vscode", "Codex Desktop");
+    // An earlier helper is leaving: it still holds the thread's writer lock
+    // and its own lock after its last look at the queue.
+    let dir = root.join(".codex/thread-writer-locks");
+    fs::create_dir_all(&dir).unwrap();
+    let writer = fs::File::create(dir.join(format!("{session}.lock"))).unwrap();
+    writer.try_lock().unwrap();
+    let state = root.join("state");
+    suprowire::files::mkdir(&state).unwrap();
+    let helper =
+        suprowire::files::receiver_file(&state.join(format!("codex-wake-{session}.lock"))).unwrap();
+    helper.try_lock().unwrap();
+    let _daemon = shared_codex(root, &session, &submission);
+    value(&mut session_cmd(
+        root,
+        "codex",
+        &session,
+        &["connect", "--profile", "review"],
+    ))
+    .await;
+    online(root, &session).await;
+    let msg = lab.send("Arrives during the hand-off").await;
+    receipt(&lab, "code", msg["id"].as_str().unwrap()).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!root.join("resumptions").exists());
+    drop(writer);
+    drop(helper);
+    // The waiting helper takes over and runs the new mail.
+    wait_for_file(&root.join("approvals")).await;
+    assert_eq!(
+        fs::read_to_string(root.join("resumptions"))
+            .unwrap()
+            .lines()
+            .count(),
+        1
+    );
+    wait_for_wake(root, &session).await;
+    assert!(!root.join("forbidden").exists());
+}
+
+#[tokio::test]
+async fn a_queued_prompt_that_is_not_mail_keeps_a_desktop_thread_asleep() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let session = Uuid::new_v4().to_string();
+    let submission = Uuid::new_v4().to_string();
+    codex_origin(root, &session, "vscode", "Codex Desktop");
+    // The user queued a prompt of their own. A wake-up would run it unattended.
+    fs::write(root.join("foreign-item"), "").unwrap();
+    let _daemon = shared_codex(root, &session, &submission);
+    value(&mut session_cmd(
+        root,
+        "codex",
+        &session,
+        &["connect", "--profile", "review"],
+    ))
+    .await;
+    online(root, &session).await;
+    let msg = lab.send("Waits for Desktop").await;
+    receipt(&lab, "code", msg["id"].as_str().unwrap()).await;
+    assert_eq!(
+        fs::read_to_string(root.join("additions"))
+            .unwrap()
+            .lines()
+            .count(),
+        1
+    );
+    // The helper looked at the queue and left the thread to Desktop.
+    wait_for_file(&root.join("listings")).await;
+    wait_for_wake(root, &session).await;
+    assert!(!root.join("resumptions").exists());
+    assert!(!root.join("forbidden").exists());
+}
+
+#[tokio::test]
 async fn a_live_writer_takes_precedence_over_the_threads_terminal_origin() {
     queue_without_resume("cli", "codex-tui", true, false).await;
 }
@@ -130,7 +210,14 @@ while IFS= read -r line; do
             if [ -f queued-item ] && [ ! -f deleted ] && [ ! -f ran ]; then
                 : > ran
                 printf '{"method":"turn/started","params":{"threadId":"%s","turn":{"id":"turn-1"}}}\n' "$SESSION"
-                printf '{"method":"item/commandExecution/requestApproval","id":"approval-1","params":{"threadId":"%s"}}\n' "$SESSION"
+                if [ -f split-frame ]; then
+                    # One frame arrives in two parts, more than a second apart.
+                    printf '{"method":"item/commandExecution/requestApproval",'
+                    /bin/sleep 1.5
+                    printf '"id":"approval-1","params":{"threadId":"%s"}}\n' "$SESSION"
+                else
+                    printf '{"method":"item/commandExecution/requestApproval","id":"approval-1","params":{"threadId":"%s"}}\n' "$SESSION"
+                fi
                 printf '{"method":"turn/completed","params":{"threadId":"%s","turn":{"id":"turn-1"}}}\n' "$SESSION"
             fi ;;
         *'"method":"thread/queue/add"'*)
@@ -158,8 +245,12 @@ while IFS= read -r line; do
             : > restored
             printf '{"id":%s,"result":{"thread":{"id":"%s","archived":false}}}\n' "$id" "$SESSION" ;;
         *'"method":"thread/queue/list"'*)
+            printf '%s\n' "$line" >> listings
             item=''
             if [ -f queued-item ] && [ ! -f deleted ] && [ ! -f ran ]; then IFS= read -r item < queued-item; fi
+            if [ -f foreign-item ]; then
+                item="${item:+$item,}"'{"id":"7d1c3e0a-5b2f-4c8e-9a61-2f0e8d4b6c13","clientUserMessageId":"7d1c3e0a-5b2f-4c8e-9a61-2f0e8d4b6c14","input":[{"type":"text","text":"Deploy to production","text_elements":[]}],"responsesapiClientMetadata":null}'
+            fi
             printf '{"id":%s,"result":{"data":[%s],"nextCursor":null}}\n' "$id" "$item" ;;
         *'"method":"thread/queue/delete"'*)
             printf '%s\n' "$line" >> deletions
@@ -197,6 +288,8 @@ async fn queue_without_resume(source: &str, origin: &str, live: bool, desktop_pa
     if source == "vscode" {
         // A cold stdio app server can take longer than the daemon probe.
         fs::write(root.join("slow-probe"), "").unwrap();
+        // A frame split by a pause longer than the helper's read timeout.
+        fs::write(root.join("split-frame"), "").unwrap();
     }
     let _daemon = shared_codex(root, &session, &submission);
     let mut connect = session_cmd(root, "codex", &session, &["connect", "--profile", "review"]);

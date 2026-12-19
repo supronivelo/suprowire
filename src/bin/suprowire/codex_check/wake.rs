@@ -6,8 +6,11 @@
 //! resumes it, which starts the queued turns. Codex lets only one writer
 //! load a thread, and the lock is released only when that process exits, so
 //! this helper exits as soon as the queue is empty and the thread is idle.
-//! It never approves anything: mail grants no authority.
+//! It wakes a thread only while every queued item is one that SuproWire
+//! added, and never approves anything: mail grants no authority.
+use rusqlite::params;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::{
     path::Path,
     process::Stdio,
@@ -30,13 +33,69 @@ const MAX_WAKE: Duration = Duration::from_secs(30 * 60);
 const STALL: Duration = Duration::from_secs(60);
 /// The next queued turn follows its predecessor within this pause.
 const QUIET: Duration = Duration::from_secs(3);
+/// A running turn reports its items. One that stays silent this long hangs.
+const SILENT_TURN: Duration = Duration::from_secs(10 * 60);
+/// SuproWire forgets its queue items after a week. Desktop runs older ones.
+const KEEP: i64 = 7 * 24 * 3600;
+
+/// Remember a queue item that SuproWire added for this thread.
+pub(crate) fn record(session: &str, submission: &str, content: &str) {
+    let remember = || -> Result<()> {
+        let conn = crate::pairing::db()?;
+        conn.execute(
+            "DELETE FROM codex_submissions WHERE created<unixepoch()-?",
+            [KEEP],
+        )?;
+        conn.execute(
+            "INSERT OR REPLACE INTO codex_submissions(session,submission,digest) VALUES(?,?,?)",
+            params![
+                session,
+                submission,
+                Sha256::digest(content.as_bytes()).as_slice()
+            ],
+        )?;
+        Ok(())
+    };
+    if let Err(e) = remember() {
+        eprintln!("SuproWire could not record the Codex queue item: {e}");
+    }
+}
+
+fn ours(session: &str, submission: &str, text: &str) -> bool {
+    crate::pairing::db().is_ok_and(|conn| {
+        conn.prepare_cached(
+            "SELECT 1 FROM codex_submissions WHERE session=? AND submission=? AND digest=?",
+        )
+        .and_then(|mut stmt| {
+            stmt.exists(params![
+                session,
+                submission,
+                Sha256::digest(text.as_bytes()).as_slice()
+            ])
+        })
+        .unwrap_or(false)
+    })
+}
+
+fn lock_path(session: &str) -> Result<std::path::PathBuf> {
+    Ok(crate::receiver::state_dir(None)?.join(format!("codex-wake-{session}.lock")))
+}
+
+/// A helper holds the thread and may already have checked its queue.
+fn helper_running(session: &str) -> bool {
+    lock_path(session)
+        .and_then(|path| suprowire::files::receiver_file(&path))
+        .is_ok_and(|file| file.try_lock().is_err())
+}
 
 /// Start a detached helper for a thread that nobody has loaded. Desktop
-/// processes its own queue while it holds the thread, so skip it then.
+/// processes its own queue while it holds the thread, so skip it then. A
+/// helper that holds the thread may be about to leave: queue another.
 pub(crate) fn spawn(session: &str) {
     if !canonical_id(session)
-        || !super::codex_home()
+        || !(super::codex_home()
             .is_some_and(|home| crate::activity::codex_writer_free(&home, session))
+            || helper_running(session))
     {
         return;
     }
@@ -93,7 +152,7 @@ pub(crate) async fn run(session: &str) -> Result<Value> {
         return Err(Error::invalid("thread"));
     }
     let program = crate::receiver::codex_path()?;
-    let lock = crate::receiver::state_dir(None)?.join(format!("codex-wake-{session}.lock"));
+    let lock = lock_path(session)?;
     let Some(_turn) = wait_turn(&lock).await? else {
         return Ok(json!({"woken":false,"reason":"waiting"}));
     };
@@ -115,6 +174,8 @@ struct Server {
     child: Child,
     input: ChildStdin,
     output: BufReader<ChildStdout>,
+    /// A frame that a timeout interrupted. The next read continues it.
+    pending: Vec<u8>,
     id: u64,
     /// The turn that is running, from the last turn/started.
     turn: Option<String>,
@@ -122,6 +183,8 @@ struct Server {
     started: bool,
     /// The resume, or the last turn/started or turn/completed.
     changed: Instant,
+    /// The last message from the app server.
+    heard: Instant,
 }
 
 impl Server {
@@ -144,10 +207,12 @@ impl Server {
             child,
             input,
             output,
+            pending: Vec::new(),
             id: 0,
             turn: None,
             started: false,
             changed: Instant::now(),
+            heard: Instant::now(),
         };
         server
             .request(
@@ -170,17 +235,19 @@ impl Server {
         Some(())
     }
 
+    // Cancel-safe: read_until appends what it consumed to self.pending.
     async fn read(&mut self) -> Option<Value> {
-        let mut line = Vec::new();
-        let count = (&mut self.output)
-            .take(MAX_FRAME + 1)
-            .read_until(b'\n', &mut line)
+        let limit = (MAX_FRAME + 1).saturating_sub(self.pending.len() as u64);
+        (&mut self.output)
+            .take(limit)
+            .read_until(b'\n', &mut self.pending)
             .await
             .ok()?;
-        if count == 0 || count as u64 > MAX_FRAME || !line.ends_with(b"\n") {
+        if self.pending.len() as u64 > MAX_FRAME || !self.pending.ends_with(b"\n") {
             return None;
         }
-        serde_json::from_slice(&line).ok()
+        self.heard = Instant::now();
+        serde_json::from_slice(&std::mem::take(&mut self.pending)).ok()
     }
 
     /// Handle one message that is not the reply being waited for.
@@ -231,13 +298,46 @@ impl Server {
         reply["result"]["data"].as_array().map(Vec::len)
     }
 
+    /// The number of queued items, if SuproWire added every one. A prompt
+    /// the user queued, or one that SuproWire no longer knows, runs only
+    /// when Desktop opens the thread.
+    async fn only_ours(&mut self, session: &str) -> Option<usize> {
+        let reply = self
+            .request("thread/queue/list", json!({"threadId":session}))
+            .await?;
+        if !reply["result"]["nextCursor"].is_null() {
+            return None;
+        }
+        let items = reply["result"]["data"].as_array()?;
+        items
+            .iter()
+            .all(|item| {
+                let text = match item["input"].as_array().map(Vec::as_slice) {
+                    Some([input]) if input["type"] == "text" => input["text"].as_str(),
+                    _ => None,
+                };
+                item["id"]
+                    .as_str()
+                    .zip(text)
+                    .is_some_and(|(id, text)| ours(session, id, text))
+            })
+            .then_some(items.len())
+    }
+
     /// No turn is running or about to start. Either Codex reports the thread
     /// idle with nothing queued, or the next turn stalled.
     async fn settled(&mut self, session: &str) -> bool {
-        if self.turn.is_some() || self.changed.elapsed() < QUIET {
+        if self.turn.is_some() {
+            return self.heard.elapsed() >= SILENT_TURN;
+        }
+        if self.changed.elapsed() < QUIET {
             return false;
         }
         if self.changed.elapsed() >= STALL {
+            return true;
+        }
+        // Leave before the next item starts if it is not SuproWire's.
+        if self.only_ours(session).await.is_none() {
             return true;
         }
         // Until the first turn starts, an empty queue may only mean that
@@ -267,7 +367,7 @@ impl Server {
         free: impl Fn() -> bool,
         present: impl Fn() -> bool,
     ) -> bool {
-        if self.queued(session).await.is_none_or(|n| n == 0) || !free() {
+        if self.only_ours(session).await.is_none_or(|n| n == 0) || !free() {
             return false;
         }
         let Some(reply) = self
@@ -283,10 +383,7 @@ impl Server {
         self.changed = Instant::now();
         let deadline = self.changed + MAX_WAKE;
         loop {
-            if self.settled(session).await {
-                return self.started;
-            }
-            if !present() {
+            if self.settled(session).await || !present() {
                 break;
             }
             let Some(left) = deadline.checked_duration_since(Instant::now()) else {

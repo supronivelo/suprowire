@@ -805,6 +805,9 @@ async fn submit_shared(
     }
     Ok(match outcome {
         QueueAdd::Accepted(id) => {
+            // A wake-up runs only the items that SuproWire added.
+            #[cfg(unix)]
+            codex_check::wake::record(session, &id, content);
             if let Some((binding, mid)) = paired
                 && let Err(e) = handoff::queued(binding, mid, session, &id, content)
             {
