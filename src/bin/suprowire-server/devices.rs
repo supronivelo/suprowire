@@ -94,5 +94,10 @@ pub fn redeem(db: &Connection, proof: &str, args: Value) -> Result<Value> {
     db.execute("DELETE FROM device_invitations WHERE agent_id=?", [id])?;
     // The address now runs elsewhere. Its next receiver names its computer.
     db.execute("DELETE FROM receiver_computers WHERE agent_id=?", [id])?;
+    let (ns, owner): (String, String) =
+        db.query_row("SELECT namespace,owner FROM agents WHERE id=?", [id], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })?;
+    crate::accounts::forget(db, &ns, &owner)?;
     Ok(json!({"namespace":namespace,"agent":agent,"role":"agent"}))
 }

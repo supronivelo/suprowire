@@ -238,10 +238,13 @@ async fn send_keyed(
         .to_owned();
     let mut requested = false;
     let sending = crate::encryption::send_tracked(client, tool, args, &mut requested).await;
-    let mut receipt = sending.map_err(|mut err| {
-        if let Some(place) = place {
-            place.failed(&err, requested);
+    if let Some(place) = place {
+        match &sending {
+            Ok(_) => place.sent(),
+            Err(err) => place.failed(err, requested),
         }
+    }
+    let mut receipt = sending.map_err(|mut err| {
         if pairing::busy(&err) {
             err.message = "The local SuproWire database stayed busy.".into();
         }

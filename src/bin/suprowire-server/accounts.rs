@@ -330,7 +330,7 @@ pub fn observe(
 
 /// Forget the computers that no address of the owner runs on any more, so an
 /// owner has no more names in a workspace than chats.
-fn forget(db: &Connection, ns: &str, owner: &str) -> Result<()> {
+pub(crate) fn forget(db: &Connection, ns: &str, owner: &str) -> Result<()> {
     db.execute(
         "DELETE FROM computers WHERE namespace=?1 AND owner=?2 AND id NOT IN
          (SELECT rc.computer FROM receiver_computers rc JOIN agents a ON a.id=rc.agent_id
@@ -635,6 +635,7 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
                     "UPDATE agents SET active=0,deleted=1 WHERE id=?",
                     [*agent_id],
                 )?;
+                forget(db, ws, user)?;
             }
             return Ok(
                 json!({"namespace":ws,"agent":suprowire::Address {owner:user, namespace:ws, agent:name}.to_string(),"agent_id":agent_id,"deleted":true,"changed":!deleted}),

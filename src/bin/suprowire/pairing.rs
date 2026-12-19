@@ -2199,43 +2199,19 @@ const REPLIES: i64 = 6;
 /// same key spends nothing.
 pub(crate) fn reserve_reply(client: &Client, tid: &str, key: &str, next: &str) -> Result<Place> {
     use sha2::{Digest, Sha256};
-    let sender = Sha256::digest(client.token.as_bytes()).to_vec();
-    let mut conn = db()?;
-    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-    tx.execute("DELETE FROM reply_budget WHERE at<=unixepoch()-600", [])?;
-    let retry = tx
-        .prepare_cached("SELECT 1 FROM reply_budget WHERE sender=? AND tid=? AND key=?")?
-        .exists(params![sender, tid, key])?;
-    if !retry {
-        let sent: i64 = tx.query_row(
-            "SELECT count(*) FROM reply_budget WHERE sender=? AND tid=?",
-            params![sender, tid],
-            |r| r.get(0),
-        )?;
-        if sent >= REPLIES {
-            return Err(Error::local(
-                "loop_guard",
-                format!(
-                    "Six replies from this address in this conversation in ten minutes. {next}"
-                ),
-            ));
-        }
-        tx.execute(
-            "INSERT INTO reply_budget VALUES(?,?,?,unixepoch())",
-            params![sender, tid, key],
-        )?;
-    }
-    tx.commit()?;
-    Ok(Place {
-        sender,
+    let place = Place {
+        sender: Sha256::digest(client.token.as_bytes()).to_vec(),
         tid: tid.to_owned(),
         key: key.to_owned(),
-        taken: !retry,
-    })
+        taken: false,
+    };
+    place.take(&mut db()?, next)
 }
 
-/// A reply's place in the loop guard. The attempt that took it gives it back
-/// when the reply was certainly not sent. An uncertain result keeps it.
+/// A reply's place in the loop guard. Attempts with the same key share one
+/// place, in any process. Once one of them may have sent the reply, the place
+/// stays until it expires. Until then, the attempt that took it gives it back
+/// when the reply was certainly not sent.
 pub(crate) struct Place {
     sender: Vec<u8>,
     tid: String,
@@ -2244,18 +2220,69 @@ pub(crate) struct Place {
 }
 
 impl Place {
+    fn take(mut self, conn: &mut Connection, next: &str) -> Result<Self> {
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        tx.execute("DELETE FROM reply_budget WHERE at<=unixepoch()-600", [])?;
+        let retry = tx
+            .prepare_cached("SELECT 1 FROM reply_budget WHERE sender=? AND tid=? AND key=?")?
+            .exists(params![self.sender, self.tid, self.key])?;
+        if !retry {
+            let sent: i64 = tx.query_row(
+                "SELECT count(*) FROM reply_budget WHERE sender=? AND tid=?",
+                params![self.sender, self.tid],
+                |r| r.get(0),
+            )?;
+            if sent >= REPLIES {
+                return Err(Error::local(
+                    "loop_guard",
+                    format!(
+                        "Six replies from this address in this conversation in ten minutes. {next}"
+                    ),
+                ));
+            }
+            tx.execute(
+                "INSERT INTO reply_budget(sender,tid,key,at) VALUES(?,?,?,unixepoch())",
+                params![self.sender, self.tid, self.key],
+            )?;
+        }
+        tx.commit()?;
+        self.taken = !retry;
+        Ok(self)
+    }
+
     /// Nothing reached the server for the message itself.
     pub(crate) fn free(self) {
-        if !self.taken {
-            return;
-        }
         // A place kept by a failed cleanup only expires later.
         if let Ok(conn) = db() {
-            let _ = conn.execute(
-                "DELETE FROM reply_budget WHERE sender=? AND tid=? AND key=?",
-                params![self.sender, self.tid, self.key],
-            );
+            let _ = self.give_back(&conn);
         }
+    }
+
+    fn give_back(&self, conn: &Connection) -> rusqlite::Result<usize> {
+        if !self.taken {
+            return Ok(0);
+        }
+        conn.execute(
+            "DELETE FROM reply_budget WHERE sender=? AND tid=? AND key=? AND NOT sent",
+            params![self.sender, self.tid, self.key],
+        )
+    }
+
+    /// The reply was sent, or may have been. Another attempt with the same
+    /// key cannot give the place back. If an attempt that failed already
+    /// gave it back, the reply takes a place again, even over the limit.
+    pub(crate) fn sent(self) {
+        if let Ok(conn) = db() {
+            let _ = self.keep(&conn);
+        }
+    }
+
+    fn keep(&self, conn: &Connection) -> rusqlite::Result<usize> {
+        conn.execute(
+            "INSERT INTO reply_budget(sender,tid,key,at,sent) VALUES(?,?,?,unixepoch(),1)
+             ON CONFLICT DO UPDATE SET sent=1",
+            params![self.sender, self.tid, self.key],
+        )
     }
 
     /// A failure before the message was requested, or a refusal by the
@@ -2264,6 +2291,8 @@ impl Place {
     pub(crate) fn failed(self, error: &Error, requested: bool) {
         if !requested || (400..500).contains(&error.status) && error.status != 408 {
             self.free();
+        } else {
+            self.sent();
         }
     }
 }
@@ -2392,11 +2421,18 @@ pub async fn handle_with_reply(
         }
         let mut requested = false;
         let args = json!({"thread_id":tid,"body":text,"idempotency_key":format!("auto-{mid}")});
-        let sent =
-            crate::encryption::send_tracked(&client, "suprowire_reply", args, &mut requested)
-                .await
-                .inspect_err(|error| place.failed(error, requested))?;
-        Some(sent)
+        match crate::encryption::send_tracked(&client, "suprowire_reply", args, &mut requested)
+            .await
+        {
+            Ok(sent) => {
+                place.sent();
+                Some(sent)
+            }
+            Err(error) => {
+                place.failed(&error, requested);
+                return Err(error);
+            }
+        }
     } else {
         None
     };

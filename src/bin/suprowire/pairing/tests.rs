@@ -372,3 +372,66 @@ fn only_sealed_mail_between_one_owners_addresses_is_their_own_request() {
         &json!({"sealed":true,"recipient":"alice/team/review"})
     ));
 }
+
+#[test]
+fn attempts_with_one_key_share_a_place_and_a_sent_reply_keeps_it() {
+    // Two connections to one file stand for two CLI processes.
+    let file = NamedTempFile::new().unwrap();
+    let open = || {
+        let conn = Connection::open(file.path()).unwrap();
+        conn.busy_timeout(Duration::from_secs(3)).unwrap();
+        conn
+    };
+    let (mut one, mut two) = (open(), open());
+    one.execute_batch(include_str!("replies.sql")).unwrap();
+    let place = |key: &str| Place {
+        sender: vec![1],
+        tid: "thread".into(),
+        key: key.into(),
+        taken: false,
+    };
+    let places = |conn: &Connection| {
+        conn.query_row("SELECT count(*) FROM reply_budget", [], |r| {
+            r.get::<_, i64>(0)
+        })
+        .unwrap()
+    };
+
+    // A takes the place, B shares it and sends the reply, then A fails
+    // locally. The reply keeps its place.
+    let a = place("same").take(&mut one, "").unwrap();
+    let b = place("same").take(&mut two, "").unwrap();
+    assert!(a.taken && !b.taken);
+    b.keep(&two).unwrap();
+    assert_eq!(a.give_back(&one).unwrap(), 0);
+    assert_eq!(places(&one), 1);
+
+    // A fails first and gives the place back. B's reply takes it again.
+    one.execute("DELETE FROM reply_budget", []).unwrap();
+    let a = place("same").take(&mut one, "").unwrap();
+    let b = place("same").take(&mut two, "").unwrap();
+    assert_eq!(a.give_back(&one).unwrap(), 1);
+    assert_eq!(places(&two), 0);
+    b.keep(&two).unwrap();
+    assert_eq!(places(&one), 1);
+
+    // A lone attempt that sent nothing gives its place back. An attempt that
+    // shared a place never does.
+    one.execute("DELETE FROM reply_budget", []).unwrap();
+    let a = place("same").take(&mut one, "").unwrap();
+    let b = place("same").take(&mut two, "").unwrap();
+    assert_eq!(b.give_back(&two).unwrap(), 0);
+    assert_eq!(a.give_back(&one).unwrap(), 1);
+    assert_eq!(places(&one), 0);
+
+    // Six different replies fill the budget. A retry of one of them still
+    // passes, a seventh reply does not.
+    for key in ["1", "2", "3", "4", "5", "6"] {
+        place(key).take(&mut one, "").unwrap().keep(&one).unwrap();
+    }
+    assert!(!place("6").take(&mut two, "").unwrap().taken);
+    let error = place("7").take(&mut two, "Wait.").err().unwrap();
+    assert_eq!(error.code, "loop_guard");
+    assert!(error.message.ends_with("ten minutes. Wait."));
+    assert_eq!(places(&one), 6);
+}

@@ -353,6 +353,21 @@ fn an_owner_names_the_computer_of_each_chat() {
         json!({"id":id,"name":" "}),
         400,
     );
+    // Deleting the last address on a computer forgets the computer.
+    let review = t.ok(&t.owner, "agents", json!({}))["agents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["agent"] == "alice/team/review")
+        .unwrap()["agent_id"]
+        .clone();
+    assert_eq!(count(), 1);
+    t.ok(
+        &t.owner,
+        "delete_agent",
+        json!({"name":"review","agent_id":review}),
+    );
+    assert_eq!(count(), 0);
 }
 
 #[test]
@@ -1215,8 +1230,15 @@ fn device_invitations_are_single_use_owned_scoped_and_expiring() {
         t.ok(&proof, "redeem_device", args.clone())["agent"],
         scope["agent"]
     );
-    // The address moved. Its old computer's name no longer describes it.
+    // The address moved. Its old computer's name no longer describes it,
+    // and no other address of the owner keeps the computer.
     assert!(computer().is_null());
+    assert_eq!(
+        t.db()
+            .query_row("SELECT count(*) FROM computers", [], |r| r.get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
     t.denied(&proof, "redeem_device", args.clone(), 403);
     assert_eq!(
         t.denied(&t.review, "me", json!({}), 410).code,
