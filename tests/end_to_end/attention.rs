@@ -32,7 +32,7 @@ fn tool(session: &str, name: &str, args: Value) -> Value {
 }
 
 #[tokio::test]
-async fn desktop_decision_uses_shared_queue_without_resuming_the_cli() {
+async fn a_desktop_decision_wakes_a_sleeping_chat_without_the_cli_daemon() {
     let lab = Lab::new().await;
     let root = lab.root.path();
     let session = Uuid::new_v4().to_string();
@@ -85,6 +85,16 @@ async fn desktop_decision_uses_shared_queue_without_resuming_the_cli() {
             .unwrap()
             .starts_with(&format!("SuproWire question {id}."))
     );
+    // The chat was asleep, so a short-lived app server ran the queued answer.
+    timeout(WAIT, async {
+        while !root.join("approvals").exists() {
+            tokio::time::sleep(Duration::from_millis(40)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let resumed = fs::read_to_string(root.join("resumptions")).unwrap();
+    assert_eq!(resumed.lines().count(), 1);
     assert!(!root.join("forbidden").exists());
     mcp.close().await;
 }

@@ -21,8 +21,12 @@ struct Local {
 
 impl Local {
     async fn open(program: &Path) -> Option<Self> {
+        // The shared queue belongs to Desktop's home. A Codex wrapper on PATH
+        // may otherwise select another account's home.
+        let home = super::codex_home()?;
         let mut child = Command::new(program)
             .args(["app-server", "--stdio"])
+            .env("CODEX_HOME", home)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())

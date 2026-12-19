@@ -763,6 +763,11 @@ async fn submit(
             // The shared queue never warns. Acceptance is already confirmed.
             let result = submit_shared(&mut client, session, content, paired).await;
             (*client).close().await;
+            // Desktop runs this queue only while it has the thread open.
+            #[cfg(unix)]
+            if matches!(result, Ok(QueueStatus::Accepted)) {
+                codex_check::wake::spawn(session);
+            }
             result.map(|status| (status, false))
         }
     }

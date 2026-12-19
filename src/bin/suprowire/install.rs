@@ -444,24 +444,34 @@ async fn service(home: &Path) -> Result<()> {
         .status()
         .await;
     // bootout returns before the old job has stopped. Until then bootstrap fails.
+    let mut last = String::new();
     for attempt in 0..20 {
         if attempt > 0 {
             tokio::time::sleep(std::time::Duration::from_millis(250)).await;
         }
-        if Command::new("launchctl")
+        let out = Command::new("launchctl")
             .args(["bootstrap", &domain])
             .arg(&plist)
-            .stderr(Stdio::null())
-            .status()
-            .await?
-            .success()
-        {
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .output()
+            .await?;
+        if out.status.success() {
             return Ok(());
+        }
+        last = String::from_utf8_lossy(&out.stderr)
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(200)
+            .collect();
+        if last.trim().is_empty() {
+            last = out.status.to_string();
         }
     }
     Err(Error::local(
         "service",
-        "Could not load the SuproWire LaunchAgent.",
+        format!("Could not load the SuproWire LaunchAgent: {}", last.trim()),
     ))
 }
 
@@ -498,8 +508,12 @@ pub async fn refresh_plugins() -> Result<Value> {
             "Install a SuproWire plugin first.",
         ));
     }
-    if found.contains(&"claude") && crate::pairing::claude_cli::has_pairing()? {
-        let _ = ensure_claude_service(&home).await;
+    if found.contains(&"claude")
+        && crate::pairing::claude_cli::has_pairing()?
+        && let Err(e) = ensure_claude_service(&home).await
+    {
+        // The plugins are refreshed. Report the service without failing the update.
+        eprintln!("SuproWire could not restart the background service: {e}");
     }
     Ok(json!({"refreshed":found}))
 }

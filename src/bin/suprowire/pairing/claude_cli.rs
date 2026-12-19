@@ -27,7 +27,6 @@ fn now() -> i64 {
     time::OffsetDateTime::now_utc().unix_timestamp()
 }
 
-/// A Claude CLI pairing that asked for background resume needs the login service.
 // An update runs 'refresh-plugins' from the new binary before it replaces
 // the old one. Peek read-only: the old client must still open an older
 // database if the update stops there. The first real use converts it.
@@ -41,6 +40,7 @@ fn current_schema(path: &Path) -> bool {
         .is_ok_and(|version| version == super::SCHEMA)
 }
 
+/// A Claude CLI pairing that asked for background resume needs the login service.
 pub fn has_pairing() -> Result<bool> {
     if !current_schema(&receiver::state_dir(None)?.join("bindings.db")) {
         return Ok(false);

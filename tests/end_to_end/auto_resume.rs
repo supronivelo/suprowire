@@ -28,7 +28,7 @@ async fn wait_for_file(path: &Path) {
 }
 
 #[tokio::test]
-async fn desktop_thread_is_queued_without_starting_or_resuming_the_cli() {
+async fn a_sleeping_desktop_thread_is_woken_without_the_cli_daemon() {
     queue_without_resume("vscode", "Codex Desktop", false, false).await;
 }
 
@@ -94,13 +94,27 @@ while IFS= read -r line; do
     id=${line#*'"id":'}
     id=${id%%,*}
     case "$line" in
+        '{"id":"approval-1",'*) printf '%s\n' "$line" >> approvals ;;
         *'"method":"initialize"'*) echo '{"id":1,"result":{}}' ;;
         *'"method":"initialized"'*) ;;
         *'"method":"thread/read"'*)
             if [ -f slow-probe ]; then /bin/sleep 2.2; fi
             archived=false
             if [ -f archive ] && [ ! -f restored ]; then archived=true; fi
-            printf '{"id":%s,"result":{"thread":{"id":"%s","archived":%s,"status":{"type":"notLoaded"}}}}\n' "$id" "$SESSION" "$archived" ;;
+            status=notLoaded
+            if [ -f resumed ]; then status=idle; fi
+            printf '{"id":%s,"result":{"thread":{"id":"%s","archived":%s,"status":{"type":"%s"}}}}\n' "$id" "$SESSION" "$archived" "$status" ;;
+        *'"method":"thread/resume"'*)
+            # Like Codex, resuming a thread starts its queued turn at once.
+            printf '%s\n' "$line" >> resumptions
+            : > resumed
+            printf '{"id":%s,"result":{"thread":{"id":"%s","status":{"type":"idle"}}}}\n' "$id" "$SESSION"
+            if [ -f queued-item ] && [ ! -f deleted ] && [ ! -f ran ]; then
+                : > ran
+                printf '{"method":"turn/started","params":{"threadId":"%s","turn":{"id":"turn-1"}}}\n' "$SESSION"
+                printf '{"method":"item/commandExecution/requestApproval","id":"approval-1","params":{"threadId":"%s"}}\n' "$SESSION"
+                printf '{"method":"turn/completed","params":{"threadId":"%s","turn":{"id":"turn-1"}}}\n' "$SESSION"
+            fi ;;
         *'"method":"thread/queue/add"'*)
             printf '%s\n' "$line" >> additions
             if [ -f archive ] && [ ! -f restored ]; then
@@ -127,7 +141,7 @@ while IFS= read -r line; do
             printf '{"id":%s,"result":{"thread":{"id":"%s","archived":false}}}\n' "$id" "$SESSION" ;;
         *'"method":"thread/queue/list"'*)
             item=''
-            if [ -f queued-item ] && [ ! -f deleted ]; then IFS= read -r item < queued-item; fi
+            if [ -f queued-item ] && [ ! -f deleted ] && [ ! -f ran ]; then IFS= read -r item < queued-item; fi
             printf '{"id":%s,"result":{"data":[%s],"nextCursor":null}}\n' "$id" "$item" ;;
         *'"method":"thread/queue/delete"'*)
             printf '%s\n' "$line" >> deletions
@@ -206,6 +220,24 @@ async fn queue_without_resume(source: &str, origin: &str, live: bool, desktop_pa
         &["internal", "incoming", mid],
     ))
     .await;
+    if !live {
+        // Nobody had the thread open. A short-lived app server resumed it,
+        // which ran the queued notice, and declined the approval it asked for.
+        wait_for_file(&root.join("approvals")).await;
+        let resumed = fs::read_to_string(root.join("resumptions")).unwrap();
+        assert_eq!(resumed.lines().count(), 1);
+        let resumed: Value = serde_json::from_str(resumed.trim()).unwrap();
+        assert_eq!(resumed["params"], json!({"threadId":session}));
+        let approval: Value =
+            serde_json::from_str(fs::read_to_string(root.join("approvals")).unwrap().trim())
+                .unwrap();
+        assert_eq!(
+            approval,
+            json!({"id":"approval-1","result":{"decision":"decline"}})
+        );
+        assert!(!root.join("forbidden").exists());
+        return;
+    }
     value(&mut session_cmd(
         root,
         "codex",
@@ -221,6 +253,8 @@ async fn queue_without_resume(source: &str, origin: &str, live: bool, desktop_pa
         deletion["params"],
         json!({"threadId":session,"queuedSubmissionId":submission})
     );
+    // Codex refuses a second writer, so the open chat runs its own queue.
+    assert!(!root.join("resumptions").exists());
     assert!(!root.join("forbidden").exists());
 }
 

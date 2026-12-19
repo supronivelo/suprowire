@@ -420,6 +420,12 @@ enum Internal {
     /// Refresh installed plugins and services after an update.
     #[cfg(unix)]
     RefreshPlugins,
+    /// Run mail queued for a Codex Desktop thread that nobody has open.
+    #[cfg(unix)]
+    WakeCodex {
+        #[arg(long)]
+        thread: String,
+    },
 }
 
 /// Users see Private or Shared. The protocol keeps its stored value.
@@ -636,6 +642,8 @@ async fn internal(command: Internal, profile: Option<&Path>, failure: &mut ExitC
         } => pairing::setup(profile, codex_profile.as_deref(), claude_profile.as_deref()).await?,
         #[cfg(unix)]
         RefreshPlugins => install::refresh_plugins().await?,
+        #[cfg(unix)]
+        WakeCodex { thread } => codex_check::wake::run(&thread).await?,
         Incoming { message_id } => {
             let (binding, mid) = pairing::work::notice(Host::detect(None)?, None, &message_id)?;
             pairing::handle(&binding, &mid, pairing::Action::Read).await?

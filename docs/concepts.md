@@ -95,7 +95,11 @@ to run commands or share data.
 Run `suprowire status --diagnostic` for details. `suprowire status --json`
 gives the same data with `schema: 3` for scripts and desktop panels.
 
-Codex receives mail in the paired thread through a background service.
+Codex receives mail in the paired thread through a background service. If no
+Codex window has a Desktop chat open, SuproWire opens that chat in the
+background to answer, declines any approval request, and closes the chat once
+it is idle. Codex lets one program work in a chat at a time, so Codex Desktop
+can open the chat again when that reply finishes.
 Claude Desktop receives it in the open **Code** tab.
 Claude Code receives it while the session is open. Background replies from a
 closed Claude Code session are off by default. Turn them on with

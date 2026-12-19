@@ -6,6 +6,8 @@ use tokio::{process::Command, time::timeout};
 mod local;
 mod primary;
 mod queue;
+#[cfg(unix)]
+pub(crate) mod wake;
 pub(crate) use local::{QueueAdd, QueueClient};
 pub(crate) use primary::{may_resume, observe_frontend};
 pub use queue::remove_notice;
