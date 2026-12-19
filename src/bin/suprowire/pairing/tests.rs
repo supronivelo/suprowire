@@ -212,6 +212,7 @@ fn receiver_scan_recovers_after_a_real_sqlite_lock() {
         include_str!("../pairing.sql"),
         include_str!("../chat.sql"),
         include_str!("work.sql"),
+        include_str!("desktop_chats.sql"),
     ] {
         writer.execute_batch(schema).unwrap();
     }
@@ -539,4 +540,125 @@ fn attempts_with_one_key_hold_one_place_until_the_last_one_ends() {
     wait(1);
     take("last").unwrap().sent();
     assert_eq!(places(), 2);
+}
+
+#[test]
+fn a_closed_desktop_chat_is_opened_once_it_stays_closed_and_backs_off() {
+    let conn = Connection::open_in_memory().unwrap();
+    for schema in [
+        include_str!("../bindings.sql"),
+        include_str!("../pairing.sql"),
+        include_str!("../chat.sql"),
+        include_str!("work.sql"),
+        include_str!("handoff.sql"),
+        include_str!("desktop_chats.sql"),
+    ] {
+        conn.execute_batch(schema).unwrap();
+    }
+    conn.execute(
+        "INSERT INTO bindings VALUES('project','claude','chat','profile','server','team',
+         'alice/team/code','first','online','abc',11,23,'private','manual')",
+        [],
+    )
+    .unwrap();
+    let known = |session: &str| {
+        conn.prepare("SELECT 1 FROM desktop_chats WHERE session=?")
+            .unwrap()
+            .exists([session])
+            .unwrap()
+    };
+    assert!(wake::chat_id("local_d41a3ba9-db23-4861-aca4-4a68e2e1d696"));
+    for bad in [
+        "local_",
+        "local_a b",
+        "local_a&x=1",
+        "d41a3ba9",
+        &format!("local_{}", "a".repeat(65)),
+    ] {
+        assert!(!wake::chat_id(bad), "{bad}");
+    }
+    // Only a paired chat is remembered. A chat without a Desktop ID is not.
+    assert!(!wake::remember(&conn, "other", "local_other").unwrap());
+    assert!(wake::remember(&conn, "chat", "bad id").unwrap());
+    assert!(!known("chat"));
+    assert!(wake::remember(&conn, "chat", "local_one").unwrap());
+    assert!(known("chat"));
+    assert!(!known("other"));
+    // No mail waits.
+    assert_eq!(wake::due(&conn, "chat").unwrap(), None);
+    conn.execute(
+        "INSERT INTO notices(generation,mid,tid,seq,desktop_pending) VALUES('first','m','t',1,1)",
+        [],
+    )
+    .unwrap();
+    let age = |column: &str, seconds: i64| {
+        conn.execute(
+            &format!("UPDATE desktop_chats SET {column}={column}-?"),
+            [seconds],
+        )
+        .unwrap();
+    };
+    // The chat was just found closed. A reloading plugin is back in seconds.
+    assert_eq!(wake::due(&conn, "chat").unwrap(), None);
+    assert_eq!(wake::due(&conn, "chat").unwrap(), None);
+    age("closed", 14);
+    assert_eq!(wake::due(&conn, "chat").unwrap(), None);
+    age("closed", 1);
+    assert_eq!(
+        wake::due(&conn, "chat").unwrap().as_deref(),
+        Some("local_one")
+    );
+    // Then after 2, 4, 8, 16 and 32 minutes, and no more.
+    for minutes in [2, 4, 8, 16, 32] {
+        age("opened", minutes * 60 - 1);
+        assert_eq!(wake::due(&conn, "chat").unwrap(), None, "{minutes}");
+        age("opened", 1);
+        assert_eq!(
+            wake::due(&conn, "chat").unwrap().as_deref(),
+            Some("local_one")
+        );
+    }
+    age("opened", 7200);
+    assert_eq!(wake::due(&conn, "chat").unwrap(), None);
+    // The chat ran again with another ID. Its next close starts over.
+    assert!(wake::remember(&conn, "chat", "local_two").unwrap());
+    assert_eq!(wake::due(&conn, "chat").unwrap(), None);
+    age("closed", 15);
+    assert_eq!(
+        wake::due(&conn, "chat").unwrap().as_deref(),
+        Some("local_two")
+    );
+    // Answered, paused and acknowledged mail does not open the chat.
+    assert!(wake::remember(&conn, "chat", "local_two").unwrap());
+    conn.execute_batch(
+        "INSERT INTO chat_state(generation,paused_until) VALUES('first',unixepoch()+60)
+         ON CONFLICT(generation) DO UPDATE SET paused_until=excluded.paused_until",
+    )
+    .unwrap();
+    assert_eq!(wake::due(&conn, "chat").unwrap(), None);
+    conn.execute("UPDATE chat_state SET paused_until=NULL", [])
+        .unwrap();
+    conn.execute(
+        "INSERT INTO notice_handoffs(generation,mid,host,session,acknowledged)
+         VALUES('first','m','claude','chat',1)",
+        [],
+    )
+    .unwrap();
+    assert_eq!(wake::due(&conn, "chat").unwrap(), None);
+    let closed: Option<i64> = conn
+        .query_row("SELECT closed FROM desktop_chats", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(closed, None);
+    // A chat whose pairing ended is forgotten at the next remember.
+    conn.execute(
+        "INSERT INTO bindings VALUES('project','claude','next','profile','server','team',
+         'alice/team/next','second','online','abc',12,23,'private','manual')",
+        [],
+    )
+    .unwrap();
+    conn.execute("DELETE FROM bindings WHERE generation='first'", [])
+        .unwrap();
+    assert!(wake::remember(&conn, "next", "local_three").unwrap());
+    assert!(!known("chat"));
+    assert!(known("next"));
 }

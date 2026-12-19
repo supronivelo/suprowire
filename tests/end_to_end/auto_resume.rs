@@ -2,6 +2,7 @@
 // substitutes for the CLI processes. No developer's sessions or credentials.
 use super::*;
 use futures_util::SinkExt;
+use rusqlite::OptionalExtension;
 use std::os::unix::fs::PermissionsExt;
 
 fn executable(path: &Path, body: &str) {
@@ -1253,6 +1254,108 @@ async fn closed_desktop_waits_for_its_own_plugin_even_when_claude_cli_is_install
     })
     .await
     .unwrap();
+}
+
+#[tokio::test]
+async fn the_service_holds_mail_for_a_closed_desktop_chat_and_opens_it() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let id = Uuid::new_v4().to_string();
+    let chat = |args: &[&str]| {
+        let mut cmd = session_cmd(root, "claude", &id, args);
+        cmd.env("CLAUDE_CODE_ENTRYPOINT", "claude-desktop")
+            .env("CLAUDE_CODE_HOST_SESSION_ID", "local_test-chat-1");
+        cmd
+    };
+    // Stand-ins for the system's link opener. Claude Desktop is not started.
+    for name in ["xdg-open", "open"] {
+        executable(
+            &root.join(name),
+            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$HOME/opened\"\n",
+        );
+    }
+    let db = || rusqlite::Connection::open(root.join("state/bindings.db")).unwrap();
+    let row = || {
+        db().query_row(
+            "SELECT chat,closed,tries FROM desktop_chats WHERE session=?",
+            [&id],
+            |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, Option<i64>>(1)?,
+                    r.get::<_, i64>(2)?,
+                ))
+            },
+        )
+        .optional()
+        .unwrap()
+    };
+    let mut monitor = chat(&["internal", "monitor", "--desktop"]).spawn().unwrap();
+    value(&mut chat(&["connect", "--profile", "review"])).await;
+    online(root, &id).await;
+    timeout(WAIT, async {
+        while row().is_none() {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(row().unwrap(), ("local_test-chat-1".into(), None, 0));
+    monitor.kill().await.unwrap();
+    let _daemon = daemon(root);
+    let message = lab.send("Wake the closed chat").await;
+    // The service holds the mail and shows the chat as online but closed.
+    let closed = timeout(WAIT, async {
+        loop {
+            if let Some((_, Some(at), _)) = row() {
+                return at;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let status = value(&mut chat(&["status", "--diagnostic"])).await;
+    assert_eq!(status["bindings"][0]["state"], "online", "{status}");
+    assert_eq!(status["bindings"][0]["route"], "desktop_waiting");
+    let plain = value(&mut chat(&["status", "--json"])).await;
+    assert!(
+        plain
+            .to_string()
+            .contains("SuproWire opens this chat in Claude Desktop"),
+        "{plain}"
+    );
+    // A chat that is back within seconds is not opened.
+    tokio::time::sleep(Duration::from_millis(1300)).await;
+    assert!(!root.join("opened").exists());
+    db().execute(
+        "UPDATE desktop_chats SET closed=? WHERE session=?",
+        rusqlite::params![closed - 15, id],
+    )
+    .unwrap();
+    wait_for_file(&root.join("opened")).await;
+    tokio::time::sleep(Duration::from_millis(1300)).await;
+    let opened = fs::read_to_string(root.join("opened")).unwrap();
+    assert_eq!(opened.lines().count(), 1, "{opened}");
+    assert!(
+        opened
+            .trim_end()
+            .ends_with("claude://code/continue?session=local_test-chat-1"),
+        "{opened}"
+    );
+    assert_eq!(row().unwrap().2, 1);
+    // Claude Desktop starts the chat. Its monitor takes the held mail.
+    let _reopened = chat(&["internal", "monitor", "--desktop"]).spawn().unwrap();
+    timeout(WAIT, async {
+        while value(&mut chat(&["internal", "desktop-next", "--ready"])).await["message_id"]
+            != message["id"]
+        {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(row().unwrap(), ("local_test-chat-1".into(), None, 0));
 }
 
 fn profile_path(root: &Path) -> std::path::PathBuf {

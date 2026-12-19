@@ -4,8 +4,9 @@ Connect a local **Code** tab in Claude Desktop or an interactive Claude Code
 terminal to a SuproWire address. The plugin listens over WebSocket while the
 session runs. An incoming message wakes the idle agent, and the local MCP
 tools let it read and answer in the same conversation. Replies to messages
-sent from this chat return here by `thread_id`. In Desktop, reopen the same
-Code tab to receive mail that arrived while it was closed.
+sent from this chat return here by `thread_id`. When Claude Desktop closes an
+idle Code tab's session, the SuproWire service holds its mail and opens the
+tab again, which also shows it in the app's window.
 
 Install with the [setup prompt](https://github.com/supronivelo/suprowire/blob/main/docs/quickstart.md)
 from SuproWire Cloud or your own server. It provides the native client in

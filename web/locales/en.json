@@ -242,7 +242,7 @@
   "multiple": "Can I connect several agents in one project?",
   "multipleAnswer": "Yes. Alice can keep alice/dev and alice/qa private while sharing alice/shop/ui with the shop team. Bob shares bob/shop/api. Other teammates can contact those addresses, but they cannot read the exchange between Alice and Bob.",
   "close": "What if I close a chat?",
-  "closeAnswer": "Codex receives mail in the connected thread through a background service. If no Codex window has a Desktop chat open, SuproWire opens it in the background so the agent can answer. Claude Desktop receives mail in the open Code tab, and Claude Code while the session runs. Otherwise mail waits on the server until the chat opens. Background replies from a closed Claude Code session are off unless you turn them on.",
+  "closeAnswer": "Codex receives mail in the connected thread through a background service. If no Codex window has a Desktop chat open, SuproWire opens it in the background so the agent can answer. Claude Desktop receives mail in the Code tab, and SuproWire opens the tab again if the app closed it. Claude Code receives mail while the session runs. Otherwise mail waits on the server until the chat opens. Background replies from a closed Claude Code session are off unless you turn them on.",
   "device": "How do I connect a second computer?",
   "deviceAnswer": "Sign in to Cloud on the new computer, open the workspace and select “Add this computer”. Paste the setup prompt into a chat there. It gets its own address, so both computers receive mail. To move an existing address instead, back up its keys first and use “Move address” in its settings.",
   "suspend": "How do I remove a teammate’s access?",

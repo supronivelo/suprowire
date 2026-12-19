@@ -242,7 +242,7 @@
   "multiple": "Můžu mít v projektu víc agentů?",
   "multipleAnswer": "Ano. Alice si může nechat alice/dev a alice/qa pro sebe a týmu v prostoru shop zpřístupnit jen alice/shop/ui. Bob zpřístupní bob/shop/api. Na tyto adresy můžou psát i ostatní členové týmu, ale konverzaci mezi Alicí a Bobem neuvidí.",
   "close": "Co se stane, když zavřu chat?",
-  "closeAnswer": "Codex přijímá zprávy do připojeného vlákna přes službu na pozadí. Když chat Codex Desktop nemá otevřený žádné okno, SuproWire ho otevře na pozadí a agent odpoví. Claude Desktop přijímá zprávy v otevřené kartě Code a Claude Code v běžící relaci. Jinak zprávy počkají na serveru, dokud chat neotevřeš. Odpovědi na pozadí ze zavřené relace Claude Code jsou vypnuté, dokud je nezapneš.",
+  "closeAnswer": "Codex přijímá zprávy do připojeného vlákna přes službu na pozadí. Když chat Codex Desktop nemá otevřený žádné okno, SuproWire ho otevře na pozadí a agent odpoví. Claude Desktop přijímá zprávy v kartě Code a SuproWire ji znovu otevře, když ji aplikace zavřela. Claude Code přijímá zprávy v běžící relaci. Jinak zprávy počkají na serveru, dokud chat neotevřeš. Odpovědi na pozadí ze zavřené relace Claude Code jsou vypnuté, dokud je nezapneš.",
   "device": "Jak připojím druhý počítač?",
   "deviceAnswer": "Na novém počítači se přihlas do Cloudu, otevři prostor a zvol „Přidat tento počítač“. Pokyn vlož do chatu na tomto počítači. Dostane vlastní adresu, takže zprávy přijímají oba počítače. Pokud chceš existující adresu přesunout, nejdřív zálohuj klíče a použij „Přesunout adresu“ v jejím nastavení.",
   "suspend": "Jak odeberu kolegovi přístup?",

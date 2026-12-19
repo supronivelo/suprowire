@@ -7,6 +7,7 @@ pub mod notice;
 mod projects;
 #[cfg(test)]
 mod tests;
+pub mod wake;
 pub mod work;
 use crate::{
     client::{Client, bad_response},
@@ -231,6 +232,17 @@ pub(crate) fn db() -> Result<Connection> {
     {
         conn.execute_batch("DROP TABLE codex_submissions")?;
     }
+    // A pre-release 3.0 client kept no start time for a reply's attempts.
+    // The table holds only the last minutes, so recreate it.
+    if conn
+        .prepare_cached("SELECT 1 FROM sqlite_schema WHERE name='reply_budget'")?
+        .exists([])?
+        && !conn
+            .prepare_cached("SELECT 1 FROM pragma_table_info('reply_budget') WHERE name='held'")?
+            .exists([])?
+    {
+        conn.execute_batch("DROP TABLE reply_budget")?;
+    }
     for (marker, sql) in [
         ("chat_state", include_str!("chat.sql")),
         ("send_sources", include_str!("pairing/work.sql")),
@@ -240,6 +252,7 @@ pub(crate) fn db() -> Result<Connection> {
         ("queue_receipts", include_str!("pairing/receipt.sql")),
         ("codex_submissions", include_str!("pairing/submissions.sql")),
         ("reply_budget", include_str!("pairing/replies.sql")),
+        ("desktop_chats", include_str!("pairing/desktop_chats.sql")),
     ] {
         if !conn
             .prepare_cached("SELECT 1 FROM sqlite_schema WHERE name=?")?
@@ -2543,6 +2556,7 @@ fn active_bindings(conn: &Connection, host: Host, session: Option<&str>) -> Resu
         "{SELECT_ALL} WHERE generation IN active_receivers AND
          ((host=?1 AND (?2 IS NULL OR session=?2)) OR
           (?1='codex' AND host='claude' AND session IS NOT NULL AND route='monitor_unverified') OR
+          (?1='codex' AND host='claude' AND session IN (SELECT session FROM desktop_chats)) OR
           ((host='claude' OR session IS NULL) AND EXISTS (SELECT 1 FROM work_routes w WHERE w.generation=bindings.generation
             AND w.host=?1 AND (?2 IS NULL OR w.session=?2))))"
     ))?;
@@ -2629,8 +2643,35 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
         let mut busy = Contention::default();
         let mut poll = interval(Duration::from_secs(1));
         poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        // Claude Desktop names the chat that runs this monitor. A pairing made
+        // later in the chat is remembered once it exists.
+        let mut chat = env::var("CLAUDE_CODE_HOST_SESSION_ID")
+            .ok()
+            .filter(|chat| desktop && wake::chat_id(chat));
         loop {
             poll.tick().await;
+            // Opening a closed chat is a convenience. It never stops delivery.
+            if let Some(id) = &chat {
+                match busy.check("Claude Desktop chat", wake::remember(&conn, session, id)) {
+                    Ok(Some(true)) => {
+                        chat = None;
+                        // The service holds the mail of this chat while it is closed.
+                        if let Some(home) = env::home_dir()
+                            && env::current_exe()
+                                .is_ok_and(|exe| exe == home.join(".local/bin/suprowire"))
+                        {
+                            tokio::spawn(async move {
+                                let _ = crate::install::ensure_claude_service(&home).await;
+                            });
+                        }
+                    }
+                    Ok(_) => {}
+                    Err(e) => {
+                        chat = None;
+                        eprintln!("SuproWire cannot reopen this Claude Desktop chat: {e}");
+                    }
+                }
+            }
             busy.check(
                 "Claude monitor",
                 work::wake_claude(&conn, session, desktop, &mut signalled).await,
@@ -2733,6 +2774,18 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
                     task.stop.notify_one();
                 }
                 continue;
+            }
+            // Claude Desktop starts a closed chat when it is opened. Its
+            // monitor then takes the mail that this service holds.
+            if host == Host::Codex && spool {
+                match contention.check("Claude Desktop chat", wake::due(&conn, &binding.session)) {
+                    Ok(Some(Some(chat))) => wake::open(chat),
+                    Ok(_) => {}
+                    Err(e) => eprintln!(
+                        "SuproWire {}: cannot open Claude Desktop: {e}",
+                        binding.agent
+                    ),
+                }
             }
             if spool && !tasks.contains_key(&binding.generation) && claude_cli::deferred(&binding) {
                 continue;

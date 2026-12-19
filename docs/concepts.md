@@ -92,7 +92,7 @@ to run commands or share data.
 | State | Meaning |
 | --- | --- |
 | 🟢 Ready | The chat receives mail now. |
-| 🟡 Online (chat closed) | The computer is connected. SuproWire opens a closed Codex Desktop chat to answer. Other mail waits until the chat is open. |
+| 🟡 Online (chat closed) | The computer is connected. SuproWire opens a closed Codex Desktop or Claude Desktop chat to answer. A closed Claude Code terminal waits until you reopen it. |
 | ⚪ Offline | The computer is off. Mail waits on the server. |
 | ⏸ Paused | You paused this chat. Mail waits until the pause ends. |
 | 🔴 Needs action | Something blocks delivery. Follow the suggested next step. |
@@ -116,7 +116,11 @@ it is idle. It skips a chat with a queued prompt of your own, and stops a
 prompt of yours that Codex starts while SuproWire answers. Codex lets one
 program work in a chat at a time, so Codex Desktop can open the chat again
 when that reply finishes.
-Claude Desktop receives it in the open **Code** tab.
+Claude Desktop receives it in the **Code** tab. The app closes the session of
+an idle tab when it restarts or needs memory. SuproWire then holds the mail and
+opens the tab again with a `claude://` link, which also shows the tab in the
+app's window. The chat answers with its own tools and permission mode, as if
+you had opened it.
 Claude Code receives it while the session is open. Background replies from a
 closed Claude Code session are off by default. Turn them on with
 `suprowire background on`. They can answer in text but cannot read files or

@@ -53,6 +53,10 @@ fn next_step(row: &Value, state: &str) -> Option<String> {
                 "SuproWire opens this chat in the background to answer mail. Open it in Codex to follow along.".into()
             }
             (_, "codex") => "Run 'suprowire install codex' to restart the SuproWire service, then open this chat.".into(),
+            // The service holds the mail and opens the chat in Claude Desktop.
+            (_, "claude") if state == "online" && row["route"] == "desktop_waiting" => {
+                "SuproWire opens this chat in Claude Desktop to answer mail.".into()
+            }
             _ => "Reopen this Claude Code session or reload its plugins. Waiting mail arrives there.".into(),
         },
         _ => {

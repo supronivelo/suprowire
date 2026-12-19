@@ -39,6 +39,7 @@ fn command(bin: &str, root: &Path) -> Command {
         .env_remove("CODEX_APP_RUNTIME_CLI_PATH")
         .env_remove("CLAUDE_CODE_SESSION_ID")
         .env_remove("CLAUDE_CODE_ENTRYPOINT")
+        .env_remove("CLAUDE_CODE_HOST_SESSION_ID")
         .env_remove("CLAUDE_PLUGIN_ROOT")
         .env_remove("SUPROWIRE_CLAUDE_RECEIPTS")
         // Only tests that create stubs can find a plugin manager or systemctl.
