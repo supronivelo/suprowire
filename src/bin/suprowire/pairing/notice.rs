@@ -254,7 +254,9 @@ pub(super) fn lookup(
 }
 
 // A six-digit hex code of a notice that a chat accepted before the update
-// to 3.0. The conversion keeps these until their notice is gone.
+// to 3.0. The conversion keeps these until their notice is gone. It drops
+// the codes that read as a decimal code, such as #123456, so that a code
+// never names two messages. Their mail stays readable by its message ID.
 fn legacy(id: &str) -> Option<&str> {
     let digits = id.strip_prefix('#')?;
     (digits.len() == 6
@@ -271,7 +273,8 @@ pub(crate) const LEGACY_CODES: &str = "
     ) WITHOUT ROWID;
     INSERT INTO legacy_notice_refs SELECT tag,generation,mid FROM notice_refs
         WHERE generation IS NOT NULL AND mid IS NOT NULL
-        AND length(tag)=6 AND tag NOT GLOB '*[^0-9a-f]*';
+        AND length(tag)=6 AND tag NOT GLOB '*[^0-9a-f]*'
+        AND tag NOT GLOB '[1-9][0-9][0-9][0-9][0-9][0-9]';
     CREATE INDEX legacy_notice_target ON legacy_notice_refs(generation,mid);
     CREATE TRIGGER retire_legacy_notice_ref AFTER DELETE ON notices BEGIN
         DELETE FROM legacy_notice_refs WHERE generation=old.generation AND mid=old.mid;
@@ -589,7 +592,7 @@ mod tests {
         conn.execute_batch(&format!(
             "ALTER TABLE notice_refs RENAME TO new_refs;
              CREATE TABLE notice_refs (tag TEXT PRIMARY KEY NOT NULL, generation TEXT, mid TEXT);
-             INSERT INTO notice_refs VALUES('00010e','g','{MID}'),('123456','g','{SECOND}'),
+             INSERT INTO notice_refs VALUES('00010e','g','{MID}'),('123456','g','{MID}'),
                  ('ffffff',NULL,NULL),('zzzzzz','g','{MID}');
              {LEGACY_CODES}
              DROP TABLE notice_refs; ALTER TABLE new_refs RENAME TO notice_refs;"
@@ -601,16 +604,21 @@ mod tests {
                 .map(|(_, mid)| mid)
         };
         assert_eq!(find("#00010e").as_deref(), Some(MID));
-        assert_eq!(find("#123456").as_deref(), Some(SECOND));
         assert!(find("#ffffff").is_none());
+        // An old code made only of digits would also be a new decimal code.
+        assert!(find("#123456").is_none());
+        conn.execute(
+            "INSERT OR REPLACE INTO sqlite_sequence(name,seq) VALUES('notice_refs',123455)",
+            [],
+        )
+        .unwrap();
+        assert_eq!(reference(&conn, "g", SECOND).unwrap(), "#123456");
+        assert_eq!(find("#123456").as_deref(), Some(SECOND));
         assert!(
             lookup(&conn, Host::Claude, "other", "#00010e")
                 .unwrap()
                 .is_none()
         );
-        conn.execute("DELETE FROM notices WHERE mid=?", [MID])
-            .unwrap();
-        assert!(find("#00010e").is_none());
         assert_eq!(
             conn.query_row(
                 "SELECT group_concat(tag) FROM legacy_notice_refs",
@@ -618,7 +626,17 @@ mod tests {
                 |r| r.get::<_, String>(0)
             )
             .unwrap(),
-            "123456"
+            "00010e"
+        );
+        conn.execute("DELETE FROM notices WHERE mid=?", [MID])
+            .unwrap();
+        assert!(find("#00010e").is_none());
+        assert!(
+            !conn
+                .prepare("SELECT 1 FROM legacy_notice_refs")
+                .unwrap()
+                .exists([])
+                .unwrap()
         );
     }
 
