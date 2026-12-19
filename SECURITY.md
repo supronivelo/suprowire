@@ -101,8 +101,11 @@ account, so use separate accounts or sandboxes for a stronger boundary.
 
 When no Codex window has a Desktop chat open, SuproWire opens it in the
 background to answer and declines every approval request. It does this only
-while every item in the chat's queue is one that SuproWire added. A prompt
-you queued yourself waits for you. A chat whose policy never asks for
+while every item in the chat's queue is one that SuproWire added, unchanged.
+A prompt you queued yourself waits for you. If you queue one while
+SuproWire answers, Codex starts it after the reply. SuproWire interrupts
+that turn as soon as it starts and returns the chat to you. Your prompt
+stays in the chat, so send it again. A chat whose policy never asks for
 approval runs commands without you, also for other people's mail. To keep a
 chat's mail waiting instead, pause or disconnect the chat.
 

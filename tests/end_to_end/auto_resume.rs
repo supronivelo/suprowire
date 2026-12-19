@@ -97,6 +97,64 @@ async fn mail_queued_while_a_helper_holds_the_thread_gets_a_follow_up_wake() {
 }
 
 #[tokio::test]
+async fn a_prompt_queued_during_a_woken_turn_is_interrupted_when_codex_starts_it() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let session = Uuid::new_v4().to_string();
+    let submission = Uuid::new_v4().to_string();
+    codex_origin(root, &session, "vscode", "Codex Desktop");
+    fs::write(root.join("user-during-turn"), "").unwrap();
+    let _daemon = shared_codex(root, &session, &submission);
+    value(&mut session_cmd(
+        root,
+        "codex",
+        &session,
+        &["connect", "--profile", "review"],
+    ))
+    .await;
+    online(root, &session).await;
+    let msg = lab.send("Runs before the user's prompt").await;
+    receipt(&lab, "code", msg["id"].as_str().unwrap()).await;
+    // The mail ran. The user's prompt that Codex started next was stopped at
+    // once, and the helper returned the thread to Desktop.
+    wait_for_file(&root.join("approvals")).await;
+    wait_for_file(&root.join("interrupts")).await;
+    wait_for_wake(root, &session).await;
+    let interrupts = fs::read_to_string(root.join("interrupts")).unwrap();
+    let first: Value = serde_json::from_str(interrupts.lines().next().unwrap()).unwrap();
+    assert_eq!(
+        first["params"],
+        json!({"threadId":session,"turnId":"turn-2"})
+    );
+    assert!(!root.join("forbidden").exists());
+}
+
+#[tokio::test]
+async fn an_edited_queue_item_keeps_a_desktop_thread_asleep() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let session = Uuid::new_v4().to_string();
+    let submission = Uuid::new_v4().to_string();
+    codex_origin(root, &session, "vscode", "Codex Desktop");
+    fs::write(root.join("edited-item"), "").unwrap();
+    let _daemon = shared_codex(root, &session, &submission);
+    value(&mut session_cmd(
+        root,
+        "codex",
+        &session,
+        &["connect", "--profile", "review"],
+    ))
+    .await;
+    online(root, &session).await;
+    let msg = lab.send("Edited before the wake-up").await;
+    receipt(&lab, "code", msg["id"].as_str().unwrap()).await;
+    wait_for_file(&root.join("listings")).await;
+    wait_for_wake(root, &session).await;
+    assert!(!root.join("resumptions").exists());
+    assert!(!root.join("forbidden").exists());
+}
+
+#[tokio::test]
 async fn a_queued_prompt_that_is_not_mail_keeps_a_desktop_thread_asleep() {
     let lab = Lab::new().await;
     let root = lab.root.path();
@@ -210,6 +268,9 @@ while IFS= read -r line; do
             if [ -f queued-item ] && [ ! -f deleted ] && [ ! -f ran ]; then
                 : > ran
                 printf '{"method":"turn/started","params":{"threadId":"%s","turn":{"id":"turn-1"}}}\n' "$SESSION"
+                IFS= read -r client < queued-client
+                IFS= read -r input < queued-input
+                printf '{"method":"item/started","params":{"threadId":"%s","turnId":"turn-1","startedAtMs":1,"item":{"type":"userMessage","id":"message-1","clientId":%s,"content":%s}}}\n' "$SESSION" "$client" "$input"
                 if [ -f split-frame ]; then
                     # One frame arrives in two parts, more than a second apart.
                     printf '{"method":"item/commandExecution/requestApproval",'
@@ -219,7 +280,17 @@ while IFS= read -r line; do
                     printf '{"method":"item/commandExecution/requestApproval","id":"approval-1","params":{"threadId":"%s"}}\n' "$SESSION"
                 fi
                 printf '{"method":"turn/completed","params":{"threadId":"%s","turn":{"id":"turn-1"}}}\n' "$SESSION"
+                if [ -f user-during-turn ]; then
+                    # The user queued a prompt during the first turn. Codex
+                    # starts it as soon as that turn completes.
+                    printf '{"method":"turn/started","params":{"threadId":"%s","turn":{"id":"turn-2"}}}\n' "$SESSION"
+                    printf '{"method":"item/started","params":{"threadId":"%s","turnId":"turn-2","startedAtMs":2,"item":{"type":"userMessage","id":"message-2","clientId":"7d1c3e0a-5b2f-4c8e-9a61-2f0e8d4b6c14","content":[{"type":"text","text":"Deploy to production","text_elements":[]}]}}}\n' "$SESSION"
+                fi
             fi ;;
+        *'"method":"turn/interrupt"'*)
+            printf '%s\n' "$line" >> interrupts
+            printf '{"id":%s,"result":{}}\n' "$id"
+            printf '{"method":"turn/completed","params":{"threadId":"%s","turn":{"id":"turn-2","status":"interrupted"}}}\n' "$SESSION" ;;
         *'"method":"thread/queue/add"'*)
             printf '%s\n' "$line" >> additions
             if [ -f archive ] && [ ! -f restored ]; then
@@ -232,6 +303,8 @@ while IFS= read -r line; do
             input=${input%%',"responsesapiClientMetadata":'*}
             item=$(printf '{"id":"%s","clientUserMessageId":%s,"input":%s,"responsesapiClientMetadata":null}' "$SUBMISSION" "$client" "$input")
             printf '%s\n' "$item" > queued-item
+            printf '%s\n' "$client" > queued-client
+            printf '%s\n' "$input" > queued-input
             if [ -f uncertain ]; then
                 printf '{"id":%s,"result":{"queuedSubmission":{"id":"%s","clientUserMessageId":"%s","input":%s}}}\n' "$id" "$SUBMISSION" "$SUBMISSION" "$input"
             else
@@ -248,6 +321,10 @@ while IFS= read -r line; do
             printf '%s\n' "$line" >> listings
             item=''
             if [ -f queued-item ] && [ ! -f deleted ] && [ ! -f ran ]; then IFS= read -r item < queued-item; fi
+            if [ -n "$item" ] && [ -f edited-item ]; then
+                # Same ID and text, but the user edited the item in Codex.
+                item="${item%'"responsesapiClientMetadata":null}'}"'"responsesapiClientMetadata":{"edited":"1"}}'
+            fi
             if [ -f foreign-item ]; then
                 item="${item:+$item,}"'{"id":"7d1c3e0a-5b2f-4c8e-9a61-2f0e8d4b6c13","clientUserMessageId":"7d1c3e0a-5b2f-4c8e-9a61-2f0e8d4b6c14","input":[{"type":"text","text":"Deploy to production","text_elements":[]}],"responsesapiClientMetadata":null}'
             fi

@@ -26,7 +26,7 @@ pub async fn remove_notice(
     .ok()?
 }
 
-fn original(item: &Value, submission: &str, digest: &[u8]) -> bool {
+pub(super) fn original(item: &Value, submission: &str, digest: &[u8]) -> bool {
     let Some(client) = item["clientUserMessageId"].as_str() else {
         return false;
     };

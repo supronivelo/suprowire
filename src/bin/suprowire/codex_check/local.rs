@@ -227,7 +227,13 @@ impl QueueClient {
         else {
             return QueueAdd::Uncertain;
         };
-        queue_response(&reply, session, &client, content)
+        let added = queue_response(&reply, session, &client, content);
+        // A wake-up runs only the items that SuproWire added.
+        #[cfg(unix)]
+        if let QueueAdd::Accepted(id) = &added {
+            super::wake::record(session, id, &client, content);
+        }
+        added
     }
 
     pub(crate) async fn close(self) {

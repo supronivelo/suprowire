@@ -7,7 +7,10 @@
 //! load a thread, and the lock is released only when that process exits, so
 //! this helper exits as soon as the queue is empty and the thread is idle.
 //! It wakes a thread only while every queued item is one that SuproWire
-//! added, and never approves anything: mail grants no authority.
+//! added, unchanged. Codex starts the next queued item after each turn, so
+//! the helper also checks the user message of every turn and interrupts one
+//! that SuproWire did not add. It never approves anything: mail grants no
+//! authority.
 use rusqlite::params;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -35,11 +38,14 @@ const STALL: Duration = Duration::from_secs(60);
 const QUIET: Duration = Duration::from_secs(3);
 /// A running turn reports its items. One that stays silent this long hangs.
 const SILENT_TURN: Duration = Duration::from_secs(10 * 60);
+/// Codex reports a turn's user message right after the turn starts. A turn
+/// without one this long after its start is not SuproWire's.
+const UNCHECKED_TURN: Duration = Duration::from_secs(2);
 /// SuproWire forgets its queue items after a week. Desktop runs older ones.
 const KEEP: i64 = 7 * 24 * 3600;
 
 /// Remember a queue item that SuproWire added for this thread.
-pub(crate) fn record(session: &str, submission: &str, content: &str) {
+pub(crate) fn record(session: &str, submission: &str, client: &str, content: &str) {
     let remember = || -> Result<()> {
         let conn = crate::pairing::db()?;
         conn.execute(
@@ -47,10 +53,12 @@ pub(crate) fn record(session: &str, submission: &str, content: &str) {
             [KEEP],
         )?;
         conn.execute(
-            "INSERT OR REPLACE INTO codex_submissions(session,submission,digest) VALUES(?,?,?)",
+            "INSERT OR REPLACE INTO codex_submissions(session,submission,client,digest)
+             VALUES(?,?,?,?)",
             params![
                 session,
                 submission,
+                client,
                 Sha256::digest(content.as_bytes()).as_slice()
             ],
         )?;
@@ -61,20 +69,52 @@ pub(crate) fn record(session: &str, submission: &str, content: &str) {
     }
 }
 
-fn ours(session: &str, submission: &str, text: &str) -> bool {
-    crate::pairing::db().is_ok_and(|conn| {
-        conn.prepare_cached(
-            "SELECT 1 FROM codex_submissions WHERE session=? AND submission=? AND digest=?",
-        )
-        .and_then(|mut stmt| {
-            stmt.exists(params![
-                session,
-                submission,
-                Sha256::digest(text.as_bytes()).as_slice()
-            ])
-        })
-        .unwrap_or(false)
+/// The recorded client message ID and digest of a SuproWire queue item.
+fn recorded(session: &str, column: &str, value: &str) -> Option<(String, String, Vec<u8>)> {
+    let conn = crate::pairing::db().ok()?;
+    let sql = match column {
+        "submission" => {
+            "SELECT submission,client,digest FROM codex_submissions WHERE session=? AND submission=?"
+        }
+        _ => "SELECT submission,client,digest FROM codex_submissions WHERE session=? AND client=?",
+    };
+    conn.query_row(sql, params![session, value], |r| {
+        Ok((r.get(0)?, r.get(1)?, r.get(2)?))
     })
+    .ok()
+}
+
+/// A queued item exactly as SuproWire added it. An edit that keeps the ID
+/// and text but changes anything else is not SuproWire's.
+fn ours(session: &str, item: &Value) -> bool {
+    item["id"]
+        .as_str()
+        .and_then(|id| recorded(session, "submission", id))
+        .is_some_and(|(id, client, digest)| {
+            item["clientUserMessageId"] == client.as_str()
+                && super::queue::original(item, &id, &digest)
+        })
+}
+
+/// The user message that started a turn, if SuproWire added it.
+fn our_message(session: &str, item: &Value) -> bool {
+    let text = match item["content"].as_array().map(Vec::as_slice) {
+        Some([input])
+            if input == &json!({"type":"text","text":input["text"],"text_elements":[]}) =>
+        {
+            input["text"].as_str()
+        }
+        _ => None,
+    };
+    item["type"] == "userMessage"
+        && text
+            .zip(item["clientId"].as_str())
+            .is_some_and(|(text, client)| {
+                canonical_id(client)
+                    && recorded(session, "client", client).is_some_and(|(_, _, digest)| {
+                        digest == Sha256::digest(text.as_bytes()).as_slice()
+                    })
+            })
 }
 
 fn lock_path(session: &str) -> Result<std::path::PathBuf> {
@@ -165,6 +205,7 @@ pub(crate) async fn run(session: &str) -> Result<Value> {
     let mut server = Server::open(&program)
         .await
         .ok_or_else(|| Error::local("codex_unavailable", "Codex did not start."))?;
+    server.session = session.to_owned();
     let result = server.wake(session, free, || present(&lock)).await;
     server.close().await;
     Ok(json!({"woken":result}))
@@ -177,8 +218,14 @@ struct Server {
     /// A frame that a timeout interrupted. The next read continues it.
     pending: Vec<u8>,
     id: u64,
+    session: String,
     /// The turn that is running, from the last turn/started.
     turn: Option<String>,
+    /// A started turn whose user message is not yet checked.
+    unchecked: Option<(String, Instant)>,
+    /// Codex started a turn that SuproWire did not add. The helper
+    /// interrupted it and returns the thread to Desktop.
+    foreign: bool,
     /// Whether a turn started since the resume.
     started: bool,
     /// The resume, or the last turn/started or turn/completed.
@@ -209,7 +256,10 @@ impl Server {
             output,
             pending: Vec::new(),
             id: 0,
+            session: String::new(),
             turn: None,
+            unchecked: None,
+            foreign: false,
             started: false,
             changed: Instant::now(),
             heard: Instant::now(),
@@ -258,19 +308,46 @@ impl Server {
         if let Some(id) = message.get("id") {
             return self.write(refuse(id, method)).await;
         }
+        let params = &message["params"];
         match method {
             "turn/started" => {
-                self.turn = message["params"]["turn"]["id"].as_str().map(str::to_owned);
+                self.turn = params["turn"]["id"].as_str().map(str::to_owned);
+                self.unchecked = self.turn.clone().map(|turn| (turn, Instant::now()));
                 self.started = true;
                 self.changed = Instant::now();
             }
+            "item/started" | "item/completed" if params["item"]["type"] == "userMessage" => {
+                if let Some((turn, _)) = &self.unchecked
+                    && params["turnId"].as_str().is_none_or(|id| id == turn)
+                {
+                    if our_message(&self.session, &params["item"]) {
+                        self.unchecked = None;
+                    } else {
+                        return self.stop().await;
+                    }
+                }
+            }
             "turn/completed" => {
                 self.turn = None;
+                self.unchecked = None;
                 self.changed = Instant::now();
             }
             _ => {}
         }
         Some(())
+    }
+
+    /// Interrupt a turn that SuproWire did not add, without waiting for the
+    /// reply. Codex starts no further queued item after an interrupted turn.
+    async fn stop(&mut self) -> Option<()> {
+        self.foreign = true;
+        let Some((turn, _)) = self.unchecked.take() else {
+            return Some(());
+        };
+        self.id += 1;
+        let params = json!({"threadId":self.session,"turnId":turn});
+        self.write(json!({"id":self.id,"method":"turn/interrupt","params":params}))
+            .await
     }
 
     async fn request(&mut self, method: &str, params: Value) -> Option<Value> {
@@ -311,22 +388,22 @@ impl Server {
         let items = reply["result"]["data"].as_array()?;
         items
             .iter()
-            .all(|item| {
-                let text = match item["input"].as_array().map(Vec::as_slice) {
-                    Some([input]) if input["type"] == "text" => input["text"].as_str(),
-                    _ => None,
-                };
-                item["id"]
-                    .as_str()
-                    .zip(text)
-                    .is_some_and(|(id, text)| ours(session, id, text))
-            })
+            .all(|item| ours(session, item))
             .then_some(items.len())
     }
 
     /// No turn is running or about to start. Either Codex reports the thread
     /// idle with nothing queued, or the next turn stalled.
     async fn settled(&mut self, session: &str) -> bool {
+        if self.foreign {
+            return true;
+        }
+        if let Some((_, started)) = &self.unchecked
+            && started.elapsed() >= UNCHECKED_TURN
+        {
+            let _ = self.stop().await;
+            return true;
+        }
         if self.turn.is_some() {
             return self.heard.elapsed() >= SILENT_TURN;
         }
@@ -389,7 +466,12 @@ impl Server {
             let Some(left) = deadline.checked_duration_since(Instant::now()) else {
                 break;
             };
-            match timeout(left.min(Duration::from_secs(1)), self.read()).await {
+            let wait = if self.unchecked.is_some() {
+                UNCHECKED_TURN / 4
+            } else {
+                Duration::from_secs(1)
+            };
+            match timeout(left.min(wait), self.read()).await {
                 Ok(Some(message)) => {
                     if self.handle(&message).await.is_none() {
                         return false;
