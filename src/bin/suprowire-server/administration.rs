@@ -155,6 +155,7 @@ pub fn delete_namespace(db: &Connection, key: &str, args: Value) -> Result<Value
         [ws],
     )?;
     db.execute("DELETE FROM agents WHERE namespace=?", [ws])?;
+    db.execute("DELETE FROM computers WHERE namespace=?", [ws])?;
     db.execute("DELETE FROM server_admins WHERE namespace=?", [ws])?;
     db.execute("DELETE FROM owners WHERE namespace=?", [ws])?;
     db.execute("DELETE FROM namespace_sequences WHERE namespace=?", [ws])?;
@@ -410,7 +411,15 @@ pub fn manage(
                     "UPDATE owners SET expires=0 WHERE namespace=? AND token_hash IS NULL",
                     [&namespace],
                 )?;
-                for table in ["owners", "server_admins", "agents", "namespace_sequences"] {
+                // Computer names follow their owners. Without foreign keys,
+                // the explicit update keeps them too.
+                for table in [
+                    "owners",
+                    "server_admins",
+                    "agents",
+                    "computers",
+                    "namespace_sequences",
+                ] {
                     db.execute(
                         &format!("UPDATE {table} SET namespace=? WHERE namespace=?"),
                         [&new_name, &namespace],

@@ -269,6 +269,8 @@ export class Mailbox extends DurableObject {
       // Only a new authenticated events receiver can change offline readiness.
       this.observeDirect?.(key, req.headers.get("suprowire-direct") === "1");
     });
+    // A hosted deployment keeps the computer's name in step with its account.
+    this.observedComputer?.(key);
     const activity = req.headers.get("suprowire-activity") === "1";
     const info = activity && req.headers.get("suprowire-activity-info") === "1";
     // Mark a current-version receiver for the managed directory. The tag grants no privileges.

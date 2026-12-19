@@ -288,26 +288,69 @@ pub fn observe(
         [key, kind],
     )?;
     // A changed report means the computer was renamed there. Cloud renames
-    // last until then. Each owner names at most MAX_COMPUTERS per workspace.
-    if let Some((id, name)) = computer.and_then(suprowire::computer::parse) {
-        db.execute(
-            "INSERT INTO computers(namespace,owner,id,name,reported)
-             SELECT namespace,owner,?2,?3,?3 FROM agents a WHERE token_hash=?1 AND active=1 AND deleted=0
-               AND (EXISTS(SELECT 1 FROM computers c WHERE c.namespace=a.namespace AND c.owner=a.owner AND c.id=?2)
-                 OR (SELECT count(*) FROM computers c WHERE c.namespace=a.namespace AND c.owner=a.owner) < ?4)
-             ON CONFLICT DO UPDATE SET name=excluded.name, reported=excluded.reported
-             WHERE reported IS NOT excluded.reported",
-            params![key, id, name, MAX_COMPUTERS],
-        )?;
-        db.execute(
-            "INSERT INTO receiver_computers(agent_id,computer)
-             SELECT id,?2 FROM agents WHERE token_hash=?1 AND active=1 AND deleted=0
-             ON CONFLICT(agent_id) DO UPDATE SET computer=excluded.computer
-             WHERE computer<>excluded.computer",
-            [key, &id],
-        )?;
+    // last until then. A receiver without a valid report names no computer,
+    // so an address moved elsewhere never keeps the previous computer's name.
+    let agent = db
+        .query_row(
+            "SELECT id,namespace,owner FROM agents WHERE token_hash=? AND active=1 AND deleted=0",
+            [key],
+            |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                ))
+            },
+        )
+        .optional()?;
+    if let Some((agent, ns, owner)) = agent {
+        match computer.and_then(suprowire::computer::parse) {
+            Some((id, name)) if room(db, &ns, &owner, &id)? => {
+                db.execute(
+                    "INSERT INTO computers(namespace,owner,id,name,reported) VALUES(?1,?2,?3,?4,?4)
+                     ON CONFLICT DO UPDATE SET name=excluded.name, reported=excluded.reported
+                     WHERE reported IS NOT excluded.reported",
+                    params![ns, owner, id, name],
+                )?;
+                db.execute(
+                    "INSERT INTO receiver_computers(agent_id,computer) VALUES(?1,?2)
+                     ON CONFLICT(agent_id) DO UPDATE SET computer=excluded.computer
+                     WHERE computer<>excluded.computer",
+                    params![agent, id],
+                )?;
+            }
+            _ => {
+                db.execute("DELETE FROM receiver_computers WHERE agent_id=?", [agent])?;
+            }
+        }
     }
     crate::chat_access::observe(db, key, pairing.filter(|_| kind != "unknown"))
+}
+
+/// Whether the owner can name this computer in the workspace. At the limit,
+/// forget the computers that no address of the owner runs on any more.
+fn room(db: &Connection, ns: &str, owner: &str, id: &str) -> Result<bool> {
+    let count = || -> Result<i64> {
+        Ok(db.query_row(
+            "SELECT count(*) FROM computers WHERE namespace=? AND owner=?",
+            [ns, owner],
+            |r| r.get(0),
+        )?)
+    };
+    if db
+        .prepare_cached("SELECT 1 FROM computers WHERE namespace=? AND owner=? AND id=?")?
+        .exists([ns, owner, id])?
+        || count()? < MAX_COMPUTERS
+    {
+        return Ok(true);
+    }
+    db.execute(
+        "DELETE FROM computers WHERE namespace=?1 AND owner=?2 AND id NOT IN
+         (SELECT rc.computer FROM receiver_computers rc JOIN agents a ON a.id=rc.agent_id
+          WHERE a.namespace=?1 AND a.owner=?2 AND a.deleted=0)",
+        [ns, owner],
+    )?;
+    Ok(count()? < MAX_COMPUTERS)
 }
 
 pub fn authenticate(db: &Connection, key: &str) -> Result<Agent> {
@@ -531,19 +574,11 @@ pub fn manage(db: &Connection, key: &str, action: &str, args: Value) -> Result<V
                 return Err(Error::invalid("id"));
             }
             let name = suprowire::computer::name(name).ok_or_else(|| Error::invalid("name"))?;
-            let known = db
-                .prepare_cached("SELECT 1 FROM computers WHERE namespace=? AND owner=? AND id=?")?
-                .exists(params![ws, user, id])?;
-            let count: i64 = db.query_row(
-                "SELECT count(*) FROM computers WHERE namespace=? AND owner=?",
-                params![ws, user],
-                |r| r.get(0),
-            )?;
-            if !known && count >= MAX_COMPUTERS {
+            if !room(db, ws, user, id)? {
                 return Err(Error::new(
                     409,
                     "too_many_computers",
-                    "Remove unused computers before naming another one.",
+                    "Chats on 100 of your computers already use this workspace. Remove an address on one of them first.",
                 ));
             }
             // The computer itself renames here, so its next report matches.

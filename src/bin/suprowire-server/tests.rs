@@ -313,21 +313,61 @@ fn an_owner_names_the_computer_of_each_chat() {
     assert_eq!(count(), 100);
     report("Laptop 2");
     assert_eq!(computer()["name"], "Laptop 2");
+    // At the limit, computers that no address runs on any more make room.
     t.store
         .observe(
             &sha256(&t.review),
             "codex",
             None,
-            Some(&suprowire::computer::header(&other(500), "One too many")),
+            Some(&suprowire::computer::header(&other(500), "New laptop")),
         )
         .unwrap();
-    assert_eq!(count(), 100);
-    t.denied(
+    assert_eq!(count(), 2);
+    assert_eq!(computer()["name"], "New laptop");
+    // When chats run on 100 computers, a new one waits for an address to go.
+    let db = t.db();
+    for n in 0..99 {
+        db.execute(
+            "INSERT INTO agents(namespace,owner,name,visibility,active,creation_type)
+             VALUES('team','alice',?,'private',1,'manual')",
+            [format!("spare{n}")],
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO receiver_computers VALUES(last_insert_rowid(),?)",
+            [other(n)],
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO computers VALUES('team','alice',?,'Spare','Spare')",
+            [other(n)],
+        )
+        .unwrap();
+    }
+    let full = t.denied(
         &t.owner,
         "rename_computer",
         json!({"id":other(501),"name":"x"}),
         409,
     );
+    assert_eq!(full.code, "too_many_computers");
+    assert_eq!(count(), 101);
+    db.execute(
+        "UPDATE agents SET active=0,deleted=1 WHERE name='spare0'",
+        [],
+    )
+    .unwrap();
+    t.ok(
+        &t.owner,
+        "rename_computer",
+        json!({"id":other(501),"name":"Desk"}),
+    );
+    assert_eq!(count(), 100);
+    db.execute_batch(
+        "DELETE FROM receiver_computers WHERE agent_id IN (SELECT id FROM agents WHERE name GLOB 'spare*');
+         DELETE FROM agents WHERE name GLOB 'spare*';",
+    )
+    .unwrap();
     report("Studio Mac");
     // A malformed report names nothing.
     t.store
@@ -351,6 +391,70 @@ fn an_owner_names_the_computer_of_each_chat() {
         json!({"id":id,"name":" "}),
         400,
     );
+}
+
+#[test]
+fn computer_names_follow_their_workspace_and_receiver() {
+    let t = Team::new();
+    t.db()
+        .execute("INSERT INTO server_admins VALUES('team','alice')", [])
+        .unwrap();
+    let id = "0123456789abcdef0123456789abcdef";
+    let studio = suprowire::computer::header(id, "Studio Mac");
+    let owner = new_token().unwrap();
+    let shop = t.ok(
+        &t.owner,
+        "create_namespace",
+        json!({"namespace":"shop","token":owner}),
+    );
+    let code = t.register(&owner, "code", "private");
+    let report = |header: Option<&str>| {
+        t.store
+            .observe(&sha256(&code), "codex", None, header)
+            .unwrap()
+    };
+    let named = |key: &str| t.ok(key, "agents", json!({}))["agents"][0]["computer"].clone();
+    let rows = |ns: &str| -> i64 {
+        t.db()
+            .query_row(
+                "SELECT count(*) FROM computers WHERE namespace=?",
+                [ns],
+                |r| r.get(0),
+            )
+            .unwrap()
+    };
+    report(Some(&studio));
+    assert_eq!(named(&owner)["name"], "Studio Mac");
+    // A renamed workspace keeps the names of its computers.
+    t.ok(
+        &t.owner,
+        "rename_namespace",
+        json!({"namespace":"shop","namespace_id":shop["namespace_id"],"new_name":"market"}),
+    );
+    assert_eq!(named(&owner)["name"], "Studio Mac");
+    assert_eq!((rows("shop"), rows("market")), (0, 1));
+    // A receiver without a valid report names no computer.
+    for header in [None, Some("not-a-computer")] {
+        report(header);
+        assert!(named(&owner).is_null());
+        report(Some(&studio));
+        assert_eq!(named(&owner)["name"], "Studio Mac");
+    }
+    // A deleted workspace takes its names. A new one with the same name starts empty.
+    t.ok(
+        &t.owner,
+        "delete_namespace",
+        json!({"namespace":"market","namespace_id":shop["namespace_id"]}),
+    );
+    assert_eq!(rows("market"), 0);
+    let again = new_token().unwrap();
+    t.ok(
+        &t.owner,
+        "create_namespace",
+        json!({"namespace":"market","token":again}),
+    );
+    t.register(&again, "code", "private");
+    assert!(named(&again).is_null());
 }
 
 #[test]
@@ -1131,10 +1235,26 @@ fn device_invitations_are_single_use_owned_scoped_and_expiring() {
         reused["token"] = json!(key);
         t.denied(&proof, "redeem_device", reused, 409);
     }
+    let computer = || {
+        t.ok(&t.owner, "agents", json!({}))["agents"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["agent"] == "alice/team/review")
+            .unwrap()["computer"]
+            .clone()
+    };
+    let laptop = suprowire::computer::header("0123456789abcdef0123456789abcdef", "Laptop");
+    t.store
+        .observe(&sha256(&t.review), "codex", None, Some(&laptop))
+        .unwrap();
+    assert_eq!(computer()["name"], "Laptop");
     assert_eq!(
         t.ok(&proof, "redeem_device", args.clone())["agent"],
         scope["agent"]
     );
+    // The address moved. Its old computer's name no longer describes it.
+    assert!(computer().is_null());
     t.denied(&proof, "redeem_device", args.clone(), 403);
     assert_eq!(
         t.denied(&t.review, "me", json!({}), 410).code,

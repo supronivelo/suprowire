@@ -92,5 +92,7 @@ pub fn redeem(db: &Connection, proof: &str, args: Value) -> Result<Value> {
         params![key, id],
     )?;
     db.execute("DELETE FROM device_invitations WHERE agent_id=?", [id])?;
+    // The address now runs elsewhere. Its next receiver names its computer.
+    db.execute("DELETE FROM receiver_computers WHERE agent_id=?", [id])?;
     Ok(json!({"namespace":namespace,"agent":agent,"role":"agent"}))
 }

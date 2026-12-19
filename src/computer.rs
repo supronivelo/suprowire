@@ -14,17 +14,33 @@ pub fn id(value: &str) -> bool {
             .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-/// A name a person can read on one line, or None if nothing is left.
+/// Characters that reorder or hide text without showing themselves. Joiners
+/// stay, so emoji sequences keep their shape.
+fn invisible(c: char) -> bool {
+    matches!(c, '\u{061c}' | '\u{200b}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}'
+        | '\u{2060}'..='\u{2069}' | '\u{feff}')
+}
+
+/// A name a person can read on one line, or None if nothing is left. Cloud
+/// cleans names the same way. `src/computer_names.json` holds the shared cases.
 pub fn name(value: &str) -> Option<String> {
     let text = value
-        .split_whitespace()
+        .chars()
+        .filter_map(|c| match c {
+            c if c.is_whitespace() => Some(' '),
+            c if c.is_control() || invisible(c) => None,
+            c => Some(c),
+        })
+        .collect::<String>();
+    let text = text
+        .split(' ')
+        .filter(|word| !word.is_empty())
         .collect::<Vec<_>>()
         .join(" ")
         .chars()
-        .filter(|c| !c.is_control() && !matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
         .take(MAX_NAME)
         .collect::<String>();
-    let text = text.trim();
+    let text = text.trim_end();
     (!text.is_empty()).then(|| text.to_owned())
 }
 
@@ -53,13 +69,12 @@ mod tests {
 
     #[test]
     fn a_name_is_one_short_line() {
-        assert_eq!(
-            name("  Josef’s\tMacBook \n Pro "),
-            Some("Josef’s MacBook Pro".into())
-        );
-        assert_eq!(name("a\u{202e}b\u{7}c"), Some("abc".into()));
-        assert_eq!(name(" \n "), None);
-        assert_eq!(name(&"é".repeat(80)).unwrap().chars().count(), 64);
+        let cases: Vec<(String, Option<String>)> =
+            serde_json::from_str(include_str!("computer_names.json")).unwrap();
+        assert!(cases.len() >= 10);
+        for (input, expected) in cases {
+            assert_eq!(name(&input), expected, "{input:?}");
+        }
     }
 
     #[test]
