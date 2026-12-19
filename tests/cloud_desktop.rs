@@ -126,8 +126,11 @@ impl Cloud {
                     let calls = calls.clone();
                     let reply = reply.clone();
                     async move |headers: HeaderMap, Json(body): Json<Value>| {
+                        // Contacts follow the chat's own address, never an
+                        // owner profile that a second computer lacks.
+                        let bearer = if body["action"] == "sender_contacts" { &agent } else { &owner };
                         calls.lock().unwrap().push(body);
-                        assert_eq!(headers["authorization"], format!("Bearer {owner}"));
+                        assert_eq!(headers["authorization"], format!("Bearer {bearer}"));
                         let (status, data) = reply.lock().unwrap().clone();
                         (status, Json(data))
                     }
@@ -331,11 +334,15 @@ async fn desktop_contacts_only_list_authorized_remote_targets_of_the_pinned_owne
     )
     .unwrap();
     assert_eq!(c.run(&args).await["contacts"], json!([]));
+    c.check(command.clone());
+    // A computer added with only this address lists the same contacts.
+    db.execute(
+        "UPDATE accounts SET origin=?, username='alice', owner=NULL",
+        [&c.endpoint],
+    )
+    .unwrap();
+    assert_eq!(c.run(&args).await["contacts"], json!([contact]));
     c.check(command);
-    db.execute("UPDATE accounts SET owner=NULL WHERE namespace='work'", [])
-        .unwrap();
-    assert_eq!(c.run(&args).await["contacts"], json!([]));
-    assert!(c.calls.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

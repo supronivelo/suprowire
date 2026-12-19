@@ -1,7 +1,7 @@
 //! A desktop picker explicitly selects a main pairing. Keep session IDs,
-//! project roots and owner credentials inside the client. Never inherit the
+//! project roots and credentials inside the client. Never inherit the
 //! terminal's current chat or make a reply-only address a selectable source.
-use super::{Binding, bad_response, db, profile, unique_origin, work, wrong_identity};
+use super::{Binding, bad_response, db, unique_origin, work, wrong_identity};
 use crate::{Message, mcp, workspace};
 use clap::{Args, Subcommand};
 use rusqlite::{OptionalExtension, params};
@@ -81,35 +81,10 @@ async fn contacts(chat: &Binding, listing: bool) -> Result<Value> {
         return Ok(result);
     }
     let account = Address::parse(&chat.agent).ok_or_else(wrong_identity)?;
-    let path: Option<String> = db()?
-        .query_row(
-            "SELECT owner FROM accounts WHERE namespace=? AND origin=? AND username=?
-        AND owner IS NOT NULL AND (namespace_id IS NULL OR namespace_id=?)",
-            params![
-                chat.namespace,
-                chat.origin,
-                account.owner,
-                chat.namespace_id
-            ],
-            |r| r.get(0),
-        )
-        .optional()?;
-    let owner = if let Some(path) = path {
-        profile::load(path.as_ref())?
-    } else {
-        return if listing {
-            Ok(result)
-        } else {
-            Err(Error::local(
-                "no_owner",
-                "Connect the source owner on this computer.",
-            ))
-        };
-    };
-    if owner.identity() != chat.origin {
-        return Err(wrong_identity());
-    }
-    let data = match owner
+    // Cloud lists the person's own addresses for the chat's own credential,
+    // so a computer added with only this address needs no owner profile.
+    let data = match chat
+        .client()?
         .call("cloud_workspace", json!({"action":"sender_contacts"}))
         .await
     {
