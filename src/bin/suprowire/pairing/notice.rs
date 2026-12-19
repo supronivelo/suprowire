@@ -169,6 +169,15 @@ fn reference(conn: &Connection, generation: &str, mid: &str) -> Result<String> {
     let tag = match find()? {
         Some(tag) => tag,
         None => {
+            // A converted 2.4 database keeps its six-digit codes, and some
+            // are all digits. New codes skip that range, so that a code
+            // never names two messages.
+            conn.execute(
+                "UPDATE sqlite_sequence SET seq=999999
+                 WHERE name='notice_refs' AND seq BETWEEN 99999 AND 999998
+                 AND EXISTS (SELECT 1 FROM sqlite_schema WHERE name='legacy_notice_refs')",
+                [],
+            )?;
             conn.execute(
                 "INSERT INTO notice_refs(generation,mid) VALUES(?,?)",
                 params![generation, mid],
@@ -254,9 +263,9 @@ pub(super) fn lookup(
 }
 
 // A six-digit hex code of a notice that a chat accepted before the update
-// to 3.0. The conversion keeps these until their notice is gone. It drops
-// the codes that read as a decimal code, such as #123456, so that a code
-// never names two messages. Their mail stays readable by its message ID.
+// to 3.0. The conversion keeps these until their notice is gone. A code
+// such as #123456 also reads as a decimal code, which the converted
+// database never issues.
 fn legacy(id: &str) -> Option<&str> {
     let digits = id.strip_prefix('#')?;
     (digits.len() == 6
@@ -273,8 +282,7 @@ pub(crate) const LEGACY_CODES: &str = "
     ) WITHOUT ROWID;
     INSERT INTO legacy_notice_refs SELECT tag,generation,mid FROM notice_refs
         WHERE generation IS NOT NULL AND mid IS NOT NULL
-        AND length(tag)=6 AND tag NOT GLOB '*[^0-9a-f]*'
-        AND tag NOT GLOB '[1-9][0-9][0-9][0-9][0-9][0-9]';
+        AND length(tag)=6 AND tag NOT GLOB '*[^0-9a-f]*';
     CREATE INDEX legacy_notice_target ON legacy_notice_refs(generation,mid);
     CREATE TRIGGER retire_legacy_notice_ref AFTER DELETE ON notices BEGIN
         DELETE FROM legacy_notice_refs WHERE generation=old.generation AND mid=old.mid;
@@ -490,6 +498,7 @@ mod tests {
 
     const MID: &str = "abcdef00-1234-4567-89ab-000000000001";
     const SECOND: &str = "abcdef00-1234-4567-89ab-000000000002";
+    const THIRD: &str = "abcdef00-1234-4567-89ab-000000000003";
 
     fn upgraded() -> Connection {
         let conn = Connection::open_in_memory().unwrap();
@@ -605,15 +614,17 @@ mod tests {
         };
         assert_eq!(find("#00010e").as_deref(), Some(MID));
         assert!(find("#ffffff").is_none());
-        // An old code made only of digits would also be a new decimal code.
-        assert!(find("#123456").is_none());
+        // An old code made only of digits also reads as a decimal code. New
+        // codes skip the six-digit range, so it keeps naming its own mail.
+        assert_eq!(find("#123456").as_deref(), Some(MID));
         conn.execute(
-            "INSERT OR REPLACE INTO sqlite_sequence(name,seq) VALUES('notice_refs',123455)",
+            "INSERT OR REPLACE INTO sqlite_sequence(name,seq) VALUES('notice_refs',99998)",
             [],
         )
         .unwrap();
-        assert_eq!(reference(&conn, "g", SECOND).unwrap(), "#123456");
-        assert_eq!(find("#123456").as_deref(), Some(SECOND));
+        assert_eq!(reference(&conn, "g", SECOND).unwrap(), "#99999");
+        assert_eq!(reference(&conn, "g", THIRD).unwrap(), "#1000000");
+        assert_eq!(find("#123456").as_deref(), Some(MID));
         assert!(
             lookup(&conn, Host::Claude, "other", "#00010e")
                 .unwrap()
@@ -626,11 +637,13 @@ mod tests {
                 |r| r.get::<_, String>(0)
             )
             .unwrap(),
-            "00010e"
+            "00010e,123456"
         );
         conn.execute("DELETE FROM notices WHERE mid=?", [MID])
             .unwrap();
         assert!(find("#00010e").is_none());
+        // Once its mail is gone, the old code names no other message.
+        assert!(find("#123456").is_none());
         assert!(
             !conn
                 .prepare("SELECT 1 FROM legacy_notice_refs")
