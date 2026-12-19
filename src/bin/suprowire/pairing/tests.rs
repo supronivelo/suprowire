@@ -782,6 +782,62 @@ fn idle_time_is_read_only_where_the_system_reports_it() {
     assert_eq!(wake::logind_idle("", now), None);
 }
 
+#[tokio::test]
+async fn a_mac_reads_input_last() {
+    use std::{cell::Cell, time::Duration};
+    let secs = Duration::from_secs;
+    // Each input read returns the next of these idle times.
+    let input = |times: &'static [u64]| {
+        let next = Cell::new(0);
+        move || {
+            let time = times.get(next.get()).map(|s| secs(*s));
+            next.set(next.get() + 1);
+            async move { time }
+        }
+    };
+    // Counts the display readings.
+    let read = &Cell::new(0);
+    let display = |held: bool| async move {
+        read.set(read.get() + 1);
+        held
+    };
+    // Idle for 183 seconds, then the person comes back while the display is
+    // read. The second input reading counts, and nothing opens.
+    assert_eq!(
+        wake::watched_idle(input(&[183, 2]), display(false)).await,
+        Some(secs(2))
+    );
+    let mut presence = wake::Presence::default();
+    assert!(
+        !presence
+            .check(wake::watched_idle(input(&[183, 2]), display(false)))
+            .await
+    );
+    // Still away after the display: the chat opens.
+    assert_eq!(
+        wake::watched_idle(input(&[183, 185]), display(false)).await,
+        Some(secs(185))
+    );
+    // A display kept awake means someone is watching.
+    assert_eq!(
+        wake::watched_idle(input(&[183, 185]), display(true)).await,
+        Some(Duration::ZERO)
+    );
+    // Input lost after the display waits for the next check.
+    assert_eq!(
+        wake::watched_idle(input(&[183]), display(false)).await,
+        Some(Duration::ZERO)
+    );
+    assert_eq!(read.get(), 5);
+    // Recent input needs no display reading. No input at all is unknown.
+    assert_eq!(
+        wake::watched_idle(input(&[20]), display(true)).await,
+        Some(secs(20))
+    );
+    assert_eq!(wake::watched_idle(input(&[]), display(true)).await, None);
+    assert_eq!(read.get(), 5);
+}
+
 #[test]
 fn only_a_display_kept_awake_counts_as_someone_watching() {
     let assertions = |display: u32| {

@@ -1450,6 +1450,53 @@ async fn the_service_holds_mail_for_a_closed_desktop_chat_and_opens_it_when_nobo
     assert_eq!(chat.opened().len(), 1);
 }
 
+/// A person who comes back while macOS reports its display assertions keeps
+/// the chat closed, though input was idle before.
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn a_mac_rereads_input_after_a_slow_display_report() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let chat = ClosedChat::new(root).await;
+    executable(
+        &root.join("ioreg"),
+        "#!/bin/sh\nprintf '  \"HIDIdleTime\" = %s\\n' \"$(cat \"$HOME/idle\")\"\n",
+    );
+    executable(
+        &root.join("pmset"),
+        "#!/bin/sh\n: > \"$HOME/pmset-started\"\nn=0\nwhile [ ! -f \"$HOME/release\" ] && [ $n -lt 300 ]; do sleep 0.1; n=$((n+1)); done\nprintf 'Assertion status system-wide:\\n   PreventUserIdleDisplaySleep    0\\n'\n",
+    );
+    fs::write(root.join("idle"), "183000000000").unwrap();
+    let _daemon = chat.daemon();
+    lab.send("Back during the display report").await;
+    chat.closed_long_enough().await;
+    let started = root.join("pmset-started");
+    timeout(WAIT, async {
+        while !started.exists() {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .unwrap();
+    // The person types while pmset still runs.
+    fs::write(root.join("idle"), "2000000000").unwrap();
+    fs::write(root.join("release"), "").unwrap();
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert!(chat.opened().is_empty());
+    assert_eq!(chat.row().unwrap().2, 0);
+    // Away again: after ten seconds the next check opens it.
+    fs::write(root.join("idle"), "999000000000").unwrap();
+    let opened = root.join("opened");
+    timeout(Duration::from_secs(20), async {
+        while !opened.exists() {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(chat.row().unwrap().2, 1);
+}
+
 #[tokio::test]
 async fn a_failed_open_asks_for_the_chat_and_a_terminal_takeover_forgets_it() {
     let lab = Lab::new().await;

@@ -219,17 +219,14 @@ async fn output(commands: impl Iterator<Item = Command>) -> Option<String> {
 async fn idle() -> Option<Duration> {
     if cfg!(target_os = "macos") {
         let args = ["-c", "IOHIDSystem", "-d", "4", "-r", "-k", "HIDIdleTime"];
-        let idle = hid_idle(&output(first(["ioreg", "/usr/sbin/ioreg"], &args)).await?)?;
-        // A video, a call or a presentation keeps the display on for the
-        // person watching it.
-        if idle >= AWAY
-            && output(first(["pmset", "/usr/bin/pmset"], &["-g", "assertions"]))
+        let input =
+            || async { hid_idle(&output(first(["ioreg", "/usr/sbin/ioreg"], &args)).await?) };
+        let display = async {
+            output(first(["pmset", "/usr/bin/pmset"], &["-g", "assertions"]))
                 .await
                 .is_some_and(|out| display_held(&out))
-        {
-            return Some(Duration::ZERO);
-        }
-        Some(idle)
+        };
+        watched_idle(input, display).await
     } else if cfg!(target_os = "linux") {
         let user = std::env::var("USER").ok().filter(|u| !u.is_empty())?;
         let args = ["show-user", &user, "-p", "IdleHint", "-p", "IdleSinceHint"];
@@ -240,6 +237,25 @@ async fn idle() -> Option<Duration> {
     } else {
         None
     }
+}
+
+/// Idle time on a Mac. A video, a call or a presentation keeps the display
+/// on for the person watching it. Input is read again after the display,
+/// so a person who came back while that was read is not missed.
+pub async fn watched_idle<I, F>(input: impl Fn() -> I, display: F) -> Option<Duration>
+where
+    I: Future<Output = Option<Duration>>,
+    F: Future<Output = bool>,
+{
+    let idle = input().await?;
+    if idle < AWAY {
+        return Some(idle);
+    }
+    if display.await {
+        return Some(Duration::ZERO);
+    }
+    // Input was readable a moment ago. Without it now, try again later.
+    Some(input().await.unwrap_or(Duration::ZERO))
 }
 
 /// macOS reports nanoseconds since the last input.
