@@ -6,6 +6,8 @@
 //! chat, so the service waits until nobody is using the computer.
 use rusqlite::{Connection, OptionalExtension, params};
 use std::{
+    future::Future,
+    io::ErrorKind,
     process::Stdio,
     time::{Duration, Instant},
 };
@@ -15,9 +17,10 @@ use tokio::{process::Command, time::timeout};
 /// How long a chat must be closed before the service opens it. A plugin
 /// reload restarts the monitor within seconds.
 pub const CLOSED: i64 = 15;
-/// Attempts until the chat runs again: at once, then after 2, 4, 8, 16 and
-/// 32 minutes.
-pub const TRIES: i64 = 6;
+/// Attempts until the chat runs again: at once, then after 2 and 4 minutes.
+/// A chat that does not start, such as one of another Claude account, then
+/// waits for its person.
+pub const TRIES: i64 = 3;
 /// Nobody touched the keyboard or mouse for this long.
 const AWAY: Duration = Duration::from_secs(180);
 
@@ -98,85 +101,142 @@ pub fn due(conn: &Connection, session: &str, now: i64) -> Result<bool> {
     }
 }
 
-/// Take one attempt if the chat is still due, and return its current ID.
-/// A new monitor, an acknowledgement, a pause or a terminal in between wins.
-pub fn claim(conn: &Connection, session: &str, now: i64) -> Result<Option<String>> {
+/// One attempt to open a chat, as the service took it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Attempt {
+    pub session: String,
+    pub chat: String,
+    pub opened: i64,
+    pub tries: i64,
+}
+
+/// Take one attempt if the chat is still due, and return the chat's current
+/// ID with it. A new monitor, an acknowledgement, a pause or a terminal in
+/// between wins.
+pub fn claim(conn: &Connection, session: &str, now: i64) -> Result<Option<Attempt>> {
     Ok(conn
         .prepare_cached(&format!(
-            "UPDATE desktop_chats SET opened=?2,tries=tries+1 WHERE {DUE} RETURNING chat"
+            "UPDATE desktop_chats SET opened=?2,tries=tries+1 WHERE {DUE}
+             RETURNING chat,opened,tries"
         ))?
         .query_row(params![session, now, TRIES, CLOSED], |r| {
-            r.get::<_, String>(0)
+            Ok(Attempt {
+                session: session.into(),
+                chat: r.get(0)?,
+                opened: r.get(1)?,
+                tries: r.get(2)?,
+            })
         })
         .optional()?
-        .filter(|chat| chat_id(chat)))
+        .filter(|attempt| chat_id(&attempt.chat)))
 }
 
 /// The service could not open the chat. Status asks the person to open it.
-pub fn failed(conn: &Connection, session: &str, chat: &str) -> Result<()> {
+/// A chat that ran again since this attempt keeps its fresh start.
+pub fn failed(conn: &Connection, attempt: &Attempt) -> Result<()> {
     conn.execute(
-        "UPDATE desktop_chats SET tries=max(tries,?) WHERE session=? AND chat=?",
-        params![TRIES, session, chat],
+        "UPDATE desktop_chats SET tries=max(tries,?1),opened=NULL
+         WHERE session=?2 AND chat=?3 AND opened=?4 AND tries=?5",
+        params![
+            TRIES,
+            attempt.session,
+            attempt.chat,
+            attempt.opened,
+            attempt.tries
+        ],
     )?;
     Ok(())
 }
 
 /// Whether mail waits for a closed chat that the service no longer opens.
-pub fn given_up(conn: &Connection, session: &str) -> Result<bool> {
+/// The last attempt has had a minute to start the chat.
+pub fn given_up(conn: &Connection, session: &str, now: i64) -> Result<bool> {
     Ok(conn
         .prepare_cached(
             "SELECT 1 FROM desktop_chats WHERE session=?1 AND tries>=?2
+               AND coalesce(opened,0)<=?3-60
                AND EXISTS(SELECT 1 FROM waiting_notices WHERE host='claude' AND session=?1)",
         )?
-        .exists(params![session, TRIES])?)
+        .exists(params![session, TRIES, now])?)
 }
 
-/// Whether the person is away from this computer, checked at most every
-/// ten seconds.
+/// Whether the person is away from this computer. Only a person at the
+/// computer is remembered, for ten seconds. Each open reads the idle time
+/// again, so a person who just came back stops the next one.
 #[derive(Default)]
 pub struct Presence {
-    checked: Option<Instant>,
-    away: bool,
+    active_until: Option<Instant>,
 }
 
 impl Presence {
     pub async fn away(&mut self) -> bool {
-        if self
-            .checked
-            .is_none_or(|at| at.elapsed() >= Duration::from_secs(10))
-        {
-            // Where the system does not report it, open at once.
-            self.away = idle().await.is_none_or(|idle| idle >= AWAY);
-            self.checked = Some(Instant::now());
-        }
-        self.away
+        self.check(idle()).await
     }
+
+    pub async fn check(&mut self, read: impl Future<Output = Option<Duration>>) -> bool {
+        if self
+            .active_until
+            .is_some_and(|until| Instant::now() < until)
+        {
+            return false;
+        }
+        // Where the system does not report it, open at once.
+        let away = read.await.is_none_or(|idle| idle >= AWAY);
+        self.active_until = (!away).then(|| Instant::now() + Duration::from_secs(10));
+        away
+    }
+}
+
+/// The first of these programs that exists. A service's PATH may lack the
+/// system's own folders.
+fn first(programs: [&'static str; 2], args: &[&str]) -> impl Iterator<Item = Command> + use<> {
+    let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+    programs.into_iter().map(move |program| {
+        let mut command = Command::new(program);
+        command
+            .args(&args)
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .kill_on_drop(true);
+        command
+    })
+}
+
+async fn output(commands: impl Iterator<Item = Command>) -> Option<String> {
+    for mut command in commands {
+        match timeout(Duration::from_secs(5), command.output()).await {
+            Ok(Err(e)) if e.kind() == ErrorKind::NotFound => continue,
+            Ok(Ok(out)) if out.status.success() => {
+                return Some(String::from_utf8_lossy(&out.stdout).into_owned());
+            }
+            _ => return None,
+        }
+    }
+    None
 }
 
 /// How long nobody has used the keyboard or mouse, if the system says.
 async fn idle() -> Option<Duration> {
-    let output = |mut command: Command| async move {
-        command
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .kill_on_drop(true);
-        let out = timeout(Duration::from_secs(5), command.output())
-            .await
-            .ok()?
-            .ok()?;
-        out.status
-            .success()
-            .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
-    };
     if cfg!(target_os = "macos") {
-        let mut command = Command::new("ioreg");
-        command.args(["-c", "IOHIDSystem", "-d", "4", "-r", "-k", "HIDIdleTime"]);
-        hid_idle(&output(command).await?)
+        let args = ["-c", "IOHIDSystem", "-d", "4", "-r", "-k", "HIDIdleTime"];
+        let idle = hid_idle(&output(first(["ioreg", "/usr/sbin/ioreg"], &args)).await?)?;
+        // A video, a call or a presentation keeps the display on for the
+        // person watching it.
+        if idle >= AWAY
+            && output(first(["pmset", "/usr/bin/pmset"], &["-g", "assertions"]))
+                .await
+                .is_some_and(|out| display_held(&out))
+        {
+            return Some(Duration::ZERO);
+        }
+        Some(idle)
     } else if cfg!(target_os = "linux") {
         let user = std::env::var("USER").ok().filter(|u| !u.is_empty())?;
-        let mut command = Command::new("loginctl");
-        command.args(["show-user", &user, "-p", "IdleHint", "-p", "IdleSinceHint"]);
-        logind_idle(&output(command).await?, now())
+        let args = ["show-user", &user, "-p", "IdleHint", "-p", "IdleSinceHint"];
+        logind_idle(
+            &output(first(["loginctl", "/usr/bin/loginctl"], &args)).await?,
+            now(),
+        )
     } else {
         None
     }
@@ -187,6 +247,19 @@ pub fn hid_idle(out: &str) -> Option<Duration> {
     let line = out.lines().find(|l| l.contains("\"HIDIdleTime\""))?;
     let value = line.split('=').nth(1)?.trim();
     Some(Duration::from_nanos(value.parse().ok()?))
+}
+
+/// Whether an app keeps the display awake, as macOS sums it up for the whole
+/// system. Assertions against system sleep are held all the time and say
+/// nothing about a person.
+pub fn display_held(out: &str) -> bool {
+    out.lines()
+        .take_while(|line| !line.starts_with("Listed by owning process"))
+        .any(|line| {
+            let mut words = line.split_whitespace();
+            words.next() == Some("PreventUserIdleDisplaySleep")
+                && words.next().and_then(|n| n.parse::<u32>().ok()) > Some(0)
+        })
 }
 
 /// logind keeps the idle state the desktop reports. A desktop that never
@@ -209,41 +282,37 @@ pub fn logind_idle(out: &str, now: i64) -> Option<Duration> {
 
 /// Ask Claude Desktop to open the chat, starting the app if needed. Its
 /// process starts, and the chat's own monitor delivers the mail.
-pub fn open(session: String, chat: String) {
-    if !chat_id(&chat) {
+pub fn open(attempt: Attempt) {
+    if !chat_id(&attempt.chat) {
         return;
     }
-    let url = format!("claude://code/continue?session={chat}");
-    let mut command = if cfg!(target_os = "macos") {
-        let mut command = Command::new("open");
-        command.args(["-g", &url]);
-        command
+    let url = format!("claude://code/continue?session={}", attempt.chat);
+    let commands = if cfg!(target_os = "macos") {
+        first(["open", "/usr/bin/open"], &["-g", &url])
     } else if cfg!(target_os = "linux") {
-        let mut command = Command::new("xdg-open");
-        command.arg(&url);
-        command
+        first(["xdg-open", "/usr/bin/xdg-open"], &[&url])
     } else {
         return;
     };
-    command
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .kill_on_drop(true);
     tokio::spawn(async move {
-        let opened = match command.spawn() {
-            Ok(mut child) => match timeout(Duration::from_secs(30), child.wait()).await {
-                Ok(Ok(status)) => status.success(),
-                Ok(Err(_)) => false,
-                // Some openers wait for the app. It received the link.
-                Err(_) => true,
-            },
-            Err(_) => false,
-        };
+        let mut opened = false;
+        for mut command in commands {
+            opened = match command.stdout(Stdio::null()).spawn() {
+                Ok(mut child) => match timeout(Duration::from_secs(30), child.wait()).await {
+                    Ok(Ok(status)) => status.success(),
+                    Ok(Err(_)) => false,
+                    // Some openers wait for the app. It received the link.
+                    Err(_) => true,
+                },
+                Err(e) if e.kind() == ErrorKind::NotFound => continue,
+                Err(_) => false,
+            };
+            break;
+        }
         if !opened {
             eprintln!("SuproWire could not open a Claude Desktop chat for its mail.");
             if let Ok(conn) = super::db() {
-                let _ = failed(&conn, &session, &chat);
+                let _ = failed(&conn, &attempt);
             }
         }
     });
@@ -255,12 +324,12 @@ pub async fn attempt(conn: &Connection, session: &str, presence: &mut Presence) 
     if !due(conn, session, now())? || !presence.away().await {
         return Ok(());
     }
-    let Some(chat) = claim(conn, session, now())? else {
+    let Some(attempt) = claim(conn, session, now())? else {
         return Ok(());
     };
     // The chat may have started while the person was checked.
     if !super::claude_cli::occupied(session)? {
-        open(session.into(), chat);
+        open(attempt);
     }
     Ok(())
 }

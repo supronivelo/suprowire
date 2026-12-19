@@ -58,7 +58,7 @@ fn next_step(row: &Value, state: &str) -> Option<String> {
             (_, "codex") => "Run 'suprowire install codex' to restart the SuproWire service, then open this chat.".into(),
             // The service holds the mail and opens the chat in Claude Desktop.
             (_, "claude") if state == "online" && row["route"] == "desktop_waiting" => {
-                "SuproWire opens this chat in Claude Desktop to answer mail when nobody is using the computer.".into()
+                "SuproWire opens this chat in Claude Desktop to answer mail. Where the system reports idle time, it waits until nobody is using the computer.".into()
             }
             _ => "Reopen this Claude Code session or reload its plugins. Waiting mail arrives there.".into(),
         },

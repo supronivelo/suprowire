@@ -1277,7 +1277,7 @@ pub fn status() -> Result<Value> {
         if host == "claude"
             && route == "desktop_waiting"
             && let Some(id) = session.as_deref()
-            && wake::given_up(&conn, id)?
+            && wake::given_up(&conn, id, wake::now())?
         {
             item["reopen"] = json!("failed");
         }

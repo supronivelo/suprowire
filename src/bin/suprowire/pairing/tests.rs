@@ -598,50 +598,74 @@ fn a_closed_desktop_chat_is_opened_once_it_stays_closed_and_backs_off() {
     assert!(!wake::due(&conn, "chat", t).unwrap());
     assert!(!wake::due(&conn, "chat", t + 14).unwrap());
     assert_eq!(wake::claim(&conn, "chat", t + 14).unwrap(), None);
+    let chat = |now| {
+        wake::claim(&conn, "chat", now)
+            .unwrap()
+            .map(|attempt| attempt.chat)
+    };
     assert!(wake::due(&conn, "chat", t + 15).unwrap());
-    assert_eq!(
-        wake::claim(&conn, "chat", t + 15).unwrap().as_deref(),
-        Some("local_one")
-    );
-    // Then after 2, 4, 8, 16 and 32 minutes, and no more.
+    assert_eq!(chat(t + 15).as_deref(), Some("local_one"));
+    // Then after 2 and 4 minutes, and no more.
     let mut opened = t + 15;
-    for minutes in [2, 4, 8, 16, 32] {
+    for minutes in [2, 4] {
         let next = opened + minutes * 60;
         assert!(!wake::due(&conn, "chat", next - 1).unwrap(), "{minutes}");
-        assert_eq!(wake::claim(&conn, "chat", next - 1).unwrap(), None);
+        assert_eq!(chat(next - 1), None);
         assert!(wake::due(&conn, "chat", next).unwrap());
-        assert_eq!(
-            wake::claim(&conn, "chat", next).unwrap().as_deref(),
-            Some("local_one")
-        );
+        assert_eq!(chat(next).as_deref(), Some("local_one"));
         opened = next;
     }
     assert!(!wake::due(&conn, "chat", opened + 86_400).unwrap());
-    assert_eq!(wake::claim(&conn, "chat", opened + 86_400).unwrap(), None);
-    assert!(wake::given_up(&conn, "chat").unwrap());
+    assert_eq!(chat(opened + 86_400), None);
+    // The last attempt has a minute to start the chat before status asks.
+    assert!(!wake::given_up(&conn, "chat", opened + 59).unwrap());
+    assert!(wake::given_up(&conn, "chat", opened + 60).unwrap());
     // The chat ran again with another ID. Its next close starts over.
     assert!(wake::remember(&conn, "chat", "local_two").unwrap());
-    assert!(!wake::given_up(&conn, "chat").unwrap());
+    assert!(!wake::given_up(&conn, "chat", opened + 60).unwrap());
     let t = t + 100_000;
     assert!(!wake::due(&conn, "chat", t).unwrap());
     // A monitor that started after the check wins over the attempt.
     assert!(wake::due(&conn, "chat", t + 15).unwrap());
     assert!(wake::remember(&conn, "chat", "local_three").unwrap());
-    assert_eq!(wake::claim(&conn, "chat", t + 15).unwrap(), None);
+    assert_eq!(chat(t + 15), None);
     assert!(!wake::due(&conn, "chat", t + 20).unwrap());
     // The attempt returns the chat's current ID.
     assert!(wake::due(&conn, "chat", t + 35).unwrap());
     conn.execute("UPDATE desktop_chats SET chat='local_four'", [])
         .unwrap();
+    let attempt = wake::claim(&conn, "chat", t + 35).unwrap().unwrap();
     assert_eq!(
-        wake::claim(&conn, "chat", t + 35).unwrap().as_deref(),
-        Some("local_four")
+        attempt,
+        wake::Attempt {
+            session: "chat".into(),
+            chat: "local_four".into(),
+            opened: t + 35,
+            tries: 1,
+        }
     );
     // An opener that fails ends the attempts until the chat runs again.
-    wake::failed(&conn, "chat", "local_other").unwrap();
-    assert!(!wake::given_up(&conn, "chat").unwrap());
-    wake::failed(&conn, "chat", "local_four").unwrap();
-    assert!(wake::given_up(&conn, "chat").unwrap());
+    // Only the attempt it belongs to counts.
+    wake::failed(
+        &conn,
+        &wake::Attempt {
+            chat: "local_other".into(),
+            ..attempt.clone()
+        },
+    )
+    .unwrap();
+    assert!(!wake::given_up(&conn, "chat", t + 36).unwrap());
+    wake::failed(&conn, &attempt).unwrap();
+    assert!(wake::given_up(&conn, "chat", t + 36).unwrap());
+    // A late failure after the same chat ran again keeps its fresh start.
+    assert!(wake::remember(&conn, "chat", "local_four").unwrap());
+    assert!(!wake::due(&conn, "chat", t + 200).unwrap());
+    let attempt = wake::claim(&conn, "chat", t + 215).unwrap().unwrap();
+    assert!(wake::remember(&conn, "chat", "local_four").unwrap());
+    wake::failed(&conn, &attempt).unwrap();
+    assert!(!wake::given_up(&conn, "chat", t + 1_000).unwrap());
+    assert!(!wake::due(&conn, "chat", t + 1_000).unwrap());
+    assert!(wake::due(&conn, "chat", t + 1_015).unwrap());
     // Paused, acknowledged and answered mail does not open the chat.
     let ready = |conn: &Connection, now| {
         wake::remember(conn, "chat", "local_two").unwrap();
@@ -656,7 +680,7 @@ fn a_closed_desktop_chat_is_opened_once_it_stays_closed_and_backs_off() {
     )
     .unwrap();
     assert_eq!(wake::claim(&conn, "chat", t + 15).unwrap(), None);
-    assert!(!wake::given_up(&conn, "chat").unwrap());
+    assert!(!wake::given_up(&conn, "chat", t + 100).unwrap());
     conn.execute("UPDATE chat_state SET paused_until=NULL", [])
         .unwrap();
     ready(&conn, t + 100);
@@ -708,6 +732,28 @@ fn a_closed_desktop_chat_is_opened_once_it_stays_closed_and_backs_off() {
     assert!(known("next"));
 }
 
+#[tokio::test]
+async fn idle_time_is_read_again_before_each_open() {
+    use std::{cell::Cell, time::Duration};
+    // Counts the reads that really happen.
+    let reads = &Cell::new(0);
+    let read = |seconds: u64| async move {
+        reads.set(reads.get() + 1);
+        Some(Duration::from_secs(seconds))
+    };
+    let mut presence = wake::Presence::default();
+    // Chat A opens after three idle minutes. The person comes back, and
+    // chat B, due a moment later, waits.
+    assert!(presence.check(read(185)).await);
+    assert!(!presence.check(read(2)).await);
+    // A person at the computer is remembered for ten seconds.
+    assert!(!presence.check(read(999)).await);
+    assert_eq!(reads.get(), 2);
+    // Where the system does not report idle time, the chat opens at once.
+    let mut unknown = wake::Presence::default();
+    assert!(unknown.check(async { None }).await);
+}
+
 #[test]
 fn idle_time_is_read_only_where_the_system_reports_it() {
     use std::time::Duration;
@@ -734,4 +780,18 @@ fn idle_time_is_read_only_where_the_system_reports_it() {
         None
     );
     assert_eq!(wake::logind_idle("", now), None);
+}
+
+#[test]
+fn only_a_display_kept_awake_counts_as_someone_watching() {
+    let assertions = |display: u32| {
+        format!(
+            "2026-12-19 19:42:00 +0100\nAssertion status system-wide:\n   BackgroundTask                 0\n   UserIsActive                   1\n   PreventUserIdleDisplaySleep    {display}\n   PreventUserIdleSystemSleep     1\nListed by owning process:\n   pid 120(powerd): [0x0000000100000001] 626:00:00 PreventUserIdleDisplaySleep named: \"x\"\n"
+        )
+    };
+    assert!(wake::display_held(&assertions(1)));
+    // A Mac with nobody at it: powerd and apps hold the other assertions.
+    assert!(!wake::display_held(&assertions(0)));
+    assert!(!wake::display_held("PreventUserIdleDisplaySleep    many"));
+    assert!(!wake::display_held(""));
 }

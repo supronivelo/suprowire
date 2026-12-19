@@ -1281,6 +1281,10 @@ impl<'a> ClosedChat<'a> {
             "#!/bin/sh\nidle=no\n[ -f \"$HOME/away\" ] && idle=yes\nprintf 'IdleHint=%s\\nIdleSinceHint=1000000\\n' \"$idle\"\n",
         );
         executable(
+            &root.join("pmset"),
+            "#!/bin/sh\nprintf 'Assertion status system-wide:\\n   PreventUserIdleDisplaySleep    0\\n'\n",
+        );
+        executable(
             &root.join("ioreg"),
             "#!/bin/sh\nt=0\n[ -f \"$HOME/away\" ] && t=999000000000\nprintf '  \"HIDIdleTime\" = %s\\n' \"$t\"\n",
         );
@@ -1402,12 +1406,22 @@ async fn the_service_holds_mail_for_a_closed_desktop_chat_and_opens_it_when_nobo
     );
     assert_eq!(chat.row().unwrap().2, 1);
     // Claude Desktop starts the chat. Its monitor takes the held mail.
-    let _reopened = chat
+    let mut reopened = chat
         .cmd(&["internal", "monitor", "--desktop"])
         .spawn()
         .unwrap();
+    let mut signals = BufReader::new(reopened.stdout.take().unwrap()).lines();
     chat.until(|row| row == Some(("local_test-chat-1".into(), None, 0)))
         .await;
+    // The plugin's hook learns that mail waits.
+    assert_eq!(
+        timeout(WAIT, signals.next_line())
+            .await
+            .unwrap()
+            .unwrap()
+            .as_deref(),
+        Some("inbox")
+    );
     let peek = ["internal", "desktop-next", "--ready"];
     let notice = timeout(WAIT, async {
         loop {
@@ -1458,7 +1472,7 @@ async fn a_failed_open_asks_for_the_chat_and_a_terminal_takeover_forgets_it() {
     .await
     .unwrap();
     assert!(status.to_string().contains("needs_action"), "{status}");
-    assert_eq!(chat.row().unwrap().2, 6);
+    assert_eq!(chat.row().unwrap().2, 3);
     assert_eq!(chat.opened().len(), 1);
     // The same session continues in a terminal. Its Desktop chat is forgotten.
     let mut terminal = session_cmd(root, "claude", &chat.id, &["internal", "monitor"])
