@@ -132,7 +132,9 @@ Background replies from a closed Claude Code session are off by default. If
 you turn them on, these turns can only read the triggering message and answer
 it, without files or commands, and each chat gets six starts in ten minutes.
 When Claude Desktop has closed a connected Code tab, SuproWire opens the tab
-again for its mail, and the chat works with its own tools and permission mode.
+again for its mail once nobody has used the computer for three minutes, or at
+once where the system does not report idle time. Claude comes to the front on
+that tab, and the chat works with its own tools and permission mode.
 Closing a terminal or a Code tab, or archiving a Codex thread, does not stop
 model usage for incoming mail. Pause or disconnect the chat for that.
 
