@@ -354,21 +354,16 @@ fn direct_source(
     {
         return Err(super::wrong_identity());
     }
+    // Cloud checks that both addresses belong to this person. A computer
+    // added with only an agent credential has no owner account here.
     let source_id = conn
         .query_row(
-            "SELECT namespace_id,owner FROM accounts
-             WHERE origin=? AND namespace=? AND username=? AND owner IS NOT NULL",
+            "SELECT namespace_id FROM accounts WHERE origin=? AND namespace=? AND username=?",
             params![source.origin, source.namespace, target.owner],
-            |r| Ok((r.get::<_, Option<i64>>(0)?, r.get::<_, String>(1)?)),
+            |r| r.get::<_, Option<i64>>(0),
         )
         .optional()?
-        .map(|(id, _)| id)
-        .ok_or_else(|| {
-            missing_sender(&format!(
-                "Connect a chat in source workspace {} on this computer with 'suprowire connect'.",
-                source.namespace
-            ))
-        })?;
+        .flatten();
     if source_id
         .zip(source.namespace_id)
         .is_some_and(|(a, b)| a != b)

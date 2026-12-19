@@ -275,33 +275,19 @@ impl Client {
             .then_some(source.namespace)
     }
 
-    fn direct_proof(&self, action: &str, source: &str) -> Result<Option<header::HeaderValue>> {
-        let missing = || {
+    // Cloud authorizes mail between one person's workspaces from the sending
+    // address and that person's current access, so a computer added with
+    // only an agent credential can send too. Key discovery can overlap a
+    // disconnect, re-pairing or rename: recheck the local generation first,
+    // even for receipts.
+    fn verify_direct(&self) -> Result<()> {
+        let expected = self.paired.as_ref().ok_or_else(|| {
             Error::local(
                 "no_project_sender",
-                format!("Connect the owner profile for source workspace {source} on this device."),
+                "Use a paired project chat as the source.",
             )
-        };
-        // Key discovery can overlap a disconnect, re-pairing or rename.
-        // Recheck the local generation even for receipts, which require
-        // only the agent bearer and the original conversation's grant.
-        let expected = self.paired.as_ref().ok_or_else(missing)?;
-        crate::pairing::verify_direct_source(&crate::pairing::db()?, self, expected)?;
-        if action == "suprowire_delivery" {
-            return Ok(None);
-        }
-        let path = crate::pairing::owner_path_for(Some(source), Some(self.identity()))
-            .map_err(|e| if e.code == "no_owner" { missing() } else { e })?;
-        if !path.try_exists()? {
-            return Err(missing());
-        }
-        let owner = crate::profile::load(&path)?;
-        if owner.identity() != self.identity() || owner.endpoint() != self.endpoint() {
-            return Err(missing());
-        }
-        let mut value = header::HeaderValue::from_str(&owner.token).map_err(|_| missing())?;
-        value.set_sensitive(true);
-        Ok(Some(value))
+        })?;
+        crate::pairing::verify_direct_source(&crate::pairing::db()?, self, expected)
     }
 
     pub async fn raw_call(&self, action: &str, args: Value) -> Result<Value> {
@@ -315,11 +301,10 @@ impl Client {
         let body = serde_json::to_vec(&args).map_err(|_| Error::invalid("request"))?;
         drop(args);
         timeout(Duration::from_secs(45), async {
-            let proof = match source {
-                Some(ws) => self.direct_proof(action, ws)?,
-                None => None,
-            };
-            json_response(self.post(action, body, None, proof).await?).await
+            if source.is_some() {
+                self.verify_direct()?;
+            }
+            json_response(self.post(action, body, None).await?).await
         })
         .await
         .map_err(|_| network())?
@@ -407,12 +392,7 @@ impl Client {
         loop {
             let result = timeout(TRANSFER_TIMEOUT, async {
                 let res = self
-                    .post(
-                        "suprowire_upload_file",
-                        bytes.clone(),
-                        Some(header.clone()),
-                        None,
-                    )
+                    .post("suprowire_upload_file", bytes.clone(), Some(header.clone()))
                     .await?;
                 json_response(res).await
             })
@@ -460,7 +440,7 @@ impl Client {
             loop {
                 let result = timeout(TRANSFER_TIMEOUT, async {
                     let res = self
-                        .post("suprowire_get_file", args.to_string(), None, None)
+                        .post("suprowire_get_file", args.to_string(), None)
                         .await?;
                     let header = file_header(&res)?;
                     if header["id"] != id
@@ -506,7 +486,6 @@ impl Client {
         action: &str,
         body: impl Into<Bytes>,
         meta: Option<String>,
-        proof: Option<header::HeaderValue>,
     ) -> Result<Response<Incoming>> {
         if action.is_empty() || !action.bytes().all(|b| b.is_ascii_lowercase() || b == b'_') {
             return Err(Error::invalid("action"));
@@ -522,9 +501,6 @@ impl Client {
         };
         if action == "suprowire_inbox" && crate::workspace::tenant(self.endpoint()).is_ok() {
             request = request.header("suprowire-direct", "1");
-        }
-        if let Some(value) = proof {
-            request = request.header("suprowire-owner", value);
         }
         request = request
             .header(suprowire::VERSION_HEADER, suprowire::VERSION)

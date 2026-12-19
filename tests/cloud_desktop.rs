@@ -65,11 +65,11 @@ impl Cloud {
                 &format!("/t/{ORG}/v1/suprowire_keys"),
                 post({
                     let agent = agent.clone();
-                    let owner = owner.clone();
                     let calls = calls.clone();
                     async move |headers: HeaderMap, Json(body): Json<Value>| {
                         assert_eq!(headers["authorization"], format!("Bearer {agent}"));
-                        assert_eq!(headers["suprowire-owner"], owner);
+                        // Cloud authorizes the person from the sending address.
+                        assert!(!headers.contains_key("suprowire-owner"));
                         assert_eq!(body.as_object().unwrap().len(), 2);
                         assert!(body["public_key"].is_string());
                         calls.lock().unwrap().push(json!({"action":"suprowire_keys","to":body["to"]}));
@@ -228,16 +228,18 @@ async fn direct_delivery_uses_the_main_profile_without_a_work_route() {
         let receipt = c.run(args).await;
         assert_eq!(receipt["recipient"], "alice/shop/code");
     }
-    // Replying to a direct message does not install an owner profile.
-    // The same chat can check its receipt without permission to initiate.
+    // A computer added with only an agent credential has no owner account.
+    // It checks receipts and starts mail to its person's other workspaces.
+    // Cloud, not this computer, decides whether that person may.
     db.execute("UPDATE accounts SET owner=NULL", []).unwrap();
     let receipt = c.run(&["delivery", "--to", "alice/shop/code"]).await;
     assert_eq!(receipt["message_id"], THREAD);
     c.fail(
         &["send", "alice/shop/code", "--body", "not a reply"],
-        "source workspace work",
+        "SuproWire",
     )
     .await;
+    c.check(json!({"action":"suprowire_keys","to":"alice/shop/code"}));
     c.fail(
         &["desktop", PAIRING, "delivery", MEMBER],
         "local profile no longer belongs",
