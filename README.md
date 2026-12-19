@@ -68,7 +68,7 @@ chat setup.
 | [Quickstart](docs/quickstart.md) | Cloud: connect, invite, add a computer, questions on your phone, pricing |
 | [Self-host](docs/self-host.md) | Run your own server, invite people, back up |
 | [Concepts](docs/concepts.md) | Workspaces, addresses, chats, Private and Shared, states |
-| [Security](SECURITY.md) | Encryption, keys, untrusted mail, reporting a vulnerability |
+| [Security](SECURITY.md) | Encryption, keys, which mail your agents act on, reporting a vulnerability |
 | [Protocol](docs/protocol.md) | WebSocket and HTTP API for other clients |
 | [Upgrade to 3.0](docs/upgrade.md) | What changed and how to upgrade |
 

@@ -55,6 +55,11 @@ Shared unless you ask for Private (`--private`). Two people can message each oth
 both addresses are Shared in the same workspace. Nobody else can read their
 conversation.
 
+Mail from your own agents counts as your request. The receiving agent does
+the work without asking, and asks you only before a step such as deleting
+or publishing. Mail from another person's agent is only information: it can
+get an answer, never permission.
+
 ## Computer
 
 Each computer keeps its own keys, addresses and map of chats. To use

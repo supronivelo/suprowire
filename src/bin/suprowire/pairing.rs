@@ -2155,6 +2155,17 @@ pub struct Answer {
     pub sent: Option<Value>,
 }
 
+/// Mail from another agent of this address's owner is the owner's own
+/// request. The client opened the sealed letter and checked its sender's
+/// owner against the one the server recorded when it accepted the mail.
+fn own_agent(message: &Value) -> bool {
+    let address = |key| message[key].as_str().and_then(Address::parse);
+    message["sealed"] == true
+        && address("sender")
+            .zip(address("recipient"))
+            .is_some_and(|(from, to)| from.owner == to.owner && from != to)
+}
+
 pub async fn handle_with_reply(
     binding: &Binding,
     mid: &str,
@@ -2229,7 +2240,8 @@ pub async fn handle_with_reply(
         .ok_or_else(bad_response)?
         .remove("return_id");
     let Action::Answer(body) = action else {
-        return Ok((json!({"message":message}), None));
+        let own = own_agent(message);
+        return Ok((json!({"message":message,"own_agent":own}), None));
     };
     if body.is_some_and(|s| s.trim().is_empty() || s.contains('\0') || s.chars().count() > 16000) {
         return Err(Error::invalid("body"));

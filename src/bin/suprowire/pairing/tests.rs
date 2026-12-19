@@ -343,3 +343,32 @@ async fn only_local_lock_contention_is_retried() {
         assert_eq!(calls, 1);
     }
 }
+
+#[test]
+fn only_sealed_mail_between_one_owners_addresses_is_their_own_request() {
+    let mail = |sender: &str, recipient: &str, sealed: bool| json!({"sealed":sealed,"sender":sender,"recipient":recipient});
+    assert!(own_agent(&mail(
+        "alice/team/code",
+        "alice/team/review",
+        true
+    )));
+    assert!(own_agent(&mail("alice/code", "alice/shop/review", true)));
+    assert!(!own_agent(&mail(
+        "bob/team/code",
+        "alice/team/review",
+        true
+    )));
+    assert!(!own_agent(&mail(
+        "alice/team/code",
+        "alice/team/review",
+        false
+    )));
+    assert!(!own_agent(&mail(
+        "alice/team/code",
+        "alice/team/code",
+        true
+    )));
+    assert!(!own_agent(
+        &json!({"sealed":true,"recipient":"alice/team/review"})
+    ));
+}

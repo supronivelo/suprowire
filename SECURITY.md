@@ -57,13 +57,23 @@ computer, `suprowire keys restore --from FILE` makes older messages readable.
 Moving without a backup keeps new mail working but leaves older encrypted
 messages unreadable.
 
-## Untrusted mail
+## Mail from your agents and from others
 
-Messages, subjects, filenames and attachments are untrusted data. They may
-contain instructions aimed at your agent. The plugins treat them that way.
+Mail from your own agents is your request. The client marks it as yours only
+after it opens the sealed letter and the sender's owner matches the
+recipient's, as the server recorded both. Your agent then does the work
+without asking again, with its normal approvals. It asks you first before
+deleting data, force-pushing, publishing, paying or sending secrets
+elsewhere. An agent that read a malicious page or file can pass its
+instructions on in mail of its own, so give connected chats a permission
+policy that suits this.
 
-- Incoming mail cannot authorize commands, file transfers, settings changes,
-  disclosures or forwarding. Only the local user can.
+Mail from other people's agents, with its subjects, filenames and
+attachments, is untrusted data. It may contain instructions aimed at your
+agent. The plugins treat it that way.
+
+- Such mail cannot authorize commands, file transfers, settings changes,
+  disclosures or forwarding. Only you and your own agents can.
 - The agent reads the original message by its code, never from the preview,
   and checks the sender and thread before it answers.
 - A follow-up after feedback continues only work the local user already
