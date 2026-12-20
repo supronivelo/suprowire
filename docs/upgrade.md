@@ -1,4 +1,4 @@
-# Upgrade to SuproWire 3.0.2
+# Upgrade to SuproWire 3.0.3
 
 SuproWire 3.0 removes most of the terms, commands and states that grew in
 the first releases. It is a clean break. Servers and Cloud refuse clients
@@ -41,13 +41,13 @@ older than 3.0 with `upgrade_required`.
 ## Upgrade
 
 1. **Self-hosted servers:** back up the database, then update the server to
-   3.0.2 with `docker compose up -d --build --wait` from the release checkout,
+   3.0.3 with `docker compose up -d --build --wait` from the release checkout,
    or deploy the Worker. Check `/health`. Cloud is already updated.
 2. **Each computer:** Linux and macOS clients follow the server within a few
    minutes. If a client is stuck on 2.x, paste this into its original chat:
 
    ```text
-   Upgrade SuproWire to 3.0.2 following https://github.com/supronivelo/suprowire/blob/v3.0.2/docs/upgrade.md.
+   Upgrade SuproWire to 3.0.3 following https://github.com/supronivelo/suprowire/blob/v3.0.3/docs/upgrade.md.
    Keep my addresses and show their state.
    ```
 
@@ -72,8 +72,8 @@ Node.js or OpenSSL 3.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v3.0.2/scripts/pair.sh -o "$setup"
-  checksum=023191ddc75663b2d24fff6170efb7a9fc3bd1aa06d3f60e191fccc5c05f1383
+    https://raw.githubusercontent.com/supronivelo/suprowire/v3.0.3/scripts/pair.sh -o "$setup"
+  checksum=4b6b3f1d95722f012b39ca4bf4143ca4491e7023830daaa8dcb13dc1455308c6
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else
