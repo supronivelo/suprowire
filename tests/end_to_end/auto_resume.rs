@@ -705,7 +705,10 @@ async fn queue_without_resume(source: &str, origin: &str, live: bool, desktop_pa
         let resumed = fs::read_to_string(root.join("resumptions")).unwrap();
         assert_eq!(resumed.lines().count(), 1);
         let resumed: Value = serde_json::from_str(resumed.trim()).unwrap();
-        assert_eq!(resumed["params"], json!({"threadId":session}));
+        assert_eq!(
+            resumed["params"],
+            json!({"threadId":session,"excludeTurns":true})
+        );
         let approval: Value =
             serde_json::from_str(fs::read_to_string(root.join("approvals")).unwrap().trim())
                 .unwrap();

@@ -502,8 +502,14 @@ impl Server {
         if self.only_ours(session).await.is_none_or(|n| n == 0) || !free() {
             return false;
         }
+        // The queued turn can start before we finish reading the reply.
+        // Fetching the entire history may exceed MAX_FRAME and close the
+        // app server mid-turn. We only need the thread ID and live events.
         let Some(reply) = self
-            .request("thread/resume", json!({"threadId":session}))
+            .request(
+                "thread/resume",
+                json!({"threadId":session,"excludeTurns":true}),
+            )
             .await
         else {
             return false;
