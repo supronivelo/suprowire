@@ -692,8 +692,18 @@ async fn internal(command: Internal, profile: Option<&Path>, failure: &mut ExitC
         Respond {
             message_id, body, ..
         } => {
-            let (binding, mid) = pairing::work::notice(Host::detect(None)?, None, &message_id)?;
-            pairing::handle(&binding, &mid, pairing::Action::Answer(body.as_deref())).await?
+            let mut args = json!({"message_id":message_id});
+            let host = Host::detect(None)?;
+            let sender = pairing::work::resolve(host, None, "suprowire_respond", &mut args).await?;
+            let mid = args["message_id"]
+                .as_str()
+                .ok_or_else(client::bad_response)?;
+            let action = pairing::Action::Answer(body.as_deref());
+            let (result, answer) = pairing::handle_with_reply(&sender.binding, mid, action).await?;
+            if let Some(answer) = answer {
+                sender.read(&json!({"message":answer.incoming}))?;
+            }
+            result
         }
         Daemon => return pairing::supervise(Host::Codex, false).await,
         Monitor { desktop } => return pairing::supervise(Host::Claude, desktop).await,

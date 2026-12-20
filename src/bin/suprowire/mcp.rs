@@ -121,6 +121,7 @@ struct Call {
     args: Value,
     modern: bool,
     upload_root: Option<PathBuf>,
+    upload_project: bool,
     download_root: Option<PathBuf>,
 }
 
@@ -290,6 +291,20 @@ impl Call {
             .upload_root
             .clone()
             .ok_or_else(|| Error::invalid("upload root"))?;
+        // One MCP server can serve chats of several projects. Its directory
+        // supplies files only to a chat whose sender belongs to that project.
+        if self.upload_project
+            && !match sender {
+                Some(sender) => pairing::work::in_project(&sender.binding, &root)?,
+                None => false,
+            }
+        {
+            return Err(Error::local(
+                "wrong_project",
+                "This chat's project is not where SuproWire runs. Set SUPROWIRE_UPLOAD_ROOT \
+                 or ask the user to send the file with suprowire send --file.",
+            ));
+        }
         let key = args["idempotency_key"]
             .as_str()
             .ok_or_else(|| Error::invalid("idempotency_key"))?
@@ -440,6 +455,9 @@ impl Call {
             let (mut result, answer) =
                 pairing::handle_with_reply(&sender.binding, id, action).await?;
             sender.read(&result)?;
+            if let Some(answer) = &answer {
+                sender.read(&json!({"message":answer.incoming}))?;
+            }
             if self.widget
                 && let Some(answer) = answer
             {
@@ -564,6 +582,7 @@ struct Session {
     tools: Vec<Value>,
     instructions: String,
     root: Option<PathBuf>,
+    upload_project: bool,
     download_root: Option<PathBuf>,
     initialized: bool,
     legacy_ui: widget::Support,
@@ -573,12 +592,12 @@ struct Session {
 }
 
 impl Session {
-    fn new(
-        paired: Option<Host>,
-        channel: bool,
-        root: Option<PathBuf>,
-        download_root: Option<PathBuf>,
-    ) -> Self {
+    fn new(paired: Option<Host>, channel: bool, roots: Roots) -> Self {
+        let Roots {
+            upload: root,
+            project: upload_project,
+            download: download_root,
+        } = roots;
         let mut tools: Vec<Value> =
             serde_json::from_str(include_str!("tools.json")).expect("MCP tool catalog");
         tools.retain(|tool| tool["name"] != "suprowire_get_file" || download_root.is_some());
@@ -636,6 +655,7 @@ impl Session {
             tools,
             instructions: format!("{INSTRUCTIONS} {notices}"),
             root,
+            upload_project,
             download_root,
             channel,
             initialized: false,
@@ -806,6 +826,7 @@ impl Session {
                     args: canonical_addresses(args.clone()),
                     modern,
                     upload_root: self.root.clone(),
+                    upload_project: self.upload_project,
                     download_root: self.download_root.clone(),
                 });
             }
@@ -866,36 +887,59 @@ pub async fn serve(client: Source, channel: bool) -> Result<()> {
     server.await
 }
 
+struct Roots {
+    upload: Option<PathBuf>,
+    /// The upload root is this process's project, not a directory the user chose.
+    project: bool,
+    download: Option<PathBuf>,
+}
+
 /// A chat attaches files from its own project and saves downloads in
 /// SuproWire's private folder, unless the local user chose other directories.
-/// A fixed profile has neither without an explicit choice.
-fn transfer_roots(paired: bool) -> (Option<PathBuf>, Option<PathBuf>) {
-    let directory = |name| {
-        env::var_os(name)
-            .map(PathBuf::from)
-            .filter(|p| cfg!(unix) && p.is_absolute())
+/// Only an absent variable selects a default. An invalid value turns that
+/// direction off. A fixed profile has no defaults.
+fn transfer_roots(paired: bool) -> Roots {
+    let chosen = |name: &str| {
+        let path = PathBuf::from(env::var_os(name)?);
+        if cfg!(unix) && path.is_absolute() {
+            Some(Some(path))
+        } else {
+            eprintln!(
+                "suprowire: {name} must be an absolute directory. Its file transfers are off."
+            );
+            Some(None)
+        }
     };
-    let (upload, download) = (
-        directory("SUPROWIRE_UPLOAD_ROOT"),
-        directory("SUPROWIRE_DOWNLOAD_ROOT"),
-    );
-    if !paired || cfg!(not(unix)) {
-        return (upload, download);
+    let defaults = paired && cfg!(unix);
+    let mut project = false;
+    let upload = match chosen("SUPROWIRE_UPLOAD_ROOT") {
+        Some(path) => path,
+        None if defaults => {
+            let home = env::home_dir().and_then(|p| p.canonicalize().ok());
+            // A chat started in the home directory or at / has no project to share.
+            let root = pairing::project()
+                .ok()
+                .filter(|p| p.parent().is_some() && Some(p) != home.as_ref());
+            project = root.is_some();
+            root
+        }
+        None => None,
+    };
+    let download = match chosen("SUPROWIRE_DOWNLOAD_ROOT") {
+        Some(path) => path,
+        None if defaults => (|| {
+            let dir = crate::receiver::state_dir(None).ok()?.join("downloads");
+            suprowire::files::mkdir(&dir).ok()?;
+            // Downloads open every component without following links.
+            dir.canonicalize().ok()
+        })(),
+        None => None,
+    };
+    Roots {
+        upload,
+        project,
+        download,
     }
-    let home = env::home_dir().and_then(|p| p.canonicalize().ok());
-    // A chat started in the home directory or at / has no project to share.
-    let upload = upload.or_else(|| {
-        pairing::project()
-            .ok()
-            .filter(|p| p.parent().is_some() && Some(p) != home.as_ref())
-    });
-    let download = download.or_else(|| {
-        let dir = crate::receiver::state_dir(None).ok()?.join("downloads");
-        suprowire::files::mkdir(&dir).ok()?;
-        // Downloads open every component without following links.
-        dir.canonicalize().ok()
-    });
-    (upload, download)
 }
 
 async fn serve_stdio(client: Source, channel: bool) -> Result<()> {
@@ -903,8 +947,7 @@ async fn serve_stdio(client: Source, channel: bool) -> Result<()> {
         Source::Paired(host) => Some(*host),
         Source::Fixed(_) => None,
     };
-    let (upload, download) = transfer_roots(paired.is_some());
-    let mut session = Session::new(paired, channel, upload, download);
+    let mut session = Session::new(paired, channel, transfer_roots(paired.is_some()));
     let output = Output(Arc::new(Mutex::new(io::stdout())));
     let mut listener = None;
     let mut calls = HashMap::new();

@@ -6538,9 +6538,18 @@ async fn work_chats_route_each_conversation_and_retries_to_the_origin() {
         suprowire::files::receiver_file(&root.join(format!("state/reply-{main}.lock"))).unwrap();
     main_lock.try_lock().unwrap();
     assert!(message.get("return_id").is_none());
+    // Answering a notice also records the files of the original.
+    rusqlite::Connection::open(root.join("state/bindings.db"))
+        .unwrap()
+        .execute("DELETE FROM work_received", [])
+        .unwrap();
     let ack = json!({"_meta":{"threadId":left},"name":"suprowire_respond",
         "arguments":{"message_id":code,"ack_only":true}});
     let result = mcp.call("tools/call", ack).await;
+    let answered = root.join("other/answered.txt");
+    let away = ["download", file, "--out", answered.to_str().unwrap()];
+    value(chat(&left, &away).current_dir(root.join("other"))).await;
+    assert_eq!(fs::read_to_string(&answered).unwrap(), "feedback");
     assert_eq!(result["result"]["structuredContent"]["message_id"], ida);
     assert_eq!(result["result"]["structuredContent"]["replied"], false);
     // Text-only clients still receive just the acknowledgement.
@@ -6637,6 +6646,34 @@ async fn a_chat_sends_and_saves_files_of_any_type_without_configuration() {
         "{sent}"
     );
     let script = message["attachments"][0]["id"].as_str().unwrap();
+    // A server started in another project never supplies files to this chat.
+    let elsewhere = root.join("elsewhere");
+    suprowire::files::mkdir(&elsewhere.join("tools")).unwrap();
+    fs::write(elsewhere.join("tools/measure.py"), "print(0)\n").unwrap();
+    let mut stray = Mcp::new(
+        command(CLI, root)
+            .current_dir(&elsewhere)
+            .args(["internal", "mcp", "--paired", "codex"]),
+    );
+    stray.call("initialize", json!({})).await;
+    let refused = stray
+        .call("tools/call", send(json!(["tools/measure.py"])))
+        .await;
+    assert!(refused.to_string().contains("wrong_project"), "{refused}");
+    stray.close().await;
+    // Only an absent variable selects a default. An invalid one turns it off.
+    let mut invalid = Mcp::new(
+        command(CLI, root)
+            .current_dir(&project)
+            .env("SUPROWIRE_UPLOAD_ROOT", "tools")
+            .env("SUPROWIRE_DOWNLOAD_ROOT", "")
+            .args(["internal", "mcp", "--paired", "codex"]),
+    );
+    invalid.call("initialize", json!({})).await;
+    let tools = invalid.call("tools/list", json!({})).await.to_string();
+    assert!(!tools.contains("suprowire_get_file") && !tools.contains("\"files\""));
+    // Its warning on stderr is expected here.
+    drop(invalid);
     let copy = root.join("measure.py");
     lab.cli("review", &["download", script, "--out", "measure.py"], b"")
         .await;

@@ -460,6 +460,12 @@ fn retry_sender(
     }))
 }
 
+/// The sender of this chat belongs to the project at `root`, also through a
+/// linked worktree. Another project's directory never supplies its files.
+pub fn in_project(binding: &Binding, root: &Path) -> Result<bool> {
+    Ok(Scope::at(&db()?, root)?.contains(&binding.generation))
+}
+
 pub async fn resolve(
     host: Host,
     meta: Option<&str>,
