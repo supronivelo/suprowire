@@ -616,6 +616,31 @@ exec -a "$0" "$HOME/starting" "$@"
     }
 
     #[tokio::test]
+    async fn a_reloaded_chat_asks_its_host_to_list_changed_tools() {
+        let home = tempdir().unwrap();
+        let root = home.path();
+        let mut fresh = Mcp::new(command(CLI, root).args(["internal", "mcp", "--paired", "codex"]));
+        let init = fresh.call("initialize", json!({})).await;
+        assert_eq!(init["result"]["capabilities"]["tools"]["listChanged"], true);
+        fresh.close().await;
+        // An older release hands over no catalog, but its host listed tools.
+        // The replacement process asks for a new list before any request.
+        let state = r#"{"pid":PID,"host":"codex","image":[0,0],"initialized":true,"ui":"Text","unscoped_view":false,"readers":[]}"#;
+        let script = format!(
+            "s='{state}'; export SUPROWIRE_MCP_RESUME_V1=\"${{s%%PID*}}$$${{s#*PID}}\"; \
+             exec \"$0\" internal mcp --paired codex"
+        );
+        let mut reloaded = Mcp::new(command("/bin/sh", root).args(["-c", &script, CLI]));
+        assert_eq!(
+            reloaded.next().await,
+            json!({"jsonrpc":"2.0","method":"notifications/tools/list_changed"})
+        );
+        let tools = reloaded.call("tools/list", json!({})).await;
+        assert!(tools.to_string().contains("suprowire_get_file"));
+        reloaded.close().await;
+    }
+
+    #[tokio::test]
     async fn paired_hosts_reload_before_the_next_request_and_keep_their_readers() {
         let lab = Lab::new().await;
         let root = lab.root.path();

@@ -585,6 +585,8 @@ struct Session {
     upload_project: bool,
     download_root: Option<PathBuf>,
     initialized: bool,
+    /// The host listed tools from an earlier binary with another catalog.
+    tools_changed: bool,
     legacy_ui: widget::Support,
     native_receipts: bool,
     unscoped_view: bool,
@@ -592,6 +594,11 @@ struct Session {
 }
 
 impl Session {
+    /// Identify the served catalog across a reload of the binary.
+    fn catalog(&self) -> String {
+        suprowire::sha256(serde_json::to_vec(&self.tools).expect("MCP tool catalog"))
+    }
+
     fn new(paired: Option<Host>, channel: bool, roots: Roots) -> Self {
         let Roots {
             upload: root,
@@ -659,6 +666,7 @@ impl Session {
             download_root,
             channel,
             initialized: false,
+            tools_changed: false,
             legacy_ui: widget::Support::Text,
             native_receipts: widget::native_receipts(paired),
             unscoped_view: false,
@@ -956,6 +964,11 @@ async fn serve_stdio(client: Source, channel: bool) -> Result<()> {
     let (mut input, image) = reload::input(&mut session).await?;
     #[cfg(not(unix))]
     let mut input = io::BufReader::new(io::stdin());
+    if session.tools_changed {
+        output
+            .emit(json!({"jsonrpc":"2.0","method":"notifications/tools/list_changed"}))
+            .await?;
+    }
     loop {
         #[cfg(unix)]
         if let Some(image) = &image

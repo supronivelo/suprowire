@@ -22,6 +22,9 @@ struct State {
     ui: widget::Support,
     unscoped_view: bool,
     readers: Vec<(String, bool)>,
+    /// Hash of the tool catalog the host listed. Older releases had none.
+    #[serde(default)]
+    tools: Option<String>,
 }
 
 async fn restore(session: &mut Session) -> Option<Managed> {
@@ -33,6 +36,10 @@ async fn restore(session: &mut Session) -> Option<Managed> {
         && state.readers.len() <= MAX_READERS
     {
         session.initialized = state.initialized;
+        // An update can add tools, such as file transfers. Ask the host to
+        // list them again instead of waiting for the chat to restart.
+        session.tools_changed =
+            state.initialized && state.tools.as_deref() != Some(session.catalog().as_str());
         session.legacy_ui = state.ui;
         session.unscoped_view = state.unscoped_view;
         if !state.readers.is_empty()
@@ -90,6 +97,7 @@ pub(super) fn resume(image: &Managed, session: &Session) {
             ui: session.legacy_ui,
             unscoped_view: session.unscoped_view,
             readers: session.readers.snapshot(),
+            tools: Some(session.catalog()),
         };
         cmd.env(
             RESUME,
