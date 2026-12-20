@@ -752,6 +752,9 @@ impl Session {
                     .filter(|s| PROTOCOLS.contains(s))
                     .unwrap_or(PROTOCOLS[0]);
                 let mut caps = widget::capabilities(ui);
+                // An update of the client can change the catalog during a chat.
+                // Discovery would need a subscription for this, which we lack.
+                caps["tools"]["listChanged"] = json!(true);
                 if self.channel {
                     caps["experimental"] = json!({"claude/channel":{}})
                 }

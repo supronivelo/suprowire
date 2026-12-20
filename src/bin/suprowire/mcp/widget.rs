@@ -51,11 +51,10 @@ fn supports_html(ui: &Value) -> bool {
 }
 
 pub(super) fn capabilities(enabled: bool) -> Value {
-    // An update of the client can change the catalog during a chat.
     if enabled {
-        json!({"tools":{"listChanged":true},"resources":{}})
+        json!({"tools":{},"resources":{}})
     } else {
-        json!({"tools":{"listChanged":true}})
+        json!({"tools":{}})
     }
 }
 

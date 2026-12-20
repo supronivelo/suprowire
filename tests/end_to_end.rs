@@ -623,6 +623,18 @@ exec -a "$0" "$HOME/starting" "$@"
         let init = fresh.call("initialize", json!({})).await;
         assert_eq!(init["result"]["capabilities"]["tools"]["listChanged"], true);
         fresh.close().await;
+        // Discovery would require a subscription, so it promises no changes.
+        let mut modern =
+            Mcp::new(command(CLI, root).args(["internal", "mcp", "--paired", "codex"]));
+        let meta = json!({"io.modelcontextprotocol/protocolVersion":"2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities":{}});
+        let found = modern.call("server/discover", json!({"_meta":meta})).await;
+        assert!(
+            found["result"]["capabilities"]["tools"].is_object(),
+            "{found}"
+        );
+        assert!(found["result"]["capabilities"]["tools"]["listChanged"].is_null());
+        modern.close().await;
         // An older release hands over no catalog, but its host listed tools.
         // The replacement process asks for a new list before any request.
         let state = r#"{"pid":PID,"host":"codex","image":[0,0],"initialized":true,"ui":"Text","unscoped_view":false,"readers":[]}"#;
