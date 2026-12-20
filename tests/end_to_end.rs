@@ -50,6 +50,7 @@ fn command(bin: &str, root: &Path) -> Command {
         .env("XDG_CONFIG_HOME", root.join(".config"))
         .env("XDG_DATA_HOME", root.join("data"))
         .env("XDG_STATE_HOME", root.join("xdg"))
+        .env_remove("XDG_RUNTIME_DIR")
         .env("CODEX_HOME", root.join(".codex"))
         .env("CLAUDE_CONFIG_DIR", root.join(".claude"))
         .env("SUPROWIRE_STATE_DIR", root.join("state"))
@@ -2046,7 +2047,19 @@ fn assigned_code(root: &Path, mid: &str) -> Option<String> {
 }
 
 fn notice_code(root: &Path, mid: &str) -> String {
-    assigned_code(root, mid).expect("missing notice reference")
+    // A monitor can print the notice before the separate metadata writer
+    // publishes its mapping to bindings.db. Check the eventual durable code.
+    let deadline = std::time::Instant::now() + Duration::from_secs(3);
+    loop {
+        if let Some(code) = assigned_code(root, mid) {
+            return code;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "missing notice reference"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }
 
 #[cfg(unix)]

@@ -44,10 +44,27 @@ const UNCHECKED_TURN: Duration = Duration::from_secs(2);
 /// SuproWire forgets its queue items after a week. Desktop runs older ones.
 const KEEP: i64 = 7 * 24 * 3600;
 
+// The helper and the receiver need proof of origin before queue/add.
+// A private runtime database gives both processes the same proof without
+// a disk commit. Losing it disables automatic wake for those older items.
+fn submissions() -> Result<rusqlite::Connection> {
+    let state = crate::receiver::state_dir(None)?;
+    let Some(dir) = crate::receiver::live::ram(&state) else {
+        return crate::pairing::db();
+    };
+    let conn = suprowire::files::database(
+        &dir.join("submissions.db"),
+        suprowire::files::Database::Private,
+    )?;
+    conn.execute_batch("PRAGMA trusted_schema=OFF;")?;
+    conn.execute_batch(include_str!("../pairing/submissions.sql"))?;
+    Ok(conn)
+}
+
 /// Remember a queue item before SuproWire adds it to this thread. A
 /// running helper may see Codex start it before the queue confirms it.
 pub(crate) fn reserve(session: &str, client: &str, content: &str) -> Result<()> {
-    let conn = crate::pairing::db()?;
+    let conn = submissions()?;
     conn.execute(
         "DELETE FROM codex_submissions WHERE created<unixepoch()-?",
         [KEEP],
@@ -65,7 +82,7 @@ pub(crate) fn reserve(session: &str, client: &str, content: &str) -> Result<()> 
 
 /// The queue accepted a reserved item under this submission ID.
 pub(crate) fn accepted(session: &str, client: &str, submission: &str) {
-    match crate::pairing::db().and_then(|conn| {
+    match submissions().and_then(|conn| {
         Ok(conn.execute(
             "UPDATE codex_submissions SET submission=? WHERE session=? AND client=?",
             params![submission, session, client],
@@ -80,13 +97,16 @@ pub(crate) fn accepted(session: &str, client: &str, submission: &str) {
 
 /// The recorded submission ID, if known, and digest of a SuproWire item.
 fn recorded(session: &str, client: &str) -> Option<(Option<String>, Vec<u8>)> {
-    let conn = crate::pairing::db().ok()?;
-    conn.query_row(
-        "SELECT submission,digest FROM codex_submissions WHERE session=? AND client=?",
-        params![session, client],
-        |r| Ok((r.get(0)?, r.get(1)?)),
-    )
-    .ok()
+    let find = |conn: rusqlite::Connection| {
+        conn.query_row(
+            "SELECT submission,digest FROM codex_submissions WHERE session=? AND client=?",
+            params![session, client],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .ok()
+    };
+    // Items from an older receiver may still be in the queue.
+    find(submissions().ok()?).or_else(|| find(crate::pairing::db().ok()?))
 }
 
 /// A queued item exactly as SuproWire added it. An edit that keeps the ID

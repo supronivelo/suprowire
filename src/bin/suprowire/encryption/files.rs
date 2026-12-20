@@ -6,7 +6,7 @@ use base64::{
     engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD as B64},
 };
 use chacha20poly1305::{AeadInOut, KeyInit, XChaCha20Poly1305};
-use rusqlite::{OptionalExtension, params};
+use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 use suprowire::{attachment, fingerprint, images, sha256};
 use zeroize::Zeroizing;
@@ -57,14 +57,29 @@ impl FileKey {
     pub fn remember(&self, v: &Vault, remote: &Value) -> Result<Value> {
         let clear = self.public(remote)?;
         let value = serde_json::to_string(self).map_err(|_| crypto::invalid())?;
-        if v.db.execute(
-            "INSERT INTO descriptors VALUES(?,?)
-             ON CONFLICT(id) DO UPDATE SET value=value WHERE value=excluded.value",
-            params![self.id, value],
-        )? != 1
-        {
-            return Err(crypto::invalid());
+        if let Some(cache) = &v.inbox {
+            use vault::inbox::{Fact, Table};
+            if let Some(prior) = cache.get(Table::Descriptor, &self.id) {
+                if *prior != Fact::Descriptor(value) {
+                    return Err(crypto::invalid());
+                }
+            } else if let Some(saved) =
+                v.db.query_row(
+                    "SELECT value FROM descriptors WHERE id=?",
+                    [&self.id],
+                    |r| r.get::<_, String>(0),
+                )
+                .optional()?
+            {
+                if saved != value {
+                    return Err(crypto::invalid());
+                }
+            } else {
+                cache.stage(&self.id, Fact::Descriptor(value))?;
+            }
+            return Ok(clear);
         }
+        vault::inbox::Fact::Descriptor(value).save(&v.db, &self.id)?;
         Ok(clear)
     }
 }

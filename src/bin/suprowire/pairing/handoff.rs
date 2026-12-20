@@ -167,6 +167,19 @@ fn defer_in(conn: &Connection, generation: &str, mid: &str, session: &str) -> Re
     )? == 1)
 }
 
+// A successful CLI can omit the queue ID. Still distinguish host
+// acceptance in this generation from a preflight mapping. This grants no
+// cleanup rights and is never treated as a read.
+pub fn accepted(binding: &Binding, mid: &str) -> Result<()> {
+    db()?.execute(
+        "INSERT OR IGNORE INTO notice_handoffs(generation,mid,host,session)
+         SELECT generation,mid,host,session FROM notice_targets
+         WHERE generation=? AND mid=? AND session=? AND host='codex' AND return_id IS NULL",
+        params![binding.generation, mid, binding.session],
+    )?;
+    Ok(())
+}
+
 pub fn queued(
     binding: &Binding,
     mid: &str,

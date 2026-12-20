@@ -1,4 +1,7 @@
 //! Durable per-mailbox delivery. The downstream handoff is never a read receipt.
+pub(crate) mod live;
+pub(crate) mod worker;
+
 use crate::{
     client::{Client, bad_response},
     codex_check::{self, QueueAdd, QueueClient},
@@ -80,8 +83,9 @@ pub fn lock(path: &Path) -> Result<File> {
     Ok(f)
 }
 
-struct Ledger {
+struct Store {
     db: Connection,
+    path: PathBuf,
     _lock: File,
     agent: String,
 }
@@ -210,7 +214,17 @@ pub fn reconcile_inbox(
     tx.commit().ok()
 }
 
-impl Ledger {
+fn uncertain(id: &str) -> Error {
+    Error::local(
+        "uncertain",
+        format!(
+            "Delivery of {id} is uncertain. Check the target, then run \
+                'suprowire internal resolve {id} --profile PATH' (add --retry only if absent)."
+        ),
+    )
+}
+
+impl Store {
     fn open(url: &str, identity: &Value, dir: Option<&Path>) -> Result<Self> {
         let ws = identity["namespace"]
             .as_str()
@@ -232,11 +246,17 @@ impl Ledger {
         db.execute_batch(
             "PRAGMA trusted_schema=OFF;
             CREATE TABLE IF NOT EXISTS progress(id INTEGER PRIMARY KEY CHECK(id=1),
-                cursor INTEGER NOT NULL,pending_id TEXT,pending_seq INTEGER);
-            INSERT OR IGNORE INTO progress(id,cursor) VALUES(1,0);",
+                cursor INTEGER NOT NULL,pending_id TEXT,pending_seq INTEGER);",
         )?;
+        if !db
+            .prepare("SELECT 1 FROM progress WHERE id=1")?
+            .exists([])?
+        {
+            db.execute("INSERT INTO progress(id,cursor) VALUES(1,0)", [])?;
+        }
         Ok(Self {
             db,
+            path,
             _lock: guard,
             agent: agent.into(),
         })
@@ -250,13 +270,7 @@ impl Ledger {
         )?;
         if let Some(id) = pending {
             validate_id(&id)?;
-            return Err(Error::local(
-                "uncertain",
-                format!(
-                    "Delivery of {id} is uncertain. Check the target, then run \
-                'suprowire internal resolve {id} --profile PATH' (add --retry only if absent)."
-                ),
-            ));
+            return Err(uncertain(&id));
         }
         Ok(cursor)
     }
@@ -275,6 +289,50 @@ impl Ledger {
             ));
         }
         Ok(())
+    }
+}
+
+struct Ledger {
+    // All reads of the durable cursor happen at startup or explicit resolution.
+    position: i64,
+    writes: worker::Writes,
+    codes: Option<paired::Codes>,
+    _lock: std::sync::Arc<File>,
+    path: PathBuf,
+    inbox: crate::encryption::Inbox,
+    db: Connection,
+    agent: String,
+}
+
+impl Ledger {
+    fn start(store: Store, target: &Target, client: &Client) -> Result<Self> {
+        let position = store.cursor()?;
+        let db = files::database(&store.path, files::Database::Receiver)?;
+        db.execute_batch("PRAGMA trusted_schema=OFF;")?;
+        let codes = if matches!(
+            target,
+            Target::Paired {
+                output: PairedOutput::Codex(_) | PairedOutput::Monitor,
+                ..
+            }
+        ) {
+            Some(paired::Codes::open()?)
+        } else {
+            None
+        };
+        let inbox = crate::encryption::Inbox::open(client)?;
+        let guard = std::sync::Arc::new(store._lock);
+        let positions = worker::checkpoints(store.db, guard.clone(), position);
+        Ok(Self {
+            position,
+            writes: worker::Writes::new(positions),
+            codes,
+            inbox,
+            _lock: guard,
+            path: store.path,
+            db,
+            agent: store.agent,
+        })
     }
 
     async fn handoff(
@@ -315,7 +373,7 @@ impl Ledger {
                     }
                     PairedOutput::Desktop | PairedOutput::Spool => {
                         binding.record(mid, tid, seq, true)?;
-                        return target.deliver(mid, tid, "", None).await;
+                        return target.deliver(mid, tid, "", None, &self.writes).await;
                     }
                     PairedOutput::Codex(program) => {
                         plan = Some(prepare_queue(program, &binding.session, true).await?);
@@ -323,11 +381,17 @@ impl Ledger {
                     PairedOutput::Monitor => {}
                 },
             }
-            binding.record(mid, tid, seq, false)?;
             if wake.is_some() {
+                binding.record(mid, tid, seq, false)?;
                 String::new()
             } else {
-                paired::direct(binding, mid, item)?
+                paired::direct(
+                    binding,
+                    item,
+                    self.codes.as_mut().ok_or_else(bad_response)?,
+                    &self.writes,
+                )
+                .await?
             }
         } else {
             if item.get("return_id").is_some() {
@@ -339,26 +403,45 @@ impl Ledger {
             notice(mid, tid)?
         };
 
-        // Persist uncertainty before crossing a non-idempotent process boundary.
-        self.db.execute(
-            "UPDATE progress SET pending_id=?,pending_seq=? WHERE id=1",
-            params![mid, seq],
-        )?;
-        let result = match wake {
-            Some((turn, binding)) => turn.run(binding, mid).await,
-            None => target.deliver(mid, tid, &content, plan).await,
-        };
+        if let Some((turn, binding)) = wake {
+            // An opt-in background agent can perform work. Preserve its
+            // existing launch guard and recovery from an authenticated ACK.
+            self.db.execute(
+                "UPDATE progress SET pending_id=?, pending_seq=? WHERE id=1",
+                params![mid, seq],
+            )?;
+            let result = turn.run(binding, mid).await;
+            if let Err(e) = &result
+                && e.code != "receiver_stopped"
+            {
+                return Err(uncertain(mid));
+            }
+            self.db
+                .execute(
+                    "UPDATE progress SET pending_id=NULL,pending_seq=NULL,
+                 cursor=CASE WHEN ? THEN ? ELSE cursor END WHERE pending_id=?",
+                    params![result.is_ok(), seq, mid],
+                )
+                .map_err(|_| uncertain(mid))?;
+            return result;
+        }
+        let result = target.deliver(mid, tid, &content, plan, &self.writes).await;
         if let Err(e) = &result {
-            // Clear the pending marker only when no handoff could have
-            // succeeded. A deferred Codex handoff uses the normal daemon backoff.
+            // A known refusal is safe to retry. Only a genuinely ambiguous
+            // outcome needs the operator's durable resolution marker.
             match e.code.as_str() {
-                "receiver_stopped" => self.resolve(mid, true)?,
-                "codex_pending" => {
-                    self.resolve(mid, true)?;
-                    return Err(Error::local("codex_unavailable", &e.message));
-                }
+                "receiver_stopped" => {}
+                "codex_pending" => return Err(Error::local("codex_unavailable", &e.message)),
                 _ => {
-                    self.cursor()?;
+                    // Do not turn a failed marker write into a busy retry of
+                    // the host submission. Leave the cursor behind on failure.
+                    if let Err(error) = self.db.execute(
+                        "UPDATE progress SET pending_id=?,pending_seq=? WHERE id=1",
+                        params![mid, seq],
+                    ) {
+                        eprintln!("SuproWire could not save uncertain handoff: {error}");
+                    }
+                    return Err(uncertain(mid));
                 }
             }
         }
@@ -366,18 +449,12 @@ impl Ledger {
     }
 
     async fn catch_up(&mut self, client: &Client, target: &Target) -> Result<()> {
-        let mut cursor = self.cursor()?;
+        let mut cursor = self.position;
         loop {
-            let page = client
-                .call(
-                    "suprowire_inbox",
-                    json!({"after":cursor.to_string(),"limit":50}),
-                )
-                .await?;
+            let page = self.inbox.receive(client, cursor, &self.writes).await?;
             let items = page["messages"].as_array().ok_or_else(bad_response)?;
-            for item in items {
-                // A managed receiver can re-exec between messages, never
-                // between recording a pending handoff and advancing its cursor.
+            for (index, item) in items.iter().enumerate() {
+                // A managed receiver can re-exec between host submissions.
                 #[cfg(unix)]
                 let _delivery = crate::updates::HANDOFF.read().await;
                 let seq = item["sequence"].as_i64().ok_or_else(bad_response)?;
@@ -391,42 +468,61 @@ impl Ledger {
                 let tid = item["thread_id"].as_str().ok_or_else(bad_response)?;
                 validate_id(mid)?;
                 validate_id(tid)?;
+                // Already-read history has no side effects. One cursor write
+                // at the end of a page (or the next actual handoff) covers
+                // the entire run. A crash can only re-read those rows.
+                if item["read_at"].is_string() && index + 1 < items.len() {
+                    cursor = seq;
+                    continue;
+                }
                 let confirmed = match (item.get("read_at"), item["unavailable"].as_str()) {
                     (Some(Value::Null), Some(code)) => {
                         if matches!(target, Target::Paired { .. }) {
                             // One sequence per mailbox. Retrying a crash before
                             // cursor advance must not count this message twice.
-                            self.db.execute(
-                                "INSERT OR REPLACE INTO withheld(seq,credential,reason) VALUES(?,?,?)",
-                                params![seq, fingerprint(&json!(client.token)), reason(code)],
-                            )?;
+                            let path = self.path.clone();
+                            let credential = fingerprint(&json!(client.token));
+                            let reason = reason(code);
+                            self.writes.save(move || {
+                                let db = files::database(&path, files::Database::Receiver)?;
+                                db.execute_batch("PRAGMA trusted_schema=OFF;")?;
+                                db.execute(
+                                    "INSERT OR REPLACE INTO withheld(seq,credential,reason) VALUES(?,?,?)",
+                                    params![seq, credential, reason],
+                                )?;
+                                Ok(())
+                            }).await?;
                         }
                         eprintln!(
                             "SuproWire withheld a message. Check the inbox and encryption keys."
                         );
                         false
                     }
+                    (Some(Value::Null), None)
+                        if item["delivered_at"].is_string() && target.already_delivered(mid)? =>
+                    {
+                        false
+                    }
                     (Some(Value::Null), None) => self.handoff(target, item, mid, tid, seq).await?,
                     (Some(Value::String(_)), _) => false,
                     _ => return Err(bad_response()),
                 };
-                self.db.execute(
-                    "UPDATE progress SET cursor=?,pending_id=NULL,pending_seq=NULL WHERE id=1",
-                    [seq],
-                )?;
                 cursor = seq;
+                self.position = seq;
                 if confirmed {
-                    if let Target::Paired { binding, .. } = target {
-                        binding.confirmed(mid)?;
-                    } else {
-                        // A fixed-profile queue has no paired supervisor.
-                        let _ = timeout(
-                            Duration::from_secs(3),
-                            client.call("suprowire_delivered", json!({"message_id":mid})),
-                        )
-                        .await;
+                    // Report only a confirmed host acceptance. The RPC is
+                    // idempotent and can finish before either local journal.
+                    let sent = matches!(timeout(
+                        Duration::from_secs(3),
+                        client.call("suprowire_delivered", json!({"message_id":mid})),
+                    ).await, Ok(Ok(reply)) if reply["message_id"] == mid && reply["delivered_at"].is_string());
+                    if !sent && let Target::Paired { binding, .. } = target {
+                        let binding = binding.clone();
+                        let mid = mid.to_owned();
+                        self.writes.save(move || binding.confirmed(&mid)).await?;
                     }
                 }
+                self.writes.advance(seq).await?;
             }
             match page.get("next_cursor") {
                 Some(Value::Null) => return Ok(()),
@@ -437,6 +533,7 @@ impl Ledger {
     }
 }
 
+#[derive(Clone)]
 pub enum PairedOutput {
     Codex(PathBuf),
     Monitor,
@@ -444,12 +541,14 @@ pub enum PairedOutput {
     Spool,
 }
 
+#[derive(Clone)]
 pub enum Target {
     Channel(Output),
     Paired {
         binding: Binding,
         output: PairedOutput,
         stop: std::sync::Arc<tokio::sync::Notify>,
+        status: tokio::sync::watch::Sender<String>,
     },
     Codex {
         program: PathBuf,
@@ -466,6 +565,35 @@ pub fn desktop_signal() -> Result<()> {
 }
 
 impl Target {
+    // Receipts belong to a mailbox, not a local chat. An intentional move
+    // must present unread mail to its new destination even after acceptance
+    // by the old one.
+    fn already_delivered(&self, mid: &str) -> Result<bool> {
+        match self {
+            Self::Paired { binding, .. } => Ok(crate::pairing::db()?
+                .prepare("SELECT 1 FROM notice_handoffs h JOIN notice_targets n
+                          USING(generation,mid,host,session)
+                          WHERE generation=? AND mid=? AND host=? AND session=? AND n.return_id IS NULL")?
+                .exists(params![binding.generation, mid, binding.host.key(), binding.session])?),
+            Self::Codex { .. } => Ok(true),
+            Self::Channel(_) => Ok(false),
+        }
+    }
+
+    // Observations are replaceable. Delivery records and receipts never use
+    // this channel. A slow status reader cannot hold up an inbox notification.
+    fn observe(&self, state: &str) {
+        if let Self::Paired { status, .. } = self {
+            status.send_if_modified(|previous| {
+                if previous == state {
+                    return false;
+                }
+                state.clone_into(previous);
+                true
+            });
+        }
+    }
+
     async fn stopped(&self) {
         match self {
             Self::Paired { stop, .. } => stop.notified().await,
@@ -480,6 +608,7 @@ impl Target {
         tid: &str,
         content: &str,
         plan: Option<QueuePlan>,
+        writes: &worker::Writes,
     ) -> Result<bool> {
         match self {
             Self::Channel(output) => {
@@ -493,13 +622,13 @@ impl Target {
             }
             Self::Codex { program, session } => queue(program, session, content, false, None, plan)
                 .await
-                .map(|queued| queued == Queued::Confirmed),
+                .map(|(queued, _)| queued == Queued::Confirmed),
             Self::Paired {
                 binding,
                 output: PairedOutput::Codex(program),
                 ..
             } => {
-                let queued = queue(
+                let (queued, submission) = queue(
                     program,
                     &binding.session,
                     content,
@@ -511,11 +640,29 @@ impl Target {
                 .inspect_err(|_| {
                     let _ = handoff::forget_receipt(binding);
                 })?;
-                let _ = match queued {
-                    Queued::Confirmed => binding.route("queue_ready"),
-                    Queued::Receipt => handoff::receipt(binding, mid),
-                    Queued::Unverified => binding.route("queue_unverified"),
-                };
+                let binding = binding.clone();
+                let mid = mid.to_owned();
+                let cleanup = submission.map(|id| (id, content.to_owned()));
+                writes
+                    .save(move || {
+                        if let Some((id, content)) = &cleanup {
+                            remember_submission(&binding, &mid, &binding.session, id, content)?;
+                        }
+                        if queued == Queued::Confirmed && cleanup.is_none() {
+                            handoff::accepted(&binding, &mid)?;
+                        }
+                        let result = match queued {
+                            Queued::Confirmed => binding.route("queue_ready"),
+                            Queued::Receipt => handoff::receipt(&binding, &mid),
+                            Queued::Unverified => binding.route("queue_unverified"),
+                        };
+                        // A concurrent disconnect or move retires this route.
+                        match result {
+                            Err(e) if crate::pairing::busy(&e) => Err(e),
+                            _ => Ok(()),
+                        }
+                    })
+                    .await?;
                 // A queue receipt alone is acceptance, not a confirmed handoff.
                 Ok(queued == Queued::Confirmed)
             }
@@ -716,10 +863,27 @@ async fn queue(
     resume: bool,
     paired: Option<(&Binding, &str)>,
     plan: Option<QueuePlan>,
-) -> Result<Queued> {
+) -> Result<(Queued, Option<String>)> {
     let plan = plan.ok_or_else(bad_response)?;
     let (status, receipt) = submit(program, session, content, resume, paired, plan).await?;
-    queued(status, receipt)
+    Ok((queued(status, receipt.is_some())?, receipt))
+}
+
+fn remember_submission(
+    binding: &Binding,
+    mid: &str,
+    session: &str,
+    id: &str,
+    content: &str,
+) -> Result<()> {
+    if let Err(e) = handoff::queued(binding, mid, session, id, content) {
+        if crate::pairing::busy(&e) {
+            return Err(e);
+        }
+        // A missing cleanup handle cannot invalidate a successful handoff.
+        eprintln!("SuproWire could not record Codex queue ID: {e}");
+    }
+    Ok(())
 }
 
 fn queue_status(output: Option<&std::process::Output>) -> QueueStatus {
@@ -759,7 +923,7 @@ async fn submit(
     resume: bool,
     paired: Option<(&Binding, &str)>,
     plan: QueuePlan,
-) -> Result<(QueueStatus, bool)> {
+) -> Result<(QueueStatus, Option<String>)> {
     match plan {
         QueuePlan::Cli => submit_cli(program, session, content, resume, paired).await,
         QueuePlan::Shared(mut client) => {
@@ -768,10 +932,10 @@ async fn submit(
             (*client).close().await;
             // Desktop runs this queue only while it has the thread open.
             #[cfg(unix)]
-            if matches!(result, Ok(QueueStatus::Accepted)) {
+            if matches!(result, Ok((QueueStatus::Accepted, _))) {
                 codex_check::wake::spawn(session);
             }
-            result.map(|status| (status, false))
+            result
         }
     }
 }
@@ -781,7 +945,7 @@ async fn submit_shared(
     session: &str,
     content: &str,
     paired: Option<(&Binding, &str)>,
-) -> Result<QueueStatus> {
+) -> Result<(QueueStatus, Option<String>)> {
     let mut outcome = client.add(session, content).await;
     if matches!(outcome, QueueAdd::Archived)
         && let Some((binding, mid)) = paired
@@ -813,16 +977,9 @@ async fn submit_shared(
                 "SuproWire could not record the Codex queue item. Delivery will resume later.",
             ));
         }
-        QueueAdd::Accepted(id) => {
-            if let Some((binding, mid)) = paired
-                && let Err(e) = handoff::queued(binding, mid, session, &id, content)
-            {
-                eprintln!("SuproWire could not record Codex queue ID: {e}");
-            }
-            QueueStatus::Accepted
-        }
-        QueueAdd::Archived => QueueStatus::Refused,
-        QueueAdd::Uncertain => QueueStatus::Uncertain,
+        QueueAdd::Accepted(id) => (QueueStatus::Accepted, Some(id)),
+        QueueAdd::Archived => (QueueStatus::Refused, None),
+        QueueAdd::Uncertain => (QueueStatus::Uncertain, None),
     })
 }
 
@@ -832,7 +989,7 @@ async fn submit_cli(
     content: &str,
     resume: bool,
     paired: Option<(&Binding, &str)>,
-) -> Result<(QueueStatus, bool)> {
+) -> Result<(QueueStatus, Option<String>)> {
     let make_command = || {
         let mut command = Command::new(program);
         command.args(["queue", "--thread", session, "--message", content]);
@@ -884,7 +1041,7 @@ async fn submit_cli(
         attempt
     };
     let Ok(output) = attempt else {
-        return Ok((QueueStatus::Refused, false));
+        return Ok((QueueStatus::Refused, None));
     };
     // A resume warning leaves delivery unconfirmed, but an exact
     // successful queue receipt still identifies our own submission.
@@ -892,14 +1049,7 @@ async fn submit_cli(
         .as_ref()
         .filter(|out| out.status.success())
         .and_then(|out| submission_id(&out.stdout, session));
-    if let Some(id) = receipt
-        && let Some((binding, mid)) = paired
-        && let Err(e) = handoff::queued(binding, mid, session, id, content)
-    {
-        // A missing cleanup handle cannot invalidate a successful handoff.
-        eprintln!("SuproWire could not record Codex queue ID: {e}");
-    }
-    Ok((queue_status(output.as_ref()), receipt.is_some()))
+    Ok((queue_status(output.as_ref()), receipt.map(str::to_owned)))
 }
 
 pub async fn deliver_work(binding: &Binding, mid: &str, session: &str) -> Result<()> {
@@ -933,10 +1083,20 @@ pub async fn deliver_work(binding: &Binding, mid: &str, session: &str) -> Result
     )
     .await
     {
-        Ok(queued) => work::finish_codex(binding, mid, queued == Queued::Confirmed),
-        Err(e) if e.code == "receiver_stopped" => work::release_codex(binding, mid),
+        Ok((queued, submission)) => {
+            if let Some(id) = submission {
+                let _ = remember_submission(binding, mid, session, &id, &content);
+            }
+            crate::pairing::when_free(|| {
+                work::finish_codex(binding, mid, queued == Queued::Confirmed)
+            })
+            .await
+        }
+        Err(e) if e.code == "receiver_stopped" => {
+            crate::pairing::when_free(|| work::release_codex(binding, mid)).await
+        }
         Err(e) if e.code == "codex_pending" => {
-            work::release_codex(binding, mid)?;
+            crate::pairing::when_free(|| work::release_codex(binding, mid)).await?;
             Err(e)
         }
         Err(e) => Err(e),
@@ -949,27 +1109,56 @@ pub fn work_lock(session: &str) -> Result<File> {
 }
 
 fn transient(e: &Error) -> bool {
+    if e.local_storage {
+        return crate::pairing::busy(e);
+    }
     e.code == "network_error"
         || matches!(e.status, 408 | 429 | 500..=599)
         || (e.code == "handshake" && matches!(e.status, 400 | 404 | 405 | 426))
 }
 
-async fn connected(
-    client: &Client,
-    ledger: &mut Ledger,
-    target: &Target,
-    delay: &mut u64,
-) -> Result<()> {
+// A mailbox has one cursor and one consumer. A burst while SQLite is busy
+// takes just one Notify permit. The originals stay on the server until the
+// worker can fetch them, even if this process exits in the meantime.
+struct Mailbox {
+    client: Client,
+    ledger: std::sync::Arc<tokio::sync::Mutex<Ledger>>,
+    target: Target,
+}
+
+impl Mailbox {
+    async fn catch_up(&self) -> Result<()> {
+        // A busy local store need not tear down the WebSocket. Each fresh
+        // pass starts at the in-memory position, even while a commit is blocked.
+        crate::pairing::retry(&crate::pairing::BUSY_RETRIES, crate::pairing::busy, || {
+            self.drain()
+        })
+        .await
+    }
+
+    async fn drain(&self) -> Result<()> {
+        let ledger = self.ledger.clone();
+        let client = self.client.clone();
+        let target = self.target.clone();
+        worker::run(async move {
+            let mut ledger = ledger.lock().await;
+            ledger.catch_up(&client, &target).await
+        })
+        .await
+    }
+}
+
+async fn connected(mailbox: &Mailbox, delay: &mut u64) -> Result<()> {
     // One pending signal is enough. Each catch_up drains the inbox from its cursor.
     let wake = tokio::sync::Notify::new();
-    let events = events(client, target, delay, &wake);
+    let events = events(&mailbox.client, &mailbox.target, delay, &wake);
     tokio::pin!(events);
     loop {
         tokio::select! {
             result = &mut events => return result,
             _ = wake.notified() => {}
         }
-        if !drive_handoff(&mut events, ledger.catch_up(client, target)).await? {
+        if !drive_handoff(&mut events, mailbox.catch_up()).await? {
             return Ok(());
         }
     }
@@ -1003,14 +1192,32 @@ async fn events(
         Target::Codex { .. } => "codex",
     };
     // A standalone mailbox integration cannot advertise a paired chat.
-    let mut access = match target {
-        Target::Paired { binding, .. } if !binding.session.is_empty() => {
-            Some(binding.access_client()?)
-        }
-        _ => None,
-    };
-    let digest = access.as_ref().map(|c| suprowire::sha256(&c.token));
-    let mut socket = client.events(kind, digest.as_deref()).await?;
+    // Preparing the upgrade also reads this computer's name and credentials.
+    let source = client.clone();
+    let address = target.clone();
+    let (socket, access) = worker::run(async move {
+        let access = match address {
+            Target::Paired { binding, .. } if !binding.session.is_empty() => {
+                binding.check_receiver()?;
+                Some(binding.access_client()?)
+            }
+            _ => None,
+        };
+        let digest = access.as_ref().map(|c| suprowire::sha256(&c.token));
+        Ok((source.events(kind, digest.as_deref()).await?, access))
+    })
+    .await?;
+    listen(socket, access, client.endpoint(), target, delay, wake).await
+}
+
+async fn listen(
+    mut socket: crate::client::Events,
+    mut access: Option<Client>,
+    endpoint: &str,
+    target: &Target,
+    delay: &mut u64,
+    wake: &tokio::sync::Notify,
+) -> Result<()> {
     let mut refresh = interval(Duration::from_secs(240));
     refresh.tick().await;
     // A hibernating server can answer control frames without waking its
@@ -1056,12 +1263,12 @@ async fn events(
                 let v: Value = serde_json::from_str(&s).map_err(|_| bad_response())?;
                 match v["type"].as_str() {
                     Some("ready") => {
-                        if digest.is_some() {
-                            reports = crate::activity::reports(target, &v, client.endpoint());
+                        if access.is_some() {
+                            reports = crate::activity::reports(target, &v, endpoint);
                         }
                         *delay = 1;
-                        if let Target::Paired { binding, .. } = target {
-                            binding.state("online")?;
+                        if let Target::Paired { .. } = target {
+                            target.observe("online");
                             // Permission checks must never stall mail delivery.
                             if let Some(chat) = access.take() {
                                 tokio::spawn(async move {
@@ -1103,29 +1310,28 @@ async fn reconnect(delay: &mut u64) {
     *delay = (*delay * 2).min(60);
 }
 
-pub async fn watch(client: Client, target: Target, dir: Option<PathBuf>) -> Result<()> {
-    let mut delay = 1;
-    let identity = loop {
-        match client.call("suprowire_identity", json!({})).await {
-            Ok(id) => break id,
-            Err(e) if transient(&e) => reconnect(&mut delay).await,
-            Err(e) => return Err(e),
-        }
-    };
-    if let Target::Paired { binding, .. } = &target {
+async fn open(client: &Client, target: &Target, dir: Option<&Path>) -> Result<(Value, Ledger)> {
+    let identity = client.call("suprowire_identity", json!({})).await?;
+    if let Target::Paired { binding, .. } = target {
         binding.refresh(&identity)?;
     }
-    let mut ledger = Ledger::open(client.identity(), &identity, dir.as_deref())?;
-    if let Target::Paired { binding, .. } = &target {
+    let mut ledger = Store::open(client.identity(), &identity, dir)?;
+    if let Target::Paired { binding, .. } = target {
         // A user who moved the mailbox to a new chat must still see unhandled mail.
         ledger.db.execute_batch(
             "CREATE TABLE IF NOT EXISTS destination(id INTEGER PRIMARY KEY,generation TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS withheld(seq INTEGER PRIMARY KEY CHECK(seq>0),credential TEXT NOT NULL,reason TEXT NOT NULL);",
         )?;
         let tx = ledger.db.transaction()?;
-        if tx.execute("INSERT INTO destination VALUES(1,?) ON CONFLICT(id) DO UPDATE SET generation=excluded.generation
-            WHERE generation<>excluded.generation",[&binding.generation])?>0 {
-            tx.execute("UPDATE progress SET cursor=0 WHERE pending_id IS NULL",[])?;
+        if !tx
+            .prepare("SELECT 1 FROM destination WHERE id=1 AND generation=?")?
+            .exists([&binding.generation])?
+        {
+            tx.execute(
+                "INSERT OR REPLACE INTO destination VALUES(1,?)",
+                [&binding.generation],
+            )?;
+            tx.execute("UPDATE progress SET cursor=0 WHERE pending_id IS NULL", [])?;
             tx.execute("DELETE FROM withheld", [])?;
         }
         let pending: (Option<String>, Option<i64>) = tx.query_row(
@@ -1142,38 +1348,65 @@ pub async fn watch(client: Client, target: Target, dir: Option<PathBuf>) -> Resu
             ledger.resolve(&mid, false)?;
         }
     }
-    ledger.cursor()?;
+    Ok((identity, Ledger::start(ledger, target, client)?))
+}
+
+pub async fn watch(client: Client, target: Target, dir: Option<PathBuf>) -> Result<()> {
+    let mut delay = 1;
+    let (identity, ledger) = loop {
+        let source = client.clone();
+        let address = target.clone();
+        let dir = dir.clone();
+        match worker::run(async move { open(&source, &address, dir.as_deref()).await }).await {
+            Ok(opened) => break opened,
+            Err(e) if transient(&e) => reconnect(&mut delay).await,
+            Err(e) => return Err(e),
+        }
+    };
+    let mailbox = Mailbox {
+        client,
+        target,
+        ledger: std::sync::Arc::new(tokio::sync::Mutex::new(ledger)),
+    };
     delay = 1;
     loop {
         // Subscribe first, then catch up. Fall back to polling during proxy outages,
         // but never bypass an existing receiver's exclusive claim (HTTP 409).
-        if let Err(e) = connected(&client, &mut ledger, &target, &mut delay).await
+        if let Err(e) = connected(&mailbox, &mut delay).await
             && !transient(&e)
         {
             return Err(e);
         }
-        if let Target::Paired { binding, .. } = &target {
-            binding.state("reconnecting")?;
+        if let Target::Paired { binding, .. } = &mailbox.target {
+            mailbox.target.observe("reconnecting");
             // A rename closes the old routing socket. Re-read the canonical
             // recipient before validating mail or subscribing again.
-            match client.call("suprowire_identity", json!({})).await {
-                Ok(updated) => {
-                    if updated["agent_id"] != identity["agent_id"]
-                        || updated["namespace_id"] != identity["namespace_id"]
-                    {
-                        return Err(bad_response());
-                    }
-                    binding.refresh(&updated)?;
-                    ledger.agent = updated["agent"]
-                        .as_str()
-                        .ok_or_else(bad_response)?
-                        .to_owned();
+            let client = mailbox.client.clone();
+            let binding = binding.clone();
+            let identity = identity.clone();
+            let ledger = mailbox.ledger.clone();
+            match worker::run(async move {
+                let updated = client.call("suprowire_identity", json!({})).await?;
+                if updated["agent_id"] != identity["agent_id"]
+                    || updated["namespace_id"] != identity["namespace_id"]
+                {
+                    return Err(bad_response());
                 }
+                binding.refresh(&updated)?;
+                ledger.lock().await.agent = updated["agent"]
+                    .as_str()
+                    .ok_or_else(bad_response)?
+                    .to_owned();
+                Ok(())
+            })
+            .await
+            {
+                Ok(()) => {}
                 Err(e) if transient(&e) => {}
                 Err(e) => return Err(e),
             }
         }
-        if let Err(e) = ledger.catch_up(&client, &target).await
+        if let Err(e) = mailbox.catch_up().await
             && !transient(&e)
         {
             return Err(e);
@@ -1188,7 +1421,7 @@ pub async fn resolve(client: Client, id: String, dir: Option<PathBuf>, retry: bo
     if dir.is_none() && work::resolve_codex(client.identity(), &identity, &id, retry)? {
         return Ok(());
     }
-    Ledger::open(client.identity(), &identity, dir.as_deref())?.resolve(&id, retry)
+    Store::open(client.identity(), &identity, dir.as_deref())?.resolve(&id, retry)
 }
 
 pub(crate) fn codex_path() -> Result<PathBuf> {
@@ -1206,16 +1439,7 @@ pub(crate) fn codex_path() -> Result<PathBuf> {
         })
         .ok_or_else(|| Error::local("missing_codex", "Cannot find the Codex CLI on PATH."))
 }
-pub async fn paired(
-    binding: &Binding,
-    desktop: bool,
-    spool: bool,
-    stop: std::sync::Arc<tokio::sync::Notify>,
-) -> Result<()> {
-    let id = &binding.session;
-    validate_id(id)?;
-    let _guard = lock(&state_dir(None)?.join(format!("{}-{id}.lock", binding.host.key())))?;
-    binding.state("connecting")?;
+async fn prepare(binding: &Binding, desktop: bool, spool: bool) -> Result<(Client, PairedOutput)> {
     let output = match binding.host {
         Host::Codex => {
             let program = codex_path()?;
@@ -1239,16 +1463,48 @@ pub async fn paired(
             PairedOutput::Monitor
         }
     };
-    watch(
-        binding.client()?,
-        Target::Paired {
-            binding: binding.clone(),
-            output,
-            stop,
-        },
-        None,
-    )
-    .await
+    Ok((binding.client()?, output))
+}
+
+pub async fn paired(
+    binding: &Binding,
+    desktop: bool,
+    spool: bool,
+    stop: std::sync::Arc<tokio::sync::Notify>,
+) -> Result<()> {
+    let session = binding.session.clone();
+    let host = binding.host.key();
+    validate_id(&session)?;
+    let (dir, guard) = tokio::task::spawn_blocking(move || -> Result<_> {
+        let state = state_dir(None)?;
+        let guard = lock(&state.join(format!("{host}-{session}.lock")))?;
+        Ok((live::dir(&state), guard))
+    })
+    .await??;
+    let status = worker::observations(dir, binding.generation.clone(), guard);
+    let address = binding.clone();
+    let result = async {
+        let (client, output) =
+            worker::run(async move { prepare(&address, desktop, spool).await }).await?;
+        watch(
+            client,
+            Target::Paired {
+                binding: binding.clone(),
+                output,
+                stop,
+                status: status.clone(),
+            },
+            None,
+        )
+        .await
+    }
+    .await;
+    if let Err(e) = &result
+        && !matches!(e.code.as_str(), "receiver_stopped" | "in_use")
+    {
+        status.send_replace(e.code.clone());
+    }
+    result
 }
 
 pub async fn receive(client: Client, session: String, dir: Option<PathBuf>) -> Result<()> {
@@ -1405,6 +1661,59 @@ fn a_resume_warning_with_an_exact_receipt_is_acceptance_not_delivery() {
             assert_eq!(queued(status, receipt).unwrap_err().code, "queue_failed");
         }
     }
+}
+
+#[tokio::test]
+async fn websocket_pongs_and_coalesces_mail_while_a_synchronous_writer_is_blocked() {
+    use futures_util::FutureExt;
+    use tokio_tungstenite::{accept_async, connect_async};
+
+    let server = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("ws://{}", server.local_addr().unwrap());
+    let (client, mut peer) = tokio::join!(connect_async(url), async {
+        accept_async(server.accept().await.unwrap().0)
+            .await
+            .unwrap()
+    });
+    let target = Target::Codex {
+        program: PathBuf::new(),
+        session: String::new(),
+    };
+    let wake = tokio::sync::Notify::new();
+    let mut delay = 1;
+    let events = listen(client.unwrap().0, None, "", &target, &mut delay, &wake);
+    tokio::pin!(events);
+
+    let (started, waiting) = tokio::sync::oneshot::channel();
+    let (release, blocked) = std::sync::mpsc::channel();
+    let write = worker::run(async move {
+        started.send(()).unwrap();
+        blocked
+            .recv_timeout(Duration::from_secs(5))
+            .expect("socket stalled during write");
+        Ok(())
+    });
+    let check = async {
+        waiting.await.unwrap();
+        for _ in 0..10 {
+            peer.send(Message::Text(r#"{"type":"inbox"}"#.into()))
+                .await
+                .unwrap();
+        }
+        let payload = hyper::body::Bytes::from_static(&[42]);
+        peer.send(Message::Ping(payload.clone())).await.unwrap();
+        let pong = timeout(Duration::from_secs(2), peer.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        assert_eq!(pong, Message::Pong(payload));
+        release.send(()).unwrap();
+    };
+    let (alive, ()) = tokio::join!(drive_handoff(&mut events, write), check);
+    assert!(alive.unwrap());
+    assert!(wake.notified().now_or_never().is_some());
+    assert!(wake.notified().now_or_never().is_none());
 }
 
 #[tokio::test]

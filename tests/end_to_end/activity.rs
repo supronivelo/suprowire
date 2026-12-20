@@ -3,6 +3,67 @@ use super::*;
 
 const AGENT: &str = "alice/team/code";
 
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn desktop_and_status_share_volatile_observations_without_writing_the_pairing() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let Ok(runtime) = tempfile::tempdir_in("/dev/shm") else {
+        return;
+    };
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(runtime.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    if rustix::fs::statfs(runtime.path()).unwrap().f_type != 0x0102_1994 {
+        return;
+    }
+    let session = Uuid::new_v4().to_string();
+    let chat = |args: &[&str]| {
+        let mut cmd = session_cmd(root, "claude", &session, args);
+        cmd.env("XDG_RUNTIME_DIR", runtime.path());
+        cmd
+    };
+    value(&mut chat(&["connect", "--profile", "code"])).await;
+    let mut monitor = chat(&["internal", "monitor", "--desktop"]).spawn().unwrap();
+    let status = async || value(&mut chat(&["status", "--diagnostic"])).await;
+    timeout(WAIT, async {
+        while status().await["bindings"][0]["state"] != "online" {
+            tokio::time::sleep(Duration::from_millis(40)).await;
+        }
+    })
+    .await
+    .unwrap();
+    value(&mut chat(&["internal", "desktop-activity", "working"])).await;
+    let local = value(&mut chat(&["activity"])).await;
+    assert_eq!(local["bindings"][0]["activity"], "working");
+    let state = root.join("state");
+    let db = rusqlite::Connection::open(state.join("bindings.db")).unwrap();
+    let (generation, stored): (String, String) = db
+        .query_row(
+            "SELECT generation, state FROM bindings WHERE session=?",
+            [&session],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(stored, "waiting");
+    let dir = runtime
+        .path()
+        .read_dir()
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    for kind in ["activity", "receiver"] {
+        let name = format!("{kind}-{generation}");
+        assert!(dir.join(&name).is_file());
+        assert!(!state.join(&name).exists());
+    }
+    monitor.kill().await.unwrap();
+    assert_eq!(status().await["bindings"][0]["state"], "waiting");
+    value(&mut chat(&["disconnect"])).await;
+    assert_eq!(dir.read_dir().unwrap().count(), 0);
+}
+
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 #[tokio::test]
 async fn sleeping_codex_stays_online_and_wakes_on_the_same_connection() {

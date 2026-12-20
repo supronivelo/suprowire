@@ -109,6 +109,32 @@ see whether a chat is Codex or Claude, never its computer.
 Run `suprowire status --diagnostic` for details. `suprowire status --json`
 gives the same data with `schema: 3` for scripts and desktop panels.
 
+The server keeps encrypted mail and separate delivery and read receipts.
+The receiver tracks each inbox position in memory. For ordinary direct
+notifications it verifies the message, checks the current destination and
+hands it to the host without waiting for the local history, short code or
+inbox position to be saved. A background writer saves those records in order.
+Short codes are reserved in blocks, so there may be gaps.
+
+A confirmed host handoff can be reported to the server immediately. After
+a restart, the receiver catches up from its last saved position. It skips
+read mail and uses server receipts together with the local destination to
+avoid repeating a confirmed Codex notification. Moving the mailbox to a new
+chat still brings over unread mail. A crash before confirmation or before
+local records are saved can repeat a notice. A known ambiguous queue result
+still requires explicit resolution.
+
+On Linux a private, memory-backed `XDG_RUNTIME_DIR` lets other clients open
+an in-flight code and verify the origin of Codex queue items. It also holds
+connection and Claude Desktop activity snapshots. Without this directory,
+clients can need the local database before using a new code or waking a
+Codex thread. Private keys, contact fingerprints and chat pairings stay local.
+
+Startup, first contact with a new key, shared work and Claude Desktop queues,
+and opt-in background turns still need local storage. A prolonged outage can
+fill the bounded memory buffer. The receiver then waits for space while
+the server retains the backlog.
+
 Codex receives mail in the paired thread through a background service. If no
 Codex window has a Desktop chat open, SuproWire opens that chat in the
 background to answer, declines any approval request, and closes the chat once

@@ -92,6 +92,14 @@ fn journal(conn: &Connection, wanted: &str) -> Option<bool> {
     mode().ok().map(|mode| mode.eq_ignore_ascii_case(wanted))
 }
 
+// Use the same host's journal policy for live vault readers. Without
+// WAL, even read-only verification can wait behind a writer's fsync.
+pub(crate) fn configure_reader(conn: &Connection) -> Result<()> {
+    journal(conn, wanted_journal());
+    conn.busy_timeout(Duration::from_secs(5))?;
+    Ok(())
+}
+
 // An explicit rollback journal is a requirement, not a preference. Say once
 // per process that it applies only after every client has closed the file.
 fn require_journal(conn: &Connection, wanted: &str) {
@@ -691,6 +699,22 @@ impl Binding {
         let path = access_path(&self.generation)?;
         profile::pairing_key(&path, &self.origin)
     }
+    // Publishing presence no longer takes the bindings write lock. Still
+    // reject a retired or paused receiver before opening its socket.
+    pub fn check_receiver(&self) -> Result<()> {
+        if db()?
+            .prepare(
+                "SELECT 1 FROM bindings JOIN active_receivers USING(generation)
+             LEFT JOIN chat_state USING(generation) WHERE generation=? AND host=? AND session=?
+             AND coalesce(paused_until,0)<=unixepoch()",
+            )?
+            .exists(params![self.generation, self.host.key(), self.session])?
+        {
+            Ok(())
+        } else {
+            Err(stopped())
+        }
+    }
     /// Only the original credential and immutable IDs may follow a rename.
     /// Keep the generation, pending handoffs and host session intact.
     pub fn refresh(&self, identity: &Value) -> Result<()> {
@@ -726,6 +750,22 @@ impl Binding {
             .ok_or_else(bad_response)?;
         let creation = profile::creation_type(identity);
         if self.agent_id.is_some() && self.agent == agent && self.namespace == address.namespace {
+            // Even an UPDATE matching zero rows requires SQLite's writer
+            // lock. Keep the common, unchanged reconnect read-only.
+            if conn
+                .prepare(
+                    "SELECT 1 FROM bindings WHERE generation=? AND credential=? AND visibility=?
+                 AND (creation_type IS NOT NULL OR ? IS NULL)",
+                )?
+                .exists(params![
+                    self.generation,
+                    self.credential,
+                    visibility,
+                    creation
+                ])?
+            {
+                return Ok(());
+            }
             conn.execute(
                 "UPDATE bindings SET visibility=?1,creation_type=coalesce(creation_type,?4)
                 WHERE generation=?2 AND credential=?3 AND
@@ -763,18 +803,18 @@ impl Binding {
         tx.commit()?;
         Ok(())
     }
-    pub fn state(&self, state: &str) -> Result<()> {
-        let changed = db()?.execute(
-            "UPDATE bindings SET state=? WHERE generation=? AND generation IN active_receivers",
-            params![state, self.generation],
-        )?;
-        if changed == 0 {
-            return Err(not_paired());
-        }
-        Ok(())
-    }
     pub fn route(&self, route: &str) -> Result<()> {
-        self.set_route(&db()?, route)
+        let conn = db()?;
+        // A fresh probe usually confirms the current route. Avoid contending
+        // with actual deliveries for a writer in that case. An outstanding
+        // queue receipt still needs the supersede_receipt_on_route trigger.
+        if conn.prepare(
+            "SELECT 1 FROM chat_state JOIN active_receivers USING(generation)
+             WHERE generation=? AND route=? AND generation NOT IN (SELECT generation FROM queue_receipts)"
+        )?.exists(params![self.generation, route])? {
+            return Ok(());
+        }
+        self.set_route(&conn, route)
     }
 
     fn set_route(&self, conn: &Connection, route: &str) -> Result<()> {
@@ -782,11 +822,23 @@ impl Binding {
     }
 
     pub fn can_deliver(&self, mid: &str, host: Host, session: &str) -> Result<bool> {
-        Ok(db()?.prepare(
-            "SELECT 1 FROM notice_targets n LEFT JOIN notice_handoffs h USING(generation,mid,host,session)
-             WHERE n.generation=? AND n.mid=? AND n.host=? AND n.session=?
-               AND coalesce(n.paused_until,0)<=unixepoch() AND coalesce(h.acknowledged,0)=0"
-        )?.exists(params![self.generation,mid,host.key(),session])?)
+        let conn = db()?;
+        let stored =
+            || {
+                conn.query_row(
+            "SELECT coalesce(n.paused_until,0)<=unixepoch() AND coalesce(h.acknowledged,0)=0
+             AND n.host=?3 AND n.session=?4
+             FROM notice_targets n LEFT JOIN notice_handoffs h USING(generation,mid,host,session)
+             WHERE n.generation=?1 AND n.mid=?2",
+            params![self.generation,mid,host.key(),session], |r| r.get::<_,bool>(0),
+        ).optional()
+            };
+        if let Some(allowed) = stored()? {
+            return Ok(allowed);
+        }
+        let publishing = notice::publishing(&conn, host, session, mid)?
+            .is_some_and(|item| item.generation == self.generation);
+        Ok(stored()?.unwrap_or(publishing))
     }
 
     pub fn confirmed(&self, mid: &str) -> Result<()> {
@@ -1221,6 +1273,7 @@ pub fn status() -> Result<Value> {
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
+    let live = receiver::live::dir(&dir);
     let mut items = Vec::new();
     for row in rows {
         let host = row.host;
@@ -1231,7 +1284,7 @@ pub fn status() -> Result<Value> {
             "CLAUDE_CODE_SESSION_ID"
         };
         let here = session.is_some() && env::var(var).ok() == session;
-        let mut state = row.state;
+        let mut state = receiver::live::state(&live, &row.generation, row.state);
         // The lifetime of the lock follows the process, including crashes. No heartbeat writes.
         let generation = row.generation;
         if matches!(state.as_str(), "online" | "connecting" | "reconnecting") {
@@ -2400,14 +2453,40 @@ pub async fn handle_with_reply(
     if !canonical_id(mid) {
         return Err(Error::invalid("message ID"));
     }
-    let (tid, seq, session, host): (String, i64, String, String) = db()?
-        .query_row(
-            "SELECT tid,seq,session,host FROM notice_targets WHERE generation=? AND mid=?",
-            params![binding.generation, mid],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
-        )
-        .optional()?
-        .ok_or_else(not_paired)?;
+    let (tid, seq, session, host, publishing) = {
+        let conn = db()?;
+        let stored = || {
+            conn.query_row(
+                "SELECT tid,seq,session,host FROM notice_targets WHERE generation=? AND mid=?",
+                params![binding.generation, mid],
+                |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, i64>(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get::<_, String>(3)?,
+                        false,
+                    ))
+                },
+            )
+            .optional()
+        };
+        if let Some(target) = stored()? {
+            target
+        } else if let Some(item) = notice::publishing(&conn, binding.host, &binding.session, mid)?
+            && item.generation == binding.generation
+        {
+            (
+                item.tid,
+                item.seq,
+                binding.session.clone(),
+                binding.host.key().to_owned(),
+                true,
+            )
+        } else {
+            stored()?.ok_or_else(not_paired)?
+        }
+    };
     // Serialize competing replies in the destination chat without blocking
     // other work chats that happen to use the same mailbox.
     let _guard = if matches!(action, Action::Answer(_)) {
@@ -2428,12 +2507,12 @@ pub async fn handle_with_reply(
         None
     };
     let client = binding.client()?;
-    let mut result = client
-        .call(
-            "suprowire_inbox",
-            json!({"after":(seq-1).to_string(),"limit":1}),
-        )
-        .await?;
+    let args = json!({"after":(seq-1).to_string(),"limit":1});
+    let mut result = if publishing && matches!(action, Action::Read) {
+        crate::encryption::preview(&client, args).await?
+    } else {
+        client.call("suprowire_inbox", args).await?
+    };
     let message = result
         .get_mut("messages")
         .and_then(|items| items.get_mut(0))
@@ -2606,6 +2685,7 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
     };
     let mut observed = None;
     let mut presence = wake::Presence::default();
+    let mailboxes = receiver::worker::Mailboxes::new()?;
     let _guard = if host == Host::Codex {
         let guard = receiver::lock(&receiver::state_dir(None)?.join("daemon.lock"))?;
         // launchd or systemd may start the service after a failed attempt.
@@ -2697,7 +2777,8 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
             match contention.check("queue cleanup", handoff::next_cleanup(&conn)) {
                 Ok(Some(Some(item))) => {
                     cleanup = Some(tokio::spawn(async move {
-                        if let Err(e) = item.run().await {
+                        if let Err(e) = receiver::worker::run(async move { item.run().await }).await
+                        {
                             eprintln!("SuproWire queue cleanup: {e}");
                         }
                     }))
@@ -2736,7 +2817,10 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
                     .or_insert_with(|| {
                         let reporter = binding.clone();
                         tokio::spawn(async move {
-                            if reporter.report().await.is_err() {
+                            if receiver::worker::run(async move { reporter.report().await })
+                                .await
+                                .is_err()
+                            {
                                 sleep(Duration::from_secs(30)).await;
                             }
                         })
@@ -2761,11 +2845,17 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
                     .flatten()
             {
                 let queue = binding.clone();
+                let agent = queue.agent.clone();
                 queues.insert(
                     binding.generation.clone(),
                     tokio::spawn(async move {
-                        if let Err(e) = receiver::deliver_work(&queue, &mid, &session).await {
-                            eprintln!("SuproWire {} work notice {mid}: {e}", queue.agent);
+                        let notice = mid.clone();
+                        if let Err(e) = receiver::worker::run(async move {
+                            receiver::deliver_work(&queue, &notice, &session).await
+                        })
+                        .await
+                        {
+                            eprintln!("SuproWire {agent} work notice {mid}: {e}");
                             if e.code == "codex_pending" {
                                 // Back off without holding the session or mailbox lock.
                                 sleep(Duration::from_secs(10)).await;
@@ -2827,17 +2917,10 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
                 let stop = std::sync::Arc::new(tokio::sync::Notify::new());
                 let signal = stop.clone();
                 let address = binding.agent.clone();
-                let task = tokio::spawn(async move {
+                let task = mailboxes.handle().spawn(async move {
                     if let Err(e) = receiver::paired(&binding, desktop, spool, signal).await {
                         if e.code == "receiver_stopped" {
                             return;
-                        }
-                        if e.status == 410 && retire_binding(&binding, &e).await.is_ok() {
-                            return;
-                        }
-                        if e.code != "in_use" {
-                            let _ = binding.state(&e.code);
-                            eprintln!("SuproWire {}: {}", binding.agent, e);
                         }
                         // A previous Claude monitor or the server may still be releasing a socket.
                         let retry = if e.code == "in_use" || e.status == 409 {
@@ -2845,6 +2928,21 @@ pub async fn supervise(host: Host, desktop: bool) -> Result<()> {
                         } else {
                             10
                         };
+                        if e.status == 410 {
+                            let retired = receiver::worker::run(async move {
+                                if retire_binding(&binding, &e).await.is_err() {
+                                    eprintln!("SuproWire {}: {}", binding.agent, e);
+                                    return Ok(false);
+                                }
+                                Ok(true)
+                            })
+                            .await;
+                            if matches!(retired, Ok(true)) {
+                                return;
+                            }
+                        } else if e.code != "in_use" {
+                            eprintln!("SuproWire {}: {}", binding.agent, e);
+                        }
                         sleep(Duration::from_secs(retry)).await;
                     }
                 });

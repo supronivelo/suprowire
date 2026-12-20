@@ -163,14 +163,18 @@ async fn observe(dir: &Path, chat: &pairing::Binding, feed: Feed, previous: Repo
                 .await
                 .get(&chat.session)
                 .copied(),
-            Host::Claude => super::claude(dir, &chat.generation, SystemTime::now()),
+            Host::Claude => super::claude(
+                &receiver::live::dir(dir),
+                &chat.generation,
+                SystemTime::now(),
+            ),
         }
     };
     let route = pairing::db().and_then(|db| {
         db.busy_timeout(Duration::ZERO)?;
         Ok(db.query_row(
             "SELECT route FROM bindings LEFT JOIN chat_state USING(generation)
-             WHERE generation=? AND host=? AND session=? AND state='online' AND coalesce(paused_until,0)<=unixepoch()",
+             WHERE generation=? AND host=? AND session=? AND generation IN active_receivers AND coalesce(paused_until,0)<=unixepoch()",
             [&chat.generation,chat.host.key(),&chat.session], |r|r.get::<_,Option<String>>(0),
         )?)
     });
@@ -209,14 +213,19 @@ pub fn reports<'a>(
     stream::unfold(
         (CLEAR, None::<Instant>),
         move |(previous, sent)| async move {
-            let dir = receiver::state_dir(None).ok()?;
             let mut immediate = sent.is_none();
             loop {
                 if !immediate {
                     sleep(Duration::from_secs(10)).await;
                 }
                 immediate = false;
-                let report = observe(&dir, chat, feed, previous).await;
+                let chat = chat.clone();
+                let report = receiver::worker::run(async move {
+                    let dir = receiver::state_dir(None)?;
+                    Ok(observe(&dir, &chat, feed, previous).await)
+                })
+                .await
+                .unwrap_or(CLEAR);
                 if !due(
                     report,
                     previous,

@@ -56,7 +56,8 @@ fn record(dir: &Path, generation: &str, state: DesktopState) -> Result<()> {
 
 pub fn report(state: DesktopState) -> Result<Value> {
     let chat = pairing::current(Host::Claude, None)?;
-    record(&receiver::state_dir(None)?, &chat.generation, state)?;
+    let dir = receiver::live::dir(&receiver::state_dir(None)?);
+    record(&dir, &chat.generation, state)?;
     Ok(Value::Null)
 }
 
@@ -87,6 +88,14 @@ pub(crate) fn prune(conn: &rusqlite::Connection) {
     let Ok(dir) = receiver::state_dir(None) else {
         return;
     };
+    let live = receiver::live::dir(&dir);
+    prune_in(conn, &dir);
+    if live != dir {
+        prune_in(conn, &live);
+    }
+}
+
+fn prune_in(conn: &rusqlite::Connection, dir: &Path) {
     let Ok(entries) = dir.read_dir() else { return };
     let Ok(mut active) = conn.prepare("SELECT 1 FROM bindings WHERE generation=?") else {
         return;
@@ -94,7 +103,10 @@ pub(crate) fn prune(conn: &rusqlite::Connection) {
     for entry in entries.flatten() {
         let name = entry.file_name();
         let Some(name) = name.to_str() else { continue };
-        let Some(id) = name.strip_prefix("activity-") else {
+        let Some(id) = name
+            .strip_prefix("activity-")
+            .or_else(|| name.strip_prefix("receiver-"))
+        else {
             continue;
         };
         if canonical_id(id)
@@ -107,6 +119,7 @@ pub(crate) fn prune(conn: &rusqlite::Connection) {
 }
 
 struct Chat {
+    state: String,
     generation: String,
     agent: String,
     host: String,
@@ -118,13 +131,14 @@ struct Chat {
 fn connected(dir: &Path) -> Result<Vec<Chat>> {
     let db = pairing::db()?;
     let mut stmt = db.prepare(
-        "SELECT generation,agent,host,session,route,origin,namespace_id,agent_id FROM bindings LEFT JOIN chat_state USING(generation)
-         WHERE state='online' AND session IS NOT NULL AND generation NOT IN work_senders
+        "SELECT generation,agent,host,session,route,origin,namespace_id,agent_id,state FROM bindings LEFT JOIN chat_state USING(generation)
+         WHERE state NOT IN ('disabled','off') AND session IS NOT NULL AND generation NOT IN work_senders
          AND coalesce(paused_until,0)<=unixepoch() ORDER BY agent LIMIT 512",
     )?;
     let rows = stmt
         .query_map([], |row| {
             Ok(Chat {
+                state: row.get(8)?,
                 generation: row.get(0)?,
                 agent: row.get(1)?,
                 host: row.get(2)?,
@@ -134,9 +148,13 @@ fn connected(dir: &Path) -> Result<Vec<Chat>> {
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
+    let live = receiver::live::dir(dir);
     let mut chats = Vec::new();
     for chat in rows {
-        if canonical_id(&chat.generation) && pairing::listening(dir, &chat.host, &chat.session)? {
+        if canonical_id(&chat.generation)
+            && receiver::live::state(&live, &chat.generation, chat.state.clone()) == "online"
+            && pairing::listening(dir, &chat.host, &chat.session)?
+        {
             chats.push(chat);
         }
     }
@@ -209,11 +227,12 @@ pub async fn list() -> Result<Value> {
         .map(|chat| chat.session.clone())
         .collect();
     let signals = codex(&sessions).await;
+    let live = receiver::live::dir(&dir);
     let mut bindings = Vec::new();
     for chat in chats {
         let observed = match chat.host.as_str() {
             "codex" => signals.get(&chat.session).copied(),
-            "claude" => claude(&dir, &chat.generation, SystemTime::now()),
+            "claude" => claude(&live, &chat.generation, SystemTime::now()),
             _ => None,
         };
         let (activity, reason) = classify(chat.route.as_deref(), observed.unwrap_or(UNKNOWN));

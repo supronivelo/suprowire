@@ -1,9 +1,11 @@
 //! One local vault per mailbox credential and origin. Nothing in this store
 //! is uploaded as a backup. Never keep a database transaction across an await.
+pub(super) mod inbox;
 use super::{
     crypto::{self, Identity, Secret},
     *,
 };
+use inbox::{Fact, History, Table};
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 use std::io::{Read, Write};
 use suprowire::{files, fingerprint, sha256};
@@ -12,6 +14,7 @@ pub struct Vault {
     pub db: Connection,
     pub me: Identity,
     pub cloud: bool,
+    pub(super) inbox: Option<History>,
 }
 
 fn database_path(client: &Client) -> Result<std::path::PathBuf> {
@@ -87,18 +90,37 @@ pub fn changed() -> Error {
 impl Vault {
     pub fn open(c: &Client) -> Result<Self> {
         let mut db = database(c)?;
-        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let me = if let Some(seed) = load(&tx, None)? {
+        let me = if let Some(seed) = load(&db, None)? {
             Identity::from_secret(&seed)?
         } else {
-            save(&tx, &Secret::new(crypto::random()?), true)?
+            // Serialize first use and recheck after acquiring the write lock.
+            let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let me = if let Some(seed) = load(&tx, None)? {
+                Identity::from_secret(&seed)?
+            } else {
+                save(&tx, &Secret::new(crypto::random()?), true)?
+            };
+            tx.commit()?;
+            me
         };
-        tx.commit()?;
         Ok(Self {
             db,
             me,
+            inbox: None,
             cloud: crate::workspace::tenant(c.endpoint()).is_ok(),
         })
+    }
+
+    // A restore or rotation can run in another client while we listen.
+    pub(super) fn refresh_identity(&mut self) -> Result<()> {
+        if !self
+            .db
+            .prepare_cached("SELECT 1 FROM secrets WHERE active=1 AND fingerprint=?")?
+            .exists([sha256(&self.me.public)])?
+        {
+            self.me = Identity::from_secret(&load(&self.db, None)?.ok_or_else(crypto::invalid)?)?;
+        }
+        Ok(())
     }
 
     pub fn archived(&self, pk: &str) -> Result<Identity> {
@@ -109,6 +131,13 @@ impl Vault {
     }
 
     pub fn bind(&self, id: i64) -> Result<()> {
+        if self
+            .db
+            .prepare_cached("SELECT 1 FROM mailbox WHERE singleton=1 AND agent_id=?")?
+            .exists([id])?
+        {
+            return Ok(());
+        }
         if self.db.execute(
             "INSERT INTO mailbox VALUES(1,?)
              ON CONFLICT(singleton) DO UPDATE SET agent_id=excluded.agent_id
@@ -134,11 +163,24 @@ impl Vault {
         key: &str,
         approve: bool,
     ) -> Result<()> {
+        let digest = sha256(key);
+        let alias = format!("address:{address}");
+        // Check both pins in one read snapshot. Creating a missing pin or
+        // explicitly changing trust still requires the original transaction.
+        if !approve
+            && self
+                .db
+                .prepare_cached(
+                    "SELECT 1 WHERE EXISTS(SELECT 1 FROM pins WHERE scope=?1 AND digest=?3)
+             AND EXISTS(SELECT 1 FROM pins WHERE scope=?2 AND digest=?3)",
+                )?
+                .exists(params![format!("id:{peer}"), alias, digest])?
+        {
+            return Ok(());
+        }
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let digest = sha256(key);
-        let alias = format!("address:{address}");
         // A claimed rename must never bypass a pin already held for the
         // signed address. Do not create a new alias pin for a retired name.
         if !current
@@ -176,6 +218,17 @@ impl Vault {
         body: &str,
     ) -> Result<()> {
         let digest = sha256(body);
+        if let Some(prior) = self
+            .inbox
+            .as_ref()
+            .and_then(|i| i.get(Table::Authenticated, mid))
+        {
+            return if *prior == Fact::Digest(digest) {
+                Ok(())
+            } else {
+                Err(crypto::invalid())
+            };
+        }
         let known: Option<String> = self
             .db
             .query_row("SELECT digest FROM authenticated WHERE id=?", [mid], |r| {
@@ -190,15 +243,10 @@ impl Vault {
             };
         }
         self.pin_scopes(peer, address, current, key, false)?;
-        if self.db.execute(
-            "INSERT INTO authenticated VALUES(?,?)
-             ON CONFLICT(id) DO UPDATE SET digest=excluded.digest WHERE digest=excluded.digest",
-            params![mid, digest],
-        )? != 1
-        {
-            return Err(crypto::invalid());
+        if let Some(cache) = &self.inbox {
+            return cache.stage(mid, Fact::Digest(digest));
         }
-        Ok(())
+        Fact::Digest(digest).save(&self.db, mid)
     }
 
     pub fn confirmed(&self, key: &str, mid: &str, digest: &str) -> Result<()> {
@@ -247,6 +295,16 @@ impl Vault {
     }
 
     pub fn conversation(&self, tid: &str, peer: i64) -> Result<Option<(String, Option<String>)>> {
+        if let Some(prior) = self
+            .inbox
+            .as_ref()
+            .and_then(|i| i.get(Table::Conversation, tid))
+        {
+            return match &*prior {
+                Fact::Conversation(id, subject) if *id == peer => Ok(Some((subject.clone(), None))),
+                _ => Err(crypto::invalid()),
+            };
+        }
         let row: Option<(i64, String, Option<String>)> = self
             .db
             .query_row(
@@ -269,17 +327,32 @@ impl Vault {
         subject: &str,
         routing: Option<&str>,
     ) -> Result<()> {
-        if self.db.execute(
-            "INSERT INTO conversations VALUES(?,?,?,?)
+        if let Some(cache) = &self.inbox
+            && routing.is_none()
+        {
+            return cache.stage(tid, Fact::Conversation(peer, subject.to_owned()));
+        }
+        save_conversation(&self.db, tid, peer, subject, routing)
+    }
+}
+
+fn save_conversation(
+    db: &Connection,
+    tid: &str,
+    peer: i64,
+    subject: &str,
+    routing: Option<&str>,
+) -> Result<()> {
+    if db.execute(
+        "INSERT INTO conversations VALUES(?,?,?,?)
              ON CONFLICT(tid) DO UPDATE SET subject=subject
              WHERE peer=excluded.peer AND routing IS excluded.routing",
-            params![tid, peer, subject, routing],
-        )? != 1
-        {
-            return Err(crypto::invalid());
-        }
-        Ok(())
+        params![tid, peer, subject, routing],
+    )? != 1
+    {
+        return Err(crypto::invalid());
     }
+    Ok(())
 }
 
 #[derive(clap::Subcommand)]

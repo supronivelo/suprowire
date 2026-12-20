@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use suprowire::{Address, Error, Result, attachment, canonical_id, fingerprint};
 use uuid::Uuid;
 use vault::Vault;
+
 pub use vault::{Keys, copy_for_rotation, manage};
 
 fn string<'a>(v: &'a Value, k: &str) -> Result<&'a str> {
@@ -317,7 +318,45 @@ fn follow_recipient(m: &mut Value, current: &str, identity: &Value) -> Result<()
 }
 
 pub async fn page(c: &Client, action: &str, args: Value) -> Result<Value> {
+    open_page(c, action, args, &mut Vault::open(c)?).await
+}
+
+/// The receiver is already publishing this notice's verified history.
+/// Recheck the original with the same trust rules without making a reader
+/// compete with that writer. A reply still uses the normal durable path.
+pub(crate) async fn preview(c: &Client, args: Value) -> Result<Value> {
     let mut vault = Vault::open(c)?;
+    vault.inbox = Some(Default::default());
+    open_page(c, "suprowire_inbox", args, &mut vault).await
+}
+
+// Keep a reader open so the last metadata writer doesn't force the
+// receiving process to checkpoint and reopen a WAL on every page.
+pub(crate) struct Inbox(Vault);
+
+impl Inbox {
+    pub(crate) fn open(c: &Client) -> Result<Self> {
+        let mut vault = Vault::open(c)?;
+        crate::pairing::configure_reader(&vault.db)?;
+        vault.inbox = Some(Default::default());
+        Ok(Self(vault))
+    }
+
+    pub(crate) async fn receive(
+        &mut self,
+        c: &Client,
+        after: i64,
+        writes: &crate::receiver::worker::Writes,
+    ) -> Result<Value> {
+        self.0.refresh_identity()?;
+        let args = json!({"after":after.to_string(),"limit":50});
+        let page = open_page(c, "suprowire_inbox", args, &mut self.0).await;
+        self.0.inbox.as_ref().unwrap().save(c, writes).await?;
+        page
+    }
+}
+
+async fn open_page(c: &Client, action: &str, args: Value, vault: &mut Vault) -> Result<Value> {
     let inbox = action == "suprowire_inbox";
     let view = if inbox { View::Inbox } else { View::Thread };
     let mut page = c.raw_call(action, args.clone()).await?;
@@ -331,7 +370,7 @@ pub async fn page(c: &Client, action: &str, args: Value) -> Result<Value> {
             .as_object_mut()
             .ok_or_else(bad_response)?
             .remove("current_recipient");
-        match open_message(&mut vault, m, view) {
+        match open_message(vault, m, view) {
             Ok(()) => {
                 if let Some(Value::String(address)) = current
                     && crate::workspace::tenant(c.endpoint()).is_ok()
@@ -364,7 +403,9 @@ pub async fn page(c: &Client, action: &str, args: Value) -> Result<Value> {
         }
     }
     if inbox {
-        crate::receiver::reconcile_inbox(c, &vault.db, &args, &page);
+        if vault.inbox.is_none() {
+            crate::receiver::reconcile_inbox(c, &vault.db, &args, &page);
+        }
     } else {
         page["thread"]["subject"] = subject.unwrap_or(Value::Null);
     }

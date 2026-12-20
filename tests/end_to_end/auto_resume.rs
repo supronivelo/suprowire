@@ -453,6 +453,10 @@ async fn desktop_tool_observation_survives_headless_tool_calls() {
 }
 
 pub(super) fn shared_codex(root: &Path, session: &str, submission: &str) -> Child {
+    shared_command(root, session, submission).spawn().unwrap()
+}
+
+pub(super) fn shared_command(root: &Path, session: &str, submission: &str) -> Command {
     executable(
         &root.join("codex"),
         r#"#!/bin/sh
@@ -628,13 +632,12 @@ done
 if [ -f interrupt-answered ]; then : > closed-after-answer; fi
 "#,
     );
-    command(CLI, root)
-        .env("PATH", root)
+    let mut cmd = command(CLI, root);
+    cmd.env("PATH", root)
         .env("SESSION", session)
         .env("SUBMISSION", submission)
-        .arg("daemon")
-        .spawn()
-        .unwrap()
+        .arg("daemon");
+    cmd
 }
 
 async fn queue_without_resume(source: &str, origin: &str, live: bool, desktop_pairing: bool) {

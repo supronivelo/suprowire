@@ -29,6 +29,116 @@ fn lock_out(path: &Path) -> rusqlite::Connection {
     db
 }
 
+// Block the first mailbox's checkpoints through two arrivals and a crash.
+// The second mailbox uses the same daemon and bindings.db.
+#[tokio::test]
+async fn a_slow_ledger_does_not_block_another_mailbox_or_replay_a_burst() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let slow = Uuid::new_v4().to_string();
+    let fast = Uuid::new_v4().to_string();
+    lab.cli(
+        "owner",
+        &["internal", "register", "fast", "--out", "fast"],
+        b"",
+    )
+    .await;
+    for (session, profile) in [(&slow, "code"), (&fast, "fast")] {
+        value(&mut session_cmd(
+            root,
+            "codex",
+            session,
+            &["connect", "--profile", profile],
+        ))
+        .await;
+    }
+    let _reader = codex_reader(root, &[&slow, &fast]).await;
+    let mut daemon = fake_codex(root);
+    online(root, &slow).await;
+    online(root, &fast).await;
+
+    let bindings = database(&root.join("state/bindings.db"), Database::Receiver).unwrap();
+    let (origin, agent): (String, i64) = bindings
+        .query_row(
+            "SELECT origin,agent_id FROM bindings WHERE session=?",
+            [&slow],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    let path = root
+        .join("state")
+        .join(suprowire::fingerprint(&json!([origin, agent])))
+        .with_extension("db");
+    let ledger = database(&path, Database::Receiver).unwrap();
+    ledger.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let first = lab
+        .cli("review", &["send", "code", "--body", "one"], b"")
+        .await;
+    let first = first["message"]["id"].as_str().unwrap();
+    timeout(WAIT, async {
+        while assigned_code(root, first).is_none() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    // The slow writer has a five second busy timeout. An event loop blocked
+    // inside that call cannot service the other socket within this deadline.
+    let next = lab
+        .cli("review", &["send", "code", "--body", "two"], b"")
+        .await;
+    let next = next["message"]["id"].as_str().unwrap();
+    let other = lab
+        .cli("review", &["send", "fast", "--body", "independent"], b"")
+        .await;
+    let other = other["message"]["id"].as_str().unwrap();
+    timeout(Duration::from_secs(3), delivered(root, &fast, other))
+        .await
+        .expect("one blocked SQLite writer stalled an unrelated socket");
+    let log = timeout(Duration::from_secs(3), delivered(root, &slow, next))
+        .await
+        .expect("delivery waited for the blocked checkpoint");
+    for mid in [first, next] {
+        assert_eq!(
+            log.matches(&format!("  {}\n", notice_code(root, mid)))
+                .count(),
+            1
+        );
+        receipt(&lab, "review", mid).await;
+    }
+    assert!(log.find("one").unwrap() < log.find("two").unwrap());
+    // Simulate process death before a single local checkpoint. Both
+    // notifications already have confirmed server receipts, neither was read.
+    daemon.kill().await.unwrap();
+    assert_eq!(
+        ledger
+            .query_row("SELECT cursor FROM progress", [], |r| r.get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+    let _restarted = fake_codex(root);
+    online(root, &slow).await;
+    let last = lab
+        .cli("review", &["send", "code", "--body", "three"], b"")
+        .await;
+    let after = delivered(root, &slow, last["message"]["id"].as_str().unwrap()).await;
+    assert!(after.starts_with(&log));
+    assert_eq!(after.matches(" · SuproWire").count(), 3, "{after}");
+    ledger.execute_batch("ROLLBACK").unwrap();
+    // The background writer catches up with the newest position once free.
+    timeout(WAIT, async {
+        while ledger
+            .query_row("SELECT cursor FROM progress", [], |r| r.get::<_, i64>(0))
+            .unwrap()
+            != last["message"]["sequence"].as_i64().unwrap()
+        {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+}
+
 #[tokio::test]
 async fn closing_a_second_connection_preserves_process_locks_and_daemon_retries_startup() {
     let tmp = tempdir().unwrap();
@@ -53,7 +163,7 @@ async fn closing_a_second_connection_preserves_process_locks_and_daemon_retries_
 }
 
 #[tokio::test]
-async fn a_write_lock_keeps_the_same_receiver_and_resumes_delivery() {
+async fn a_bindings_writer_cannot_delay_direct_delivery() {
     let lab = Lab::new().await;
     let root = lab.root.path();
     let session = Uuid::new_v4().to_string();
@@ -79,7 +189,24 @@ async fn a_write_lock_keeps_the_same_receiver_and_resumes_delivery() {
         .cli("review", &["send", "code", "--body", "one"], b"")
         .await;
     let mid = result["message"]["id"].as_str().unwrap();
-    tokio::time::sleep(Duration::from_millis(4500)).await;
+    let next = lab
+        .cli("review", &["send", "code", "--body", "two"], b"")
+        .await;
+    let second = next["message"]["id"].as_str().unwrap();
+    timeout(Duration::from_secs(3), async {
+        while !fs::read_to_string(root.join(format!("{session}.log")))
+            .is_ok_and(|log| log.contains("one") && log.contains("two"))
+        {
+            tokio::time::sleep(Duration::from_millis(30)).await;
+        }
+    })
+    .await
+    .expect("host submission waited for bindings.db");
+    assert!(assigned_code(root, mid).is_none());
+    for id in [mid, second] {
+        receipt(&lab, "review", id).await;
+    }
+    tokio::time::sleep(Duration::from_millis(3500)).await;
     let guard = fs::File::open(root.join(format!("state/codex-{session}.lock"))).unwrap();
     assert!(matches!(
         guard.try_lock_shared(),
@@ -87,8 +214,15 @@ async fn a_write_lock_keeps_the_same_receiver_and_resumes_delivery() {
     ));
     assert!(daemon.try_wait().unwrap().is_none());
     db.execute_batch("COMMIT").unwrap();
-    delivered(root, &session, mid).await;
-    receipt(&lab, "review", mid).await;
+    for id in [mid, second] {
+        let log = delivered(root, &session, id).await;
+        assert_eq!(
+            log.matches(&format!("  {}\n", notice_code(root, id)))
+                .count(),
+            1
+        );
+        receipt(&lab, "review", id).await;
+    }
     assert!(daemon.try_wait().unwrap().is_none());
 }
 
@@ -137,4 +271,133 @@ async fn cleanup_contention_in_rollback_mode_keeps_the_same_receiver_and_resumes
         .query_row("PRAGMA journal_mode", [], |r| r.get(0))
         .unwrap();
     assert_eq!(mode, "delete");
+}
+
+#[tokio::test]
+async fn verified_mail_does_not_wait_for_the_history_cache() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let session = Uuid::new_v4().to_string();
+    let _reader = codex_reader(root, &[&session]).await;
+    let _daemon = fake_codex(root);
+    value(&mut session_cmd(
+        root,
+        "codex",
+        &session,
+        &["connect", "--profile", "review"],
+    ))
+    .await;
+    online(root, &session).await;
+    // Establish the contact's pins, then stall the encrypted history cache.
+    let known = lab.send("known contact").await;
+    delivered(root, &session, known["id"].as_str().unwrap()).await;
+    let file = root
+        .join("state/keys")
+        .join(suprowire::fingerprint(&json!([lab.url, lab.key("review")])))
+        .with_extension("db");
+    let vault = database(&file, Database::Private).unwrap();
+    vault.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let first = lab.send("blocked history").await;
+    let second = lab.send("still receiving").await;
+    for message in [&first, &second] {
+        let mid = message["id"].as_str().unwrap();
+        timeout(Duration::from_secs(3), receipt(&lab, "code", mid))
+            .await
+            .expect("host handoff waited for the vault");
+        assert!(
+            !vault
+                .prepare("SELECT 1 FROM authenticated WHERE id=?")
+                .unwrap()
+                .exists([mid])
+                .unwrap()
+        );
+    }
+    vault.execute_batch("ROLLBACK").unwrap();
+    for message in [&first, &second] {
+        let mid = message["id"].as_str().unwrap();
+        delivered(root, &session, mid).await;
+        assert!(
+            vault
+                .prepare("SELECT 1 FROM authenticated WHERE id=?")
+                .unwrap()
+                .exists([mid])
+                .unwrap()
+        );
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn shared_codex_can_open_an_in_flight_code_while_bindings_are_locked() {
+    use std::os::unix::fs::PermissionsExt;
+    let Ok(runtime) = tempfile::tempdir_in("/dev/shm") else {
+        return;
+    };
+    fs::set_permissions(runtime.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    if rustix::fs::statfs(runtime.path()).unwrap().f_type != 0x0102_1994 {
+        return;
+    }
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let [session, other, submission] = std::array::from_fn(|_| Uuid::new_v4().to_string());
+    codex_origin(root, &session, "vscode", "Codex Desktop");
+    let chat = |session: &str, args: &[&str]| {
+        let mut cmd = session_cmd(root, "codex", session, args);
+        cmd.env("XDG_RUNTIME_DIR", runtime.path());
+        cmd
+    };
+    value(&mut chat(&session, &["connect", "--profile", "review"])).await;
+    let known = lab.send("establish the trusted contact").await;
+    lab.cli("review", &["inbox"], b"").await;
+    lab.cli("review", &["ack", known["id"].as_str().unwrap()], b"")
+        .await;
+    let _daemon = auto_resume::shared_command(root, &session, &submission)
+        .env("XDG_RUNTIME_DIR", runtime.path())
+        .spawn()
+        .unwrap();
+    timeout(WAIT, async {
+        while value(&mut chat(&session, &["status", "--diagnostic"])).await["bindings"][0]["state"]
+            != "online"
+        {
+            tokio::time::sleep(Duration::from_millis(40)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let db = database(&root.join("state/bindings.db"), Database::Receiver).unwrap();
+    db.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let file = root
+        .join("state/keys")
+        .join(suprowire::fingerprint(&json!([lab.url, lab.key("review")])))
+        .with_extension("db");
+    let vault = database(&file, Database::Private).unwrap();
+    vault.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let message = lab.send("available immediately").await;
+    let mid = message["id"].as_str().unwrap();
+    timeout(Duration::from_secs(3), receipt(&lab, "code", mid))
+        .await
+        .expect("shared queue waited for disk");
+    let additions = fs::read_to_string(root.join("additions")).unwrap();
+    let queued: Value = serde_json::from_str(additions.trim()).unwrap();
+    let code = queued["params"]["input"][0]["text"]
+        .as_str()
+        .unwrap()
+        .strip_prefix("SuproWire ✉ ")
+        .unwrap();
+    assert!(code.starts_with('#'));
+    assert!(assigned_code(root, mid).is_none());
+    let incoming = ["internal", "incoming", code];
+    assert!(
+        !execute(&mut chat(&other, &incoming), b"")
+            .await
+            .status
+            .success()
+    );
+    assert_eq!(
+        value(&mut chat(&session, &incoming)).await["message"]["id"],
+        mid
+    );
+    vault.execute_batch("COMMIT").unwrap();
+    db.execute_batch("COMMIT").unwrap();
+    assert_eq!(notice_code(root, mid), code);
 }

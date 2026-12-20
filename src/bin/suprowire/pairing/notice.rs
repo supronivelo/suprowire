@@ -1,6 +1,8 @@
 //! Paired notices. Only the final local reference is used for routing.
 //! A quoted preview is untrusted mail, never part of a send or an acknowledgement.
+mod direct;
 use super::{Action, Binding, Host, db, handle, stopped, work};
+pub(crate) use direct::{Codes, direct, publishing};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::{Value, json};
 use std::{
@@ -109,8 +111,7 @@ impl Readers {
     }
 }
 
-// Probe only inside an IMMEDIATE transaction. Two concurrent probes must
-// never mistake each other's exclusive lock for a live reader.
+// Two concurrent probes must never mistake each other for a live reader.
 fn compact(dir: &Path, host: Host, session: &str) -> bool {
     if !canonical_id(session) {
         return false;
@@ -119,7 +120,13 @@ fn compact(dir: &Path, host: Host, session: &str) -> bool {
 }
 
 fn held(path: &Path) -> bool {
-    path.exists()
+    if !path.exists() {
+        return false;
+    }
+    let Ok(probe) = files::receiver_file(&path.with_extension("probe")) else {
+        return false;
+    };
+    probe.try_lock().is_ok()
         && files::receiver_file(path)
             .is_ok_and(|f| matches!(f.try_lock(), Err(TryLockError::WouldBlock)))
 }
@@ -422,36 +429,28 @@ impl Delivery<'_> {
             return Ok(None);
         };
         let code = reference(&tx, self.generation, self.mid)?;
-        // Without a live chat server, a bare wake-up carries only the code.
-        let notice = if compact(dir, self.host, self.session) {
-            // Keep the wakeup and its routing code, but let the verified incoming
-            // tool result show the body once the chat has fetched the resource.
-            let enabled = enabled && !held(&widget_path(dir, self.host, self.session));
-            format_notice(item, enabled, multiline, &code)
-        } else {
-            format!("SuproWire ✉ {code}")
-        };
+        let notice = self.format(dir, item, enabled, multiline, &code);
         tx.commit()?;
         Ok(Some(notice))
     }
-}
-
-pub fn direct(binding: &Binding, mid: &str, item: &Value) -> Result<String> {
-    let delivery = Delivery {
-        generation: &binding.generation,
-        mid,
-        host: binding.host,
-        session: &binding.session,
-    };
-    delivery
-        .render(
-            &mut db()?,
-            &crate::receiver::state_dir(None)?,
-            Some(item),
-            binding.host == Host::Codex,
-            false,
-        )?
-        .ok_or_else(stopped)
+    fn format(
+        &self,
+        dir: &Path,
+        item: Option<&Value>,
+        enabled: bool,
+        multiline: bool,
+        code: &str,
+    ) -> String {
+        // Without a live chat server, a bare wake-up carries only the code.
+        if compact(dir, self.host, self.session) {
+            // Keep the wakeup and its routing code, but let the verified incoming
+            // tool result show the body once the chat has fetched the resource.
+            let enabled = enabled && !held(&widget_path(dir, self.host, self.session));
+            format_notice(item, enabled, multiline, code)
+        } else {
+            format!("SuproWire ✉ {code}")
+        }
+    }
 }
 
 // Work and Desktop queues can survive restarts. Fetch the original without
