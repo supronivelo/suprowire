@@ -822,23 +822,11 @@ impl Binding {
     }
 
     pub fn can_deliver(&self, mid: &str, host: Host, session: &str) -> Result<bool> {
-        let conn = db()?;
-        let stored =
-            || {
-                conn.query_row(
-            "SELECT coalesce(n.paused_until,0)<=unixepoch() AND coalesce(h.acknowledged,0)=0
-             AND n.host=?3 AND n.session=?4
-             FROM notice_targets n LEFT JOIN notice_handoffs h USING(generation,mid,host,session)
-             WHERE n.generation=?1 AND n.mid=?2",
-            params![self.generation,mid,host.key(),session], |r| r.get::<_,bool>(0),
-        ).optional()
-            };
-        if let Some(allowed) = stored()? {
-            return Ok(allowed);
-        }
-        let publishing = notice::publishing(&conn, host, session, mid)?
-            .is_some_and(|item| item.generation == self.generation);
-        Ok(stored()?.unwrap_or(publishing))
+        Ok(db()?.prepare(
+            "SELECT 1 FROM notice_targets n LEFT JOIN notice_handoffs h USING(generation,mid,host,session)
+             WHERE n.generation=? AND n.mid=? AND n.host=? AND n.session=?
+               AND coalesce(n.paused_until,0)<=unixepoch() AND coalesce(h.acknowledged,0)=0"
+        )?.exists(params![self.generation,mid,host.key(),session])?)
     }
 
     pub fn confirmed(&self, mid: &str) -> Result<()> {

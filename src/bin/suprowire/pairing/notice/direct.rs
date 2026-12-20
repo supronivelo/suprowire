@@ -180,6 +180,22 @@ fn preferences(
     ).optional()?)
 }
 
+/// A direct submission carries the verified thread in memory. An archive
+/// refusal can arrive before another process can see its short code. Recheck
+/// the live destination and any acknowledgement in one read snapshot.
+pub(crate) fn can_restore(binding: &Binding, mid: &str, tid: &str, session: &str) -> Result<bool> {
+    if binding.host != Host::Codex || binding.session != session {
+        return Ok(false);
+    }
+    let mut conn = db()?;
+    let tx = conn.transaction()?;
+    Ok(preferences(&tx, Host::Codex, session, &binding.generation, tid)?.is_some()
+        && !tx.prepare(
+            "SELECT 1 FROM notice_handoffs WHERE generation=?1 AND mid=?2 AND acknowledged=1
+             UNION ALL SELECT 1 FROM notices WHERE generation=?1 AND mid=?2 AND tid<>?3"
+        )?.exists(params![binding.generation, mid, tid])?)
+}
+
 pub(crate) async fn direct(
     binding: &Binding,
     item: &Value,

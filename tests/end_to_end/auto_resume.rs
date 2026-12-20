@@ -958,6 +958,12 @@ fi
         .await;
         online(root, &id).await;
         assert!(!root.join("restored").exists());
+        // Force both archive checks to happen before the mapping commits,
+        // without XDG_RUNTIME_DIR, just as on a slow macOS installation.
+        let bindings = rusqlite::Connection::open(root.join("state/bindings.db")).unwrap();
+        if matches!(mode, Restore::Normal) {
+            bindings.execute_batch("BEGIN IMMEDIATE").unwrap();
+        }
         let msg = lab.send("hello").await;
         let mid = msg["id"].as_str().unwrap();
         let line = || format!("{id} SuproWire ✉ {}\n", notice_code(root, mid));
@@ -989,6 +995,10 @@ fi
         }
         let report = receipt(&lab, "code", mid).await;
         assert!(report["read_at"].is_null());
+        if matches!(mode, Restore::Normal) {
+            assert!(assigned_code(root, mid).is_none());
+            bindings.execute_batch("ROLLBACK").unwrap();
+        }
         assert_eq!(
             fs::read_to_string(root.join("attempts")).unwrap(),
             line().repeat(if matches!(mode, Restore::FailOnce) {

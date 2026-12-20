@@ -633,7 +633,7 @@ impl Target {
                     &binding.session,
                     content,
                     true,
-                    Some((binding, mid)),
+                    Some(QueueMail::Direct { binding, mid, tid }),
                     plan,
                 )
                 .await
@@ -856,12 +856,34 @@ fn queued(status: QueueStatus, receipt: bool) -> Result<Queued> {
     }
 }
 
+#[derive(Clone, Copy)]
+enum QueueMail<'a> {
+    Direct {
+        binding: &'a Binding,
+        mid: &'a str,
+        tid: &'a str,
+    },
+    Work {
+        binding: &'a Binding,
+        mid: &'a str,
+    },
+}
+
+impl QueueMail<'_> {
+    fn can_restore(self, session: &str) -> Result<bool> {
+        match self {
+            Self::Direct { binding, mid, tid } => paired::can_restore(binding, mid, tid, session),
+            Self::Work { binding, mid } => binding.can_deliver(mid, Host::Codex, session),
+        }
+    }
+}
+
 async fn queue(
     program: &Path,
     session: &str,
     content: &str,
     resume: bool,
-    paired: Option<(&Binding, &str)>,
+    paired: Option<QueueMail<'_>>,
     plan: Option<QueuePlan>,
 ) -> Result<(Queued, Option<String>)> {
     let plan = plan.ok_or_else(bad_response)?;
@@ -921,7 +943,7 @@ async fn submit(
     session: &str,
     content: &str,
     resume: bool,
-    paired: Option<(&Binding, &str)>,
+    paired: Option<QueueMail<'_>>,
     plan: QueuePlan,
 ) -> Result<(QueueStatus, Option<String>)> {
     match plan {
@@ -944,13 +966,13 @@ async fn submit_shared(
     client: &mut QueueClient,
     session: &str,
     content: &str,
-    paired: Option<(&Binding, &str)>,
+    paired: Option<QueueMail<'_>>,
 ) -> Result<(QueueStatus, Option<String>)> {
     let mut outcome = client.add(session, content).await;
     if matches!(outcome, QueueAdd::Archived)
-        && let Some((binding, mid)) = paired
+        && let Some(mail) = paired
     {
-        if !binding.can_deliver(mid, Host::Codex, session)? {
+        if !mail.can_restore(session)? {
             return Err(crate::pairing::stopped());
         }
         let pending = || {
@@ -962,7 +984,7 @@ async fn submit_shared(
         if !client.unarchive(session).await {
             return Err(pending());
         }
-        if !binding.can_deliver(mid, Host::Codex, session)? {
+        if !mail.can_restore(session)? {
             return Err(crate::pairing::stopped());
         }
         outcome = client.add(session, content).await;
@@ -988,7 +1010,7 @@ async fn submit_cli(
     session: &str,
     content: &str,
     resume: bool,
-    paired: Option<(&Binding, &str)>,
+    paired: Option<QueueMail<'_>>,
 ) -> Result<(QueueStatus, Option<String>)> {
     let make_command = || {
         let mut command = Command::new(program);
@@ -1013,11 +1035,11 @@ async fn submit_cli(
     // Only paired mail can restore an archive. Mobile decisions and direct
     // queue calls retain their own refusal and recovery behavior.
     #[cfg(unix)]
-    let attempt = if let Some((binding, mid)) = paired
+    let attempt = if let Some(mail) = paired
         && let Ok(Some(out)) = &attempt
         && archive_rejection(out, session)
     {
-        if !binding.can_deliver(mid, Host::Codex, session)? {
+        if !mail.can_restore(session)? {
             return Err(crate::pairing::stopped());
         }
         let pending = || {
@@ -1029,7 +1051,7 @@ async fn submit_cli(
         if !crate::codex_check::unarchive(program, session).await {
             return Err(pending());
         }
-        if !binding.can_deliver(mid, Host::Codex, session)? {
+        if !mail.can_restore(session)? {
             return Err(crate::pairing::stopped());
         }
         let retry = queue_once(&mut make_command()).await;
@@ -1078,7 +1100,7 @@ pub async fn deliver_work(binding: &Binding, mid: &str, session: &str) -> Result
         session,
         &content,
         true,
-        Some((binding, mid)),
+        Some(QueueMail::Work { binding, mid }),
         Some(plan),
     )
     .await

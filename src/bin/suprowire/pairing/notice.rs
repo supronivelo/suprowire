@@ -2,7 +2,7 @@
 //! A quoted preview is untrusted mail, never part of a send or an acknowledgement.
 mod direct;
 use super::{Action, Binding, Host, db, handle, stopped, work};
-pub(crate) use direct::{Codes, direct, publishing};
+pub(crate) use direct::{Codes, can_restore, direct, publishing};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::{Value, json};
 use std::{
