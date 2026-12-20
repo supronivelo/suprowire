@@ -145,7 +145,7 @@ Set `archive` to the archive’s absolute path. Node.js or OpenSSL 3 checks
 the signature.
 
 ```sh
-archive=/absolute/path/to/suprowire-3.0.3-x86_64-linux-musl.tar.gz
+archive=/absolute/path/to/suprowire-3.0.4-x86_64-linux-musl.tar.gz
 set -eu
 bin_dir="$(mktemp -d)"
 (

@@ -156,8 +156,8 @@ signature check needs Node.js or OpenSSL 3.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v3.0.3/scripts/pair.sh -o "$setup"
-  checksum=4b6b3f1d95722f012b39ca4bf4143ca4491e7023830daaa8dcb13dc1455308c6
+    https://raw.githubusercontent.com/supronivelo/suprowire/v3.0.4/scripts/pair.sh -o "$setup"
+  checksum=b3986302cb4d88c8960a0992bae7842b43ff03eedf95204c7650698bcbc253b4
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else
