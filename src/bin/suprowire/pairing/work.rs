@@ -45,8 +45,8 @@ pub fn notice(host: Host, meta: Option<&str>, id: &str) -> Result<(Binding, Stri
     // the same guidance in every case without inspecting another mailbox.
     let mut found = super::notice::lookup(&conn, host, &session, id)?;
     if found.is_none() {
-        // The mapping can move from tmpfs to the durable table between
-        // either read. Recheck after a miss, including on disk-only hosts.
+        // A mapping can commit between the first read and the socket
+        // lookup. Recheck the durable table after a miss.
         if let Some(item) = super::notice::publishing(&conn, host, &session, id)? {
             found = Some((item.generation, item.mid));
         } else {
@@ -506,14 +506,7 @@ pub(super) async fn resolve_at(
         let id = args["message_id"]
             .as_str()
             .ok_or_else(|| Error::invalid("message ID"))?;
-        // On systems without a private runtime directory the chat may
-        // ask for a freshly printed reference ahead of its first commit.
-        let (binding, mid) = super::retry(
-            &[10, 40, 150],
-            |error| error.code == "wrong_chat",
-            || std::future::ready(notice(host, meta, id)),
-        )
-        .await?;
+        let (binding, mid) = notice(host, meta, id)?;
         args["message_id"] = json!(mid);
         let session = host.session(meta)?;
         let direct = binding.host == host && binding.session == session;

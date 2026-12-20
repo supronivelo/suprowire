@@ -1,5 +1,5 @@
 //! Private volatile state shared by the daemon, plugins and CLI. Presence
-//! can fall back to disk. In-flight references require a verified tmpfs.
+//! can fall back to disk. Queue provenance uses a verified tmpfs when available.
 //! Never put message content, credentials or encryption keys here.
 use std::{
     io::{Read, Write},

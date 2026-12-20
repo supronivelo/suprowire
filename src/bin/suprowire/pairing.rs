@@ -2464,13 +2464,18 @@ pub async fn handle_with_reply(
         } else if let Some(item) = notice::publishing(&conn, binding.host, &binding.session, mid)?
             && item.generation == binding.generation
         {
-            (
-                item.tid,
-                item.seq,
-                binding.session.clone(),
-                binding.host.key().to_owned(),
-                true,
-            )
+            if matches!(action, Action::Answer(_)) {
+                item.save()?;
+                stored()?.ok_or_else(not_paired)?
+            } else {
+                (
+                    item.tid,
+                    item.seq,
+                    binding.session.clone(),
+                    binding.host.key().to_owned(),
+                    true,
+                )
+            }
         } else {
             stored()?.ok_or_else(not_paired)?
         }

@@ -309,14 +309,13 @@ impl Ledger {
         let position = store.cursor()?;
         let db = files::database(&store.path, files::Database::Receiver)?;
         db.execute_batch("PRAGMA trusted_schema=OFF;")?;
-        let codes = if matches!(
-            target,
-            Target::Paired {
-                output: PairedOutput::Codex(_) | PairedOutput::Monitor,
-                ..
-            }
-        ) {
-            Some(paired::Codes::open()?)
+        let codes = if let Target::Paired {
+            binding,
+            output: PairedOutput::Codex(_) | PairedOutput::Monitor,
+            ..
+        } = target
+        {
+            Some(paired::Codes::open(&binding.generation)?)
         } else {
             None
         };
@@ -575,8 +574,9 @@ impl Target {
                           USING(generation,mid,host,session)
                           WHERE generation=? AND mid=? AND host=? AND session=? AND n.return_id IS NULL")?
                 .exists(params![binding.generation, mid, binding.host.key(), binding.session])?),
-            Self::Codex { .. } => Ok(true),
-            Self::Channel(_) => Ok(false),
+            // A new standalone state directory has no local proof that
+            // this particular destination ever received the unread notice.
+            Self::Codex { .. } | Self::Channel(_) => Ok(false),
         }
     }
 

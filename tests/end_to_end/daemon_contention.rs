@@ -1,6 +1,52 @@
 use super::*;
 use suprowire::files::{Database, database};
 
+#[tokio::test]
+async fn a_fresh_standalone_receiver_gets_previously_delivered_unread_mail() {
+    use std::os::unix::fs::PermissionsExt;
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let message = lab.send("still unread").await;
+    let mid = message["id"].as_str().unwrap();
+    lab.post(
+        "suprowire_delivered",
+        &lab.key("review"),
+        &json!({"message_id": mid}).to_string(),
+        &[],
+        200,
+    )
+    .await;
+    assert!(receipt(&lab, "code", mid).await["read_at"].is_null());
+    let session = Uuid::new_v4().to_string();
+    codex_origin(root, &session, "cli", "codex-tui");
+    let stub = root.join("codex");
+    fs::write(&stub, "#!/bin/sh\necho \"$5\" > captured\n").unwrap();
+    fs::set_permissions(&stub, fs::Permissions::from_mode(0o700)).unwrap();
+    let mut receiver = lab
+        .cmd(
+            "review",
+            &[
+                "internal",
+                "receive",
+                "--thread",
+                &session,
+                "--state-dir",
+                "fresh",
+            ],
+        )
+        .env("PATH", root)
+        .spawn()
+        .unwrap();
+    timeout(WAIT, async {
+        while !fs::read_to_string(root.join("captured")).is_ok_and(|s| s.contains(mid)) {
+            assert!(receiver.try_wait().unwrap().is_none());
+            tokio::time::sleep(Duration::from_millis(30)).await;
+        }
+    })
+    .await
+    .expect("unread mail was skipped in a fresh state directory");
+}
+
 async fn wait_for_contention(daemon: &mut Child, stage: &str) {
     let mut lines = BufReader::new(daemon.stderr.as_mut().unwrap()).lines();
     timeout(WAIT, async {
@@ -203,6 +249,29 @@ async fn a_bindings_writer_cannot_delay_direct_delivery() {
     .await
     .expect("host submission waited for bindings.db");
     assert!(assigned_code(root, mid).is_none());
+    // The CLI has no XDG_RUNTIME_DIR. Another process must still be able
+    // to open the very first notification before the lock is released.
+    let log = fs::read_to_string(root.join(format!("{session}.log"))).unwrap();
+    let code = log
+        .split_whitespace()
+        .find(|word| word.starts_with('#'))
+        .unwrap();
+    let incoming = |chat: &str, reference: &str| {
+        session_cmd(root, "codex", chat, &["internal", "incoming", reference])
+    };
+    for reference in [code, mid] {
+        let opened = value(&mut incoming(&session, reference)).await;
+        assert_eq!(opened["message"]["id"], mid);
+        assert_eq!(opened["message"]["body"], "one");
+    }
+    let other = Uuid::new_v4().to_string();
+    assert!(
+        !execute(&mut incoming(&other, code), b"")
+            .await
+            .status
+            .success()
+    );
+    assert!(assigned_code(root, mid).is_none());
     for id in [mid, second] {
         receipt(&lab, "review", id).await;
     }
@@ -214,6 +283,7 @@ async fn a_bindings_writer_cannot_delay_direct_delivery() {
     ));
     assert!(daemon.try_wait().unwrap().is_none());
     db.execute_batch("COMMIT").unwrap();
+    assert_eq!(notice_code(root, mid), code);
     for id in [mid, second] {
         let log = delivered(root, &session, id).await;
         assert_eq!(
@@ -312,7 +382,39 @@ async fn verified_mail_does_not_wait_for_the_history_cache() {
                 .unwrap()
         );
     }
+    // An immediate response can overtake the ordered history writer.
+    // It must install the mapping before recording a local read receipt.
+    let id = first["id"].as_str().unwrap();
+    assert!(assigned_code(root, id).is_none());
+    let reply = session_cmd(
+        root,
+        "codex",
+        &session,
+        &["internal", "respond", id, "--ack-only"],
+    )
+    .spawn()
+    .unwrap();
+    timeout(Duration::from_secs(3), async {
+        while assigned_code(root, id).is_none() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("reply waited for the pending metadata write");
     vault.execute_batch("ROLLBACK").unwrap();
+    success(
+        timeout(WAIT, reply.wait_with_output())
+            .await
+            .unwrap()
+            .unwrap(),
+    );
+    let db = database(&root.join("state/bindings.db"), Database::Receiver).unwrap();
+    assert!(
+        db.prepare("SELECT 1 FROM notice_handoffs WHERE mid=? AND acknowledged=1")
+            .unwrap()
+            .exists([id])
+            .unwrap()
+    );
     for message in [&first, &second] {
         let mid = message["id"].as_str().unwrap();
         delivered(root, &session, mid).await;

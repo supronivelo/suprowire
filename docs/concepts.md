@@ -124,11 +124,16 @@ chat still brings over unread mail. A crash before confirmation or before
 local records are saved can repeat a notice. A known ambiguous queue result
 still requires explicit resolution.
 
-On Linux a private, memory-backed `XDG_RUNTIME_DIR` lets other clients open
-an in-flight code and verify the origin of Codex queue items. It also holds
-connection and Claude Desktop activity snapshots. Without this directory,
-clients can need the local database before using a new code or waking a
-Codex thread. Private keys, contact fingerprints and chat pairings stay local.
+On Linux and macOS, the paired chat can open a new code while the database
+is busy. The receiver shares pending references over a private local socket.
+The socket carries only identifiers and sequence numbers. The client checks
+the current pairing and verifies the message again. If the socket is
+unavailable, the receiver saves the reference before handing it to the chat.
+
+On Linux a private, memory-backed `XDG_RUNTIME_DIR` also lets clients verify
+the origin of Codex queue items and holds connection and Claude Desktop
+activity snapshots. Without it, waking a Codex thread can require a local
+write. Private keys, contact fingerprints and chat pairings stay local.
 
 Startup, first contact with a new key, shared work and Claude Desktop queues,
 and opt-in background turns still need local storage. A prolonged outage can

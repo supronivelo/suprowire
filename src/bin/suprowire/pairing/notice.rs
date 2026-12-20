@@ -1,6 +1,8 @@
 //! Paired notices. Only the final local reference is used for routing.
 //! A quoted preview is untrusted mail, never part of a send or an acknowledgement.
 mod direct;
+#[cfg(unix)]
+mod publishing;
 use super::{Action, Binding, Host, db, handle, stopped, work};
 pub(crate) use direct::{Codes, can_restore, direct, publishing};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
@@ -116,19 +118,21 @@ fn compact(dir: &Path, host: Host, session: &str) -> bool {
     if !canonical_id(session) {
         return false;
     }
-    held(&reader_path(dir, host, session))
+    held(&reader_path(dir, host, session)) == Some(true)
 }
 
-fn held(path: &Path) -> bool {
-    if !path.exists() {
-        return false;
+// An inconclusive probe must suppress the preview for either lock.
+fn held(path: &Path) -> Option<bool> {
+    if !path.try_exists().ok()? {
+        return Some(false);
     }
-    let Ok(probe) = files::receiver_file(&path.with_extension("probe")) else {
-        return false;
-    };
-    probe.try_lock().is_ok()
-        && files::receiver_file(path)
-            .is_ok_and(|f| matches!(f.try_lock(), Err(TryLockError::WouldBlock)))
+    let probe = files::receiver_file(&path.with_extension("probe")).ok()?;
+    probe.try_lock().ok()?;
+    match files::receiver_file(path).ok()?.try_lock() {
+        Ok(()) => Some(false),
+        Err(TryLockError::WouldBlock) => Some(true),
+        Err(TryLockError::Error(_)) => None,
+    }
 }
 
 pub fn preferences(host: Host, enabled: Option<bool>) -> Result<Value> {
@@ -445,7 +449,8 @@ impl Delivery<'_> {
         if compact(dir, self.host, self.session) {
             // Keep the wakeup and its routing code, but let the verified incoming
             // tool result show the body once the chat has fetched the resource.
-            let enabled = enabled && !held(&widget_path(dir, self.host, self.session));
+            let enabled =
+                enabled && held(&widget_path(dir, self.host, self.session)) == Some(false);
             format_notice(item, enabled, multiline, code)
         } else {
             format!("SuproWire ✉ {code}")
@@ -729,6 +734,15 @@ mod tests {
         assert_eq!(
             render(&mut conn).unwrap(),
             "alice/sw/review · SuproWire  📎 1  „A sensitive message“  #1"
+        );
+        let widget = widget_path(dir.path(), Host::Claude, &session);
+        let widget_lock = files::receiver_file(&widget).unwrap();
+        widget_lock.try_lock_shared().unwrap();
+        let other_probe = files::receiver_file(&widget.with_extension("probe")).unwrap();
+        other_probe.try_lock().unwrap();
+        assert_eq!(
+            render(&mut conn).unwrap(),
+            "alice/sw/review · SuproWire  #1"
         );
         drop(reader);
         assert_eq!(render(&mut conn).unwrap(), bare);

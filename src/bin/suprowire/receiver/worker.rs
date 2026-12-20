@@ -160,11 +160,25 @@ impl Writes {
                         Ok(()) => break,
                         Err(e) => {
                             eprintln!("SuproWire could not save delivery metadata: {e}");
-                            if pending.is_closed() || !crate::pairing::busy(&e) {
+                            if pending.is_closed() {
                                 return;
                             }
+                            let delay = if crate::pairing::busy(&e) {
+                                Duration::from_millis(250)
+                            } else if e.sqlite.is_some_and(|s| {
+                                matches!(
+                                    s.code,
+                                    rusqlite::ErrorCode::SystemIoFailure
+                                        | rusqlite::ErrorCode::DiskFull
+                                )
+                            }) {
+                                // Keep later checkpoints behind the failed write.
+                                Duration::from_secs(2)
+                            } else {
+                                return;
+                            };
                             save = returned;
-                            sleep(Duration::from_millis(250)).await;
+                            sleep(delay).await;
                         }
                     }
                 }
@@ -187,4 +201,37 @@ impl Writes {
     pub(super) async fn advance(&self, seq: i64) -> Result<()> {
         self.send(Write::Advance(seq)).await
     }
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn a_transient_io_error_retries_metadata_before_advancing() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+    let (positions, mut cursor) = watch::channel(0);
+    let writer = Writes::new(positions);
+    let attempts = Arc::new(AtomicUsize::new(0));
+    let count = attempts.clone();
+    writer
+        .save(move || {
+            if count.fetch_add(1, Ordering::SeqCst) == 0 {
+                return Err(rusqlite::Error::SqliteFailure(
+                    rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_IOERR),
+                    None,
+                )
+                .into());
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+    writer.advance(7).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(5), cursor.changed())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(attempts.load(Ordering::SeqCst), 2);
+    assert_eq!(*cursor.borrow(), 7);
 }

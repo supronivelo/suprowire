@@ -9,13 +9,15 @@ use std::{
     collections::VecDeque,
     sync::{Arc, Mutex},
 };
-use suprowire::{Result, canonical_id, files};
+use suprowire::{Result, canonical_id};
 
 /// Reserve small ranges at receiver startup and refill ahead of demand. Other
 /// clients still allocate with AUTOINCREMENT. Unused numbers are never reused,
 /// even if the process dies before the mapping is saved.
 pub(crate) struct Codes {
     reader: Connection,
+    #[cfg(unix)]
+    publisher: Option<Arc<super::publishing::Publisher>>,
     ready: Arc<Mutex<VecDeque<i64>>>,
     last: Option<(String, Option<i64>)>,
 }
@@ -54,11 +56,15 @@ fn reserve(conn: &mut Connection) -> Result<std::ops::RangeInclusive<i64>> {
 }
 
 impl Codes {
-    pub(crate) fn open() -> Result<Self> {
+    pub(crate) fn open(generation: &str) -> Result<Self> {
+        #[cfg(not(unix))]
+        let _ = generation;
         let mut reader = db()?;
         let ready = reserve(&mut reader)?.collect();
         Ok(Self {
             reader,
+            #[cfg(unix)]
+            publisher: super::publishing::Publisher::open(generation),
             ready: Arc::new(Mutex::new(ready)),
             last: None,
         })
@@ -91,40 +97,54 @@ impl Codes {
     }
 }
 
-// A second process can open the notice as soon as the host sees it, even
-// while the bindings writer is stalled. Only IDs go to private tmpfs. Never
-// let an old, paused or moved destination use an in-flight reference.
-fn runtime() -> Result<Option<Connection>> {
-    let dir = receiver::state_dir(None)?;
-    let Some(ram) = receiver::live::ram(&dir) else {
-        return Ok(None);
-    };
-    let conn = files::database(&ram.join("notices.db"), files::Database::Private)?;
-    conn.execute_batch(
-        "PRAGMA trusted_schema=OFF;
-         CREATE TABLE IF NOT EXISTS publishing(
-            generation TEXT, mid TEXT, tid TEXT, seq INTEGER, tag INTEGER UNIQUE,
-            created INTEGER DEFAULT (unixepoch()), PRIMARY KEY(generation,mid));",
-    )?;
-    Ok(Some(conn))
-}
-
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Publishing {
     pub generation: String,
     pub mid: String,
     pub tid: String,
     pub seq: i64,
+    pub(super) tag: Option<i64>,
 }
 
+impl Publishing {
+    // The writer and a fast reply can race to publish the same reference.
+    // Always install the notice and its reserved code in one transaction.
+    pub(crate) fn save(&self) -> Result<()> {
+        let mut conn = db()?;
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let inserted = tx.execute(
+            "INSERT INTO notices(generation,mid,tid,seq)
+             SELECT generation,?1,?2,?3 FROM bindings WHERE generation=?4
+             AND NOT EXISTS(SELECT 1 FROM work_routes WHERE generation=?4 AND tid=?2)
+             ON CONFLICT(generation,mid) DO UPDATE SET seq=excluded.seq WHERE tid=excluded.tid",
+            params![self.mid, self.tid, self.seq, self.generation],
+        )?;
+        if inserted != 0
+            && let Some(tag) = self.tag
+        {
+            tx.execute(
+                "INSERT INTO notice_refs(tag,generation,mid) VALUES(?,?,?)
+                 ON CONFLICT(generation,mid) DO NOTHING",
+                params![tag, self.generation, self.mid],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+}
+
+#[cfg(not(unix))]
+pub(crate) fn publishing(_: &Connection, _: Host, _: &str, _: &str) -> Result<Option<Publishing>> {
+    Ok(None)
+}
+
+#[cfg(unix)]
 pub(crate) fn publishing(
     conn: &Connection,
     host: Host,
     session: &str,
     id: &str,
 ) -> Result<Option<Publishing>> {
-    let Some(ram) = runtime()? else {
-        return Ok(None);
-    };
     let Some(generation) = conn
         .query_row(
             "SELECT generation FROM bindings WHERE host=? AND session=?",
@@ -135,21 +155,7 @@ pub(crate) fn publishing(
     else {
         return Ok(None);
     };
-    let Some(item) = ram
-        .query_row(
-            "SELECT mid,tid,seq FROM publishing WHERE generation=? AND (tag=? OR mid=?)",
-            params![generation, super::tag(id), id],
-            |r| {
-                Ok(Publishing {
-                    generation: generation.clone(),
-                    mid: r.get(0)?,
-                    tid: r.get(1)?,
-                    seq: r.get(2)?,
-                })
-            },
-        )
-        .optional()?
-    else {
+    let Some(item) = super::publishing::find(&generation, id)? else {
         return Ok(None);
     };
     if !canonical_id(&item.mid)
@@ -237,48 +243,31 @@ pub(crate) async fn direct(
             tid,
         )?
         .ok_or_else(stopped)?;
-        let generation = binding.generation.clone();
-        let mid = mid.to_owned();
-        let tid = tid.to_owned();
-        if let Some(ram) = runtime()? {
-            ram.execute("DELETE FROM publishing WHERE created<unixepoch()-86400", [])?;
-            ram.execute(
-                "INSERT OR REPLACE INTO publishing(generation,mid,tid,seq,tag) VALUES(?,?,?,?,?)",
-                params![generation, mid, tid, seq, tag],
-            )?;
+        let item = Publishing {
+            generation: binding.generation.clone(),
+            mid: mid.to_owned(),
+            tid: tid.to_owned(),
+            seq,
+            tag,
+        };
+        // Without a usable local socket (e.g. a very long state path),
+        // commit the mapping before handing out a code no reader can use.
+        #[cfg(unix)]
+        if let Some(publisher) = &codes.publisher {
+            let publisher = publisher.clone();
+            publisher.insert(item.clone());
+            writes
+                .save(move || {
+                    item.save()?;
+                    publisher.committed(&item.mid);
+                    Ok(())
+                })
+                .await?;
+        } else {
+            item.save()?;
         }
-        // Queue before the host can use the code. The writer also orders
-        // subsequent queue IDs and receipts behind this transaction.
-        writes
-            .save(move || {
-                let mut conn = db()?;
-                let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-                let inserted = tx.execute(
-                    "INSERT INTO notices(generation,mid,tid,seq)
-                 SELECT generation,?1,?2,?3 FROM bindings WHERE generation=?4
-                 AND NOT EXISTS(SELECT 1 FROM work_routes WHERE generation=?4 AND tid=?2)
-                 ON CONFLICT(generation,mid) DO UPDATE SET seq=excluded.seq",
-                    params![mid, tid, seq, generation],
-                )?;
-                if inserted != 0
-                    && let Some(tag) = tag
-                {
-                    tx.execute(
-                        "INSERT INTO notice_refs(tag,generation,mid) VALUES(?,?,?)
-                     ON CONFLICT(generation,mid) DO NOTHING",
-                        params![tag, generation, mid],
-                    )?;
-                }
-                tx.commit()?;
-                if let Ok(Some(ram)) = runtime() {
-                    let _ = ram.execute(
-                        "DELETE FROM publishing WHERE generation=? AND mid=?",
-                        params![generation, mid],
-                    );
-                }
-                Ok(())
-            })
-            .await?;
+        #[cfg(not(unix))]
+        item.save()?;
     }
     // The writer can apply backpressure during a prolonged outage. Check
     // the destination and current preview preference after the last await.
