@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
+import { once } from "node:events";
+import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { promisify } from "node:util";
 import { authenticate, checkCloud } from "../.github/scripts/cloud.mjs";
 
 const { publicKey, privateKey } = generateKeyPairSync("ed25519");
@@ -56,6 +61,56 @@ test("accept a signed deployment and retry during an update", async () => {
   await checkCloud(trusted, fixture({"/healthz": () => json(++tries === 1 ? {...state, revision:core} : state)}),
     ms => delays.push(ms), pin);
   assert.deepEqual(delays, [5000]);
+});
+
+test("public monitor reports the URL and retries a 404 at most twice", async t => {
+  const workflow = readFileSync(new URL("../.github/workflows/cloud-monitor.yml", import.meta.url), "utf8");
+  const script = workflow.split("        run: |\n")[1].replace(/^          /gm, "");
+  const target = origin + "/terms";
+  const pages = {
+    [origin + "/healthz"]: JSON.stringify(state),
+    [origin + "/api/session"]: JSON.stringify(guest),
+    [origin + "/cloud"]: 'src="/app.js"',
+    [target]: "Terms of use",
+    [origin + "/privacy"]: "Privacy notice",
+    "https://docs.suprowire.dev/cloud/": "SuproWire Cloud",
+    "https://www.suprowire.dev/": 'name="suprowire-billing" content="live"',
+  };
+  const failures = [];
+  const requests = [];
+  const server = createServer((request, response) => {
+    const url = request.url.slice(1);
+    requests.push(url);
+    if (url === target && failures.length) response.writeHead(failures.shift()).end("unexpected content");
+    else response.end(pages[url]);
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => server.close());
+
+  // Keep curl's real HTTP handling, routing each public URL to the local fixture.
+  const run = () => promisify(execFile)("bash", ["-c", `
+    curl() {
+      command curl "\${@:1:$#-1}" --proto '=http' --noproxy '*' "http://127.0.0.1:${server.address().port}/\${!#}"
+    }
+    sleep() { echo "sleep $1"; }
+    ${script}
+  `], { timeout: 10000 });
+
+  failures.push(404, 404);
+  const { stdout } = await run();
+  assert.ok(stdout.includes("HTTP 404 for " + target));
+  assert.deepEqual(stdout.match(/^sleep .*$/gm), ["sleep 1", "sleep 2"]);
+  assert.deepEqual(requests, Object.keys(pages).flatMap(url => url === target ? [url, url, url] : [url]));
+
+  for (const codes of [[404, 404, 404], [403], [200]]) {
+    requests.length = 0;
+    failures.push(...codes);
+    await assert.rejects(run(), error => error.code === 1 &&
+      error.stdout.includes(`::error::Check failed for ${target} (HTTP ${codes[0]}`));
+    assert.equal(requests.filter(url => url === target).length, codes.length);
+    assert.equal(requests.at(-1), target);
+  }
 });
 
 test("reject stale content, billing changes, authentication drift and exposed admin resources", async () => {

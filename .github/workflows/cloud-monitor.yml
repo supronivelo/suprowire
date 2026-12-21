@@ -20,19 +20,38 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          read_url() {
-            curl -q --fail --silent --show-error --retry 2 --max-time 10 --proto '=https' "$1"
+          body=$(mktemp)
+          trap 'rm -f "$body"' EXIT
+
+          check_url() {
+            local url=$1 attempt status
+            shift
+            # curl --retry skips HTTP 404.
+            for attempt in 1 2 3; do
+              if status=$(curl -q --fail --silent --show-error --retry 2 --max-time 10 --proto '=https' \
+                  --output "$body" --write-out '%{http_code}' "$url") && "$@" <"$body" >/dev/null; then
+                echo "OK $url (HTTP $status)"
+                return 0
+              fi
+              if [[ $status != 404 || $attempt == 3 ]]; then
+                echo "::error::Check failed for $url (HTTP $status, attempt $attempt/3)"
+                return 1
+              fi
+              echo "HTTP 404 for $url (attempt $attempt/3), retrying in ${attempt}s"
+              sleep "$attempt"
+            done
           }
+
           cloud=https://cloud.suprowire.dev
-          read_url "$cloud/healthz" | jq -e '
+          check_url "$cloud/healthz" jq -e '
             .service == "suprowire-cloud" and .ok == true and .access == "public"
-            and .billing == "stripe-live" and .checkoutReady == true' >/dev/null
-          read_url "$cloud/api/session" | jq -e '
+            and .billing == "stripe-live" and .checkoutReady == true'
+          check_url "$cloud/api/session" jq -e '
             .user == null and .teams == [] and .admin == false and .access == "public"
             and .google == true and .github == true and .email == true
-            and .simulatedBilling == false and .local == false and .previewEmail == false' >/dev/null
-          read_url "$cloud/cloud" | grep -F 'src="/app.js"' >/dev/null
-          read_url "$cloud/terms" | grep -F 'Terms of use' >/dev/null
-          read_url "$cloud/privacy" | grep -F 'Privacy notice' >/dev/null
-          read_url https://docs.suprowire.dev/cloud/ | grep -F 'SuproWire Cloud' >/dev/null
-          read_url https://www.suprowire.dev/ | grep -F 'name="suprowire-billing" content="live"' >/dev/null
+            and .simulatedBilling == false and .local == false and .previewEmail == false'
+          check_url "$cloud/cloud" grep -F 'src="/app.js"'
+          check_url "$cloud/terms" grep -F 'Terms of use'
+          check_url "$cloud/privacy" grep -F 'Privacy notice'
+          check_url https://docs.suprowire.dev/cloud/ grep -F 'SuproWire Cloud'
+          check_url https://www.suprowire.dev/ grep -F 'name="suprowire-billing" content="live"'
