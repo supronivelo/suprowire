@@ -24,17 +24,23 @@ jobs:
           trap 'rm -f "$body"' EXIT
 
           check_url() {
-            local url=$1 attempt status
+            local url=$1 attempt status rc
             shift
             # curl --retry skips HTTP 404.
             for attempt in 1 2 3; do
               if status=$(curl -q --fail --silent --show-error --retry 2 --max-time 10 --proto '=https' \
-                  --output "$body" --write-out '%{http_code}' "$url") && "$@" <"$body" >/dev/null; then
+                  --output "$body" --write-out '%{http_code}' "$url"); then
+                if ! "$@" <"$body" >/dev/null; then
+                  echo "::error::Unexpected content for $url (HTTP $status)"
+                  return 1
+                fi
                 echo "OK $url (HTTP $status)"
                 return 0
+              else
+                rc=$?
               fi
               if [[ $status != 404 || $attempt == 3 ]]; then
-                echo "::error::Check failed for $url (HTTP $status, attempt $attempt/3)"
+                echo "::error::Check failed for $url (HTTP $status, curl exit $rc, attempt $attempt/3)"
                 return 1
               fi
               echo "HTTP 404 for $url (attempt $attempt/3), retrying in ${attempt}s"

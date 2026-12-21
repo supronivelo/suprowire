@@ -65,7 +65,10 @@ test("accept a signed deployment and retry during an update", async () => {
 
 test("public monitor reports the URL and retries a 404 at most twice", async t => {
   const workflow = readFileSync(new URL("../.github/workflows/cloud-monitor.yml", import.meta.url), "utf8");
-  const script = workflow.split("        run: |\n")[1].replace(/^          /gm, "");
+  const script = workflow.split(/^        run: \|\r?\n/m).slice(1)
+    .map(block => block.split(/^ {0,9}\S/m, 1)[0].replace(/^ {10}/gm, ""))
+    .find(block => block.includes("/healthz"));
+  assert.ok(script, "missing public monitor run step");
   const target = origin + "/terms";
   const pages = {
     [origin + "/healthz"]: JSON.stringify(state),
@@ -81,8 +84,12 @@ test("public monitor reports the URL and retries a 404 at most twice", async t =
   const server = createServer((request, response) => {
     const url = request.url.slice(1);
     requests.push(url);
-    if (url === target && failures.length) response.writeHead(failures.shift()).end("unexpected content");
-    else response.end(pages[url]);
+    if (url !== target || !failures.length) return response.end(pages[url]);
+    const failure = failures.shift();
+    if (failure === "partial") {
+      // The marker is present, but curl must reject the incomplete transfer.
+      response.writeHead(200, { "Content-Length": 100, Connection: "close" }).end(pages[url]);
+    } else response.writeHead(failure).end("unexpected content");
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -90,6 +97,9 @@ test("public monitor reports the URL and retries a 404 at most twice", async t =
 
   // Keep curl's real HTTP handling, routing each public URL to the local fixture.
   const run = () => promisify(execFile)("bash", ["-c", `
+    for tool in curl jq; do
+      command -v "$tool" >/dev/null || { echo "Cloud monitor test requires $tool on PATH" >&2; exit 1; }
+    done
     curl() {
       command curl "\${@:1:$#-1}" --proto '=http' --noproxy '*' "http://127.0.0.1:${server.address().port}/\${!#}"
     }
@@ -103,12 +113,16 @@ test("public monitor reports the URL and retries a 404 at most twice", async t =
   assert.deepEqual(stdout.match(/^sleep .*$/gm), ["sleep 1", "sleep 2"]);
   assert.deepEqual(requests, Object.keys(pages).flatMap(url => url === target ? [url, url, url] : [url]));
 
-  for (const codes of [[404, 404, 404], [403], [200]]) {
+  for (const [responses, message] of [
+    [[404, 404, 404], `Check failed for ${target} (HTTP 404, curl exit 22, attempt 3/3)`],
+    [[403], `Check failed for ${target} (HTTP 403, curl exit 22, attempt 1/3)`],
+    [[200], `Unexpected content for ${target} (HTTP 200)`],
+    [["partial"], `Check failed for ${target} (HTTP 200, curl exit 18, attempt 1/3)`],
+  ]) {
     requests.length = 0;
-    failures.push(...codes);
-    await assert.rejects(run(), error => error.code === 1 &&
-      error.stdout.includes(`::error::Check failed for ${target} (HTTP ${codes[0]}`));
-    assert.equal(requests.filter(url => url === target).length, codes.length);
+    failures.push(...responses);
+    await assert.rejects(run(), error => error.code === 1 && error.stdout.includes("::error::" + message));
+    assert.equal(requests.filter(url => url === target).length, responses.length);
     assert.equal(requests.at(-1), target);
   }
 });
