@@ -76,7 +76,7 @@ test("public monitor reports the URL and retries a 404 at most twice", async t =
     [origin + "/cloud"]: 'src="/app.js"',
     [target]: "Terms of use",
     [origin + "/privacy"]: "Privacy notice",
-    "https://docs.suprowire.dev/cloud/": "SuproWire Cloud",
+    "https://docs.suprowire.dev/quickstart/": "SuproWire Cloud",
     "https://www.suprowire.dev/": 'name="suprowire-billing" content="live"',
   };
   const failures = [];

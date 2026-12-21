@@ -4,6 +4,7 @@ import { join, relative, sep } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parse } from "parse5";
+import { retired } from "../navigation.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const origin = "https://docs.suprowire.dev";
@@ -110,3 +111,28 @@ for (const [out, base] of [
     }
   });
 }
+
+test("retired pages redirect to published guides in every language", () => {
+  const lines = readFileSync(join(root, "dist/_redirects"), "utf8").trim().split("\n");
+  const rules = new Map(lines.map(line => {
+    const [from, to, status] = line.split(" ");
+    assert.equal(status, "301", line);
+    return [from, to];
+  }));
+  assert.equal(rules.size, lines.length, "Duplicate redirect");
+  assert.equal(rules.size, Object.keys(retired).length * Object.keys(locales).length * 2);
+  assert.equal(rules.get("/cloud/"), "/quickstart/");
+  assert.equal(rules.get("/cs/cloud"), "/cs/quickstart/");
+  for (const [from, to] of rules) {
+    assert.ok(!existsSync(join(root, "dist", from, "index.html")), `${from} is still published`);
+    if (to.startsWith("/")) assert.ok(existsSync(join(root, "dist", to, "index.html")), `${from} → ${to}`);
+  }
+});
+
+test("the public availability check reads only published documentation", () => {
+  const workflow = readFileSync(join(root, "../.github/workflows/cloud-monitor.yml"), "utf8");
+  const checks = [...workflow.matchAll(/check_url https:\/\/docs\.suprowire\.dev(\/\S*) grep -F '([^']+)'/g)];
+  assert.ok(checks.length);
+  for (const [, path, text] of checks)
+    assert.ok(readFileSync(join(root, "dist", path, "index.html"), "utf8").includes(text), path);
+});

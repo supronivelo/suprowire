@@ -20,4 +20,17 @@ export const groups = [
   },
 ];
 
+// Pages retired by the 3.0 rewrite. Their old links go to the closest guide.
+export const retired = {
+  cloud: "quickstart",
+  start: "quickstart",
+  invitations: "quickstart",
+  overview: "concepts",
+  agents: "concepts",
+  operations: "self-host",
+  cloudflare: "self-host",
+  api: "protocol",
+  contributing: "https://github.com/supronivelo/suprowire/blob/main/CONTRIBUTING.md",
+};
+
 export const base = process.env.DOCS_PREVIEW === "1" ? "/docs/" : "/";

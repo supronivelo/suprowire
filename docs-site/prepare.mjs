@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { toString } from "mdast-util-to-string";
 import { visit } from "unist-util-visit";
-import { base, groups } from "./navigation.mjs";
+import { base, groups, retired } from "./navigation.mjs";
 
 const site = fileURLToPath(new URL(".", import.meta.url));
 const repo = path.dirname(site);
@@ -108,3 +108,11 @@ for (const file of ["suprowire.svg", "agents.webp"]) copyFileSync(path.join(repo
 for (const file of ["geist-LICENSE.txt", "geist-mono-LICENSE.txt"]) {
   copyFileSync(path.join(repo, "web/assets/fonts", file), path.join(assets, file));
 }
+
+// Cloudflare Pages matches each path exactly, with or without a trailing slash.
+const redirects = ["", ...translations.map(lang => lang + "/")].flatMap(prefix =>
+  Object.entries(retired).flatMap(([slug, target]) => {
+    const to = target.startsWith("https:") ? target : `${base}${prefix}${target}/`;
+    return ["", "/"].map(end => `${base}${prefix}${slug}${end} ${to} 301`);
+  }));
+writeFileSync(path.join(assets, "_redirects"), redirects.join("\n") + "\n");
