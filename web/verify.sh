@@ -24,17 +24,20 @@ check_file() {
 for origin in https://suprowire.pages.dev "$site"; do
   check_file "$origin/" index.html 200
   check_file "$origin/self-hosted" self-hosted.html 200
+  assets=(site.css site.js setup.js assets/suprowire-share.jpg
+    assets/omarchy-{agents,send}.png assets/macos-{agents,send}.png)
   for page in "$staged"/??.html; do
     lang=$(basename "$page" .html)
     check_file "$origin/$lang" "$lang.html" 200
     check_file "$origin/self-hosted-$lang" "self-hosted-$lang.html" 200
+    assets+=("assets/suprowire-share-$lang.jpg")
   done
-  for asset in site.css site.js setup.js assets/suprowire-share.jpg assets/omarchy-agents.png assets/omarchy-send.png assets/macos-agents.png assets/macos-send.png; do
+  for asset in "${assets[@]}"; do
     digest=$(sha256sum "$staged/$asset" | cut -c1-12)
     check_file "$origin/$asset?v=$digest" "$asset" 200
     check_file "$origin/$asset" "$asset" 200
   done
-  for asset in server alice bob; do
+  for asset in suprowire alice bob chose jarda; do
     check_file "$origin/assets/$asset.svg" "assets/$asset.svg" 200
   done
   check_file "$origin/README.md" 404.html 404

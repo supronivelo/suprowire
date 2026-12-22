@@ -18,11 +18,11 @@ const setupPath = lang => lang === 'en' ? '/self-hosted' : '/self-hosted-' + lan
 const setupPage = (lang, dir = out) => readFileSync(join(dir, setupPath(lang) + '.html'), 'utf8');
 const digest = file => createHash('sha256').update(readFileSync(join(out, file))).digest('hex').slice(0, 12);
 
-test('the English introduction uses the team headline and subheading verbatim', () => {
+test('the English homepage leads with the Codex to Claude Code exchange', () => {
   const html = page('en');
   const heading = html.match(/<h1>(.*?)<\/h1>/)[1].replace(/<[^>]+>/g, '');
-  assert.equal(heading, 'Your team’s AI agents. Connected.');
-  assert.ok(html.includes('<p>Let your coding agents collaborate across people, machines and tools.</p>'));
+  assert.equal(heading, 'Ask in Codex. Claude Code replies.');
+  assert.match(html, /<p>SuproWire.*same thread/);
 });
 
 test('the 404 footer credits the site owner', () => {
@@ -175,7 +175,9 @@ for (const [lang, path] of Object.entries(routes)) {
 
   test(path + ' uses only the local CRM names and addresses', () => {
     // The independent Omarchy and macOS screenshots and shop example use Alice and Bob in every language.
-    const html = page(lang).replace(/<section id="(?:omarchy|macos)"[\s\S]*?<\/section>/g, '');
+    // The Rust story always credits the two real collaborators.
+    const html = page(lang)
+      .replace(/<section id="(?:overnight|desktop)"[\s\S]*?<\/section>/g, '');
     if (lang === 'cs') {
       assert.doesNotMatch(html, /(?:alice|bob)\/crm\//i);
       assert.doesNotMatch(html.split('id="faq"')[0] + setupPage(lang), /\b(?:Alice|Bob)/i);
@@ -191,58 +193,46 @@ for (const [lang, path] of Object.entries(routes)) {
     const primary = [...html.matchAll(/class="btn primary" href="([^"]+)"/g)].map(match => match[1]);
     assert.ok(primary.length >= 1);
     assert.deepEqual(new Set(primary), new Set([`/cloud?lang=${lang}`]));
-    const faq = html.indexOf('id="faq"');
-    assert.ok(faq > 0 && html.indexOf('id="omarchy"') > faq && html.indexOf('id="macos"') > faq);
+    const sections = ['how', 'demo', 'overnight', 'encryption', 'cloud', 'desktop', 'omarchy', 'macos', 'pricing', 'faq'].map(id => html.indexOf('id="' + id + '"'));
+    assert.ok(sections.every((offset, i) => offset > (sections[i - 1] ?? 0)));
     assert.match(pricing.server, /^(?:Also runs on your server|Běží i na vlastním serveru|Läuft auch auf deinem Server)$/);
     for (const note of [omarchy.requires, macos.requires]) assert.doesNotMatch(note, /\d+\.\d+\.\d+/);
     assert.doesNotMatch(text, /namespace|Namensraum|jmenný prostor|onboard|pair-device/i);
   });
 
-  test(path + ' links to the Omarchy plugin and ships both localized screenshot views', () => {
-    const html = page(lang);
-    const { omarchy } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
-    const section = html.split('id="omarchy"')[1].split('</section>')[0];
-    assert.ok(html.split('<footer>')[1].includes(`href="#omarchy">${omarchy.link}</a>`));
-    assert.ok(section.includes('href="https://github.com/supronivelo/omarchy-suprowire#install"'));
-    assert.ok(section.includes('href="https://plugins.omarchy.org/plugin.html?id=supronivelo.suprowire"'));
-    assert.ok(section.includes(omarchy.requires) && section.includes(omarchy.caption));
-    assert.ok(section.includes(`role="radiogroup" aria-label="${omarchy.preview}"`));
-    assert.match(section, /name="plugin-view" value="agents" checked[\s\S]*name="plugin-view" value="send"/);
-    for (const view of ['agents', 'send']) {
-      const file = 'assets/omarchy-' + view + '.png';
-      const url = '/' + file + '?v=' + digest(file);
-      assert.ok(section.includes(`href="${url}"`));
-      const png = readFileSync(join(out, file));
-      const dimensions = `width="${png.readUInt32BE(16)}" height="${png.readUInt32BE(20)}"`;
-      assert.ok(section.includes(`src="${url}" ${dimensions} loading="lazy" alt="${omarchy[view + 'Alt']}"`));
-    }
-  });
-
-  test(path + ' links to the macOS app and ships both localized screenshot views', () => {
-    const html = page(lang);
-    const { macos, omarchy } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
-    const section = html.split('id="macos"')[1].split('</section>')[0];
-    assert.ok(html.split('<footer>')[1].includes(`href="#macos">${macos.link}</a>`));
-    assert.ok(section.includes('href="https://github.com/supronivelo/macos-suprowire/releases/latest"'));
-    assert.ok(section.includes(`href="https://github.com/supronivelo/macos-suprowire#install">${macos.guide}</a>`));
-    assert.ok(section.includes(macos.requires) && section.includes(omarchy.caption));
-    assert.ok(section.includes(`role="radiogroup" aria-label="${macos.preview}"`));
-    // Each section needs its own radio group, or switching one view resets the other.
-    assert.match(section, /name="macos-view" value="agents" checked[\s\S]*name="macos-view" value="send"/);
-    for (const view of ['agents', 'send']) {
-      const file = 'assets/macos-' + view + '.png';
-      const url = '/' + file + '?v=' + digest(file);
-      assert.ok(section.includes(`href="${url}"`));
-      const png = readFileSync(join(out, file));
-      const dimensions = `width="${png.readUInt32BE(16)}" height="${png.readUInt32BE(20)}"`;
-      assert.ok(section.includes(`src="${url}" ${dimensions} loading="lazy" alt="${macos[view + 'Alt']}"`));
-    }
-  });
+  for (const platform of ['omarchy', 'macos']) {
+    test(path + ' includes ' + platform + ' installation links and both views in the shared gallery', () => {
+      const html = page(lang);
+      const { panel, [platform]: app } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
+      const section = html.split('id="desktop"')[1].split('</section>')[0];
+      assert.equal(html.match(/class="plugin-preview"/g).length, 1);
+      assert.ok(html.split('<footer>')[1].includes(`href="#${platform}">${app.link}</a>`));
+      assert.ok(section.includes(`href="https://github.com/supronivelo/${platform}-suprowire#install">${app.guide || app.install}</a>`));
+      const external = platform === 'macos'
+        ? 'https://github.com/supronivelo/macos-suprowire/releases/latest'
+        : 'https://plugins.omarchy.org/plugin.html?id=supronivelo.suprowire';
+      assert.ok(section.includes(`href="${external}"`));
+      assert.ok(section.includes(app.requires) && section.includes(panel.caption));
+      for (const label of [panel.platform, panel.preview]) {
+        assert.ok(section.includes(`role="radiogroup" aria-label="${label}"`));
+      }
+      assert.match(section, /name="platform" value="omarchy" checked[\s\S]*name="platform" value="macos"/);
+      assert.match(section, /name="plugin-view" value="agents" checked[\s\S]*name="plugin-view" value="send"/);
+      for (const view of ['agents', 'send']) {
+        const file = 'assets/' + platform + '-' + view + '.png';
+        const url = '/' + file + '?v=' + digest(file);
+        assert.ok(section.includes(`class="${platform} ${view}" href="${url}"`));
+        const png = readFileSync(join(out, file));
+        const dimensions = `width="${png.readUInt32BE(16)}" height="${png.readUInt32BE(20)}"`;
+        assert.ok(section.includes(`src="${url}" ${dimensions} loading="lazy" alt="${app[view + 'Alt']}"`));
+      }
+    });
+  }
 
   test(path + ' links to the encryption example from the introduction and pricing without scripts', () => {
     const html = page(lang);
     const { encryption, handoff, accessAnswer, pricing } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
-    const hero = html.split('class="intro"')[1].split('class="buttons"')[0];
+    const hero = html.split('<section class="hero">')[1].split('</section>')[0];
     const plans = html.split('id="pricing"')[1].split('</section>')[0];
     assert.match(hero, /href="#encryption"[\s\S]*href="#lock"/);
     assert.ok(hero.includes(encryption.link));
@@ -271,7 +261,7 @@ for (const [lang, path] of Object.entries(routes)) {
 
   test(path + ' offers one Cloud plan and links to the open source implementation', () => {
     const html = page(lang);
-    const { cloud, pricing, footer } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
+    const { cloud, pricing, footer, trial, trialTerms } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
     const header = html.split('</header>')[0];
     const hosted = `href="/cloud?lang=${lang}"`;
     assert.ok(html.includes('<meta name="suprowire-billing" content="preview">'));
@@ -280,9 +270,12 @@ for (const [lang, path] of Object.entries(routes)) {
     assert.ok(header.includes('href="#encryption"'));
     assert.ok(header.includes(`href="#pricing">${pricing.title}</a>`));
     assert.ok(header.includes(`${hosted}>${cloud.signIn}</a>`));
-    const hero = html.split('class="intro"')[1].split('class="art"')[0];
-    assert.ok(hero.includes(`${hosted}><span>${cloud.start}</span>`));
-    assert.ok(hero.includes('SuproWire Cloud') && hero.includes(cloud.note));
+    const hero = html.split('<section class="hero">')[1].split('</section>')[0];
+    assert.ok(hero.includes(`${hosted}><span>${trial}</span>`));
+    assert.ok(hero.includes(trialTerms));
+    assert.match(trialTerms, /14.*5/);
+    assert.match(trialTerms, /card|karty|Kreditkarte/i);
+    assert.ok(hero.includes('href="' + setupPath(lang) + '"'));
     assert.match(hero, /Open source/);
     const main = html.replace(/<noscript>[\s\S]*?<\/noscript>/g, '');
     assert.doesNotMatch(main, /href="#start"|#join"|class="setup"|Docker|setup\.js|id="origin"/i);
@@ -293,7 +286,7 @@ for (const [lang, path] of Object.entries(routes)) {
     const intro = html.split('id="cloud"')[1].split('</section>')[0];
     for (const step of cloud.steps) assert.ok(intro.includes(`<li>${step}</li>`));
     checkPricing(html, lang, '/cloud?lang=' + lang);
-    assert.equal(main.split(`href="${setupPath(lang)}"`).length - 1, 1);
+    assert.equal(main.split(`href="${setupPath(lang)}"`).length - 1, 2);
     for (const key of ['organizations', 'manage', 'invite', 'seats', 'upgrade', 'cancellation']) {
       assert.ok(html.includes(`<summary>${cloud[key]}</summary>`));
       assert.ok(html.includes(`<p>${cloud[key + 'Answer']}</p>`));
@@ -336,90 +329,101 @@ for (const [lang, path] of Object.entries(routes)) {
     assert.ok(html.includes(`property="og:url" content="${origin}${path}"`));
     assert.ok(html.includes(`<title>${text.title}</title>`));
     assert.ok(html.includes(`<h1><span>${text.headline}</span>`));
-    assert.ok(html.includes(`value="${lang}" selected>${text.name}</option>`));
+    for (const localized of [html, setupPage(lang)]) {
+      assert.ok(localized.includes('<details class="locale">'));
+      assert.doesNotMatch(localized, /<select\b/);
+      assert.ok(localized.includes(`lang="${lang}" aria-current="page"><span aria-hidden="true">${lang.toUpperCase()}</span>${text.name}`));
+    }
     assert.doesNotMatch(html, /{{|data-cs=/);
     const messages = html.match(/id="messages">(.+?)<\/script>/)[1];
     assert.deepEqual(JSON.parse(messages), text.ui);
     for (const file of ['site.js', 'site.css']) assert.ok(html.includes(`"/${file}?v=${digest(file)}"`));
-    const image = 'assets/suprowire-share.jpg';
+    const image = 'assets/suprowire-share' + (lang === 'en' ? '' : '-' + lang) + '.jpg';
+    const jpeg = readFileSync(join(out, image));
+    const start = jpeg.indexOf(Buffer.from([0xff, 0xc0]));
+    assert.ok(start > 0);
+    assert.equal(jpeg.readUInt16BE(start + 5), 630);
+    assert.equal(jpeg.readUInt16BE(start + 7), 1200);
+    assert.match(text.imageAlt, /Codex.*Claude Code/);
+    assert.ok(html.includes(`property="og:image:alt" content="${text.imageAlt}"`));
+    assert.ok(html.includes(`name="twitter:image:alt" content="${text.imageAlt}"`));
     for (const tag of ['property="og:image"', 'name="twitter:image"']) {
       assert.ok(html.includes(`${tag} content="${origin}/${image}?v=${digest(image)}"`));
     }
   });
 
-  test(path + ' introduces the two iOS alerts and leaves the release with ' + ios, () => {
-    const { html, handoff, linux } = handoffDemo(lang);
-    const speakers = html.split('class="speakers"')[1].split('class="computers"')[0];
-    const [, ready, release] = bubbles(linux).map(row => row.text);
-    const request = {
-      cs: /iOS.*nový úkol.*prošlý termín/,
-      en: /iOS.*new and overdue tasks/,
-      de: /iOS.*neue und überfällige Aufgaben/,
-    }[lang];
-    assert.match(handoff.heroRequest, request);
-    assert.match(handoff.heroPending, { cs: /čeká na schválení/, en: /pending approval/, de: /Freigabe steht noch aus/ }[lang]);
-    assert.ok(!handoff.heroPending.includes(ios), 'The reply under the developer’s portrait should not name them as a third party');
-    assert.doesNotMatch(speakers, /#42|#37|feat\/alerts/);
-    for (const [step, question, reply, status] of [
-      ['task-message', handoff.heroRequest, ready, 'check'],
-      ['release-message', release, handoff.heroPending, 'clock'],
-    ]) {
-      const messages = speakers.split(`class="${step}">`).slice(1).map(row => row.split('</span>')[0]);
-      assert.equal(messages.length, 2);
-      assert.equal(messages[0], question);
-      assert.equal(messages[1].split('&nbsp;')[0], reply);
-      assert.ok(messages[1].includes(`href="#${status}"`));
+  test(path + ' uses one six-step player for autoplay and the reduced-motion reply', () => {
+    const { headline, accent, intro, watch, handoff } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
+    const html = page(lang);
+    const hero = html.split('<section class="hero">')[1].split('</section>')[0];
+    assert.doesNotMatch(html, /agents\.webp|server\.svg|id="play-preview"|class="preview"/);
+    assert.ok(hero.includes(`<h1><span>${headline}</span> <em>${accent}</em></h1>`));
+    assert.ok(hero.includes(`<p>${intro}</p>`));
+    assert.equal(html.match(/class="session (?:linux|mac)"/g).length, 2);
+    assert.equal(html.match(/class="sw-bubble(?: sw-out)?"/g).length, 8);
+    assert.equal(html.match(/id="run-handoff"/g).length, 1);
+    assert.ok(hero.includes(`id="run-handoff" aria-controls="demo" hidden>`));
+    assert.ok(hero.includes(`<span>${watch}</span>`));
+    for (const side of ['linux', 'mac']) {
+      assert.ok(hero.includes(`data-side="${side}" aria-controls="${side}-chat" disabled`));
+      assert.ok(hero.includes(`id="${side}-chat" class="conversation"`));
     }
+    const [, at, reply] = hero.match(/data-overview data-start="[\d.]+" data-seek="([\d.]+)">([^<]+)/);
+    assert.equal(reply, handoff.reply);
+    assert.ok(hero.includes(handoff.summary));
+    const { linux, mac } = handoffDemo(lang);
+    for (const chat of [linux, mac]) {
+      const shown = bubbles(chat).filter(row => row.at <= Number(at));
+      assert.deepEqual(shown.map(row => row.text), [handoff.request, handoff.ready]);
+    }
+    assert.ok(hero.includes('NotificationRouter.swift') && hero.includes('xcodebuild test'));
+  });
+
+  test(path + ' tells the overnight Rust story without another player', () => {
+    const { overnight } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
+    const story = page(lang).split('<section id="overnight"')[1].split('</section>')[0];
+    for (const value of Object.values(overnight)) assert.ok(story.includes(value));
+    assert.match(story, /Chose &amp; Jarda · Rust[\s\S]*01:13[\s\S]*190[\s\S]*01:14[\s\S]*Claude Code/);
+    assert.doesNotMatch(story, /<button|class="session/);
   });
 
   test(`${path} shows ${backend}’s Codex and ${ios}’s Claude Code desktop sessions`, () => {
     const { html, handoff, receipts, ui, section, header, linux, mac } = handoffDemo(lang);
-    const speakers = html.split('class="speakers"')[1].split('class="computers"')[0];
-    const [ask, answer] = speakers.split('class="bubble answer"');
     const [, apiPerson, iosPerson] = header.split('class="person"');
-    for (const [bubble, person, chat, name, role, app] of [
-      [ask, apiPerson, linux, backend, 'Backend', 'Codex Desktop'],
-      [answer, iosPerson, mac, ios, 'iOS', 'Claude Code'],
+    for (const [person, chat, name, role, app] of [
+      [apiPerson, linux, backend, 'Backend', 'Codex Desktop'],
+      [iosPerson, mac, ios, 'iOS', 'Claude Code'],
     ]) {
-      assert.ok(bubble.includes(`${name} <small>${role}</small>`) && bubble.includes(app));
       assert.ok(person.includes(`<strong>${name} <span>${role}</span></strong>`) && person.includes(app));
       const avatar = `assets/${name.toLowerCase()}.svg`;
       const profile = chat.match(/class="profile">([\s\S]*?)<\/div>/)[1];
-      assert.ok(bubble.includes(`src="/${avatar}"`), `${name} opening avatar`);
       assert.ok(person.includes(`src="/${avatar}"`), `${name} route avatar`);
       assert.ok(profile.includes(name) && profile.includes(`src="/${avatar}"`), `${name} sidebar profile`);
       assert.match(readFileSync(join(out, avatar), 'utf8'), /<svg\b/);
     }
     const { automaticAnswer } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
     assert.ok(automaticAnswer.includes(ios) && html.includes(automaticAnswer));
-    assert.match(html, /href="#handoff" id="watch"/);
+    assert.match(html, /href="#how"/);
     assert.ok(html.includes(`<a href="https://omarchy.org/">Omarchy Linux</a> ${handoff.favorite}`));
     assert.doesNotMatch(html.split('id="faq"')[0], /\/orders|class="scenarios"|class="team-example"/);
-    for (const label of ['play', 'resume', 'pause', 'replay', 'watchSteps']) assert.ok(ui[label]);
+    for (const label of ['play', 'resume', 'pause', 'replay', 'watchSteps', 'next']) assert.ok(ui[label]);
     assert.match(header, /class="desktops"/);
     assert.doesNotMatch(section, /iPhone|class="(?:phones|status-bar|notice)"|suprowire_(?:send|incoming|respond|reply)/i);
     assert.match(handoff.example, /desktop/i);
     assert.ok(header.includes(handoff.example));
-    const [request, work, decision] = handoff.heading;
-    assert.ok(header.includes(`<span>${request}</span> <em>${work}</em> <span>${decision}</span>`));
-    assert.ok(request.includes(backend));
-    assert.match(work, /Claude/);
-    assert.ok(decision.includes(ios));
-    assert.ok(header.includes(handoff.intro));
-    assert.ok(handoff.intro.includes(backend) && handoff.intro.includes(ios));
-    assert.match(handoff.intro, /CRM/);
+    assert.ok(handoff.summary.includes(backend) && handoff.summary.includes('Claude Code'));
 
     const backendTitle = { en: 'Implement alerts', de: 'Hinweise einbauen', cs: 'Implementace upozornění' }[lang];
-    for (const [chat, label, title, folder, model, placeholder] of [
-      [linux, `${backend} · Codex Desktop`, backendTitle, 'crm-api', 'Astra 6.3', handoff.composerCodex],
-      [mac, `${ios} · Claude Code`, '@' + iosAddress, 'crm-ios', 'Fable 5.2', handoff.composerClaude],
+    for (const [chat, label, title, folder, placeholder] of [
+      [linux, `${backend} · Codex Desktop`, backendTitle, 'crm-api', handoff.composerCodex],
+      [mac, `${ios} · Claude Code`, '@' + iosAddress, 'crm-ios', handoff.composerClaude],
     ]) {
       assert.ok(chat.includes(`role="region" aria-label="${label}"`));
       assert.ok(chat.match(/<h3\b[^>]*>([\s\S]*?)<\/h3>/)[1].includes(title));
       const sidebar = chat.split('class="sidebar"')[1].split('<h3>')[0];
       assert.ok(sidebar.includes(title) && sidebar.includes(folder) && sidebar.includes(handoff.search));
       const composer = chat.split('class="composer" aria-hidden="true"')[1];
-      assert.ok(composer.includes(placeholder) && composer.includes(model));
+      assert.ok(composer.includes(placeholder) && composer.includes(handoff.model));
     }
     assert.ok(linux.includes('href="#omarchy">Omarchy Linux') && mac.includes('href="#macos">Mac mini'));
     assert.ok(linux.includes(handoff.modelEffort));
@@ -440,8 +444,8 @@ for (const [lang, path] of Object.entries(routes)) {
       assert.deepEqual(messages.map(row => row.text), texts);
       // Short references are local to the receiving chat.
       const codes = messages.filter(row => !row.outgoing).map(({ ref }) => {
-        assert.match(ref, /^SuproWire · #[0-9a-f]{6}$/);
-        return parseInt(ref.slice(-6), 16);
+        assert.match(ref, /^SuproWire · #[1-9]\d*$/);
+        return Number(ref.split('#')[1]);
       });
       assert.equal(codes[1], codes[0] + 1);
     }
@@ -451,7 +455,7 @@ for (const [lang, path] of Object.entries(routes)) {
         : [iosAddress, apiAddress, claude[i], codex[i]];
       assert.ok(sender.outgoing && !receiver.outgoing);
       assert.equal(sender.author, receipts.you);
-      assert.equal(receiver.author, from === apiAddress ? 'Api' : 'Ios');
+      assert.equal(receiver.author, from === apiAddress ? 'api' : 'ios');
       assert.deepEqual(sender.addresses, [from, '→ ' + to]);
       assert.deepEqual(receiver.addresses, [from]);
       assert.match(sender.time, /^\d{2}:\d{2}$/);
@@ -514,11 +518,10 @@ for (const [lang, path] of Object.entries(routes)) {
     assert.ok(transfer.includes(handoff.request) && transfer.includes(handoff.server));
     assert.ok(transfer.includes(encryption.label));
     assert.equal((header.match(/class="packet(?: back)?"[^>]*><svg [^>]+><use href="#lock"/g) || []).length, 4);
-    const source = section.split('class="source-link"')[1].split('</a>')[0];
-    assert.match(source, /href="https:\/\/github.com\/supronivelo\/suprowire"/);
-    assert.ok(source.includes(handoff.source) && source.includes(handoff.github));
-    assert.ok(source.includes(handoff.scope) && /server/i.test(handoff.scope));
-    assert.match(source, /Apache 2\.0/);
+    const source = section.split('class="demo-links"')[1].split('</div>')[0];
+    assert.ok(source.includes('https://github.com/supronivelo/suprowire/releases/tag/'));
+    assert.match(source, /Open source .*Apache 2\.0/);
+    assert.ok(page(lang).includes('href="https://github.com/supronivelo/suprowire"'));
   });
 
   test(path + ' shows both replies and a new conversation without JavaScript', () => {
@@ -775,7 +778,7 @@ test('the encryption chapter stops with the lock beside the relay and only ciphe
   }
 });
 
-test('autoplay can start in a landscape viewport shorter than the chats', () => {
+test('playback works in a landscape viewport shorter than the chats', () => {
   const script = readFileSync('web/site.js', 'utf8');
   const helper = script.match(/function handoffThreshold\([\s\S]*?\n}/)[0];
   const threshold = runInNewContext('(' + helper + ')');
@@ -796,7 +799,20 @@ test('one click starts the partly visible demo and only a running demo offers pa
   assert.equal(started.running, true);
   assert.equal(state(2, 30, started.running, true).action, 'resume');
   assert.equal(state(2, 30, false, false).action, 'resume');
-  assert.equal(state(30, 30, false, true).action, 'replay');
+});
+
+test('the last frame loops only during active playback and still accepts a manual pause', () => {
+  const script = readFileSync('web/site.js', 'utf8');
+  const helper = script.match(/function handoffState\([\s\S]*?\n}/)[0];
+  const state = runInNewContext('(' + helper + ')');
+  const waiting = state(47, 47, false, true);
+  assert.equal(waiting.running, true);
+  assert.equal(waiting.action, 'pause');
+  const paused = state(47, 47, true, true);
+  assert.equal(paused.running, false);
+  assert.equal(paused.action, 'replay');
+  assert.equal(state(47, 47, false, false).running, false);
+  assert.equal(state(47, 47, true, false).running, false);
 });
 
 // Run the actual early language selector with browser preferences and a simulated menu.
@@ -806,7 +822,13 @@ function navigate(path, languages, saved, choice) {
   const links = Array.from(html.matchAll(/hreflang="(.*?)" href="(.*?)"/g), ([, hreflang, href]) => ({ hreflang, href }));
   let result = new URL(path, origin);
   const goto = url => { result = url; };
-  const select = { value: choice, addEventListener(event, fn) { if (choice) fn(); } };
+  const menu = {
+    querySelector: () => ({ focus() {} }),
+    querySelectorAll: () => [],
+    addEventListener(event, fn) {
+      if (choice && event === 'click') fn({ preventDefault() {}, target: { closest: () => ({ lang: choice }) } });
+    },
+  };
   runInNewContext(html.match(/<script>([\s\S]*?)<\/script>/)[1], {
     URL, navigator: { languages },
     location: { href: result.href, replace: goto, assign: goto },
@@ -814,8 +836,8 @@ function navigate(path, languages, saved, choice) {
     localStorage: saved === false ? null : { getItem: () => saved, setItem: (key, value) => { saved = value; } },
     window: { addEventListener() {} },
     document: {
-      documentElement: { lang }, querySelectorAll: () => links, querySelector: () => select,
-      addEventListener(event, fn) { fn(); },
+      documentElement: { lang }, querySelectorAll: () => links, querySelector: () => menu,
+      addEventListener(event, fn) { if (event === 'DOMContentLoaded') fn(); },
     },
   });
   assert.equal(result.origin, origin);

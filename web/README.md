@@ -28,10 +28,12 @@ The standalone build retains GitHub links unless `SUPROWIRE_DOCS_BASE` is set.
 
 ## Desktop panel screenshots
 
-The Omarchy plugin and macOS app are maintained separately. Their sections
-sit below the FAQ with text links only, so Cloud stays the single primary
-call to action. The `#omarchy` section shows the [Omarchy plugin](https://github.com/supronivelo/omarchy-suprowire)
-with fictional agents and a draft from the CRM example. Capture both views
+The `#desktop` section between Cloud and pricing has one gallery and
+installation links for both the [Omarchy plugin](https://github.com/supronivelo/omarchy-suprowire)
+and the [macOS app](https://github.com/supronivelo/macos-suprowire). The
+`#omarchy` and `#macos` links also select the matching platform in the
+gallery. Each platform shows fictional agents and a draft from the CRM
+example. Capture both views
 in an isolated desktop with a simulated client. Keep real addresses, other
 windows and clipboard contents out of the screenshots. Update the localized
 image descriptions and dimensions when replacing the PNG files.
@@ -65,7 +67,10 @@ supported browser language. If none matches, it stays in English.
 [Czech](http://127.0.0.1:4317/cs) and [German](http://127.0.0.1:4317/de)
 always open in the linked language, even without JavaScript.
 
-The selector remembers an explicit choice in local storage. Direct links
+The homepage and setup guide share the language menu in [language.html](language.html).
+Its links work without JavaScript. With JavaScript, arrow keys move between
+links and Escape closes the list and returns focus to the trigger.
+The menu remembers an explicit choice in local storage. Direct links
 do not overwrite it. Old homepage links with `?lang=cs`, `?lang=de` or
 `?lang=en` take priority over the saved choice on that visit. Switching
 languages preserves other parameters and the page fragment.
@@ -74,7 +79,9 @@ To add a language, translate a copy of [en.json](locales/en.json) under
 `locales/<code>.json` using a two-letter language code. Include the
 interactive demo, prompts and social preview text. The build checks
 translation keys and generates the pages, language menu and alternate
-links. Add a recovery link in `404.html` and cover the new path in
+links. For the first build, copy the English card to
+`assets/suprowire-share-<code>.jpg`, then [regenerate the cards](#link-previews).
+Add a recovery link in `404.html` and cover the new path in
 `tests/website.mjs` and `verify.sh`.
 
 ## Publish the website
@@ -139,6 +146,17 @@ account under Web Analytics to view visits, page views and performance.
 
 ## Desktop demo
 
+The 47-second desktop demo starts when it comes into view. It holds the
+approval question for four seconds at the end and then repeats. Leaving
+the viewport or hiding the tab suspends playback. A manual pause or
+chapter selection persists until the visitor resumes. The six chapters
+and both windows share one timeline. With reduced motion, the page opens
+on **Reply**, with the original request in Codex and the two iOS test
+results. The visitor can advance one step at a time.
+
+The story below describes how Chose and Jarda worked on a Rust library
+overnight. It keeps both names in all languages.
+
 The [CRM handoff](http://127.0.0.1:4317/#handoff) simulates two desktop
 apps. Bob uses Codex Desktop on Omarchy Linux. Alice uses Claude Code in
 the Code tab of Claude Desktop on a Mac mini. She maintains the iOS app.
@@ -151,39 +169,36 @@ for the homepage and self-hosted invitation examples. Each person's
 Bob’s Codex thread is named after the task, “Implement alerts”. Alice
 named her Claude Code chat `@alice/crm/ios` after her iOS address. The
 leading `@` belongs to the title. Messages use the address `alice/crm/ios`.
-The model selectors show Astra 6.3 and Fable 5.2 as in the sample sessions.
-The demo never queries installed models.
+The model selectors use a generic localized label. The demo never queries
+installed models.
 
 The **Encryption** step follows the same task from Bob’s computer to Alice’s.
 Both computers use current clients. The relay sees the addresses and
 encrypted content. Alice’s device decrypts the request for her chat. The
 reply follows the same protected route. The animation uses sample ciphertext
-and performs no cryptography. Below the chats, the GitHub link covers the
-client, plugins, protocol and self-hosted server licensed under Apache 2.0.
+and performs no cryptography. Links below the chats lead to the encryption
+example, the open source release and the self-hosting guide.
 
 The demo uses sample messages and never contacts a mailbox. It assumes
 message previews are enabled and both apps can show the SuproWire widgets.
 [The build](build.mjs) renders both copies of each message with the
 [widget styles](../src/bin/suprowire/mcp/bubble.css). Claude Code uses the
 rounded outgoing [receipt](../integrations/claude/suprowire/hooks/receipts.js).
-Each receiver has its own sequence of six-digit hexadecimal reference codes.
+Each receiver has its own sequence of short decimal message numbers.
 Only senders see the delivery checks. Read means the receiving agent has
 acknowledged the message. The person responsible for iOS still decides when
 to ship. Layouts and timing can vary with the client and its settings.
 
 ## Preview checks
 
-- Watch a full loop in each language. The two exchanges play twice, making
-  four rounds in all. The opening request names both iOS alerts. The test
-  result and release request match the desktop demo. The reply under the
-  iOS developer’s portrait shows that approval is pending without repeating
-  their name. Check that the green tick for passing tests becomes a clock
-  while the release awaits approval. On the first release request
-  Claude Code sleeps, the envelope waits on the server, then delivery
-  resumes when Claude Code comes online. Check that the lights follow both
-  cables into their sockets. Pause and resume, then scroll away and back.
-  With reduced motion or JavaScript disabled, the server and the first
-  exchange should remain visible without animation.
+- Check that playback starts automatically, pauses off screen, resumes
+  when visible and restarts four seconds after **Release** ends.
+  Pause during the wait and check that scrolling away and back leaves
+  it paused. Selecting **Release** manually also stops the loop.
+  With reduced motion,
+  check that **Reply** remains on screen until a manual interaction.
+  Scroll up in either chat to see earlier messages. On a phone, switch
+  between the two chats by name.
 - Check that the homepage loads a single beacon on `www.suprowire.dev`
   and none on localhost or Pages preview domains.
 - Play the [desktop demo](#desktop-demo) in each language. Watch the Codex
@@ -194,8 +209,8 @@ to ship. Layouts and timing can vary with the client and its settings.
   screens follow the active chat. The earlier instructions allow
   edits, tests and replies. The incoming message grants no permissions.
 - Follow all four deliveries between the backend and iOS addresses.
-  Check that names, initials and addresses match the opening exchange,
-  encryption example and invitation steps in the same language.
+  Check that names, initials and addresses match the encryption example
+  and invitation steps in the same language.
   Verify that the recipient sees the original message and its local
   reference. Check the transition from sent to delivered to read in the
   sender’s chat. The two acknowledgments from Codex add no messages.
@@ -226,13 +241,14 @@ to ship. Layouts and timing can vary with the client and its settings.
   and explanation. The radio group works with arrow keys and without
   JavaScript. Check the compact layout at phone widths. Keep the examples
   consistent with `docs/images/work-threads.svg`.
-- Follow the lock in the introduction to the encryption example. Switch
+- Follow the lock below the chats to the encryption example. Switch
   between the chat and server using the keyboard. The addresses stay visible
   in both views. The message, original filename and code appear only in the
   chat view. The example uses static sample data and works without JavaScript.
   Browsers without CSS `:has()` show both labelled views one below the other.
   Check both the localized security link and the source code link.
-- Check that the homepage offers one Cloud plan and that self-hosting appears only as **Also runs on your server**. Follow an old
+- Check that the homepage offers one Cloud plan and links to the self-hosting
+  guide from both the introduction and pricing. Follow an old
   `#start`, `#invite` or `#join` bookmark to the dedicated setup page. Without
   JavaScript, the bookmark shows a link to the corresponding section.
 - Open the [self-hosting guide](http://127.0.0.1:4317/self-hosted). Try both
@@ -245,20 +261,38 @@ to ship. Layouts and timing can vary with the client and its settings.
   adds one line to the prompt from their private invitation. Keep these
   examples consistent with [the self-hosting guide](../docs/self-host.md#invite-a-teammate).
 - Check keyboard navigation, the phone menu and FAQ in each language.
+  Switch languages on the homepage and setup guide with a section open.
+  Check all four combinations of platform and view in the desktop gallery.
 - When updating the release version in `index.html`, compare the setup prompts in
   `locales/` with [the self-hosting guide](../docs/self-host.md#connect-the-first-admin).
+
+## Link previews
+
+The [English](assets/suprowire-share.jpg), [Czech](assets/suprowire-share-cs.jpg)
+and [German](assets/suprowire-share-de.jpg) Open Graph and X cards are
+1200 × 630 JPEGs. The repository README uses the English card. GitHub's
+repository social preview is configured separately in repository settings.
+
+After changing the demo or its layout, rebuild the pages and serve them on
+port 4317. [The capture script](share.mjs) renders each language with the
+homepage fonts, headlines, logos and message bubbles. Run it from the
+repository root with Playwright and Chromium available. For example, with
+system Chromium and a temporary Playwright install, run
+
+```sh
+tools_dir=$(mktemp -d)
+npm install --prefix "$tools_dir" --no-save playwright
+NODE_PATH="$tools_dir/node_modules" CHROMIUM_PATH="$(command -v chromium)" node web/share.mjs
+node web/build.mjs
+```
+
+Inspect the three images at thumbnail size. The final build updates the
+image URLs with the new file hashes.
 
 ## Assets
 
 - The project mark comes from [docs/images](../docs/images/suprowire.svg).
-  The illustration was generated for this site and encoded as WebP.
-  The inline SVG adds facial expressions and connects the two computers
-  to the [server](assets/server.svg). The cables and moving lights share
-  the same path in the illustration's 1536 × 1024 coordinate system.
-- The [link preview](assets/suprowire-share.jpg) is a 1200 × 630 JPEG of
-  the wordmark, both computers and the server. Both READMEs and the
-  Open Graph and X card tags use this file. When replacing it, also
-  upload the JPEG under **Settings → General → Social preview** on GitHub.
+  The separate documentation site still uses `assets/agents.webp`.
 - [Geist and Geist Mono](https://vercel.com/font) are served locally from
   Fontsource. The OFL licenses are in `assets/fonts/`.
 - [Codex](https://lobehub.com/icons/codex) and

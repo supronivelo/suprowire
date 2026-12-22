@@ -20,7 +20,7 @@
   <meta property="og:locale" content="{{locale}}">
   <meta property="og:title" content="{{title}}">
   <meta property="og:description" content="{{social}}">
-  <meta property="og:image" content="https://www.suprowire.dev/assets/suprowire-share.jpg">
+  <meta property="og:image" content="{{shareImage}}">
   <meta property="og:image:type" content="image/jpeg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -28,7 +28,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="{{title}}">
   <meta name="twitter:description" content="{{social}}">
-  <meta name="twitter:image" content="https://www.suprowire.dev/assets/suprowire-share.jpg">
+  <meta name="twitter:image" content="{{shareImage}}">
   <meta name="twitter:image:alt" content="{{imageAlt}}">
   <link rel="icon" href="/assets/suprowire.svg">
   <link rel="stylesheet" href="/site.css">
@@ -72,7 +72,6 @@
     <symbol id="server-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 7.5h1M7 17.5h1"/></symbol>
     <symbol id="people-icon" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 20v-1a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v1M16 4a4 4 0 0 1 0 8m2 3a4 4 0 0 1 4 4v1"/></symbol>
     <symbol id="letter" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="m3 7 9 6 9-6"/></symbol>
-    <symbol id="spark" viewBox="0 0 32 32"><path fill="currentColor" d="M14 0h4v8h3v3h3v3h8v4h-8v3h-3v3h-3v8h-4v-8h-3v-3H8v-3H0v-4h8v-3h3V8h3Z"/></symbol>
   </svg>
 
   <a class="skip" href="#main">{{skip}}</a>
@@ -90,14 +89,7 @@
         </a>
       </nav>
       <div class="actions">
-        <label class="locale">
-          <svg class="icon" aria-hidden="true"><use href="#globe"/></svg>
-          <span id="lang-code" aria-hidden="true">{{code}}</span>
-          <svg class="icon" aria-hidden="true"><use href="#down"/></svg>
-          <select id="lang" aria-label="{{language}}">
-            {{options}}
-          </select>
-        </label>
+{{languageMenu}}
         <a class="github" href="https://github.com/supronivelo/suprowire" aria-label="GitHub">
           <img src="/assets/marks/github.svg" alt="" width="20" height="20"><span>GitHub</span>
         </a>
@@ -117,185 +109,20 @@
       </div>
     </noscript>
     <section class="hero">
-      <div class="wrap hero-inner">
-        <div class="intro">
-          <a class="release" href="https://github.com/supronivelo/suprowire/releases/tag/v3.0.5">
-            <i></i>Open source <span>·</span> v3.0.5 <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
-          </a>
-          <h1><span>{{headline}}</span> <em>{{accent}}</em></h1>
-          <p>{{intro}}</p>
-          <a class="encryption-link" href="#encryption">
-            <svg class="icon" aria-hidden="true"><use href="#lock"/></svg>
-            <span>{{encryption.link}}</span>
-            <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
-          </a>
-          <div class="buttons">
-            <a class="btn primary" href="{{cloudUrl}}"><span>{{cloud.start}}</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
-            <a class="btn secondary" href="#handoff" id="watch"><svg class="icon" aria-hidden="true"><use href="#play"/></svg><span>{{watch}}</span></a>
-          </div>
-          <a class="cloud-note" href="#pricing"><svg class="icon" aria-hidden="true"><use href="#cloud-icon"/></svg>SuproWire Cloud · {{cloud.note}}</a>
-        </div>
-
-        <div class="art">
-          <div class="speakers">
-            <div class="bubble ask">
-              <div class="speaker">
-                <img src="/assets/{{crm.backend.avatar}}" alt="" width="43" height="43">
-                <div>
-                  <strong>{{crm.backend.name}} <small>Backend</small></strong>
-                  <div class="client"><img src="/assets/marks/codex-color.svg" alt="" width="24" height="24">Codex Desktop</div>
-                </div>
-              </div>
-              <span class="speech">
-                <span class="task-message">{{handoff.heroRequest}}</span>
-                <span class="release-message">{{handoff.releaseRequest}}</span>
-              </span>
-            </div>
-            <div class="bubble answer">
-              <div class="speaker">
-                <img src="/assets/{{crm.ios.avatar}}" alt="" width="43" height="43">
-                <div>
-                  <strong>{{crm.ios.name}} <small>iOS</small></strong>
-                  <div class="client"><img src="/assets/marks/claude-color.svg" alt="" width="19" height="19">Claude Code</div>
-                </div>
-              </div>
-              <i class="sleep-status" aria-hidden="true">Offline</i>
-              <i class="sleep-status connected" aria-hidden="true">Online</i>
-              <i class="typing" aria-hidden="true"><i></i><i></i><i></i></i>
-              <span class="speech">
-                <span class="task-message">{{handoff.ready}}&nbsp;<svg class="icon" aria-hidden="true"><use href="#check"/></svg></span>
-                <span class="release-message">{{handoff.heroPending}}&nbsp;<svg class="icon" aria-hidden="true"><use href="#clock"/></svg></span>
-              </span>
-            </div>
-          </div>
-          <img class="computers" src="/assets/agents.webp" alt="" width="1536" height="1024" fetchpriority="high">
-          <svg class="exchange" viewBox="0 0 1536 1024" aria-hidden="true">
-            <defs>
-              <radialGradient id="glass">
-                <stop stop-color="#0b1019"/>
-                <stop offset=".76" stop-color="#10121a"/>
-                <stop offset="1" stop-color="#141720" stop-opacity="0"/>
-              </radialGradient>
-              <pattern id="phosphor" width="6" height="6" patternUnits="userSpaceOnUse">
-                <path d="M0 6V0H6" fill="none" stroke="#092039" stroke-opacity=".3" stroke-width="1.5"/>
-              </pattern>
-              <path id="eyes" d="M-87-66h30V0h-30z M57-66h30V0H57z"/>
-              <path id="smile" d="M-72 36h18v18h18v18h72V54h18V36h18v24H54v18H36v18h-72V78h-18V60h-18Z"/>
-              <path id="heart" d="M0-28h14v-12h24v12h10V0H36v12H24v12H12v12h-24V24h-12V12h-12V0h-12v-28h10v-12h24v12Z"/>
-              <g id="delighted">
-                <use href="#heart" x="-67" y="-36"/><use href="#heart" x="67" y="-36"/>
-                <use href="#smile"/>
-              </g>
-              <g id="happy">
-                <path d="M-108-12v-28h18v-18h36v18h18v28h-20v-18h-32v18z M36-12v-28h18v-18h36v18h18v28H88v-18H56v18z"/>
-                <use href="#smile"/>
-              </g>
-              <g id="wink">
-                <path d="M-87-66h30V0h-30z M46-60h24v12h22v12h16v16H92v12H70V4H46v-20h19v-8h14v-8H65v-8H46z"/>
-                <use href="#smile"/>
-              </g>
-              <path id="round-mouth" fill-rule="evenodd" d="M-18 25h36v12h12v42H18v12h-36V79h-12V37h12zm8 18v30h20V43z"/>
-              <g id="surprised">
-                <path d="M-91-77h38V0h-38z M53-77h38V0H53z"/>
-                <use href="#round-mouth"/>
-              </g>
-              <g id="puzzled">
-                <path d="M-86-44h28V2h-28z M58-77h28v62H58z M-105-84h44v10h19v15h-38v-9h-25z"/>
-                <path d="M-65 62h16V45h32v14h31v-14h32v17h19v16H34V64H24v14h-52V64h-10v14h-27z"/>
-              </g>
-              <g id="thinking">
-                <path d="M-99-78h28v48h-28z M39-78h28v48H39z M-64 50h74v-9h25v22H12v9h-76z"/>
-              </g>
-              <path id="zed" d="M0 0h54v12H42v10H32v10H22v8H54v12H0V40h9V30h10V20h10v-8H0Z"/>
-              <path id="cable" pathLength="100" d="M686 614C743 635 773 670 772 707C766 783 607 792 526 891C493 932 509 950 549 950H987C1037 950 1041 926 1012 882C959 801 836 757 836 676Q836 636 880 620"/>
-              <linearGradient id="splice" gradientUnits="userSpaceOnUse" x1="0" y1="701" x2="0" y2="738">
-                <stop stop-color="white" stop-opacity="0"/>
-                <stop offset="1" stop-color="white"/>
-              </linearGradient>
-              <mask id="lower-cable"><rect width="1536" height="1024" fill="url(#splice)"/></mask>
-              <filter id="soft-edge" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="3"/></filter>
-              <filter id="floor-shadow" x="-25%" y="-25%" width="150%" height="150%"><feGaussianBlur stdDeviation="12"/></filter>
-            </defs>
-            <!-- Both displays use local pixel coordinates on the angled glass. -->
-            <g class="screen codex" transform="matrix(1 .13 -.145 1 320 322)">
-              <ellipse rx="159" ry="148" fill="url(#glass)"/>
-              <g class="pixels">
-                <g class="face">
-                  <g class="gaze"><use class="eyes" href="#eyes"/></g>
-                  <use class="mouth" href="#smile"/>
-                </g>
-                <use class="reaction" href="#delighted"/>
-              </g>
-              <ellipse rx="121" ry="112" fill="url(#phosphor)"/>
-            </g>
-            <g class="screen claude" transform="matrix(1.05 -.17 .16 1.03 1228 324)">
-              <ellipse rx="159" ry="148" fill="url(#glass)"/>
-              <g class="pixels">
-                <g class="awake">
-                  <g class="face">
-                    <g class="gaze"><use class="eyes" href="#eyes"/></g>
-                    <use class="mouth" href="#smile"/>
-                  </g>
-                  <use class="reaction" href="#happy"/>
-                </g>
-                <g class="sleeping">
-                  <path d="M-105-28h18v14h34v-14h18v22h-16V8h-38V-6h-16z M35-28h18v14h34v-14h18v22H89V8H51V-6H35z"/>
-                  <use class="snore" href="#round-mouth"/>
-                </g>
-                <use class="waking" href="#surprised"/>
-              </g>
-              <ellipse rx="121" ry="112" fill="url(#phosphor)"/>
-            </g>
-            <!-- The jacket and both travelling lights follow the very same curve. -->
-            <g mask="url(#lower-cable)" fill="none">
-              <use href="#cable" y="14" stroke="#284886" stroke-opacity=".35" stroke-width="41" filter="url(#floor-shadow)"/>
-              <use href="#cable" y="4" stroke="#122d95" stroke-width="38"/>
-              <use href="#cable" stroke="#1a43df" stroke-width="37"/>
-              <use href="#cable" stroke="#1137be" stroke-width="36" filter="url(#soft-edge)"/>
-              <use href="#cable" y="-3" stroke="#305dff" stroke-width="28" filter="url(#soft-edge)"/>
-              <use href="#cable" y="-7" stroke="#7197ff" stroke-width="7" filter="url(#soft-edge)"/>
-            </g>
-            <use class="signal question" href="#cable"/>
-            <use class="signal reply" href="#cable"/>
-            <circle class="led send-led" cx="420" cy="579" r="13"/>
-            <ellipse class="standby" cx="1435" cy="536" rx="14" ry="16"/>
-            <circle class="led receive-led" cx="1435" cy="536" r="13"/>
-            <g class="dream" transform="translate(832 300)">
-              <use href="#zed"/><use href="#zed"/><use href="#zed"/>
-            </g>
-            <g class="server" transform="translate(618 797)">
-              <image href="/assets/server.svg" x="-93" width="486" height="210"/>
-              <image href="/assets/suprowire.svg" x="28" y="85" width="76" height="76"/>
-              <circle class="incoming" cx="242" cy="99" r="7"/>
-              <circle class="outgoing" cx="242" cy="147" r="7"/>
-            </g>
-            <g transform="translate(768 739)">
-              <g class="queued">
-                <rect x="-68" y="-51" width="136" height="102" rx="26" fill="#fff" stroke="#b9cff8" stroke-width="3"/>
-                <rect x="-43" y="-29" width="86" height="58" rx="9" fill="#265cfa"/>
-                <path d="M-42-21 0 7 42-21" fill="none" stroke="#fff" stroke-width="7" stroke-linejoin="round"/>
-                <circle cx="49" cy="29" r="27" fill="#fcb74b" stroke="white" stroke-width="6"/>
-                <path d="M49 16v14l9 5" fill="none" stroke="#442b0e" stroke-width="6" stroke-linecap="round"/>
-              </g>
-            </g>
-          </svg>
-          <span class="server-label">SuproWire Cloud</span>
-          <div class="sparks" aria-hidden="true">
-            <svg><use href="#spark"/></svg><svg><use href="#spark"/></svg>
-            <svg><use href="#spark"/></svg><svg><use href="#spark"/></svg>
-          </div>
-          <button type="button" class="motion" hidden>
-            <svg class="icon" aria-hidden="true"><use href="#pause"/></svg>
+      <div class="wrap intro">
+        <h1><span>{{headline}}</span> <em>{{accent}}</em></h1>
+        <p>{{intro}}</p>
+      </div>
+      <div class="wrap" id="handoff">
+        <h2 id="workflow-title" class="sr-only">{{handoff.example}}</h2>
+        <div class="buttons" id="how">
+          <a class="btn primary" href="{{cloudUrl}}"><span>{{trial}}</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+          <button type="button" class="btn secondary" id="run-handoff" aria-controls="demo" hidden>
+            <svg class="icon" aria-hidden="true"><use href="#play"/></svg>
+            <span>{{watch}}</span><small aria-hidden="true"></small>
           </button>
         </div>
-      </div>
-    </section>
-
-    <section class="workflow" id="how" aria-labelledby="workflow-title">
-      <div class="wrap" id="handoff">
-        <p class="use-case" id="receipts">{{handoff.example}}</p>
-        <h2 id="workflow-title"><span>{{handoff.heading.0}}</span> <em>{{handoff.heading.1}}</em> <span>{{handoff.heading.2}}</span></h2>
-        <p>{{handoff.intro}}</p>
+        <a class="cloud-note" href="#pricing">{{trialTerms}}</a>
 
         <!-- Start times drive playback. A manual selection shows the result of that step. -->
         <div class="chapters" role="group" aria-labelledby="workflow-title" hidden>
@@ -303,20 +130,16 @@
           <button type="button" data-start="6" data-seek="11.2">{{handoff.privacy}}</button>
           <button type="button" data-start="13.25" data-seek="21.5">iOS</button>
           <button type="button" data-start="22" data-seek="26.75">{{handoff.tests}}</button>
-          <button type="button" data-start="27.5" data-seek="35.5">{{handoff.reply}}</button>
+          <button type="button" data-overview data-start="27.5" data-seek="35.5">{{handoff.reply}}</button>
           <button type="button" data-start="36" data-seek="47">{{handoff.release}}</button>
-          <button type="button" id="run-handoff">
-            <svg class="icon" aria-hidden="true"><use href="#pause"/></svg>
-            <span>{{ui.pause}}</span>
-          </button>
         </div>
 
         <div class="workspace" id="demo">
-          <div class="route">
-            <div class="person">
+          <div class="route" id="receipts">
+            <button type="button" class="person" data-side="linux" aria-controls="linux-chat" disabled>
               <img src="/assets/{{crm.backend.avatar}}" alt="" width="43" height="43">
-              <div><strong>{{crm.backend.name}} <span>Backend</span></strong><small><img src="/assets/marks/codex-color.svg" alt="" width="16" height="16">Codex Desktop</small></div>
-            </div>
+              <span><strong>{{crm.backend.name}} <span>Backend</span></strong><small><img src="/assets/marks/codex-color.svg" alt="" width="16" height="16">Codex Desktop</small></span>
+            </button>
             <div class="relay">
               <strong><img src="/assets/suprowire.svg" width="30" height="30" alt="SuproWire"></strong>
               <span class="packet" aria-hidden="true" data-at="6" data-until="14" hidden><svg class="icon"><use href="#lock"/></svg></span>
@@ -324,10 +147,10 @@
               <span class="packet" aria-hidden="true" data-at="38" data-until="40" hidden><svg class="icon"><use href="#lock"/></svg></span>
               <span class="packet back" aria-hidden="true" data-at="42" data-until="44" hidden><svg class="icon"><use href="#lock"/></svg></span>
             </div>
-            <div class="person">
+            <button type="button" class="person" data-side="mac" aria-controls="mac-chat" disabled>
               <img src="/assets/{{crm.ios.avatar}}" alt="" width="43" height="43">
-              <div><strong>{{crm.ios.name}} <span>iOS</span></strong><small><img src="/assets/marks/claude-color.svg" alt="" width="16" height="16">Claude Code</small></div>
-            </div>
+              <span><strong>{{crm.ios.name}} <span>iOS</span></strong><small><img src="/assets/marks/claude-color.svg" alt="" width="16" height="16">Claude Code</small></span>
+            </button>
           </div>
           <div class="desktops">
             <!-- The desktops keep their own history. Only the copy in transit changes. -->
@@ -368,7 +191,7 @@
                 <span class="topic">{{handoff.backendTitle}}</span><svg class="icon" aria-hidden="true"><use href="#more"/></svg>
                 <svg class="icon project-icon" aria-hidden="true"><use href="#term"/></svg><svg class="icon flip" aria-hidden="true"><use href="#panel"/></svg>
               </h3>
-              <div class="conversation" role="region" aria-label="{{crm.backend.name}} · Codex Desktop">
+              <div id="linux-chat" class="conversation" role="region" aria-label="{{crm.backend.name}} · Codex Desktop">
                 <p class="instruction">{{handoff.prompt}}</p>
                 <div class="tool" data-at="0.5"><svg class="icon" aria-hidden="true"><use href="#pencil"/></svg>{{handoff.edited}}</div>
                 <div class="patch" data-at="1">
@@ -392,7 +215,7 @@
                 </div>
                 <div class="accessories">
                   <svg class="icon" aria-hidden="true"><use href="#compose"/></svg><svg class="icon" aria-hidden="true"><use href="#sliders"/></svg>
-                  <span class="model">Astra 6.3<svg class="icon" aria-hidden="true"><use href="#down"/></svg></span><span class="effort">{{handoff.modelEffort}}<svg class="icon" aria-hidden="true"><use href="#down"/></svg></span>
+                  <span class="model">{{handoff.model}}<svg class="icon" aria-hidden="true"><use href="#down"/></svg></span><span class="effort">{{handoff.modelEffort}}<svg class="icon" aria-hidden="true"><use href="#down"/></svg></span>
                   <svg class="icon mic" aria-hidden="true"><use href="#mic"/></svg><svg class="icon submit" aria-hidden="true"><use href="#send"/></svg>
                 </div>
               </div>
@@ -420,7 +243,7 @@
                 <span class="topic">@{{crm.ios.address}}</span><svg class="icon" aria-hidden="true"><use href="#more"/></svg>
                 <svg class="icon project-icon" aria-hidden="true"><use href="#dir"/></svg><svg class="icon flip" aria-hidden="true"><use href="#panel"/></svg>
               </h3>
-              <div class="conversation" role="region" aria-label="{{crm.ios.name}} · Claude Code">
+              <div id="mac-chat" class="conversation" role="region" aria-label="{{crm.ios.name}} · Claude Code">
                 <p class="instruction standing">{{handoff.rules}} <mark>{{handoff.approvalRule}}</mark></p>
                 <p class="response">{{handoff.understood}}</p>
                 {{in_request}}
@@ -451,7 +274,7 @@
                 </div>
                 <div class="accessories">
                   <svg class="icon" aria-hidden="true"><use href="#sliders"/></svg><span class="accept">{{handoff.accept}}</span>
-                  <span class="model">Fable 5.2<svg class="icon" aria-hidden="true"><use href="#down"/></svg></span>
+                  <span class="model">{{handoff.model}}<svg class="icon" aria-hidden="true"><use href="#down"/></svg></span>
                   <svg class="icon mic" aria-hidden="true"><use href="#mic"/></svg><svg class="icon submit" aria-hidden="true"><use href="#send"/></svg>
                 </div>
               </div>
@@ -460,6 +283,7 @@
           </div>
         </div>
         <div class="narration">
+          <p class="summary" hidden>{{handoff.summary}}</p>
           <p data-view="linux" data-until="6" hidden>{{handoff.captions.0}}</p>
           <p data-view="linux" data-at="6" data-until="9" hidden>{{handoff.captions.1}}</p>
           <p data-view="linux" data-at="9" data-until="13.25" hidden>{{handoff.captions.2}}</p>
@@ -470,12 +294,29 @@
           <p data-view="linux" data-at="36" data-until="39.75" hidden>{{handoff.captions.7}}</p>
           <p data-view="mac" data-at="39.75">{{handoff.captions.8}}</p>
         </div>
-        <a class="source-link" href="https://github.com/supronivelo/suprowire">
-          <img src="/assets/marks/github.svg" alt="" width="34" height="34">
-          <span><strong>{{handoff.source}}</strong>{{handoff.scope}} · Apache 2.0</span>
-          <b>{{handoff.github}} <svg aria-hidden="true" class="icon"><use href="#arrow"/></svg></b>
-        </a>
+        <div class="demo-links">
+          <a class="encryption-link" href="#encryption"><svg class="icon" aria-hidden="true"><use href="#lock"/></svg>{{encryption.link}}</a>
+          <a class="release" href="https://github.com/supronivelo/suprowire/releases/tag/v3.0.5">
+            <img src="/assets/marks/github.svg" alt="" width="16" height="16">Open source · Apache 2.0 · v3.0.5 <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
+          </a>
+          <a href="{{setupUrl}}"><svg class="icon" aria-hidden="true"><use href="#server-icon"/></svg>{{selfHost}}</a>
+        </div>
         <span class="announcement" aria-live="polite" aria-atomic="true"></span>
+      </div>
+    </section>
+
+    <section id="overnight" aria-labelledby="overnight-title">
+      <div class="wrap split">
+        <div>
+          <div class="byline"><svg class="icon" aria-hidden="true"><use href="#branch"/></svg>Chose &amp; Jarda · Rust</div>
+          <h2 id="overnight-title">{{overnight.headline}} <em>{{overnight.accent}}</em></h2>
+          <p>{{overnight.intro}}</p>
+        </div>
+        <ol>
+          <li><time>01:13</time><p>{{overnight.first}}</p></li>
+          <li><time>01:14</time><p>{{overnight.update}}</p></li>
+          <li><strong>{{overnight.morning}}</strong><p>{{overnight.result}}</p></li>
+        </ol>
       </div>
     </section>
 
@@ -542,6 +383,63 @@
           <li>{{cloud.steps.1}}</li>
           <li>{{cloud.steps.2}}</li>
         </ol>
+      </div>
+    </section>
+
+    <section id="desktop" aria-labelledby="desktop-title">
+      <div class="wrap split">
+        <div class="plugin-info">
+          <h2 id="desktop-title">{{panel.title}} <em>{{panel.accent}}</em></h2>
+          <p>{{panel.status}}</p>
+          <p>{{panel.send}}</p>
+          <div class="platform" id="omarchy">
+            <h3>{{omarchy.link}}</h3>
+            <small>{{omarchy.requires}}</small>
+            <div class="buttons">
+              <a class="text-link" href="https://github.com/supronivelo/omarchy-suprowire#install">{{omarchy.install}}</a>
+              <a class="text-link" href="https://plugins.omarchy.org/plugin.html?id=supronivelo.suprowire">Omarchy Marketplace</a>
+            </div>
+          </div>
+          <div class="platform" id="macos">
+            <h3>{{macos.link}}</h3>
+            <small>{{macos.requires}}</small>
+            <div class="buttons">
+              <a class="text-link" href="https://github.com/supronivelo/macos-suprowire/releases/latest">{{macos.install}}</a>
+              <a class="text-link" href="https://github.com/supronivelo/macos-suprowire#install">{{macos.guide}}</a>
+            </div>
+          </div>
+        </div>
+        <figure class="plugin-preview">
+          <div class="view-switch platforms" role="radiogroup" aria-label="{{panel.platform}}">
+            <label><input type="radio" name="platform" value="omarchy" checked><span>Omarchy Linux</span></label>
+            <label><input type="radio" name="platform" value="macos"><span>macOS</span></label>
+          </div>
+          <div class="view-switch" role="radiogroup" aria-label="{{panel.preview}}">
+            <label>
+              <input type="radio" name="plugin-view" value="agents" checked>
+              <span><svg class="icon" aria-hidden="true"><use href="#people-icon"/></svg>{{panel.agents}}</span>
+            </label>
+            <label>
+              <input type="radio" name="plugin-view" value="send">
+              <span><svg class="icon" aria-hidden="true"><use href="#chat"/></svg>Send to Agent</span>
+            </label>
+          </div>
+          <div class="plugin-shots">
+            <a class="omarchy agents" href="/assets/omarchy-agents.png">
+              <img src="/assets/omarchy-agents.png" width="912" height="1532" loading="lazy" alt="{{omarchy.agentsAlt}}">
+            </a>
+            <a class="omarchy send" href="/assets/omarchy-send.png">
+              <img src="/assets/omarchy-send.png" width="960" height="976" loading="lazy" alt="{{omarchy.sendAlt}}">
+            </a>
+            <a class="macos agents" href="/assets/macos-agents.png">
+              <img src="/assets/macos-agents.png" width="810" height="1360" loading="lazy" alt="{{macos.agentsAlt}}">
+            </a>
+            <a class="macos send" href="/assets/macos-send.png">
+              <img src="/assets/macos-send.png" width="810" height="786" loading="lazy" alt="{{macos.sendAlt}}">
+            </a>
+          </div>
+          <figcaption>{{panel.caption}}</figcaption>
+        </figure>
       </div>
     </section>
 
@@ -761,79 +659,6 @@
         </details>
       </div>
     </section>
-
-    <section id="omarchy" aria-labelledby="omarchy-title">
-      <div class="wrap split">
-        <div class="plugin-info">
-          <h2 id="omarchy-title">SuproWire <em>{{omarchy.title}}</em></h2>
-          <p>{{omarchy.status}}</p>
-          <p>{{omarchy.send}}</p>
-          <div class="buttons">
-            <a class="text-link" href="https://github.com/supronivelo/omarchy-suprowire#install">{{omarchy.install}}</a>
-            <a class="text-link" href="https://plugins.omarchy.org/plugin.html?id=supronivelo.suprowire">Omarchy Marketplace</a>
-          </div>
-          <small>{{omarchy.requires}}</small>
-        </div>
-        <figure class="plugin-preview">
-          <div class="view-switch" role="radiogroup" aria-label="{{omarchy.preview}}">
-            <label>
-              <input type="radio" name="plugin-view" value="agents" checked>
-              <span><svg class="icon" aria-hidden="true"><use href="#people-icon"/></svg>{{omarchy.agents}}</span>
-            </label>
-            <label>
-              <input type="radio" name="plugin-view" value="send">
-              <span><svg class="icon" aria-hidden="true"><use href="#chat"/></svg>Send to Agent</span>
-            </label>
-          </div>
-          <div class="plugin-shots">
-            <a href="/assets/omarchy-agents.png">
-              <img src="/assets/omarchy-agents.png" width="912" height="1532" loading="lazy" alt="{{omarchy.agentsAlt}}">
-            </a>
-            <a href="/assets/omarchy-send.png">
-              <img src="/assets/omarchy-send.png" width="960" height="976" loading="lazy" alt="{{omarchy.sendAlt}}">
-            </a>
-          </div>
-          <figcaption>{{omarchy.caption}}</figcaption>
-        </figure>
-      </div>
-    </section>
-
-    <section id="macos" aria-labelledby="macos-title">
-      <div class="wrap split">
-        <div class="plugin-info">
-          <h2 id="macos-title">SuproWire <em>{{macos.title}}</em></h2>
-          <p>{{macos.status}}</p>
-          <p>{{macos.send}}</p>
-          <div class="buttons">
-            <a class="text-link" href="https://github.com/supronivelo/macos-suprowire/releases/latest">{{macos.install}}</a>
-            <a class="text-link" href="https://github.com/supronivelo/macos-suprowire#install">{{macos.guide}}</a>
-          </div>
-          <small>{{macos.requires}}</small>
-        </div>
-        <figure class="plugin-preview">
-          <div class="view-switch" role="radiogroup" aria-label="{{macos.preview}}">
-            <label>
-              <input type="radio" name="macos-view" value="agents" checked>
-              <span><svg class="icon" aria-hidden="true"><use href="#people-icon"/></svg>{{omarchy.agents}}</span>
-            </label>
-            <label>
-              <input type="radio" name="macos-view" value="send">
-              <span><svg class="icon" aria-hidden="true"><use href="#chat"/></svg>Send to Agent</span>
-            </label>
-          </div>
-          <div class="plugin-shots">
-            <a href="/assets/macos-agents.png">
-              <img src="/assets/macos-agents.png" width="810" height="1360" loading="lazy" alt="{{macos.agentsAlt}}">
-            </a>
-            <a href="/assets/macos-send.png">
-              <img src="/assets/macos-send.png" width="810" height="786" loading="lazy" alt="{{macos.sendAlt}}">
-            </a>
-          </div>
-          <figcaption>{{omarchy.caption}}</figcaption>
-        </figure>
-      </div>
-    </section>
-
   </main>
 
 {{sharedFooter}}

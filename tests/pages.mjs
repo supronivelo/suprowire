@@ -57,7 +57,7 @@ test("only the trusted successful Release or a confirmed manual dispatch can pub
 // matches the staged bytes and publication stops at verification.
 test("published pages contain no email addresses", () => {
   const root = new URL("../", import.meta.url);
-  const files = ["web/index.html", "web/setup.html", "web/404.html", "web/footer.html",
+  const files = ["web/index.html", "web/language.html", "web/setup.html", "web/404.html", "web/footer.html",
     ...groups.flatMap((group) => group.pages).map((page) => page.file).filter(Boolean)];
   for (const [dir, pattern] of [["docs-site/translations", /\.md$/], ["web/locales", /\.json$/]])
     for (const entry of readdirSync(new URL(dir + "/", root), { recursive: true }))

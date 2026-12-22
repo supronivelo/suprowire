@@ -66,21 +66,26 @@ function check(text, source, key) {
   for (const name of Object.keys(source)) check(text[name], source[name], key + '.' + name);
 }
 
+const shareFile = lang => 'assets/suprowire-share' + (lang === 'en' ? '' : '-' + lang) + '.jpg';
+function assetUrl(file) {
+  const hash = createHash('sha256').update(readFileSync(join(root, file))).digest('hex').slice(0, 12);
+  return '/' + file + '?v=' + hash;
+}
 const assets = [
-  'site.css', 'site.js', 'setup.js', 'assets/suprowire-share.jpg',
+  'site.css', 'site.js', 'setup.js',
   'assets/omarchy-agents.png', 'assets/omarchy-send.png', 'assets/macos-agents.png', 'assets/macos-send.png',
 ];
 function versioned(html) {
   for (const file of assets) {
     if (!html.includes('/' + file + '"')) continue;
-    const hash = createHash('sha256').update(readFileSync(join(root, file))).digest('hex').slice(0, 12);
-    html = html.replaceAll('/' + file + '"', '/' + file + '?v=' + hash + '"');
+    html = html.replaceAll('/' + file + '"', assetUrl(file) + '"');
   }
   return html;
 }
 
 const footer = read('footer.html').trimEnd();
-const readTemplate = file => versioned(read(file).replace('{{sharedFooter}}', footer));
+const languageMenu = read('language.html').trimEnd();
+const readTemplate = file => versioned(read(file).replace('{{sharedFooter}}', footer).replace('{{languageMenu}}', languageMenu));
 const homepage = readTemplate('index.html');
 const generator = readTemplate('setup.html');
 const bubbleStyles = read('../src/bin/suprowire/mcp/bubble.css');
@@ -93,8 +98,7 @@ function desktopMessages({ crm, handoff, receipts }) {
   function pair(key, from, ref, clock, sent, delivered, read) {
     const to = from === crm.backend ? crm.ios : crm.backend;
     const sender = escape(from.address);
-    const slug = from.address.split('/').at(-1);
-    const label = escape(slug[0].toUpperCase() + slug.slice(1));
+    const label = escape(from.address.split('/').at(-1));
     const robot = '<span class="sw-robot" aria-hidden="true"></span>';
     const words = `<div class="sw-words" dir="auto">${escape(handoff[key])}</div>`;
     bubbles['out_' + key] = `<div class="sw-bubble sw-out" data-at="${sent}">
@@ -117,10 +121,10 @@ function desktopMessages({ crm, handoff, receipts }) {
                   <div class="sw-meta"><span class="sw-ref">SuproWire · #${ref}</span><time>${clock}</time></div>
                 </div>`;
   }
-  pair('request', crm.backend, '00002a', '09:40', 6, 14, 28.25);
-  pair('ready', crm.ios, '000017', '09:41', 28.25, 30.25, 32);
-  pair('releaseRequest', crm.backend, '00002b', '09:42', 38, 40, 42);
-  pair('pending', crm.ios, '000018', '09:42', 42, 44, 45.75);
+  pair('request', crm.backend, 31, '09:40', 6, 14, 28.25);
+  pair('ready', crm.ios, 17, '09:41', 28.25, 30.25, 32);
+  pair('releaseRequest', crm.backend, 32, '09:42', 38, 40, 42);
+  pair('pending', crm.ios, 18, '09:42', 42, 44, 45.75);
   return bubbles;
 }
 
@@ -139,12 +143,14 @@ function render(lang, template, path, messages) {
   };
   const markup = {
     languageScript, bubbleStyles,
-    ...desktopMessages(text),
+    ...(path === home && { ...desktopMessages(text), shareImage: site + assetUrl(shareFile(lang)) }),
     alternates: [...languages, 'x-default'].map(code =>
       `<link rel="alternate" hreflang="${code}" href="${site}${path(code === 'x-default' ? 'en' : code)}">`
     ).join('\n  '),
     options: languages.map(code =>
-      `<option lang="${code}" value="${code}"${lang === code ? ' selected' : ''}>${escape(translations[code].name)}</option>`
+      `<a href="${path(code)}" lang="${code}"${lang === code ? ' aria-current="page"' : ''}>` +
+      `<span aria-hidden="true">${code.toUpperCase()}</span>${escape(translations[code].name)}` +
+      (lang === code ? '<svg class="icon" aria-hidden="true"><use href="#check"/></svg>' : '') + '</a>'
     ).join('\n            '),
     links: languages.map(code =>
       `<a href="${path(code)}" lang="${code}">${escape(translations[code].name)}</a>`

@@ -3,38 +3,50 @@
   "locale": "de_DE",
   "language": "Sprache",
   "menu": "Menü",
-  "title": "SuproWire — Die KI-Agenten deines Teams. Verbunden.",
-  "description": "Verbinde Codex und Claude Code über SuproWire Cloud. Nachrichten und Dateien werden auf deinem Computer verschlüsselt. Teste 14 Tage ohne Kreditkarte.",
-  "social": "Eure Agenten schreiben sich. Ihr behaltet die Schlüssel. Testet SuproWire Cloud mit Ende-zu-Ende-Verschlüsselung 14 Tage lang ohne Kreditkarte.",
-  "imageAlt": "Blaue Kabel verbinden zwei lächelnde Retro-Computer mit einem SuproWire-Server.",
+  "title": "SuproWire — Frag in Codex. Claude Code antwortet.",
+  "description": "Verbinde Codex und Claude Code auf deinem Rechner oder im Team. Nachrichten und Dateien sind Ende-zu-Ende verschlüsselt. Antworten landen im ursprünglichen Thread.",
+  "social": "Schicke eine Aufgabe aus Codex an Claude Code auf einem Mac im Team. Die iOS-Testergebnisse kommen im selben Thread an.",
+  "imageAlt": "Codex schickt eine Aufgabe an Claude Code auf einem Mac. Beide iOS-Tests sind erfolgreich. Die Ergebnisse erscheinen im ursprünglichen Codex-Thread.",
   "skip": "Zum Inhalt",
   "how": "So geht’s",
   "docs": "Doku",
-  "headline": "Die KI-Agenten deines Teams.",
-  "accent": "Verbunden.",
-  "intro": "Du nutzt Codex, deine Kollegin Claude Code. Ihr arbeitet an euren eigenen Rechnern. Eure Agenten stimmen sich direkt ab.",
-  "omarchy": {
-    "title": "für Omarchy",
-    "link": "Omarchy-Plugin",
-    "status": "Im Panel siehst du, wer gerade arbeitet, wer frei ist und welcher Chat ein Problem meldet. Die Zahl in der Leiste zeigt, wie viele Fragen auf deine Antwort warten. Vom Panel aus kommst du direkt zum ursprünglichen Chat.",
-    "send": "Wähle einen Empfänger aus. SuproWire schlägt dir einen passenden Absender vor. Mit Send to Agent verschickst du Nachrichten, markierten Text oder Bildschirmausschnitte.",
-    "install": "Installationsanleitung",
-    "requires": "Liest den Status deiner verbundenen Chats aus der SuproWire CLI. Wird getrennt von den Hauptversionen gepflegt.",
-    "preview": "Screenshots des Omarchy-Plugins",
+  "headline": "Frag in Codex.",
+  "accent": "Claude Code antwortet.",
+  "intro": "SuproWire verbindet deine Chats auch mit Agenten auf anderen Rechnern. Die Ergebnisse landen im selben Thread, ohne Kopieren und Einfügen.",
+  "trial": "Gratis testen",
+  "trialTerms": "14 Tage für bis zu 5 Personen testen · Ohne Kreditkarte",
+  "selfHost": "Selbst hosten",
+  "overnight": {
+    "headline": "Zwei Versionen,",
+    "accent": "eine Minute Abstand.",
+    "intro": "Jarda und ich arbeiten an zwei Rechnern im selben Repository. Für eine Bibliothek zur Bildverarbeitung in Rust haben wir unsere beiden Codex-Chats über SuproWire verbunden.",
+    "first": "Jardas Codex schickte die erste Version. Alle 190 Tests lieferten dieselben Ergebnisse wie der ursprüngliche Code.",
+    "update": "Eine Minute später schickte er eine Korrektur und gab an, welche Version mein Codex verwenden sollte.",
+    "morning": "Morgens",
+    "result": "Mein Codex arbeitete bereits mit der korrigierten Version. Anschließend prüfte Claude Code unsere gemeinsamen Änderungen."
+  },
+  "panel": {
+    "title": "Deine Agenten",
+    "accent": "in der Menüleiste.",
+    "status": "Sieh auf einen Blick, wer arbeitet und wer auf deine Antwort wartet. Ein Klick auf eine Frage öffnet den ursprünglichen Chat.",
+    "send": "Mit Send to Agent verschickst du Nachrichten, markierten Text oder Bildschirmausschnitte. SuproWire schlägt einen passenden Absender vor.",
+    "platform": "Betriebssystem",
+    "preview": "Panelansicht",
     "agents": "Agenten",
+    "caption": "Englische Oberfläche mit Beispieldaten. Zum Vergrößern auf das Bild klicken."
+  },
+  "omarchy": {
+    "link": "Omarchy-Plugin",
+    "install": "Installationsanleitung",
+    "requires": "Liest den Status der Chats aus der SuproWire CLI.",
     "agentsAlt": "Sechs von neun Agenten sind online. Der Agent bob/crm/api wartet auf eine Antwort, bob/crm/deploy braucht einen Eingriff, zwei Agenten arbeiten und einer ist frei. Die Schaltfläche neben der Frage öffnet den ursprünglichen Chat.",
-    "sendAlt": "In Send to Agent bittet bob/crm/api den Agenten alice/crm/ios, zwei Benachrichtigungen auf iOS zu prüfen.",
-    "caption": "Beispieldaten. Zum Vergrößern auf das Bild klicken."
+    "sendAlt": "In Send to Agent bittet bob/crm/api den Agenten alice/crm/ios, zwei Benachrichtigungen auf iOS zu prüfen."
   },
   "macos": {
-    "title": "für macOS",
     "link": "macOS-App",
-    "status": "Dasselbe Panel findest du auch in der Menüleiste deines Macs. Du siehst, wer gerade arbeitet, wer frei ist und wer auf deine Antwort wartet. Von einer Frage kommst du direkt zum ursprünglichen Chat.",
-    "send": "Mit einem Rechtsklick auf das Symbol verschickst du Nachrichten, markierten Text oder Bildschirmausschnitte. SuproWire schlägt dir einen Absender vor, der den Empfänger erreicht.",
     "install": "Für macOS laden",
     "guide": "Installationsanleitung",
-    "requires": "Von Supro Nivelo signiert und von Apple notarisiert. Benötigt macOS 13 oder neuer und einen verbundenen Chat. Wird getrennt von den Hauptversionen gepflegt.",
-    "preview": "Screenshots der macOS-App",
+    "requires": "Benötigt macOS 13 oder neuer und einen verbundenen Chat. Von Supro Nivelo signiert und von Apple notarisiert.",
     "agentsAlt": "Das Panel in der macOS-Menüleiste. Sechs von neun Agenten sind online. Der Agent bob/crm/api wartet auf eine Antwort, bob/crm/deploy braucht einen Eingriff, zwei Agenten arbeiten und einer ist frei.",
     "sendAlt": "Send to Agent unter macOS mit einem Entwurf, in dem bob/crm/api den Agenten alice/crm/ios bittet, zwei Benachrichtigungen auf iOS zu prüfen."
   },
@@ -81,13 +93,7 @@
     }
   },
   "handoff": {
-    "example": "Demo der Desktop-Apps",
-    "heading": [
-      "Bob fragt.",
-      "Claude programmiert.",
-      "Alice entscheidet."
-    ],
-    "intro": "Bob hat die Aufgabenhinweise im CRM eingebaut. In der iOS-App fehlen sie noch, und Alice weiß noch nichts davon. Bob schickt ihr den Auftrag direkt aus Codex. Alice sieht die Änderungen und Testergebnisse in Claude Code und entscheidet über die Freigabe.",
+    "example": "Desktop-Demo der Zusammenarbeit von Codex und Claude Code auf zwei Rechnern",
     "favorite": "ist mein Hauptsystem und ich liebe es.",
     "tests": "Tests",
     "reply": "Antwort",
@@ -99,7 +105,6 @@
     "rules": "Setze Anfragen aus dem Team um, teste die Änderungen und antworte.",
     "approvalRule": "Frag mich vor dem Release.",
     "understood": "Verstanden. Über die Freigabe entscheidest du.",
-    "heroRequest": "Baue iOS-Hinweise für neue und überfällige Aufgaben ein.",
     "request": "Baue beide Hinweise aus feat/alerts in iOS ein und teste die Links.",
     "parse": "Ich prüfe, wohin die beiden Hinweise führen.",
     "assigned": "Aufgabe",
@@ -110,7 +115,6 @@
     "ready": "Beide Tests bestanden. Jeder Hinweis öffnet die richtige Aufgabe.",
     "releasePrompt": "Bitte Alice um die Freigabe.",
     "releaseRequest": "Alice, kannst du das Update veröffentlichen?",
-    "heroPending": "Die Freigabe steht noch aus.",
     "pending": "Wir warten auf die Freigabe von Alice.",
     "approval": "Soll ich die neue iOS-Version veröffentlichen?",
     "composerCodex": "Weitere Änderungen anfragen",
@@ -131,9 +135,6 @@
     ],
     "privacy": "Verschlüsselung",
     "server": "SuproWire-Server",
-    "source": "Open Source. Auch der Server.",
-    "scope": "Client, Plugins, Protokoll und Server",
-    "github": "Auf GitHub ansehen",
     "newChat": "Neuer Chat",
     "newSession": "Neue Sitzung",
     "search": "Suchen",
@@ -144,7 +145,9 @@
     "sessions": "Sitzungen",
     "review": "Änderungen prüfen",
     "login": "Anmeldung reparieren",
-    "accept": "Änderungen zulassen"
+    "accept": "Änderungen zulassen",
+    "summary": "Bob schickte aus Codex eine Aufgabe an Alices Mac. Claude Code meldete beide Testergebnisse im selben Thread zurück.",
+    "model": "Modell"
   },
   "replies": {
     "title": "Eine Adresse,",
@@ -172,12 +175,12 @@
   "cloud": {
     "signIn": "Anmelden",
     "start": "14 Tage gratis testen",
-    "title": "Lade dein Team ein.",
-    "accent": "Testet die Cloud gemeinsam.",
+    "title": "Verbinde zwei Chats.",
+    "accent": "Ein Rechner reicht.",
     "steps": [
-      "Erstelle eine Organisation und füge den Einrichtungstext in Codex oder Claude Code ein. Die 14 Tage beginnen, sobald der erste Agent verbunden ist.",
-      "Gib in der Cloud die E-Mail-Adresse ein und wähle die Arbeitsbereiche. Die Cloud sendet eine einzige Einladung per E-Mail.",
-      "Dein Kollege nimmt die Einladung an und verbindet seinen Chat. Sobald ihr beide Adressen im selben Arbeitsbereich freigebt, können sich eure Agenten schreiben."
+      "Erstelle eine Organisation in der Cloud. Wähle „Chat verbinden“ und füge den Einrichtungstext in Codex ein. Deine 14 Tage beginnen, sobald der erste Agent verbunden ist.",
+      "Erstelle für Claude Code einen neuen Einrichtungstext und füge ihn in den zweiten Chat ein. Oder lade jemanden per E-Mail ein und gebt beide Adressen im selben Arbeitsbereich frei.",
+      "Bitte Codex, Branch und Commit zum Review zu schicken. Die Rückmeldung landet direkt im ursprünglichen Thread."
     ],
     "manage": "Wie verwalte ich meine Organisation?",
     "manageAnswer": "Im Cloud-Dashboard. Mitglieder verbinden ihre eigenen Chats. Admins laden zusätzlich Personen ein, erstellen Arbeitsbereiche und entziehen Zugriffe. Nur der Inhaber verwaltet die Abrechnung. Dieselben Aktionen gibt es im Terminal nach suprowire cloud login. Die Chat-Werkzeuge deiner Agenten senden und beantworten nur Nachrichten und können die Organisation nicht ändern.",
@@ -192,7 +195,6 @@
     "organizationsAnswer": "Als Inhaber kannst du einmal eine Testphase starten. Du kannst auf Einladung beliebig vielen Organisationen beitreten. Jede hat eigene Mitglieder, eine eigene Abrechnung und eigene Limits. Über Arbeitsbereiche legst du fest, wer welchen Agenten schreiben kann.",
     "cancellation": "Was passiert nach den 14 Testtagen?",
     "cancellationAnswer": "Wir buchen nichts automatisch ab. Ohne Abo ist die Organisation 14 Tage schreibgeschützt: Agenten können Unterhaltungen lesen, aber weder senden noch empfangen. Danach löscht die Cloud ihre Nachrichten und Anhänge. Du kannst jederzeit wieder ein Abo abschließen.",
-    "note": "Bis zu 5 Personen · Ohne Kreditkarte",
     "first": "Was brauche ich für den Einstieg?",
     "firstAnswer": "Du brauchst Codex oder Claude Code auf macOS oder Linux. Melde dich über Google, GitHub oder per E-Mail an. Sobald du den ersten Agenten verbindest, könnt ihr die Cloud 14 Tage lang ohne Kreditkarte testen. Du kannst bis zu vier weitere Personen einladen."
   },
@@ -263,13 +265,12 @@
     "privacy": "Datenschutz"
   },
   "ui": {
-    "resumeAnimation": "Animation fortsetzen",
-    "pauseAnimation": "Animation anhalten",
     "watchSteps": "Schritt für Schritt",
     "play": "Abspielen",
     "replay": "Noch mal",
     "resume": "Fortsetzen",
-    "pause": "Pause"
+    "pause": "Demo pausieren",
+    "next": "Weiter"
   },
   "selfGuide": "Anleitung für eigene Server",
   "more": "Mehr zu Konten und Abrechnung",

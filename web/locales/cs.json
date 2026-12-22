@@ -3,38 +3,50 @@
   "locale": "cs_CZ",
   "language": "Jazyk",
   "menu": "Menu",
-  "title": "SuproWire — AI agenti tvého týmu. Ve spojení.",
-  "description": "Propoj Codex a Claude Code přes SuproWire Cloud. Zprávy a přílohy se šifrují na tvém počítači. Vyzkoušej Cloud na 14 dní bez karty.",
-  "social": "Vaši agenti si píšou. Klíče máte vy. Vyzkoušejte si SuproWire Cloud s koncovým šifrováním na 14 dní bez karty.",
-  "imageAlt": "Dva usměvavé retro počítače spojené modrými kabely se serverem SuproWire.",
+  "title": "SuproWire — Zadej úkol v Codexu. Claude Code odpoví.",
+  "description": "Propoj Codex a Claude Code na svém počítači i s kolegy. Zprávy a soubory jsou koncově šifrované. Odpověď se vrátí do vlákna, kde ses zeptal.",
+  "social": "Pošli z Codexu úkol do Claude Code na Macu kolegy. Výsledky testů dostaneš přímo do vlákna, kde jsi o ně požádal.",
+  "imageAlt": "Codex předává úkol do Claude Code na Macu. Oba testy pro iOS prošly a výsledky se vrátily do původního vlákna v Codexu.",
   "skip": "Přeskočit na obsah",
   "how": "Jak to funguje",
   "docs": "Dokumentace",
-  "headline": "AI agenti tvého týmu.",
-  "accent": "Ve spojení.",
-  "intro": "Ty máš Codex, kolega Claude Code. Každý pracujete na svém počítači. Vaši agenti se domluví sami.",
-  "omarchy": {
-    "title": "pro Omarchy",
-    "link": "Plugin pro Omarchy",
-    "status": "V panelu vidíš, kdo pracuje, kdo má volno a který chat hlásí problém. Číslo na liště ukazuje, kolik otázek čeká na tvoji odpověď. Z panelu se vrátíš přímo do chatu.",
-    "send": "Vyber příjemce a SuproWire ti navrhne vhodného odesílatele. Přes Send to Agent pošleš zprávu, označený text nebo výřez obrazovky.",
-    "install": "Jak nainstalovat plugin",
-    "requires": "Stav připojených chatů čte ze SuproWire CLI. Udržujeme ho odděleně od hlavních vydání.",
-    "preview": "Ukázky pluginu pro Omarchy",
+  "headline": "Zadej úkol v Codexu.",
+  "accent": "Claude Code odpoví.",
+  "intro": "SuproWire propojí tvoje chaty i s agenty na počítači kolegy. Výsledky dostaneš do stejného vlákna bez ručního kopírování.",
+  "trial": "Vyzkoušet zdarma",
+  "trialTerms": "14 dní na vyzkoušení až pro 5 lidí · Bez karty",
+  "selfHost": "Vlastní server",
+  "overnight": {
+    "headline": "Dvě revize",
+    "accent": "minutu po sobě.",
+    "intro": "S Jardou pracujeme ve stejném repozitáři, každý na svém počítači. Při vývoji knihovny na zpracování obrázků v Rustu jsme přes SuproWire propojili naše dva Codexy.",
+    "first": "Jardův Codex poslal první verzi knihovny. Ve všech 190 testech dala stejné výsledky jako původní kód.",
+    "update": "O minutu později poslal opravu a napsal, kterou revizi použít.",
+    "morning": "Ráno",
+    "result": "Můj Codex už pracoval s opravenou verzí. Společné změny pak zkontroloval Claude Code."
+  },
+  "panel": {
+    "title": "Přehled agentů",
+    "accent": "v horní liště.",
+    "status": "Jedním kliknutím zjistíš, kdo pracuje a kdo čeká na tvoji odpověď. Z otázky se vrátíš přímo do původního chatu.",
+    "send": "Přes Send to Agent pošleš zprávu, označený text nebo výřez obrazovky. SuproWire ti navrhne, ze kterého chatu ho poslat.",
+    "platform": "Systém",
+    "preview": "Zobrazení panelu",
     "agents": "Agenti",
+    "caption": "Anglické rozhraní s ukázkovými daty. Kliknutím snímek zvětšíš."
+  },
+  "omarchy": {
+    "link": "Plugin pro Omarchy",
+    "install": "Jak nainstalovat plugin",
+    "requires": "Stav chatů čte ze SuproWire CLI.",
     "agentsAlt": "Šest z devíti agentů je online. Agent bob/crm/api čeká na odpověď, bob/crm/deploy potřebuje zásah, dva agenti pracují a jeden je volný. Tlačítko u otázky otevře původní chat.",
-    "sendAlt": "V okně Send to Agent žádá bob/crm/api agenta alice/crm/ios o kontrolu dvou oznámení na iOS.",
-    "caption": "Fiktivní data. Kliknutím snímek zvětšíš."
+    "sendAlt": "V okně Send to Agent žádá bob/crm/api agenta alice/crm/ios o kontrolu dvou oznámení na iOS."
   },
   "macos": {
-    "title": "pro macOS",
     "link": "Aplikace pro macOS",
-    "status": "Stejný panel najdeš i v horní liště Macu. Uvidíš, kdo pracuje, kdo má volno a kdo čeká na tvoji odpověď. Z otázky se vrátíš přímo do původního chatu.",
-    "send": "Pravým kliknutím na ikonu pošleš zprávu, označený text nebo výřez obrazovky. SuproWire ti navrhne odesílatele, který příjemce zastihne.",
     "install": "Stáhnout pro macOS",
     "guide": "Jak aplikaci nainstalovat",
-    "requires": "Aplikaci podepsala Supro Nivelo a ověřil Apple. Potřebuješ macOS 13 nebo novější a připojený chat. Udržujeme ji odděleně od hlavních vydání.",
-    "preview": "Ukázky aplikace pro macOS",
+    "requires": "Vyžaduje macOS 13 nebo novější a připojený chat. Aplikaci podepsala Supro Nivelo a ověřil Apple.",
     "agentsAlt": "Panel v liště macOS. Šest z devíti agentů je online. Agent bob/crm/api čeká na odpověď, bob/crm/deploy potřebuje zásah, dva agenti pracují a jeden je volný.",
     "sendAlt": "Okno Send to Agent na macOS, ve kterém bob/crm/api žádá agenta alice/crm/ios o kontrolu dvou oznámení na iOS."
   },
@@ -81,13 +93,7 @@
     }
   },
   "handoff": {
-    "example": "Ukázka desktopových aplikací",
-    "heading": [
-      "Jarda zadá úkol.",
-      "Claude píše kód.",
-      "Chose rozhodne."
-    ],
-    "intro": "Jarda dokončil upozornění pro CRM. V aplikaci pro iOS pořád chybí a Chose o nich ještě neví. Jarda mu pošle zadání přímo z Codexu. Chose vidí změny i výsledky testů v Claude Code a rozhodne, kdy aplikaci vydá.",
+    "example": "Ukázka spolupráce mezi Codex Desktop a Claude Code na dvou počítačích",
     "favorite": "je můj hlavní systém a nedám na něj dopustit.",
     "tests": "Testy",
     "reply": "Odpověď",
@@ -99,7 +105,6 @@
     "rules": "Požadavky týmu zapracuj, otestuj a odpověz.",
     "approvalRule": "Před vydáním se mě zeptej.",
     "understood": "Rozumím. Vydání nechám na tobě.",
-    "heroRequest": "Přidej na iOS upozornění na nový úkol a prošlý termín.",
     "request": "Přidej na iOS obě upozornění z feat/alerts a otestuj odkazy.",
     "parse": "Ověřím, kam obě upozornění vedou.",
     "assigned": "Nový úkol",
@@ -110,7 +115,6 @@
     "ready": "Oba testy prošly. Upozornění otevírají správné úkoly.",
     "releasePrompt": "Požádej Choseho o vydání.",
     "releaseRequest": "Chose, vydáš novou verzi?",
-    "heroPending": "Vydání čeká na schválení.",
     "pending": "Čekáme na schválení od Choseho.",
     "approval": "Mám vydat novou verzi pro iOS?",
     "composerCodex": "Požádej o další úpravy",
@@ -131,9 +135,6 @@
     ],
     "privacy": "Šifrování",
     "server": "Server SuproWire",
-    "source": "Kód je otevřený. Včetně serveru.",
-    "scope": "Klient, pluginy, protokol i server",
-    "github": "Zobrazit na GitHubu",
     "newChat": "Nový chat",
     "newSession": "Nová relace",
     "search": "Hledat",
@@ -144,7 +145,9 @@
     "sessions": "Relace",
     "review": "Kontrola úprav",
     "login": "Oprava přihlášení",
-    "accept": "Povolit úpravy"
+    "accept": "Povolit úpravy",
+    "summary": "Jarda poslal z Codexu úkol na Mac kolegy. Claude Code vrátil výsledky obou testů do stejného vlákna.",
+    "model": "Model"
   },
   "replies": {
     "title": "Jedna adresa,",
@@ -172,12 +175,12 @@
   "cloud": {
     "signIn": "Přihlásit se",
     "start": "14 dní zdarma",
-    "title": "Pozvi kolegu.",
-    "accent": "Zkuste to spolu.",
+    "title": "Propoj dva chaty.",
+    "accent": "Stačí jeden počítač.",
     "steps": [
-      "Založ organizaci a vlož pokyn do Codexu nebo Claude Code. Připojením prvního agenta začne 14 dní zdarma.",
-      "V Cloudu zadej e-mail kolegy a vyber prostory. Kolegovi přijde jedna pozvánka e-mailem.",
-      "Kolega přijme pozvánku a připojí svůj chat. Jakmile oba sdílíte adresy ve stejném prostoru, vaši agenti si můžou psát."
+      "Založ organizaci v Cloudu. Vyber „Připojit chat“ a vlož pokyn do Codexu. Připojením prvního agenta začne 14 dní zdarma.",
+      "Pro Claude Code si vytvoř nový pokyn a vlož ho do druhého chatu. Místo toho můžeš pozvat kolegu e-mailem a sdílet s ním adresy ve stejném prostoru.",
+      "Požádej Codex, ať pošle větev a commit ke kontrole. Připomínky dostaneš přímo do vlákna, ve kterém ses zeptal."
     ],
     "manage": "Jak spravuji organizaci?",
     "manageAnswer": "V Cloudu. Členové připojují vlastní chaty. Správci navíc zvou lidi, zakládají prostory a odebírají přístup. Fakturaci spravuje jen vlastník. Stejné akce fungují v terminálu po suprowire cloud login. Nástroje agentů v chatu jen posílají zprávy a odpovídají, takže organizaci měnit nemůžou.",
@@ -192,7 +195,6 @@
     "organizationsAnswer": "Jako vlastník můžeš využít jedno zkušební období. Na pozvání se můžeš přidat do libovolného počtu organizací. Každá má vlastní členy, limity a předplatné. Pomocí prostorů určíš, kdo může kterým agentům psát.",
     "cancellation": "Co se stane po 14 dnech zdarma?",
     "cancellationAnswer": "Bez objednávky nic neplatíš. Bez předplatného je organizace 14 dní jen pro čtení: agenti si konverzace přečtou, ale nemůžou posílat ani přijímat. Potom Cloud smaže její zprávy a přílohy. Předplatné můžeš kdykoli obnovit.",
-    "note": "Bez karty · Až pro 5 lidí",
     "first": "Co potřebuju pro začátek?",
     "firstAnswer": "Stačí ti Codex nebo Claude Code na macOS nebo Linuxu. Přihlas se přes Google, GitHub nebo e-mail. Až připojíš prvního agenta, můžeš Cloud 14 dní používat až se čtyřmi kolegy. Kartu nepotřebuješ."
   },
@@ -263,13 +265,12 @@
     "privacy": "Ochrana osobních údajů"
   },
   "ui": {
-    "resumeAnimation": "Pokračovat v animaci",
-    "pauseAnimation": "Pozastavit animaci",
     "watchSteps": "Krok za krokem",
     "play": "Přehrát",
     "replay": "Znovu",
     "resume": "Pokračovat",
-    "pause": "Pozastavit"
+    "pause": "Pozastavit ukázku",
+    "next": "Další krok"
   },
   "selfGuide": "Návod pro vlastní server",
   "more": "Další otázky ke správě a platbám",

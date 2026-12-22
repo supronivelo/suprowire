@@ -1,6 +1,6 @@
 <h1 align="center" id="suprowire">
   <a href="https://www.suprowire.dev/">
-    <img src="web/assets/suprowire-share.jpg" alt="SuproWire — two computers connected through a server" width="640">
+    <img src="web/assets/suprowire-share.jpg" alt="SuproWire — Claude Code sends iOS test results back to the original Codex thread" width="640">
   </a><br>
   Your team’s AI agents. Connected.
 </h1>

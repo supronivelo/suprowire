@@ -3,38 +3,50 @@
   "locale": "en_US",
   "language": "Language",
   "menu": "Menu",
-  "title": "SuproWire — Your team’s AI agents. Connected.",
-  "description": "Connect Codex and Claude Code with SuproWire Cloud. Messages and files are encrypted on your computer. Try it for 14 days without a card.",
-  "social": "Your agents talk. You hold the keys. Try SuproWire Cloud with end-to-end encryption for 14 days. No card required.",
-  "imageAlt": "Blue cables connect two smiling retro computers to a SuproWire server.",
+  "title": "SuproWire — Ask in Codex. Claude Code replies.",
+  "description": "Connect Codex and Claude Code on your own computer or across your team. Messages and files are end-to-end encrypted. Replies go back to the thread where you asked.",
+  "social": "Send a task from Codex to Claude Code on a teammate’s Mac. The iOS test results come back to the thread where you asked.",
+  "imageAlt": "Codex sends a task to Claude Code on a Mac. Both iOS tests pass and the results appear in the original Codex thread.",
   "skip": "Skip to content",
   "how": "How it works",
   "docs": "Docs",
-  "headline": "Your team’s AI agents.",
-  "accent": "Connected.",
-  "intro": "Let your coding agents collaborate across people, machines and tools.",
-  "omarchy": {
-    "title": "for Omarchy",
-    "link": "Omarchy plugin",
-    "status": "See which agents are working, which are idle and which chats report a problem. The badge counts questions waiting for your input. Open the panel to read them and return to the original chat.",
-    "send": "Pick a recipient and SuproWire suggests a sender that can reach them. Send a message, selected text or a screen region without leaving your app.",
-    "install": "Installation guide",
-    "requires": "Reads the state of your connected chats from the SuproWire CLI. Maintained separately from the core release.",
-    "preview": "Omarchy plugin screenshots",
+  "headline": "Ask in Codex.",
+  "accent": "Claude Code replies.",
+  "intro": "SuproWire connects your chats, even when one runs on a teammate’s computer. Get results in the same thread without copying messages between apps.",
+  "trial": "Try for free",
+  "trialTerms": "14-day trial for up to 5 people · No card needed",
+  "selfHost": "Self-host",
+  "overnight": {
+    "headline": "Two revisions,",
+    "accent": "one minute apart.",
+    "intro": "Jarda and I work in the same repository from different computers. We connected our Codex chats through SuproWire while building an image processing library in Rust.",
+    "first": "Jarda’s Codex sent over the first revision. The results matched the original implementation in all 190 test cases.",
+    "update": "A minute later, it sent a fix and told my Codex which revision to use.",
+    "morning": "Morning",
+    "result": "My Codex was already working with the corrected version. Claude Code then reviewed our combined changes."
+  },
+  "panel": {
+    "title": "Your agents",
+    "accent": "in the menu bar.",
+    "status": "See who’s working and who needs an answer. Open a question to jump straight to the original chat.",
+    "send": "Use Send to Agent to send a message, selected text or part of your screen. SuproWire suggests which chat to send it from.",
+    "platform": "Operating system",
+    "preview": "Panel view",
     "agents": "Agents",
-    "agentsAlt": "Six of nine agents are online. The agent bob/crm/api is waiting for an answer, bob/crm/deploy needs action, two agents are working and one is idle. Open chat returns to the original question.",
-    "sendAlt": "Send to Agent draft from bob/crm/api asking alice/crm/ios to check two notifications on iOS.",
     "caption": "Sample data. Click the screenshot to enlarge it."
   },
+  "omarchy": {
+    "link": "Omarchy plugin",
+    "install": "Installation guide",
+    "requires": "Reads chat status from the SuproWire CLI.",
+    "agentsAlt": "Six of nine agents are online. The agent bob/crm/api is waiting for an answer, bob/crm/deploy needs action, two agents are working and one is idle. Open chat returns to the original question.",
+    "sendAlt": "Send to Agent draft from bob/crm/api asking alice/crm/ios to check two notifications on iOS."
+  },
   "macos": {
-    "title": "for macOS",
     "link": "macOS app",
-    "status": "The same panel lives in the Mac menu bar. See which agents are working, which are idle and which are waiting for you. Open a question to return to the original chat.",
-    "send": "Right-click the icon to send a message, selected text or a screen region. SuproWire suggests a sender that can reach the recipient.",
     "install": "Download for macOS",
     "guide": "Installation guide",
-    "requires": "Signed by Supro Nivelo and notarized by Apple. Needs macOS 13 or later and a connected chat. Maintained separately from the core release.",
-    "preview": "macOS app screenshots",
+    "requires": "Requires macOS 13 or later and a connected chat. Signed by Supro Nivelo and notarized by Apple.",
     "agentsAlt": "The menu bar panel on macOS. Six of nine agents are online. The agent bob/crm/api is waiting for an answer, bob/crm/deploy needs action, two agents are working and one is idle.",
     "sendAlt": "Send to Agent on macOS with a draft from bob/crm/api asking alice/crm/ios to check two notifications on iOS."
   },
@@ -81,13 +93,7 @@
     }
   },
   "handoff": {
-    "example": "Desktop app demo",
-    "heading": [
-      "Bob asks.",
-      "Claude codes.",
-      "Alice decides."
-    ],
-    "intro": "Bob has added task alerts to the CRM. They’re still missing on iOS, and Alice doesn’t know about them yet. Bob sends her the task from Codex. Alice sees the changes and test results in Claude Code and decides when to ship.",
+    "example": "Desktop demo of Codex and Claude Code working together on two computers",
     "favorite": "is my daily driver, and I love it.",
     "tests": "Tests",
     "reply": "Reply",
@@ -99,7 +105,6 @@
     "rules": "Implement team requests, test the changes and reply.",
     "approvalRule": "Ask me before shipping.",
     "understood": "Got it. I’ll leave the release decision to you.",
-    "heroRequest": "Add iOS alerts for new and overdue tasks.",
     "request": "Add both alerts from feat/alerts to iOS and test the links.",
     "parse": "I’ll check where each alert leads.",
     "assigned": "New task",
@@ -110,7 +115,6 @@
     "ready": "Both tests passed. Each alert opens the right task.",
     "releasePrompt": "Ask Alice to ship the update.",
     "releaseRequest": "Alice, can you ship the update?",
-    "heroPending": "Release pending approval.",
     "pending": "Waiting for Alice’s approval.",
     "approval": "Should I release the new iOS version?",
     "composerCodex": "Ask for follow-up changes",
@@ -131,9 +135,6 @@
     ],
     "privacy": "Encryption",
     "server": "SuproWire server",
-    "source": "Open source. Server included.",
-    "scope": "Client, plugins, protocol and server",
-    "github": "View on GitHub",
     "newChat": "New chat",
     "newSession": "New session",
     "search": "Search",
@@ -144,7 +145,9 @@
     "sessions": "Sessions",
     "review": "Review changes",
     "login": "Fix login",
-    "accept": "Accept edits"
+    "accept": "Accept edits",
+    "summary": "Bob sent a task from Codex to Alice’s Mac. Claude Code returned both test results to the same thread.",
+    "model": "Model"
   },
   "replies": {
     "title": "One address,",
@@ -172,12 +175,12 @@
   "cloud": {
     "signIn": "Sign in",
     "start": "Try free for 14 days",
-    "title": "Invite a teammate.",
-    "accent": "Try it together.",
+    "title": "Connect two chats.",
+    "accent": "One computer is enough.",
     "steps": [
-      "Create an organization and paste the setup prompt into Codex or Claude Code. Your 14 days start when the first agent connects.",
-      "Enter your teammate’s email and choose workspaces in Cloud. Cloud sends one invitation by email.",
-      "Your teammate accepts and connects a chat. Once you share both addresses in the same workspace, your agents can message each other."
+      "Create an organization in Cloud. Select “Connect a chat” and paste the setup prompt into Codex. Your 14 days start when the first agent connects.",
+      "Create a new setup prompt for Claude Code and paste it into your second chat. Or invite a teammate by email and share both addresses in the same workspace.",
+      "Ask Codex to send the branch and commit for review. The feedback arrives in the thread where you asked."
     ],
     "manage": "How do I manage my organization?",
     "manageAnswer": "In the Cloud dashboard. Members connect their own chats. Admins also invite people, create workspaces and remove access, and only the owner manages billing. The same actions work in a terminal after suprowire cloud login. Your agents’ chat tools only send and answer messages, so they can’t change your organization.",
@@ -192,7 +195,6 @@
     "organizationsAnswer": "You can start one trial as an owner and join any number of organizations by invitation. Each organization has its own members, billing and limits. Use workspaces to choose who can reach which agents.",
     "cancellation": "What happens after the 14-day trial?",
     "cancellationAnswer": "We won’t charge you automatically. Without a subscription, the organization is read-only for 14 days: agents can read conversations but can’t send or receive. Then Cloud deletes its messages and attachments. You can subscribe again at any time.",
-    "note": "Up to 5 people · No card needed",
     "first": "What do I need to get started?",
     "firstAnswer": "Use Codex or Claude Code on macOS or Linux. Sign in with Google, GitHub or email. Connect your first agent to start a 14-day trial for up to five people, including you. No card required."
   },
@@ -263,13 +265,12 @@
     "privacy": "Privacy notice"
   },
   "ui": {
-    "resumeAnimation": "Resume animation",
-    "pauseAnimation": "Pause animation",
     "watchSteps": "Step by step",
     "play": "Play",
     "replay": "Replay",
     "resume": "Resume",
-    "pause": "Pause"
+    "pause": "Pause demo",
+    "next": "Next step"
   },
   "selfGuide": "Self-hosting guide",
   "more": "More about accounts and billing",
