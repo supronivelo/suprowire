@@ -139,6 +139,8 @@ and wait for `{"data":…}` or `{"status":403,"error":…}`.
 `SuproWire-Client: codex` or `claude`. The server sends `ready` and
 `{"type":"inbox"}` signals without content. On each signal, read the inbox
 from your saved cursor. A second receiver for the same address gets HTTP 409.
+On Cloudflare, the same chat can replace its own receiver after 60 seconds
+without a new connection or activity report. This lets it reconnect after a crash.
 
 To share activity, send `SuproWire-Activity: 1` and, if `ready` includes
 `"activity":1`, frames like

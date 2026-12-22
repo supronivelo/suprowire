@@ -9,6 +9,8 @@ const receiverVersion = version();
 const receiverTag = "receiver:" + receiverVersion;
 const MiB = 1024 * 1024;
 const activities = new Set(["working", "idle", "sleeping", "waiting", "problem"]);
+// A receiver with a known activity repeats its report about every 30 seconds.
+const silence = 60000;
 
 
 // Original event sockets carry a bare credential hash. Only negotiated event
@@ -248,6 +250,17 @@ export class Mailbox extends DurableObject {
     }
   }
 
+  // A crashed computer never closes its socket, and the runtime can keep it
+  // open for a long time. Only the same chat may replace it. The last accepted
+  // receiver recorded its pairing in chat_access. The silence keeps two copies
+  // of one profile from replacing each other on every reconnect.
+  #abandoned(ws, key, pairing) {
+    const attachment = ws.deserializeAttachment();
+    return attachment?.events === key && Date.now() - (attachment.at ?? 0) >= silence &&
+      this.ctx.storage.sql.exec("SELECT 1 FROM chat_access WHERE credential=? AND access_hash=?",
+                                key, pairing).toArray().length > 0;
+  }
+
   subscribe(req, key, route) {
     const tag = subscriber(this.query, key);
     if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") {
@@ -259,12 +272,14 @@ export class Mailbox extends DurableObject {
       server.serializeAttachment({ rpc: key });
       return new Response(null, { status: 101, webSocket: client, headers });
     }
-    if (this.ctx.getWebSockets(tag).some(socket => socket.readyState === WebSocket.OPEN)) {
+    const pairing = req.headers.get("suprowire-pairing");
+    const connected = this.ctx.getWebSockets(tag).filter(socket => socket.readyState === WebSocket.OPEN);
+    if (!connected.every(socket => this.#abandoned(socket, key, pairing))) {
       return failure(409, "already_connected", "An active receiver owns this address.");
     }
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.storage.transactionSync(() => {
-      observe(this.query, key, req.headers.get("suprowire-client") ?? "unknown", req.headers.get("suprowire-pairing"),
+      observe(this.query, key, req.headers.get("suprowire-client") ?? "unknown", pairing,
         req.headers.get("suprowire-computer"));
       // Only a new authenticated events receiver can change offline readiness.
       this.observeDirect?.(key, req.headers.get("suprowire-direct") === "1");
@@ -276,8 +291,9 @@ export class Mailbox extends DurableObject {
     // Mark a current-version receiver for the managed directory. The tag grants no privileges.
     const tags = [tag];
     if (this.managed && req.headers.get("suprowire-version") === receiverVersion) tags.push(receiverTag);
+    for (const socket of connected) socket.close(1008, "Receiver replaced");
     this.ctx.acceptWebSocket(server, tags);
-    server.serializeAttachment(activity ? { events: key, ...(info && { activityInfo: true }) } : key);
+    server.serializeAttachment(activity ? { events: key, at: Date.now(), ...(info && { activityInfo: true }) } : key);
     server.send(JSON.stringify({ type: "ready", ...(activity && { activity: 1, activity_sleeping: 1 }), ...(info && { activity_info: 1 }) }));
     return new Response(null, { status: 101, webSocket: client, headers });
   }
@@ -344,9 +360,9 @@ export class Mailbox extends DurableObject {
       if (!this.ctx.getTags(ws).includes(subscriber(this.query, key))) {
         return ws.close(1008, "Address changed");
       }
-      const next = { events: key, busyUntil };
+      const next = { events: key, busyUntil, at: now };
       if (attachment.activityInfo === true) next.activityInfo = true;
-      if (frame.state !== "unknown") Object.assign(next, { state: frame.state, audience: frame.audience, at: now });
+      if (frame.state !== "unknown") Object.assign(next, { state: frame.state, audience: frame.audience });
       ws.serializeAttachment(next);
     } catch { ws.close(1008, "Unsupported message"); }
   }

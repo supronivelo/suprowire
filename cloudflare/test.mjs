@@ -94,6 +94,7 @@ function start(dir, owner, proof, { managed = false, legacy = false, counters = 
             if (socket && (age !== undefined || invalidate)) {
               const info = socket.deserializeAttachment();
               if (invalidate) info.events = "0".repeat(64);
+              else if (age === null) delete info.at; // Accepted before sockets kept a time.
               else info.at = Date.now() - age;
               socket.serializeAttachment(info);
             }
@@ -402,6 +403,111 @@ test("activity stays on one live event socket, scoped to owner or authorized con
     assert.equal((await rejected).code, code);
   }
   rpc.close();
+});
+
+test("a restarted receiver replaces only its own silent socket", { timeout: 30000 }, async t => {
+  const dir = await mkdtemp(join(tmpdir(), "suprowire-takeover-"));
+  const owner = token(), a = token(), peer = token();
+  const worker = start(dir, owner, null, { probe: true });
+  t.after(async () => { await worker.dispose(); await rm(dir, { recursive: true, force: true }); });
+  const call = async (key, action, args = {}) => {
+    const response = await worker.dispatchFetch(base + action, {
+      method: "POST", headers: { ...auth(key), "content-type": "application/json" }, body: JSON.stringify(args),
+    });
+    assert.equal(response.status, 200, action);
+    return response.json();
+  };
+  await call(owner, "register", { creation_type: "manual", name: "code", token: a });
+  await call(owner, "register", { creation_type: "manual", name: "watch", token: peer });
+  const address = "alice/private/code";
+  const probe = args => call(owner, "probe", { namespace: "private", address, ...args });
+  const contact = async () => (await call(peer, "suprowire_identity")).contacts[0];
+  const event = (ws, type) => new Promise(resolve => ws.addEventListener(type, resolve, { once: true }));
+  const open = (pairing, activity = "1") => worker.dispatchFetch(base + "events", { headers: {
+    ...auth(a), upgrade: "websocket", "suprowire-client": "codex", "suprowire-activity": activity,
+    ...(pairing && { "suprowire-pairing": pairing }),
+  } });
+  const connect = async (...args) => {
+    const res = await open(...args);
+    assert.equal(res.status, 101);
+    const ws = res.webSocket;
+    const ready = event(ws, "message");
+    ws.accept();
+    assert.equal(JSON.parse((await ready).data).type, "ready");
+    return ws;
+  };
+  const refused = async (...args) => {
+    const res = await open(...args);
+    assert.equal(res.status, 409);
+    assert.equal((await res.json()).error.code, "already_connected");
+  };
+  const report = async (ws, state) => {
+    ws.send(JSON.stringify({ type: "activity", state, audience: "contacts" }));
+    for (let i = 0; i < 30 && (await probe({ inspect: true })).state !== state; i++)
+      await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal((await probe({ inspect: true })).state, state);
+  };
+  const pairing = hash(token());
+
+  const old = await connect(pairing);
+  const stale = [];
+  old.addEventListener("message", message => stale.push(message.data));
+  await probe({ age: 60000 });
+  await refused(hash(token()));
+  await refused();
+  await refused("invalid");
+  const replaced = event(old, "close");
+  const current = await connect(pairing);
+
+  // Late frames and the close handshake of the old socket change nothing.
+  try { old.send('{"type":"activity","state":"problem","audience":"contacts"}'); } catch { /* already closed */ }
+  try { old.close(); } catch { /* already closed */ }
+  await report(current, "working");
+  assert.equal((await contact()).activity, "working");
+  assert.equal((await contact()).state, "online");
+  const hint = event(current, "message");
+  await call(peer, "suprowire_send", { to: address, body: "Ready?", idempotency_key: "takeover-test" });
+  assert.equal((await hint).data, '{"type":"inbox"}');
+
+  // A receiver that connected or reported recently is alive. A copied profile
+  // must not make two of them replace each other in a loop.
+  await refused(pairing);
+  await probe({ age: 59000 });
+  await refused(pairing);
+  await probe({ age: 60000 });
+  await report(current, "idle");
+  await refused(pairing);
+  // Reports only delay the replacement.
+  await probe({ age: 60000 });
+  const gone = event(current, "close");
+  const last = await connect(pairing);
+  await refused(pairing);
+  const closed = event(last, "close");
+  last.close();
+  await closed;
+
+  // The server also knows the pairing of a socket accepted by an earlier version.
+  const earlier = await connect(pairing);
+  await probe({ age: null });
+  await refused(hash(token()));
+  const upgraded = event(earlier, "close");
+  const latest = await connect(pairing);
+  const finished = event(latest, "close");
+  latest.close();
+  await finished;
+
+  // A socket without a pairing, or without activity, never gives way.
+  const other = hash(token());
+  for (const args of [[undefined], [other, "0"]]) {
+    const ws = await connect(...args);
+    if (!args[1]) await probe({ age: 60000 });
+    await refused(other);
+    const done = event(ws, "close");
+    ws.close();
+    await done;
+  }
+  for (const { code } of await Promise.all([replaced, gone, upgraded])) assert.equal(code, 1008);
+  assert.deepEqual(stale, []);
 });
 
 test("private mailbox, delivery, attachments and persistent credentials", { timeout: 60000 }, async t => {
