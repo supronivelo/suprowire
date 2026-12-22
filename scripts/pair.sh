@@ -2,7 +2,7 @@
 # Run in the selected local project chat. Only the setup prompt comes from stdin.
 set -eu
 umask 077
-version=3.0.4
+version=3.0.5
 case "${1:-}" in
     connect|install) ;;
     *) echo "Choose connect or install." >&2; exit 1 ;;
