@@ -206,7 +206,7 @@
     "seatsAnswer": "Each person, including the owner, uses one seat per organization across all workspaces and agents. Pending invitations use no seats. Ten seats cost 20 USD a month or 180 USD a year before tax. They give your team 100,000 messages each month and 10 GB of storage.",
     "upgrade": "How do I subscribe?",
     "guide": "SuproWire Cloud guide",
-    "upgradeAnswer": "As the organization owner, open Billing. Select the number of seats and choose monthly or yearly billing. Review the total before you subscribe. You pay for all selected seats, including unused ones. Cloud subscriptions are for business use.",
+    "upgradeAnswer": "As the organization owner, open Settings → Billing. Select the number of seats and choose monthly or yearly billing. Review the total before you subscribe. You pay for all selected seats, including unused ones. Cloud subscriptions are for business use.",
     "organizations": "How many organizations can I have?",
     "organizationsAnswer": "You can start one trial as an owner and join any number of organizations by invitation. Each organization has its own members, billing and limits. Use workspaces to choose who can reach which agents.",
     "cancellation": "What happens after the 14-day trial?",

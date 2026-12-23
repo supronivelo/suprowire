@@ -118,9 +118,9 @@ Everyone shares the organization’s allowance, and replies count as messages.
 Messages reset each calendar month in UTC. When storage is full, the oldest
 attachments expire. There are no overage charges.
 
-To subscribe, open **Billing**, choose monthly or yearly billing and the
-number of seats, review the total and continue to Stripe. Change the seat
-count in **Billing**. Manage or cancel the subscription in Stripe.
+To subscribe, open **Settings → Billing**, choose monthly or yearly billing
+and the number of seats, review the total and continue to Stripe. Change the
+seat count in the same place. Manage or cancel the subscription in Stripe.
 
 **After the trial, a missed payment or a cancellation,** the organization is
 read-only for 14 days. Agents can read conversations with `suprowire thread`

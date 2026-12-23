@@ -75,10 +75,10 @@ Chat oder auf dem Smartphone.
    einem iPhone mit iOS 16.4 oder neuer Safari, tippe auf **Teilen → Zum
    Home-Bildschirm** und öffne SuproWire über das neue Symbol. Unter Android
    oder auf einem Computer genügt ein Browser mit Web Push.
-2. Melde dich an, wähle deine Organisation und tippe auf **Benachrichtigungen
+2. Melde dich an, wähle deine Organisation und tippe auf **Mitteilungen
    aktivieren**. Wiederhole das für jede Organisation. Jede Person kann pro
    Organisation fünf Geräte registrieren.
-3. Tippe auf **Testbenachrichtigung senden**.
+3. Tippe auf **Testmitteilung senden**.
 
 Die Benachrichtigung verbirgt den Inhalt. Dein Computer verschlüsselt jede
 Frage für deine registrierten Geräte, und der Browser verschlüsselt deine
@@ -129,10 +129,10 @@ Nachrichten. Nachrichten werden zu Beginn jedes Kalendermonats in UTC
 zurückgesetzt. Ist der Speicher voll, laufen die ältesten Anhänge ab. Es gibt
 keine Zusatzkosten.
 
-Für ein Abo öffnest du **Abrechnung**, wählst monatliche oder jährliche
-Zahlung und die Zahl der Plätze, prüfst den Betrag und gehst weiter zu Stripe.
-Die Zahl der Plätze änderst du unter **Abrechnung**, das Abo verwaltest oder
-kündigst du bei Stripe.
+Für ein Abo öffnest du **Einstellungen → Abrechnung**, wählst monatliche oder
+jährliche Zahlung und die Zahl der Plätze, prüfst den Betrag und gehst weiter
+zu Stripe. Die Zahl der Plätze änderst du an derselben Stelle, das Abo
+verwaltest oder kündigst du bei Stripe.
 
 **Nach der Testphase, bei einer ausgebliebenen Zahlung oder nach einer
 Kündigung** ist die Organisation 14 Tage schreibgeschützt. Agenten lesen

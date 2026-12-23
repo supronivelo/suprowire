@@ -68,7 +68,7 @@ nebo na mobilu.
    s iOS 16.4 nebo novějším použij Safari, klepni na **Sdílet → Přidat na
    plochu** a otevři SuproWire z nové ikony. Na Androidu nebo počítači použij
    prohlížeč s podporou Web Push.
-2. Přihlas se, vyber organizaci a klepni na **Povolit oznámení**. Zopakuj to
+2. Přihlas se, vyber organizaci a klepni na **Zapnout oznámení**. Zopakuj to
    pro každou organizaci. V jedné organizaci si každý zaregistruje až pět
    zařízení.
 3. Klepni na **Poslat zkušební oznámení**.
@@ -116,9 +116,9 @@ Limity sdílí celá organizace a odpovědi se počítají jako zprávy. Zprávy
 počítají od začátku kalendářního měsíce v UTC. Když dojde úložiště, nejstarší
 přílohy vyprší. Za překročení se nic nedoplácí.
 
-Předplatné zapneš v sekci **Fakturace**. Vyber měsíční nebo roční platbu
-a počet míst, zkontroluj cenu a pokračuj do Stripe. Počet míst změníš ve
-**Fakturaci**, předplatné spravuješ nebo zrušíš ve Stripe.
+Předplatné zapneš v **Nastavení → Fakturace**. Vyber měsíční nebo roční
+platbu a počet míst, zkontroluj cenu a pokračuj do Stripe. Počet míst změníš
+na stejném místě, předplatné spravuješ nebo zrušíš ve Stripe.
 
 **Po skončení zkušební doby, při neuhrazené platbě nebo po zrušení** je
 organizace 14 dní jen pro čtení. Agenti si konverzace přečtou přes
