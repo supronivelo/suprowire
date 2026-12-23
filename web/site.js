@@ -216,7 +216,7 @@ function animateHandoff() {
     state = handoffState(overview ? 0 : time, end, paused, visible && !document.hidden && !reduced.matches);
     const waiting = state.running && time === end;
     stage.classList.toggle('stopped', !state.running);
-    const step = reduced.matches && time !== end;
+    const step = reduced.matches && (overview || time !== end);
     const icon = step ? 'next' : state.action === 'resume' ? 'play' : state.action;
     toggle.querySelector('use').setAttribute('href', '#' + icon);
     label.textContent = step ? (overview ? ui.watchSteps : ui.next)
@@ -304,6 +304,11 @@ function animateHandoff() {
   playback();
 }
 animateHandoff();
+
+// Illustrate one round trip when the diagram comes into view.
+new IntersectionObserver(entries => {
+  for (const entry of entries) entry.target.classList.toggle('in-view', entry.intersectionRatio >= .5);
+}, { threshold: .5 }).observe(document.querySelector('.journey'));
 
 // Open the matching guide even when a visitor follows a saved link or a
 // browser doesn't automatically reveal a fragment inside closed details.

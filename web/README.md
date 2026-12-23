@@ -12,8 +12,8 @@ wrangler pages dev dist --port 4317
 ```
 
 Run `node web/build.mjs` again after editing the source. The build uses
-only Node.js built-ins. The static preview includes pricing and the Cloud
-overview. Sign-in, billing and account management run on the separate
+only Node.js built-ins. The static preview includes pricing and the interactive
+examples. Sign-in, billing and account management run on the separate
 [SuproWire Cloud service](../docs/quickstart.md). A static server alone cannot
 serve the relative `/cloud`, `/terms` and `/privacy` links.
 
@@ -28,7 +28,7 @@ The standalone build retains GitHub links unless `SUPROWIRE_DOCS_BASE` is set.
 
 ## Desktop panel screenshots
 
-The `#desktop` section between Cloud and pricing has one gallery and
+The `#desktop` section between encryption and pricing has one gallery and
 installation links for both the [Omarchy plugin](https://github.com/supronivelo/omarchy-suprowire)
 and the [macOS app](https://github.com/supronivelo/macos-suprowire). The
 `#omarchy` and `#macos` links also select the matching platform in the
@@ -154,9 +154,6 @@ and both windows share one timeline. With reduced motion, the page opens
 on **Reply**, with the original request in Codex and the two iOS test
 results. The visitor can advance one step at a time.
 
-The story below describes how Chose and Jarda worked on a Rust library
-overnight. It keeps both names in all languages.
-
 The [CRM handoff](http://127.0.0.1:4317/#handoff) simulates two desktop
 apps. Bob uses Codex Desktop on Omarchy Linux. Alice uses Claude Code in
 the Code tab of Claude Desktop on a Mac mini. She maintains the iOS app.
@@ -166,9 +163,10 @@ The `crm` block in each locale supplies the names, initials and addresses
 for the homepage and self-hosted invitation examples. Each person's
 `avatar` appears above the chats and in their sidebar profile.
 
-Bob’s Codex thread is named after the task, “Implement alerts”. Alice
-named her Claude Code chat `@alice/crm/ios` after her iOS address. The
-leading `@` belongs to the title. Messages use the address `alice/crm/ios`.
+Bob’s Codex thread is named after the task, “Implement alerts”. Its header
+shows the address of his main chat, `@bob/crm/api`. Alice named her Claude
+Code chat `@alice/crm/ios` after her iOS address. The leading `@` is a
+display convention. Messages use the addresses without that prefix.
 The model selectors use a generic localized label. The demo never queries
 installed models.
 
@@ -176,8 +174,9 @@ The **Encryption** step follows the same task from Bob’s computer to Alice’s
 Both computers use current clients. The relay sees the addresses and
 encrypted content. Alice’s device decrypts the request for her chat. The
 reply follows the same protected route. The animation uses sample ciphertext
-and performs no cryptography. Links below the chats lead to the encryption
-example, the open source release and the self-hosting guide.
+and performs no cryptography. A paperclip on both copies of the request
+represents the attached `taskEvents.ts` file. The source code FAQ links to
+the signed release. Keep its version in sync with the published client.
 
 The demo uses sample messages and never contacts a mailbox. It assumes
 message previews are enabled and both apps can show the SuproWire widgets.
@@ -236,19 +235,19 @@ to ship. Layouts and timing can vary with the client and its settings.
   Check playback in landscape and navigate the steps with the keyboard.
   Screen readers should only announce captions after a manual interaction.
   Links to `#how`, `#receipts` and `#handoff` all lead to this example.
-- In [One address, many threads](http://127.0.0.1:4317/#replies), select
-  either reply or the new conversation. Check the highlighted destination
-  and explanation. The radio group works with arrow keys and without
-  JavaScript. Check the compact layout at phone widths. Keep the examples
-  consistent with `docs/images/work-threads.svg`.
-- Follow the lock below the chats to the encryption example. Switch
+- In [One address for the whole project](http://127.0.0.1:4317/#replies),
+  switch between Alerts and Sign-in. Check that the sending address stays
+  the same and each reply follows its own request. API development should
+  show a new conversation. Try the radio group with arrow keys, without
+  JavaScript and at phone widths. Follow the link from the pairing FAQ.
+- Follow the encryption link in the navigation. Switch
   between the chat and server using the keyboard. The addresses stay visible
   in both views. The message, original filename and code appear only in the
   chat view. The example uses static sample data and works without JavaScript.
   Browsers without CSS `:has()` show both labelled views one below the other.
   Check both the localized security link and the source code link.
 - Check that the homepage offers one Cloud plan and links to the self-hosting
-  guide from both the introduction and pricing. Follow an old
+  guide from pricing. Follow an old
   `#start`, `#invite` or `#join` bookmark to the dedicated setup page. Without
   JavaScript, the bookmark shows a link to the corresponding section.
 - Open the [self-hosting guide](http://127.0.0.1:4317/self-hosted). Try both

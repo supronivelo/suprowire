@@ -18,11 +18,11 @@ const setupPath = lang => lang === 'en' ? '/self-hosted' : '/self-hosted-' + lan
 const setupPage = (lang, dir = out) => readFileSync(join(dir, setupPath(lang) + '.html'), 'utf8');
 const digest = file => createHash('sha256').update(readFileSync(join(out, file))).digest('hex').slice(0, 12);
 
-test('the English homepage leads with the Codex to Claude Code exchange', () => {
+test('the English homepage explains the benefit before the Codex to Claude Code exchange', () => {
   const html = page('en');
   const heading = html.match(/<h1>(.*?)<\/h1>/)[1].replace(/<[^>]+>/g, '');
-  assert.equal(heading, 'Ask in Codex. Claude Code replies.');
-  assert.match(html, /<p>SuproWire.*same thread/);
+  assert.equal(heading, 'Stop being the messenger between AI agents.');
+  assert.match(html, /<p>Send a task and attachments.*same thread/);
 });
 
 test('the 404 footer credits the site owner', () => {
@@ -53,8 +53,7 @@ function checkPricing(html, lang, url) {
   assert.match(pricing.storage, /1 GB/);
   assert.match(pricing.history, /^30 /);
   for (const value of Object.values(pricing)) assert.ok(section.includes(value), value);
-  assert.match(cloud.start, /14/);
-  assert.match(cloud.steps[0], /14/);
+  assert.match(cloud.firstAnswer, /14/);
   assert.match(cloud.cancellationAnswer, /14/);
   assert.ok(section.includes(cloud.cancellationAnswer));
   assert.match(filesAnswer, /Cloud.*256 MB.*16 MiB/);
@@ -75,7 +74,7 @@ test('only the production build offers live checkout and public links in each la
     assert.ok(html.includes('<meta name="suprowire-billing" content="live">'));
     assert.ok(html.includes('<meta name="suprowire-pricing" content="trial-v1">'));
     assert.ok(html.includes(`href="${url}">${cloud.signIn}</a>`));
-    assert.equal(html.split(`href="${url}"`).length - 1, 5);
+    assert.equal(html.split(`href="${url}"`).length - 1, 4);
     assert.ok(html.includes(`href="https://docs.suprowire.dev${suffix}/"`));
     assert.ok(html.includes(`href="${cloudOrigin}/terms${suffix}">${footer.terms}</a>`));
     assert.ok(html.includes(`href="${cloudOrigin}/privacy${suffix}">${footer.privacy}</a>`));
@@ -138,7 +137,7 @@ function bubbles(chat) {
   const rows = chat.matchAll(/class="sw-bubble( sw-out)?"([^>]*)>([\s\S]*?)class="sw-meta">([\s\S]*?)<\/div>/g);
   return Array.from(rows, ([, outgoing, attrs, body, meta]) => ({
     outgoing: Boolean(outgoing),
-    at: Number(attrs.match(/data-at="([\d.]+)"/)[1]),
+    at: Number(attrs.match(/data-at="([\d.]+)"/)?.[1] ?? 0),
     author: body.match(/<strong>([^<]+)<\/strong>/)[1],
     addresses: [...body.matchAll(/class="sw-address"[^>]*>([^<]+)</g)].map(row => row[1]),
     text: body.match(/class="sw-words"[^>]*>([^<]+)</)[1],
@@ -174,13 +173,12 @@ for (const [lang, path] of Object.entries(routes)) {
   const iosBadge = `<b class="initial ios" aria-hidden="true">${ios[0]}</b>`;
 
   test(path + ' uses only the local CRM names and addresses', () => {
-    // The independent Omarchy and macOS screenshots and shop example use Alice and Bob in every language.
-    // The Rust story always credits the two real collaborators.
+    // The independent Omarchy and macOS screenshots use Alice and Bob in every language.
     const html = page(lang)
-      .replace(/<section id="(?:overnight|desktop)"[\s\S]*?<\/section>/g, '');
+      .replace(/<section id="desktop"[\s\S]*?<\/section>/g, '');
     if (lang === 'cs') {
       assert.doesNotMatch(html, /(?:alice|bob)\/crm\//i);
-      assert.doesNotMatch(html.split('id="faq"')[0] + setupPage(lang), /\b(?:Alice|Bob)/i);
+      assert.doesNotMatch(html + setupPage(lang), /\b(?:Alice|Bob)/i);
     } else {
       assert.doesNotMatch(html + setupPage(lang), /\b(?:Jard\p{L}*|Chose\b|(?:jarda|chose)\/crm\/)/u);
     }
@@ -193,7 +191,7 @@ for (const [lang, path] of Object.entries(routes)) {
     const primary = [...html.matchAll(/class="btn primary" href="([^"]+)"/g)].map(match => match[1]);
     assert.ok(primary.length >= 1);
     assert.deepEqual(new Set(primary), new Set([`/cloud?lang=${lang}`]));
-    const sections = ['how', 'demo', 'overnight', 'encryption', 'cloud', 'desktop', 'omarchy', 'macos', 'pricing', 'faq'].map(id => html.indexOf('id="' + id + '"'));
+    const sections = ['how', 'demo', 'direct', 'connect', 'replies', 'encryption', 'desktop', 'omarchy', 'macos', 'pricing', 'faq'].map(id => html.indexOf('id="' + id + '"'));
     assert.ok(sections.every((offset, i) => offset > (sections[i - 1] ?? 0)));
     assert.match(pricing.server, /^(?:Also runs on your server|Běží i na vlastním serveru|Läuft auch auf deinem Server)$/);
     for (const note of [omarchy.requires, macos.requires]) assert.doesNotMatch(note, /\d+\.\d+\.\d+/);
@@ -229,16 +227,17 @@ for (const [lang, path] of Object.entries(routes)) {
     });
   }
 
-  test(path + ' links to the encryption example from the introduction and pricing without scripts', () => {
+  test(path + ' links to the encrypted message and attachment from navigation and pricing without scripts', () => {
     const html = page(lang);
     const { encryption, handoff, accessAnswer, pricing } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
     const hero = html.split('<section class="hero">')[1].split('</section>')[0];
     const plans = html.split('id="pricing"')[1].split('</section>')[0];
-    assert.match(hero, /href="#encryption"[\s\S]*href="#lock"/);
-    assert.ok(hero.includes(encryption.link));
+    assert.ok(html.split('</header>')[0].includes(`href="#encryption">${encryption.nav}</a>`));
+    assert.ok(hero.includes(handoff.encryption));
     assert.ok(plans.includes(`href="#encryption">${pricing.protect}</a>`));
     const example = html.split('id="encryption"')[1].split('</section>')[0];
-    assert.match(example, /post[- ]?quantum|postkvantové|post-quanten/i);
+    assert.match(handoff.encryption, /post[- ]?quantum|postkvantové|post-quanten/i);
+    assert.ok(example.includes(encryption.label));
     assert.ok(example.includes(encryption.title) && example.includes(encryption.accent));
     assert.ok(example.includes('SECURITY.md#end-to-end-encryption'));
     assert.ok(example.includes('https://github.com/supronivelo/suprowire/tree/main/src/bin/suprowire/encryption'));
@@ -252,7 +251,8 @@ for (const [lang, path] of Object.entries(routes)) {
     assert.ok(chat.includes(`<strong>${encryption.chat}</strong>`));
     assert.ok(server.includes(`<strong>${encryption.server}</strong>`));
     assert.ok(chat.includes(handoff.request) && chat.includes('taskEvents.ts'));
-    assert.ok(server.includes(encryption.sealed) && server.includes('sw1.bin'));
+    assert.ok(chat.includes(encryption.file) && chat.includes('class="mail-file-title"'));
+    assert.ok(server.includes(encryption.sealed) && server.includes('sw1.bin') && server.includes(encryption.sealedFile));
     assert.ok(!server.includes(handoff.request) && !server.includes('taskEvents.ts'));
     assert.ok(html.includes(accessAnswer));
     assert.match(accessAnswer, /end-to-end|koncově|Ende-zu-Ende/);
@@ -266,32 +266,34 @@ for (const [lang, path] of Object.entries(routes)) {
     const hosted = `href="/cloud?lang=${lang}"`;
     assert.ok(html.includes('<meta name="suprowire-billing" content="preview">'));
     assert.ok(!html.includes('https://cloud.suprowire.dev'));
-    assert.ok(header.includes('href="#cloud"'));
+    for (const id of ['how', 'direct', 'replies', 'desktop', 'faq']) assert.ok(header.includes(`href="#${id}"`));
+    assert.ok(header.includes('aria-label="GitHub"'));
+    assert.ok(html.includes('class="cloud-plan" id="cloud"'));
     assert.ok(header.includes('href="#encryption"'));
     assert.ok(header.includes(`href="#pricing">${pricing.title}</a>`));
     assert.ok(header.includes(`${hosted}>${cloud.signIn}</a>`));
     const hero = html.split('<section class="hero">')[1].split('</section>')[0];
     assert.ok(hero.includes(`${hosted}><span>${trial}</span>`));
     assert.ok(hero.includes(trialTerms));
+    assert.match(trial, /14/);
     assert.match(trialTerms, /14.*5/);
     assert.match(trialTerms, /card|karty|Kreditkarte/i);
-    assert.ok(hero.includes('href="' + setupPath(lang) + '"'));
-    assert.match(hero, /Open source/);
+    assert.ok(html.includes('href="' + setupPath(lang) + '"'));
+    assert.match(html, /Open source/);
     const main = html.replace(/<noscript>[\s\S]*?<\/noscript>/g, '');
     assert.doesNotMatch(main, /href="#start"|#join"|class="setup"|Docker|setup\.js|id="origin"/i);
     const bookmarks = html.match(/<noscript>\s*<div class="setup-bookmarks">([\s\S]*?)<\/div>/)[1];
     for (const id of ['start', 'invite', 'join']) {
       assert.ok(bookmarks.includes(`id="${id}" href="${setupPath(lang)}#${id}"`));
     }
-    const intro = html.split('id="cloud"')[1].split('</section>')[0];
-    for (const step of cloud.steps) assert.ok(intro.includes(`<li>${step}</li>`));
+    assert.equal(html.split('id="faq"')[1].match(/<summary>/g).length, 18);
     checkPricing(html, lang, '/cloud?lang=' + lang);
-    assert.equal(main.split(`href="${setupPath(lang)}"`).length - 1, 2);
+    assert.equal(main.split(`href="${setupPath(lang)}"`).length - 1, 1);
     for (const key of ['organizations', 'manage', 'invite', 'seats', 'upgrade', 'cancellation']) {
       assert.ok(html.includes(`<summary>${cloud[key]}</summary>`));
       assert.ok(html.includes(`<p>${cloud[key + 'Answer']}</p>`));
     }
-    assert.match(cloud.steps[1], /e-?mail/i);
+    assert.match(cloud.inviteAnswer, /e-?mail/i);
     assert.match(cloud.manageAnswer, /suprowire cloud login/);
     assert.doesNotMatch(cloud.manageAnswer, /MCP|\[/);
     assert.match(cloud.cancellationAnswer, /14/);
@@ -360,7 +362,7 @@ for (const [lang, path] of Object.entries(routes)) {
     assert.ok(hero.includes(`<h1><span>${headline}</span> <em>${accent}</em></h1>`));
     assert.ok(hero.includes(`<p>${intro}</p>`));
     assert.equal(html.match(/class="session (?:linux|mac)"/g).length, 2);
-    assert.equal(html.match(/class="sw-bubble(?: sw-out)?"/g).length, 8);
+    assert.equal(hero.match(/class="sw-bubble(?: sw-out)?"/g).length, 8);
     assert.equal(html.match(/id="run-handoff"/g).length, 1);
     assert.ok(hero.includes(`id="run-handoff" aria-controls="demo" hidden>`));
     assert.ok(hero.includes(`<span>${watch}</span>`));
@@ -379,12 +381,21 @@ for (const [lang, path] of Object.entries(routes)) {
     assert.ok(hero.includes('NotificationRouter.swift') && hero.includes('xcodebuild test'));
   });
 
-  test(path + ' tells the overnight Rust story without another player', () => {
-    const { overnight } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
-    const story = page(lang).split('<section id="overnight"')[1].split('</section>')[0];
-    for (const value of Object.values(overnight)) assert.ok(story.includes(value));
-    assert.match(story, /Chose &amp; Jarda · Rust[\s\S]*01:13[\s\S]*190[\s\S]*01:14[\s\S]*Claude Code/);
-    assert.doesNotMatch(story, /<button|class="session/);
+  test(path + ' illustrates direct communication and three setup steps with the same project', () => {
+    const html = page(lang);
+    const { journey, handoff, connect } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
+    const direct = html.split('id="direct"')[1].split('</section>')[0];
+    for (const value of [...Object.values(journey), backend, ios, 'Codex', 'Claude Code']) assert.ok(direct.includes(value));
+    const legend = direct.split('<figcaption')[1].split('</figcaption>')[0];
+    assert.ok(legend.includes(journey.from) && legend.includes(journey.direct));
+    assert.doesNotMatch(direct, /Slack|<button|class="session/);
+    const setup = html.split('id="connect"')[1].split('</section>')[0];
+    assert.equal(setup.match(/<li>/g).length, 3);
+    for (const text of [...Object.values(connect), apiAddress, iosAddress, handoff.rules, handoff.approvalRule]) {
+      assert.ok(setup.includes(text), text);
+    }
+    assert.ok(setup.replace(/<\/?code>/g, '').includes(handoff.askIos));
+    assert.match(setup, /taskEvents\.ts/);
   });
 
   test(`${path} shows ${backend}’s Codex and ${ios}’s Claude Code desktop sessions`, () => {
@@ -424,6 +435,10 @@ for (const [lang, path] of Object.entries(routes)) {
       assert.ok(sidebar.includes(title) && sidebar.includes(folder) && sidebar.includes(handoff.search));
       const composer = chat.split('class="composer" aria-hidden="true"')[1];
       assert.ok(composer.includes(placeholder) && composer.includes(handoff.model));
+    }
+    for (const [chat, address] of [[linux, apiAddress], [mac, iosAddress]]) {
+      assert.ok(chat.split('class="threads"')[1].split('</div>')[0].includes('@' + address));
+      assert.ok(chat.split('<h3>')[1].split('</h3>')[0].includes('@' + address));
     }
     assert.ok(linux.includes('href="#omarchy">Omarchy Linux') && mac.includes('href="#macos">Mac mini'));
     assert.ok(linux.includes(handoff.modelEffort));
@@ -513,49 +528,58 @@ for (const [lang, path] of Object.entries(routes)) {
 
   test(path + ' follows the same encrypted task through delivery and links to the full project', () => {
     const { handoff, section, header } = handoffDemo(lang);
-    const { encryption } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
     const transfer = header.split('class="transfer"')[1];
     assert.ok(transfer.includes(handoff.request) && transfer.includes(handoff.server));
-    assert.ok(transfer.includes(encryption.label));
+    assert.ok(transfer.includes(handoff.encryption));
+    assert.match(transfer, /class="transfer-file".*taskEvents\.ts/);
+    assert.equal(section.match(/class="attachment-count"/g).length, 2);
+    assert.equal(section.split(`title="${handoff.attachment}"`).length, 3);
     assert.equal((header.match(/class="packet(?: back)?"[^>]*><svg [^>]+><use href="#lock"/g) || []).length, 4);
-    const source = section.split('class="demo-links"')[1].split('</div>')[0];
+    const source = page(lang).split('id="faq"')[1].split('class="release"')[1].split('</a>')[0];
     assert.ok(source.includes('https://github.com/supronivelo/suprowire/releases/tag/'));
     assert.match(source, /Open source .*Apache 2\.0/);
     assert.ok(page(lang).includes('href="https://github.com/supronivelo/suprowire"'));
   });
 
-  test(path + ' shows both replies and a new conversation without JavaScript', () => {
+  test(path + ' shares one project address and returns each reply to the originating chat without scripts', () => {
     const html = page(lang);
-    const { replies } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
-    const map = html.split('id="replies"')[1].split('</section>')[0];
-    assert.ok(map.includes(replies.intro));
-    assert.ok(map.includes(`<figcaption id="pick-message">${replies.pick}</figcaption>`));
-    if (lang !== 'cs') assert.match(replies.pick, /(?:online store|Onlineshop).*Alice.*Codex.*Bob.*Claude Code/);
-    assert.ok(map.includes('<strong>Alice <span>Codex</span></strong>'));
-    assert.ok(map.includes('<strong>Bob <span>Claude Code</span></strong>'));
-    assert.match(html, /id="faq"[\s\S]+<details>\s+<summary>[^<]+<\/summary>\s+<p>[^<]+<\/p>\s+<section id="replies"/);
-    assert.ok(html.includes(`<summary>${replies.faq}</summary>`));
-    for (const address of ['alice/shop/ui', 'bob/shop/api']) {
-      const asset = 'assets/' + address.split('/')[0] + '.svg';
-      assert.ok(readFileSync(join(out, asset), 'utf8').startsWith('<svg'));
-      assert.ok(map.includes(`src="/${asset}"`));
-      assert.equal(map.split(address).length, 2);
+    const { replies, receipts } = JSON.parse(readFileSync('web/locales/' + lang + '.json', 'utf8'));
+    assert.ok(handoffDemo(lang).linux.split('class="threads"')[1].split('</div>')[0].includes(replies.main));
+    assert.equal(html.match(/id="replies"/g).length, 1);
+    const project = html.split('id="replies"')[1].split('id="encryption"')[0];
+    const faq = html.split('id="faq"')[1];
+    assert.ok(faq.includes(`<summary>${replies.faq}</summary>`));
+    assert.ok(faq.includes(`href="#replies">${replies.example}`));
+    assert.ok(project.includes(replies.lead) && project.includes(replies.back));
+    assert.ok(project.includes(`<small>${replies.role}</small><code>${apiAddress}</code>`));
+    assert.doesNotMatch(project, /\{(?:main|alerts|login|address)\}|data-at=|<script/);
+    assert.equal(project.match(/name="project-chat"/g).length, 3);
+    assert.equal(project.match(/ checked>/g).length, 1);
+    for (const id of ['main', 'alerts', 'login']) {
+      const radio = `name="project-chat" value="${id}" aria-controls="thread-${id}"`;
+      assert.ok(project.includes(radio + (id === 'alerts' ? ' checked>' : '>')));
+      const chat = project.split(`id="thread-${id}"`)[1].split('</section>')[0];
+      const title = chat.split('</h3>')[0];
+      assert.ok(title.includes(replies[id]) && title.includes('@' + apiAddress));
+      const messages = bubbles(chat);
+      assert.equal(messages.length, id === 'main' ? 1 : 2);
+      const received = messages.at(-1);
+      assert.deepEqual(received.addresses, [iosAddress]);
+      assert.equal(received.text, replies.received[id]);
+      assert.match(received.ref, /^SuproWire · #\d+$/);
+      assert.equal(received.checks.length, 0);
+      if (id === 'main') {
+        assert.ok(chat.includes(replies.incoming));
+      } else {
+        const sent = messages[0];
+        assert.deepEqual(sent.addresses, [apiAddress, '→ ' + iosAddress]);
+        assert.equal(sent.text, replies.questions[id]);
+        assert.equal(sent.author, receipts.you);
+        assert.equal(sent.checks.length, 1);
+        assert.equal(sent.checks[0].status, 'read');
+        assert.equal(chat.includes('class="attachment-count"'), id === 'alerts');
+      }
     }
-    const paths = [...map.matchAll(/<label class="reply-option (\w+)">([\s\S]*?)<\/label>/g)];
-    assert.equal(paths.length, 3);
-    const destinations = [
-      ['checkout', replies.orders, replies.reply, 'GET /v2/orders'],
-      ['invoices', replies.due, replies.reply, replies.terms],
-      ['main', replies.paired, replies.fresh, replies.live],
-    ];
-    for (const [i, [name, question, kind, message]] of destinations.entries()) {
-      const [, route, option] = paths[i];
-      assert.equal(route, name);
-      for (const text of [replies[name], question, kind, message]) assert.ok(option.includes(text));
-      assert.ok(option.includes(`name="reply-path" value="${name}" aria-describedby="route-${name}"`));
-      assert.ok(map.includes(`<p id="route-${name}">${replies.routes[i]}</p>`));
-    }
-    assert.equal(map.match(/ checked>/g).length, 1);
   });
 
   test(setupPath(lang) + ' has a standalone prompt generator and invitation in the right language', () => {

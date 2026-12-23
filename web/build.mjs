@@ -91,41 +91,91 @@ const generator = readTemplate('setup.html');
 const bubbleStyles = read('../src/bin/suprowire/mcp/bubble.css');
 const languageScript = read('language.js').trim();
 
-// Generate both views of each message together. Only the receiver has a
-// local reference, and only the sender tracks delivery and acknowledgment.
-function desktopMessages({ crm, handoff, receipts }) {
+const paperclip = '<svg class="icon paperclip" viewBox="0 0 24 24" aria-hidden="true"><path d="m20.5 11.5-8.3 8.3a6.1 6.1 0 0 1-8.6-8.6L13 1.8a4.2 4.2 0 0 1 5.94 5.94l-9.36 9.35a2.25 2.25 0 0 1-3.18-3.18l8.4-8.4"/></svg>';
+
+// Both examples use the same message widget. Only the desktop timeline
+// needs intermediate delivery states. Project chats show the final receipt.
+function desktopMessages({ crm, handoff, receipts, replies }) {
   const bubbles = {};
-  function pair(key, from, ref, clock, sent, delivered, read) {
+  const robot = '<span class="sw-robot" aria-hidden="true"></span>';
+  const attachment = `<span class="attachment-count" title="${escape(handoff.attachment)}">${paperclip}<span aria-hidden="true">1</span><span class="sr-only">${escape(handoff.attachment)}</span></span>`;
+  const words = text => `<div class="sw-words" dir="auto">${escape(text)}</div>`;
+  const at = time => time === undefined ? '' : ` data-at="${time}"`;
+
+  function outgoing({ from, text, clock, file, sent, delivered, read }) {
     const to = from === crm.backend ? crm.ios : crm.backend;
-    const sender = escape(from.address);
-    const label = escape(from.address.split('/').at(-1));
-    const robot = '<span class="sw-robot" aria-hidden="true"></span>';
-    const words = `<div class="sw-words" dir="auto">${escape(handoff[key])}</div>`;
-    bubbles['out_' + key] = `<div class="sw-bubble sw-out" data-at="${sent}">
+    const progress = sent === undefined ? '' : `
+                    <span class="sw-receipt" data-status="sent" data-until="${delivered}" hidden>${escape(receipts.sent)}</span>
+                    <span class="sw-receipt" data-status="delivered" data-at="${delivered}" data-until="${read}" hidden>${escape(receipts.delivered)}</span>`;
+    return `<div class="sw-bubble sw-out"${at(sent)}>
                   <div class="sw-author">
                     ${from === crm.backend ? robot : ''}<strong>${escape(receipts.you)}</strong>
-                    <bdi class="sw-address">${sender}</bdi>
+                    <bdi class="sw-address">${escape(from.address)}</bdi>
                     <bdi class="sw-address">→ ${escape(to.address)}</bdi>
                   </div>
-                  ${words}
+                  ${words(text)}
                   <div class="sw-meta">
-                    <time>${clock}</time>
-                    <span class="sw-receipt" data-status="sent" data-until="${delivered}" hidden>${escape(receipts.sent)}</span>
-                    <span class="sw-receipt" data-status="delivered" data-at="${delivered}" data-until="${read}" hidden>${escape(receipts.delivered)}</span>
-                    <span class="sw-receipt" data-status="read" data-at="${read}" title="${escape(receipts.ack)}">${escape(receipts.read)}</span>
+                    ${file ? attachment : ''}<time>${clock}</time>${progress}
+                    <span class="sw-receipt" data-status="read"${at(read)} title="${escape(receipts.ack)}">${escape(receipts.read)}</span>
                   </div>
                 </div>`;
-    bubbles['in_' + key] = `<div class="sw-bubble" data-at="${delivered}">
-                  <div class="sw-author">${robot}<strong>${label}</strong> <bdi class="sw-address">${sender}</bdi></div>
-                  ${words}
-                  <div class="sw-meta"><span class="sw-ref">SuproWire · #${ref}</span><time>${clock}</time></div>
+  }
+
+  function incoming({ from, text, clock, file, ref, delivered }) {
+    const label = escape(from.address.split('/').at(-1));
+    return `<div class="sw-bubble"${at(delivered)}>
+                  <div class="sw-author">${robot}<strong>${label}</strong> <bdi class="sw-address">${escape(from.address)}</bdi></div>
+                  ${words(text)}
+                  <div class="sw-meta"><span class="sw-ref">SuproWire · #${ref}</span>${file ? attachment : ''}<time>${clock}</time></div>
                 </div>`;
+  }
+
+  function pair(key, from, ref, clock, sent, delivered, read) {
+    const message = { from, ref, clock, sent, delivered, read, text: handoff[key], file: key === 'request' };
+    bubbles['out_' + key] = outgoing(message);
+    bubbles['in_' + key] = incoming(message);
   }
   pair('request', crm.backend, 31, '09:40', 6, 14, 28.25);
   pair('ready', crm.ios, 17, '09:41', 28.25, 30.25, 32);
   pair('releaseRequest', crm.backend, 32, '09:42', 38, 40, 42);
   pair('pending', crm.ios, 18, '09:42', 42, 44, 45.75);
-  return bubbles;
+
+  // The main chat gets an unsolicited message. Both other threads use its
+  // address for their own requests and get only the corresponding reply.
+  const chats = [
+    { id: 'main', received: '10:02', ref: 20 },
+    { id: 'alerts', sent: '09:40', received: '09:41', ref: 17 },
+    { id: 'login', sent: '09:47', received: '09:48', ref: 19 },
+  ];
+  const icon = id => `<svg class="icon" aria-hidden="true"><use href="#${id}"/></svg>`;
+  const turn = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v8a3 3 0 0 1-3 3H4m5-5-5 5 5 5"/></svg>';
+  const address = `<code>${escape(crm.backend.address)}</code>`;
+  const explain = text => escape(text).replace(/\{(main|login|alerts|address)\}/g, (_, key) =>
+    key === 'address' ? address : `<strong>${escape(replies[key])}</strong>`);
+  const chatOptions = chats.map(({ id }) =>
+    `<label class="chat-pick">
+                <input type="radio" name="project-chat" value="${id}" aria-controls="thread-${id}"${id === 'alerts' ? ' checked' : ''}>
+                ${icon('chat')}<span>${escape(replies[id])}</span>
+                ${id === 'main' ? `<small>${escape(replies.role)}</small>${address}` : ''}${icon('next')}
+              </label>`).join('\n              ');
+  const chatThreads = chats.map(({ id, sent, received, ref }) => {
+    const start = sent
+      ? outgoing({ from: crm.backend, text: replies.questions[id], clock: sent, file: id === 'alerts' })
+      : `<div class="incoming-label">${escape(replies.incoming)}</div>`;
+    return `<section class="project-thread" id="thread-${id}" aria-labelledby="thread-${id}-title">
+              <h3 id="thread-${id}-title">
+                ${icon('chat')}<span>${escape(replies[id])}</span>
+                <span class="chat-address">@${escape(crm.backend.address)}</span>
+              </h3>
+              <div class="thread-body conversation">
+                ${start}
+                ${incoming({ from: crm.ios, text: replies.received[id], clock: received, ref })}
+              </div>
+              <p class="thread-info">${sent ? turn : icon('letter')}<span>${explain(replies.caption[id])}</span></p>
+            </section>`;
+  }).join('\n            ');
+  const sendTask = escape(handoff.askIos).replace(escape(crm.ios.address), `<code>${escape(crm.ios.address)}</code>`);
+  return { ...bubbles, paperclip, sendTask, chatOptions, chatThreads, newConversation: explain(replies.explain) };
 }
 
 function render(lang, template, path, messages) {
