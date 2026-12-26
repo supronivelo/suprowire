@@ -1,16 +1,11 @@
 //! Wake a sleeping Codex Desktop thread after its mail was queued.
 //!
-//! Codex Desktop runs its own app server, which SuproWire cannot reach. A
-//! queued notice therefore waits until Desktop loads the thread. When no
-//! process holds the thread's writer lock, a short-lived stdio app server
-//! resumes it, which starts the queued turns. Codex lets only one writer
-//! load a thread, and the lock is released only when that process exits, so
-//! this helper exits as soon as the queue is empty and the thread is idle.
-//! It wakes a thread only while every queued item is one that SuproWire
-//! added, unchanged. Codex starts the next queued item after each turn, so
-//! the helper also checks the user message of every turn and interrupts one
-//! that SuproWire did not add. It never approves anything: mail grants no
-//! authority.
+//! A private app server keeps the writer lock for its whole turn. Prefer
+//! opening the queued thread in Desktop itself so Remote can join it live.
+//! Both paths first check that the entire queue is unchanged SuproWire mail.
+//! Only the private fallback watches turns, refuses approvals and interrupts
+//! foreign prompts. Desktop owns its own approvals and user follow-ups.
+mod desktop;
 use rusqlite::params;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -122,6 +117,17 @@ fn ours(session: &str, item: &Value) -> bool {
         })
 }
 
+fn verified_queue(session: &str, result: &Value) -> Option<usize> {
+    if result.get("threadId").is_some_and(|id| id != session) || !result["nextCursor"].is_null() {
+        return None;
+    }
+    let items = result["data"].as_array()?;
+    items
+        .iter()
+        .all(|item| ours(session, item))
+        .then_some(items.len())
+}
+
 /// The user message that started a turn, if SuproWire added it.
 fn our_message(session: &str, item: &Value) -> bool {
     let text = match item["content"].as_array().map(Vec::as_slice) {
@@ -227,6 +233,37 @@ pub(crate) async fn run(session: &str) -> Result<Value> {
     };
     if !free() {
         return Ok(json!({"woken":false,"reason":"loaded"}));
+    }
+    if let Some(mut opener) = desktop::opener(session) {
+        // A queue-only client can inspect the durable queue without ever
+        // subscribing to the thread or taking the writer lock.
+        let mut client = super::QueueClient::open(&program).await.ok_or_else(|| {
+            Error::local("codex_unavailable", "Could not inspect the Codex queue.")
+        })?;
+        let queue = client
+            .request("thread/queue/list", json!({"threadId":session}))
+            .await;
+        let ready = queue
+            .as_ref()
+            .and_then(|v| verified_queue(session, v))
+            .is_some_and(|n| n > 0);
+        let launched = if ready && present(&lock) && free() {
+            opener.spawn().ok()
+        } else {
+            client.close().await;
+            return Ok(json!({"woken":false}));
+        };
+        client.close().await;
+        if let Some(child) = launched
+            && desktop::claimed(child, free, || present(&lock)).await
+        {
+            return Ok(json!({"woken":true}));
+        }
+        // A link may have been accepted without ever loading this thread.
+        // Recheck the writer and the complete queue before any resume.
+        if !present(&lock) || !free() {
+            return Ok(json!({"woken":false}));
+        }
     }
     let mut server = Server::open(&program)
         .await
@@ -453,14 +490,10 @@ impl Server {
         let reply = self
             .request("thread/queue/list", json!({"threadId":session}))
             .await?;
-        if !reply["result"]["nextCursor"].is_null() {
+        if reply.get("error").is_some() {
             return None;
         }
-        let items = reply["result"]["data"].as_array()?;
-        items
-            .iter()
-            .all(|item| ours(session, item))
-            .then_some(items.len())
+        verified_queue(session, &reply["result"])
     }
 
     /// No turn is running or about to start. Either Codex reports the thread
@@ -519,7 +552,7 @@ impl Server {
         free: impl Fn() -> bool,
         present: impl Fn() -> bool,
     ) -> bool {
-        if self.only_ours(session).await.is_none_or(|n| n == 0) || !free() {
+        if self.only_ours(session).await.is_none_or(|n| n == 0) || !present() || !free() {
             return false;
         }
         // The queued turn can start before we finish reading the reply.

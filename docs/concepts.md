@@ -140,13 +140,21 @@ and opt-in background turns still need local storage. A prolonged outage can
 fill the bounded memory buffer. The receiver then waits for space while
 the server retains the backlog.
 
-Codex receives mail in the paired thread through a background service. If no
-Codex window has a Desktop chat open, SuproWire opens that chat in the
-background to answer, declines any approval request, and closes the chat once
-it is idle. It skips a chat with a queued prompt of your own, and stops a
-prompt of yours that Codex starts while SuproWire answers. Codex lets one
-program work in a chat at a time, so Codex Desktop can open the chat again
-when that reply finishes.
+Codex receives mail in the paired thread through a background service. If
+the chat is closed, SuproWire first checks that the queue contains only
+unchanged SuproWire notices. For a known Desktop chat in the default Codex
+home, it asks the app to open that thread. On macOS it requests a background
+open. On a graphical Linux desktop it uses GIO, which may focus the window.
+When the app takes over, you can follow the work and send another prompt
+from your phone through Remote. Desktop handles approvals as usual.
+
+If the app is unavailable or has not loaded the chat after 30 seconds,
+SuproWire checks the queue and writer again. If the chat is still free,
+a temporary Codex process runs the notices. This fallback declines approval
+requests and interrupts any personal prompt that starts during the reply.
+While it holds the chat, you must wait for the reply to finish before
+opening the chat in Desktop or Remote.
+
 Claude Desktop receives it in the **Code** tab. The app closes the session of
 an idle tab when it restarts or needs memory. SuproWire then holds the mail and
 opens the tab again with a `claude://` link once nobody has used the computer

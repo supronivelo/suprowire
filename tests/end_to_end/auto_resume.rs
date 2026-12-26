@@ -51,6 +51,167 @@ async fn a_sleeping_desktop_thread_is_woken_without_the_cli_daemon() {
     queue_without_resume("vscode", "Codex Desktop", false, false).await;
 }
 
+// Keep the test's launcher and display isolated from the real desktop.
+fn with_desktop(root: &Path, session: &str, submission: &str) -> Child {
+    let launcher = if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "gio"
+    };
+    executable(
+        &root.join(launcher),
+        r#"#!/bin/sh
+set -eu
+printf '%s\n' "$@" >> links
+if [ -f edit-on-open ]; then : > edited-item; fi
+if [ -f fail-open ]; then exit 1; fi
+: > link-accepted
+"#,
+    );
+    shared_command(root, session, submission)
+        .env("WAYLAND_DISPLAY", "test-display")
+        .spawn()
+        .unwrap()
+}
+
+#[tokio::test]
+async fn desktop_takes_the_writer_after_link_acceptance_and_keeps_it_for_remote() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let session = Uuid::new_v4().to_string();
+    let submission = Uuid::new_v4().to_string();
+    codex_origin(root, &session, "vscode", "Codex Desktop");
+    let _daemon = with_desktop(root, &session, &submission);
+    value(&mut session_cmd(
+        root,
+        "codex",
+        &session,
+        &["connect", "--profile", "review"],
+    ))
+    .await;
+    online(root, &session).await;
+    let msg = lab.send("No message text on the command line").await;
+    receipt(&lab, "code", msg["id"].as_str().unwrap()).await;
+    wait_for_file(&root.join("link-accepted")).await;
+    // The launcher already exited successfully. Desktop is still starting.
+    tokio::time::sleep(Duration::from_millis(450)).await;
+    let helper = fs::File::open(root.join(format!("state/codex-wake-{session}.lock"))).unwrap();
+    assert!(matches!(
+        helper.try_lock(),
+        Err(std::fs::TryLockError::WouldBlock)
+    ));
+    assert!(!root.join("resumptions").exists());
+    let dir = root.join(".codex/thread-writer-locks");
+    fs::create_dir_all(&dir).unwrap();
+    let writer = fs::File::create(dir.join(format!("{session}.lock"))).unwrap();
+    writer.try_lock().unwrap();
+    // Leave the queue visible until the helper exits. The writer alone is
+    // sufficient and a subsequent user turn belongs to Desktop.
+    wait_for_wake(root, &session).await;
+    // Neither another wake nor a user's own prompt can transfer ownership.
+    fs::write(root.join("foreign-item"), "").unwrap();
+    let wake = value(
+        command(CLI, root)
+            .env("PATH", root)
+            .env("WAYLAND_DISPLAY", "test-display")
+            .args(["internal", "wake-codex", "--thread", &session]),
+    )
+    .await;
+    assert_eq!(wake, json!({"woken":false,"reason":"loaded"}));
+    let flag = if cfg!(target_os = "macos") {
+        "-g"
+    } else {
+        "open"
+    };
+    assert_eq!(
+        fs::read_to_string(root.join("links")).unwrap(),
+        format!("{flag}\ncodex://threads/{session}\n")
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("additions"))
+            .unwrap()
+            .lines()
+            .count(),
+        1
+    );
+    for path in [
+        "resumptions",
+        "approvals",
+        "interrupts",
+        "deletions",
+        "forbidden",
+    ] {
+        assert!(!root.join(path).exists(), "{path}");
+    }
+}
+
+#[tokio::test]
+async fn an_unknown_frontend_never_opens_a_link_in_desktop() {
+    let lab = Lab::new().await;
+    let root = lab.root.path();
+    let session = Uuid::new_v4().to_string();
+    let submission = Uuid::new_v4().to_string();
+    codex_origin(root, &session, "vscode", "other-editor");
+    let _daemon = with_desktop(root, &session, &submission);
+    value(&mut session_cmd(
+        root,
+        "codex",
+        &session,
+        &["connect", "--profile", "review"],
+    ))
+    .await;
+    online(root, &session).await;
+    let msg = lab.send("Preserve the previous wake path").await;
+    receipt(&lab, "code", msg["id"].as_str().unwrap()).await;
+    wait_for_file(&root.join("approvals")).await;
+    wait_for_wake(root, &session).await;
+    assert!(!root.join("links").exists());
+    assert!(!root.join("forbidden").exists());
+}
+
+#[tokio::test]
+async fn failed_desktop_launch_rechecks_the_queue_before_private_resume() {
+    for edited in [false, true] {
+        let lab = Lab::new().await;
+        let root = lab.root.path();
+        let session = Uuid::new_v4().to_string();
+        let submission = Uuid::new_v4().to_string();
+        codex_origin(root, &session, "cli", "codex-tui");
+        fs::write(root.join("fail-open"), "").unwrap();
+        if edited {
+            fs::write(root.join("edit-on-open"), "").unwrap();
+        }
+        let _daemon = with_desktop(root, &session, &submission);
+        value(
+            session_cmd(root, "codex", &session, &["connect", "--profile", "review"])
+                .env("CODEX_INTERNAL_ORIGINATOR_OVERRIDE", "Codex Desktop"),
+        )
+        .await;
+        online(root, &session).await;
+        let msg = lab.send("Only wake the original item").await;
+        receipt(&lab, "code", msg["id"].as_str().unwrap()).await;
+        wait_for_file(&root.join("links")).await;
+        wait_for_wake(root, &session).await;
+        assert!(
+            fs::read_to_string(root.join("listings"))
+                .unwrap()
+                .lines()
+                .count()
+                >= 2
+        );
+        assert_eq!(
+            fs::read_to_string(root.join("additions"))
+                .unwrap()
+                .lines()
+                .count(),
+            1
+        );
+        assert_eq!(root.join("resumptions").exists(), !edited);
+        assert_eq!(root.join("approvals").exists(), !edited);
+        assert!(!root.join("forbidden").exists());
+    }
+}
+
 #[tokio::test]
 async fn mail_queued_while_a_helper_holds_the_thread_gets_a_follow_up_wake() {
     let lab = Lab::new().await;
@@ -357,7 +518,7 @@ async fn an_edited_queue_item_keeps_a_desktop_thread_asleep() {
     let submission = Uuid::new_v4().to_string();
     codex_origin(root, &session, "vscode", "Codex Desktop");
     fs::write(root.join("edited-item"), "").unwrap();
-    let _daemon = shared_codex(root, &session, &submission);
+    let _daemon = with_desktop(root, &session, &submission);
     value(&mut session_cmd(
         root,
         "codex",
@@ -370,6 +531,7 @@ async fn an_edited_queue_item_keeps_a_desktop_thread_asleep() {
     receipt(&lab, "code", msg["id"].as_str().unwrap()).await;
     wait_for_file(&root.join("listings")).await;
     wait_for_wake(root, &session).await;
+    assert!(!root.join("links").exists());
     assert!(!root.join("resumptions").exists());
     assert!(!root.join("forbidden").exists());
 }
@@ -383,7 +545,7 @@ async fn a_queued_prompt_that_is_not_mail_keeps_a_desktop_thread_asleep() {
     codex_origin(root, &session, "vscode", "Codex Desktop");
     // The user queued a prompt of their own. A wake-up would run it unattended.
     fs::write(root.join("foreign-item"), "").unwrap();
-    let _daemon = shared_codex(root, &session, &submission);
+    let _daemon = with_desktop(root, &session, &submission);
     value(&mut session_cmd(
         root,
         "codex",
@@ -404,6 +566,7 @@ async fn a_queued_prompt_that_is_not_mail_keeps_a_desktop_thread_asleep() {
     // The helper looked at the queue and left the thread to Desktop.
     wait_for_file(&root.join("listings")).await;
     wait_for_wake(root, &session).await;
+    assert!(!root.join("links").exists());
     assert!(!root.join("resumptions").exists());
     assert!(!root.join("forbidden").exists());
 }

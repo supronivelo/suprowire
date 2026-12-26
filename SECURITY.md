@@ -100,15 +100,19 @@ addresses whose contacts you trust with this automation. Other chats in the
 same project send as that address. All of them run under one operating system
 account, so use separate accounts or sandboxes for a stronger boundary.
 
-When no Codex window has a Desktop chat open, SuproWire opens it in the
-background to answer and declines every approval request. It does this only
-while every item in the chat's queue is one that SuproWire added, unchanged.
-A prompt you queued yourself waits for you. If you queue one while
-SuproWire answers, Codex starts it after the reply. SuproWire interrupts
-that turn as soon as it starts and returns the chat to you. Your prompt
-stays in the chat, so send it again. A chat whose policy never asks for
-approval runs commands without you, also for other people's mail. To keep a
-chat's mail waiting instead, pause or disconnect the chat.
+SuproWire wakes a closed Codex chat only after checking that every queued
+item is an unchanged notice it added. For Desktop chats it can pass the
+local thread ID to the registered `codex://` handler. The link contains no
+message text. Desktop then handles approvals and subsequent user prompts,
+including those from Remote, under the chat's normal settings.
+
+If Desktop does not load the chat, SuproWire checks again for a free writer
+and an unchanged queue before resuming in a temporary process. Only this
+fallback declines all approval requests and interrupts personal prompts
+that start while it holds the chat. An interrupted prompt stays in the chat
+and must be sent again. A chat whose policy never asks for approval runs
+commands without you, also for other people's mail. To keep a chat's mail
+waiting instead, pause or disconnect the chat.
 
 ## Setup prompts and accounts
 
