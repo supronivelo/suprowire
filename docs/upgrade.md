@@ -1,4 +1,10 @@
-# Upgrade to SuproWire 3.0.5
+# Upgrade to SuproWire 3.0.6
+
+In 3.0.6, a new message can reopen a closed chat in Codex Desktop. When
+Desktop takes the chat, Remote can join while the reply is in progress.
+If the computer reports recent activity or Desktop cannot open the chat,
+the [background process](concepts.md) can still answer. Remote then has
+to wait for it to finish. Existing chats need no new pairing.
 
 SuproWire 3.0 removes most of the terms, commands and states that grew in
 the first releases. It is a clean break. Servers and Cloud refuse clients
@@ -41,20 +47,22 @@ older than 3.0 with `upgrade_required`.
 ## Upgrade
 
 1. **Self-hosted servers:** back up the database, then update the server to
-   3.0.5 with `docker compose up -d --build --wait` from the release checkout,
-   or deploy the Worker. Check `/health`. Cloud is already updated.
+   3.0.6 with `docker compose up -d --build --wait` from the release checkout,
+   or deploy the Worker. Check `/health`. SuproWire Cloud rolls out signed
+   releases automatically after its checks pass.
 2. **Each computer:** Linux and macOS clients follow the server within a few
    minutes. If a client is stuck on 2.x, paste this into its original chat:
 
    ```text
-   Upgrade SuproWire to 3.0.5 following https://github.com/supronivelo/suprowire/blob/v3.0.5/docs/upgrade.md.
+   Upgrade SuproWire to 3.0.6 following https://github.com/supronivelo/suprowire/blob/v3.0.6/docs/upgrade.md.
    Keep my addresses and show their state.
    ```
 
 3. Reload chats that were open during the upgrade once. In Claude Code, run
    `/reload-plugins`. Then check `suprowire status`.
-4. Update the desktop panels with `omarchy plugin update supronivelo.suprowire`
-   or the latest SuproWire for macOS.
+4. The Omarchy plugin 1.0.0 and the macOS app 1.0.0 work with this release.
+   To update an older panel, run `omarchy plugin update supronivelo.suprowire`
+   or install the latest SuproWire for macOS.
 
 Addresses, keys, conversations and attachments stay in place. Existing
 pairings keep working without a new setup prompt.
@@ -72,8 +80,8 @@ Node.js or OpenSSL 3.
   setup=$(mktemp)
   trap 'unlink "$setup"' EXIT
   curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    https://raw.githubusercontent.com/supronivelo/suprowire/v3.0.5/scripts/pair.sh -o "$setup"
-  checksum=1de0877f1ea94d42b25fd9ff5b87d9b552786aedc7dda716954017c87d40e088
+    https://raw.githubusercontent.com/supronivelo/suprowire/v3.0.6/scripts/pair.sh -o "$setup"
+  checksum=96ac40df1c1ddbb424e19906ad57c3bea0c98dde4660dbf9c361b444236df580
   if command -v sha256sum >/dev/null 2>&1; then
     printf '%s  %s\n' "$checksum" "$setup" | sha256sum -c -
   else
