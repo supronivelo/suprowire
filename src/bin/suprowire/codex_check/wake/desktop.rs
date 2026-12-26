@@ -1,6 +1,6 @@
 //! Ask the local app to load the existing queue. Never send message text
 //! through the URL or issue a second queue/add, turn/start or turn/interrupt.
-use crate::{codex_check::QueueClient, pairing::wake::Presence};
+use crate::{codex_check::QueueClient, pairing::wake::confirmed_away};
 use serde_json::json;
 use std::{env, path::Path, process::Stdio, time::Duration};
 use tokio::{
@@ -49,29 +49,31 @@ fn platform_opener() -> Option<Command> {
     // The receiver may predate the graphical login. Start a service, not
     // a scope: the user manager supplies the current display, environment
     // and umask. Keep the whole cgroup alive if gio exits before Desktop.
-    // Evaluate the conditions in the manager without copying its environment.
     let runtime = env::var_os("XDG_RUNTIME_DIR")?;
     if !Path::new(&runtime).is_absolute() {
         return None;
     }
     let home = env::home_dir()?;
     let mut runner = launcher("systemd-run")?;
+    // --wait reports gio failures, but can report success for a skipped
+    // condition or failed assertion. Use real pre-start checks instead.
+    // Pass HOME as data, outside the systemd command syntax. Only stop
+    // the waiting client on drop. Desktop belongs to the new service.
     runner
+        .kill_on_drop(true)
         .args([
             "--user",
+            "--wait",
             "--quiet",
             "--collect",
             "--no-ask-password",
             "--service-type=exec",
             "--property=ExitType=cgroup",
             "--property=PartOf=graphical-session.target",
-            "--property=ConditionEnvironment=|WAYLAND_DISPLAY",
-            "--property=ConditionEnvironment=|DISPLAY",
+            "--property=ExecStartPre=/usr/bin/test -n ${WAYLAND_DISPLAY}${DISPLAY}",
+            "--property=ExecStartPre=/usr/bin/test ${HOME} = ${SUPROWIRE_WAKE_HOME}",
         ])
-        .arg(format!(
-            "--property=ConditionEnvironment=HOME={}",
-            home.to_str()?
-        ))
+        .arg(format!("--setenv=SUPROWIRE_WAKE_HOME={}", home.to_str()?))
         .args(["--", "/usr/bin/gio", "open"]);
     Some(runner)
 }
@@ -116,7 +118,7 @@ pub(super) async fn handoff(
         };
         // Even a background link can switch the visible conversation.
         // Leave the user's window alone and keep automatic mail processing.
-        if !Presence::default().away().await {
+        if !confirmed_away().await {
             client.close().await;
             return Handoff::Fallback;
         }

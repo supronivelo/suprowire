@@ -103,9 +103,9 @@ account, so use separate accounts or sandboxes for a stronger boundary.
 SuproWire wakes a closed Codex chat only after checking that every queued
 item is an unchanged notice it added. For Desktop chats it can pass the
 local thread ID to the registered `codex://` handler. The link contains no
-message text. It can switch the visible chat, so SuproWire skips it when
-the system reports recent activity. Systems without idle reporting cannot
-provide this protection. Desktop handles approvals and subsequent user prompts,
+message text. It can switch the visible chat, so SuproWire opens it only
+when the system confirms at least three minutes of inactivity.
+Desktop handles approvals and subsequent user prompts,
 including those from Remote, under the chat's normal settings.
 
 If SuproWire skips the link or Desktop does not load the chat, SuproWire

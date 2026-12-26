@@ -147,13 +147,13 @@ home, it asks the app to open that thread. When Desktop takes over, you
 can follow the work and send another prompt from your phone through Remote.
 Desktop handles approvals as usual.
 
-Opening a link can switch the visible chat. SuproWire skips the link if
-the system reports keyboard or mouse activity in the last three minutes.
+Opening a link can switch the visible chat. SuproWire opens a Codex link
+only when the system reports at least three minutes of inactivity.
 On macOS a video or call keeping the display awake also counts as activity.
-Otherwise SuproWire requests a background open on macOS and uses GIO on
+SuproWire requests a background open on macOS and uses GIO on
 Linux, where the window may take focus. The Linux service launches GIO in
-a separate user service with the current graphical environment. On systems
-that report no idle time, the link can open while you are working.
+a separate user service with the current graphical environment. On Linux
+desktops that do not report idle time to logind, SuproWire skips the link.
 
 If SuproWire skips the link or the app is unavailable, a temporary Codex
 process can run the notices. An accepted link gives Desktop 30 seconds

@@ -160,7 +160,13 @@ pub fn given_up(conn: &Connection, session: &str, now: i64) -> Result<bool> {
         .exists(params![session, TRIES, now])?)
 }
 
-/// Whether the person is away from this computer. Only a person at the
+/// Codex can answer privately if the system cannot confirm inactivity.
+#[cfg(unix)]
+pub async fn confirmed_away() -> bool {
+    idle().await.is_some_and(|elapsed| elapsed >= AWAY)
+}
+
+/// Whether Claude Desktop may open a chat. Only a person at the
 /// computer is remembered, for ten seconds. Each open reads the idle time
 /// again, so a person who just came back stops the next one.
 #[derive(Default)]
@@ -180,7 +186,7 @@ impl Presence {
         {
             return false;
         }
-        // Where the system does not report it, open at once.
+        // Claude Desktop needs the link to receive mail even without an idle report.
         let away = read.await.is_none_or(|idle| idle >= AWAY);
         self.active_until = (!away).then(|| Instant::now() + Duration::from_secs(10));
         away

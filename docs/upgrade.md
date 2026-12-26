@@ -2,9 +2,10 @@
 
 In 3.0.6, a new message can reopen a closed chat in Codex Desktop. When
 Desktop takes the chat, Remote can join while the reply is in progress.
-If the computer reports recent activity or Desktop cannot open the chat,
-the [background process](concepts.md) can still answer. Remote then has
-to wait for it to finish. Existing chats need no new pairing.
+SuproWire opens the link only after the system confirms three minutes of
+inactivity. If idle time is unknown, you are active or Desktop cannot open
+the chat, a [background process](concepts.md) can still answer. Remote then
+has to wait for it to finish. Existing chats need no new pairing.
 
 SuproWire 3.0 removes most of the terms, commands and states that grew in
 the first releases. It is a clean break. Servers and Cloud refuse clients

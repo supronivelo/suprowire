@@ -69,7 +69,15 @@ if [ -f fail-open ]; then exit 1; fi
 "#,
     );
     fake_idle(root);
-    if !root.join("active").exists() {
+    if root.join("idle-unknown").exists() {
+        // Some Linux desktops never post an idle hint. A Mac can also
+        // return a successful ioreg query with no HID idle time.
+        executable(
+            &root.join("loginctl"),
+            "#!/bin/sh\nprintf 'IdleHint=no\\nIdleSinceHint=0\\n'\n",
+        );
+        executable(&root.join("ioreg"), "#!/bin/sh\nexit 0\n");
+    } else if !root.join("active").exists() {
         fs::write(root.join("away"), "").unwrap();
     }
     // The receiver started before the display. Only the user's service
@@ -140,12 +148,17 @@ async fn desktop_takes_the_writer_after_link_acceptance_and_keeps_it_for_remote(
     #[cfg(target_os = "linux")]
     {
         let unit = fs::read_to_string(root.join("unit-args")).unwrap();
-        assert!(unit.lines().any(|a| a == "--user"));
-        assert!(unit.lines().any(|a| a == "--property=ExitType=cgroup"));
-        assert!(
-            unit.lines()
-                .any(|a| a == "--property=ConditionEnvironment=|WAYLAND_DISPLAY")
-        );
+        for expected in [
+            "--user",
+            "--wait",
+            "--property=ExitType=cgroup",
+            "--property=PartOf=graphical-session.target",
+            "--property=ExecStartPre=/usr/bin/test -n ${WAYLAND_DISPLAY}${DISPLAY}",
+            "--property=ExecStartPre=/usr/bin/test ${HOME} = ${SUPROWIRE_WAKE_HOME}",
+            &format!("--setenv=SUPROWIRE_WAKE_HOME={}", root.display()),
+        ] {
+            assert!(unit.lines().any(|a| a == expected), "{expected}");
+        }
         assert!(!unit.contains("--scope"));
     }
     // The launcher already exited successfully. Desktop is still starting.
@@ -218,6 +231,11 @@ async fn an_unknown_frontend_never_opens_a_link_in_desktop() {
 #[tokio::test]
 async fn an_active_user_keeps_their_visible_chat() {
     private_resume("Codex Desktop", Some("active")).await;
+}
+
+#[tokio::test]
+async fn missing_idle_time_keeps_the_visible_chat_and_processes_mail_once() {
+    private_resume("Codex Desktop", Some("idle-unknown")).await;
 }
 
 #[tokio::test]
