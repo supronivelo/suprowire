@@ -143,14 +143,23 @@ the server retains the backlog.
 Codex receives mail in the paired thread through a background service. If
 the chat is closed, SuproWire first checks that the queue contains only
 unchanged SuproWire notices. For a known Desktop chat in the default Codex
-home, it asks the app to open that thread. On macOS it requests a background
-open. On a graphical Linux desktop it uses GIO, which may focus the window.
-When the app takes over, you can follow the work and send another prompt
-from your phone through Remote. Desktop handles approvals as usual.
+home, it asks the app to open that thread. When Desktop takes over, you
+can follow the work and send another prompt from your phone through Remote.
+Desktop handles approvals as usual.
 
-If the app is unavailable or has not loaded the chat after 30 seconds,
-SuproWire checks the queue and writer again. If the chat is still free,
-a temporary Codex process runs the notices. This fallback declines approval
+Opening a link can switch the visible chat. SuproWire skips the link if
+the system reports keyboard or mouse activity in the last three minutes.
+On macOS a video or call keeping the display awake also counts as activity.
+Otherwise SuproWire requests a background open on macOS and uses GIO on
+Linux, where the window may take focus. The Linux service launches GIO in
+a separate user service with the current graphical environment. On systems
+that report no idle time, the link can open while you are working.
+
+If SuproWire skips the link or the app is unavailable, a temporary Codex
+process can run the notices. An accepted link gives Desktop 30 seconds
+to take the chat, up to 60 seconds if the launcher is still running.
+Before resuming, the temporary process checks the queue again and verifies
+that the chat has no writer. This fallback declines approval
 requests and interrupts any personal prompt that starts during the reply.
 While it holds the chat, you must wait for the reply to finish before
 opening the chat in Desktop or Remote.

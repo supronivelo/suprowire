@@ -282,16 +282,20 @@ pub(crate) fn daemon_command(program: &Path, action: &str) -> (Command, bool) {
 }
 
 #[cfg(target_os = "linux")]
-fn scoped_start(program: &Path, runner: &Path, groups: &str) -> Option<Command> {
-    let service = groups.lines().any(|line| {
+fn in_receiver_service(groups: &str) -> bool {
+    groups.lines().any(|line| {
         let mut fields = line.splitn(3, ':');
         fields.next();
         matches!(fields.next(), Some("" | "name=systemd"))
             && fields
                 .next()
                 .is_some_and(|path| path.split('/').any(|unit| unit == "suprowire.service"))
-    });
-    if !service {
+    })
+}
+
+#[cfg(target_os = "linux")]
+fn scoped_start(program: &Path, runner: &Path, groups: &str) -> Option<Command> {
+    if !in_receiver_service(groups) {
         return None;
     }
     let mut command = Command::new(runner);

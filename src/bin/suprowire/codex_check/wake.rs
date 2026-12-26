@@ -228,42 +228,20 @@ pub(crate) async fn run(session: &str) -> Result<Value> {
     let Some(_turn) = wait_turn(&lock).await? else {
         return Ok(json!({"woken":false,"reason":"waiting"}));
     };
-    let free = || {
-        super::codex_home().is_some_and(|home| crate::activity::codex_writer_free(&home, session))
-    };
+    let held = || crate::activity::codex_writer_held(&super::codex_home()?, session);
+    let free = || held() == Some(false);
     if !free() {
         return Ok(json!({"woken":false,"reason":"loaded"}));
     }
-    if let Some(mut opener) = desktop::opener(session) {
-        // A queue-only client can inspect the durable queue without ever
-        // subscribing to the thread or taking the writer lock.
-        let mut client = super::QueueClient::open(&program).await.ok_or_else(|| {
-            Error::local("codex_unavailable", "Could not inspect the Codex queue.")
-        })?;
-        let queue = client
-            .request("thread/queue/list", json!({"threadId":session}))
-            .await;
-        let ready = queue
-            .as_ref()
-            .and_then(|v| verified_queue(session, v))
-            .is_some_and(|n| n > 0);
-        let launched = if ready && present(&lock) && free() {
-            opener.spawn().ok()
-        } else {
-            client.close().await;
-            return Ok(json!({"woken":false}));
-        };
-        client.close().await;
-        if let Some(child) = launched
-            && desktop::claimed(child, free, || present(&lock)).await
-        {
-            return Ok(json!({"woken":true}));
-        }
-        // A link may have been accepted without ever loading this thread.
-        // Recheck the writer and the complete queue before any resume.
-        if !present(&lock) || !free() {
-            return Ok(json!({"woken":false}));
-        }
+    match desktop::handoff(&program, session, held, || present(&lock)).await {
+        desktop::Handoff::Claimed => return Ok(json!({"woken":true})),
+        desktop::Handoff::Skip => return Ok(json!({"woken":false})),
+        desktop::Handoff::Fallback => {}
+    }
+    // The launcher could have succeeded late. The private server checks
+    // the whole queue and the writer again immediately before resuming.
+    if !present(&lock) || !free() {
+        return Ok(json!({"woken":false}));
     }
     let mut server = Server::open(&program)
         .await

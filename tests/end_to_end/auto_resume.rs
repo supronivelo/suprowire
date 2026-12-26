@@ -68,10 +68,46 @@ if [ -f fail-open ]; then exit 1; fi
 : > link-accepted
 "#,
     );
+    fake_idle(root);
+    if !root.join("active").exists() {
+        fs::write(root.join("away"), "").unwrap();
+    }
+    // The receiver started before the display. Only the user's service
+    // manager knows the current graphical environment.
+    executable(
+        &root.join("systemd-run"),
+        r#"#!/bin/sh
+set -eu
+[ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || exit 1
+printf '%s\n' "$@" >> unit-args
+while [ "$1" != -- ]; do shift; done
+shift
+[ "$1" = /usr/bin/gio ] || exit 1
+shift
+exec "$HOME/gio" "$@"
+"#,
+    );
     shared_command(root, session, submission)
-        .env("WAYLAND_DISPLAY", "test-display")
+        .env("USER", "tester")
+        .env("XDG_RUNTIME_DIR", root.join("test-runtime"))
         .spawn()
         .unwrap()
+}
+
+fn fake_idle(root: &Path) {
+    // Linux and macOS report idleness differently.
+    executable(
+        &root.join("loginctl"),
+        "#!/bin/sh\nidle=no\n[ -f \"$HOME/away\" ] && idle=yes\nprintf 'IdleHint=%s\\nIdleSinceHint=1000000\\n' \"$idle\"\n",
+    );
+    executable(
+        &root.join("pmset"),
+        "#!/bin/sh\nprintf 'Assertion status system-wide:\\n   PreventUserIdleDisplaySleep    0\\n'\n",
+    );
+    executable(
+        &root.join("ioreg"),
+        "#!/bin/sh\nt=0\n[ -f \"$HOME/away\" ] && t=999000000000\nprintf '  \"HIDIdleTime\" = %s\\n' \"$t\"\n",
+    );
 }
 
 #[tokio::test]
@@ -81,6 +117,7 @@ async fn desktop_takes_the_writer_after_link_acceptance_and_keeps_it_for_remote(
     let session = Uuid::new_v4().to_string();
     let submission = Uuid::new_v4().to_string();
     codex_origin(root, &session, "vscode", "Codex Desktop");
+    fs::write(root.join("queue-changed-once"), "").unwrap();
     let _daemon = with_desktop(root, &session, &submission);
     value(&mut session_cmd(
         root,
@@ -93,6 +130,24 @@ async fn desktop_takes_the_writer_after_link_acceptance_and_keeps_it_for_remote(
     let msg = lab.send("No message text on the command line").await;
     receipt(&lab, "code", msg["id"].as_str().unwrap()).await;
     wait_for_file(&root.join("link-accepted")).await;
+    assert_eq!(
+        fs::read_to_string(root.join("listings"))
+            .unwrap()
+            .lines()
+            .count(),
+        2
+    );
+    #[cfg(target_os = "linux")]
+    {
+        let unit = fs::read_to_string(root.join("unit-args")).unwrap();
+        assert!(unit.lines().any(|a| a == "--user"));
+        assert!(unit.lines().any(|a| a == "--property=ExitType=cgroup"));
+        assert!(
+            unit.lines()
+                .any(|a| a == "--property=ConditionEnvironment=|WAYLAND_DISPLAY")
+        );
+        assert!(!unit.contains("--scope"));
+    }
     // The launcher already exited successfully. Desktop is still starting.
     tokio::time::sleep(Duration::from_millis(450)).await;
     let helper = fs::File::open(root.join(format!("state/codex-wake-{session}.lock"))).unwrap();
@@ -103,7 +158,17 @@ async fn desktop_takes_the_writer_after_link_acceptance_and_keeps_it_for_remote(
     assert!(!root.join("resumptions").exists());
     let dir = root.join(".codex/thread-writer-locks");
     fs::create_dir_all(&dir).unwrap();
-    let writer = fs::File::create(dir.join(format!("{session}.lock"))).unwrap();
+    let path = dir.join(format!("{session}.lock"));
+    let writer = fs::File::create(&path).unwrap();
+    // A hard link makes ownership ambiguous. Do not treat it as a claim.
+    let other = dir.join("other");
+    fs::hard_link(&path, &other).unwrap();
+    tokio::time::sleep(Duration::from_millis(650)).await;
+    assert!(matches!(
+        helper.try_lock(),
+        Err(std::fs::TryLockError::WouldBlock)
+    ));
+    fs::remove_file(other).unwrap();
     writer.try_lock().unwrap();
     // Leave the queue visible until the helper exits. The writer alone is
     // sufficient and a subsequent user turn belongs to Desktop.
@@ -147,11 +212,33 @@ async fn desktop_takes_the_writer_after_link_acceptance_and_keeps_it_for_remote(
 
 #[tokio::test]
 async fn an_unknown_frontend_never_opens_a_link_in_desktop() {
+    private_resume("other-editor", None).await;
+}
+
+#[tokio::test]
+async fn an_active_user_keeps_their_visible_chat() {
+    private_resume("Codex Desktop", Some("active")).await;
+}
+
+#[tokio::test]
+async fn failed_queue_probes_leave_the_fallback_to_check_the_queue() {
+    private_resume("Codex Desktop", Some("list-errors")).await;
+}
+
+#[tokio::test]
+async fn a_link_accepted_without_a_writer_still_wakes_the_chat_once() {
+    private_resume("Codex Desktop", None).await;
+}
+
+async fn private_resume(origin: &str, marker: Option<&str>) {
     let lab = Lab::new().await;
     let root = lab.root.path();
     let session = Uuid::new_v4().to_string();
     let submission = Uuid::new_v4().to_string();
-    codex_origin(root, &session, "vscode", "other-editor");
+    codex_origin(root, &session, "vscode", origin);
+    if let Some(marker) = marker {
+        fs::write(root.join(marker), "").unwrap();
+    }
     let _daemon = with_desktop(root, &session, &submission);
     value(&mut session_cmd(
         root,
@@ -163,9 +250,29 @@ async fn an_unknown_frontend_never_opens_a_link_in_desktop() {
     online(root, &session).await;
     let msg = lab.send("Preserve the previous wake path").await;
     receipt(&lab, "code", msg["id"].as_str().unwrap()).await;
+    let launched = origin == "Codex Desktop" && marker.is_none();
+    if launched {
+        wait_for_file(&root.join("link-accepted")).await;
+        // The launcher has exited but the chat never loads. The helper
+        // must still give Desktop time to claim it.
+        tokio::time::sleep(Duration::from_secs(26)).await;
+        assert!(!root.join("resumptions").exists());
+    }
     wait_for_file(&root.join("approvals")).await;
     wait_for_wake(root, &session).await;
-    assert!(!root.join("links").exists());
+    let links = fs::read_to_string(root.join("links")).unwrap_or_default();
+    assert_eq!(links.matches("codex://").count(), usize::from(launched));
+    assert_eq!(
+        root.join("failed-twice").exists(),
+        marker == Some("list-errors")
+    );
+    for file in ["additions", "resumptions", "approvals"] {
+        assert_eq!(
+            fs::read_to_string(root.join(file)).unwrap().lines().count(),
+            1,
+            "{file}"
+        );
+    }
     assert!(!root.join("forbidden").exists());
 }
 
@@ -620,6 +727,13 @@ pub(super) fn shared_codex(root: &Path, session: &str, submission: &str) -> Chil
 }
 
 pub(super) fn shared_command(root: &Path, session: &str, submission: &str) -> Command {
+    // Never use the real desktop, even when /usr/bin is the fallback.
+    for name in ["open", "gio", "systemd-run"] {
+        let path = root.join(name);
+        if !path.exists() {
+            executable(&path, "#!/bin/sh\nexit 1\n");
+        }
+    }
     executable(
         &root.join("codex"),
         r#"#!/bin/sh
@@ -750,6 +864,16 @@ while IFS= read -r line; do
             printf '{"id":%s,"result":{"thread":{"id":"%s","archived":false}}}\n' "$id" "$SESSION" ;;
         *'"method":"thread/queue/list"'*)
             printf '%s\n' "$line" >> listings
+            if [ -f queue-changed-once ] && [ ! -f changed ]; then
+                : > changed
+                printf '{"method":"thread/queue/changed","params":{"threadId":"%s"}}\n' "$SESSION"
+                continue
+            fi
+            if [ -f list-errors ] && [ ! -f failed-twice ]; then
+                if [ -f failed-once ]; then : > failed-twice; else : > failed-once; fi
+                printf '{"id":%s,"error":{"code":-32000,"message":"temporary failure"}}\n' "$id"
+                continue
+            fi
             if [ -n "$resumer" ] && [ -f late-mail ] && [ -f ran ] && [ ! -f late-started ] \
                 && { [ -f late-foreign ] || [ -f read-idle ]; }; then
                 # Codex starts SuproWire's next item while the helper waits
@@ -797,6 +921,9 @@ if [ -f interrupt-answered ]; then : > closed-after-answer; fi
     );
     let mut cmd = command(CLI, root);
     cmd.env("PATH", root)
+        .env_remove("WAYLAND_DISPLAY")
+        .env_remove("DISPLAY")
+        .env_remove("DBUS_SESSION_BUS_ADDRESS")
         .env("SESSION", session)
         .env("SUBMISSION", submission)
         .arg("daemon");
@@ -1454,19 +1581,7 @@ impl<'a> ClosedChat<'a> {
                 "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$HOME/opened\"\ncode=0\n[ -f \"$HOME/open-exit\" ] && read -r code < \"$HOME/open-exit\"\nexit \"$code\"\n",
             );
         }
-        // Linux and macOS report idleness differently.
-        executable(
-            &root.join("loginctl"),
-            "#!/bin/sh\nidle=no\n[ -f \"$HOME/away\" ] && idle=yes\nprintf 'IdleHint=%s\\nIdleSinceHint=1000000\\n' \"$idle\"\n",
-        );
-        executable(
-            &root.join("pmset"),
-            "#!/bin/sh\nprintf 'Assertion status system-wide:\\n   PreventUserIdleDisplaySleep    0\\n'\n",
-        );
-        executable(
-            &root.join("ioreg"),
-            "#!/bin/sh\nt=0\n[ -f \"$HOME/away\" ] && t=999000000000\nprintf '  \"HIDIdleTime\" = %s\\n' \"$t\"\n",
-        );
+        fake_idle(root);
         let mut monitor = chat
             .cmd(&["internal", "monitor", "--desktop"])
             .spawn()
