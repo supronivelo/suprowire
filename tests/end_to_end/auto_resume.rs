@@ -809,15 +809,17 @@ while IFS= read -r line; do
             fi ;;
         *'"method":"turn/interrupt"'*)
             printf '%s\n' "$line" >> interrupts
-            turn=${line#*'"turnId":"'}
-            turn=${turn%%'"'*}
             # Answer late. A helper that leaves without the answer closes
             # the pipe first, and this fake then never marks it answered.
             /bin/sleep 0.5
             printf '{"id":%s,"result":{}}\n' "$id"
-            printf '{"method":"turn/completed","params":{"threadId":"%s","turn":{"id":"%s","status":"interrupted"}}}\n' "$SESSION" "$turn"
             : > interrupt-answered
+            # The helper can close the pipe as soon as it reads the answer.
+            # Only send more events if a queue query is still outstanding.
             if [ -n "$held" ]; then
+                turn=${line#*'"turnId":"'}
+                turn=${turn%%'"'*}
+                printf '{"method":"turn/completed","params":{"threadId":"%s","turn":{"id":"%s","status":"interrupted"}}}\n' "$SESSION" "$turn"
                 printf '{"id":%s,"result":{"data":[],"nextCursor":null}}\n' "$held"
                 held=''
             fi ;;
@@ -1881,11 +1883,9 @@ async fn foreground_notice(root: &Path, id: &str, notices: &[Value]) {
         let mid = notice["id"].as_str().unwrap();
         assert!(line.contains(mid) || line.contains(&notice_code(root, mid)));
     }
-    assert!(
-        timeout(Duration::from_millis(300), lines.next_line())
-            .await
-            .is_err()
-    );
+    if let Ok(extra) = timeout(Duration::from_millis(300), lines.next_line()).await {
+        panic!("unexpected monitor output after the queued notices: {extra:?}");
+    }
 }
 
 #[tokio::test]
